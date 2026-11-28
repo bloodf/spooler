@@ -5,6 +5,8 @@ Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); 
 
 ## [Unreleased]
 
+## [0.36.0] - 2026-11-28
+
 ### Changed
 - Spooler no longer shows how it works inside. Edit Spool's **Based on** and Add Spool's community presets list each preset by its name, without the `Score 10` chips, the reasons ("material PLA · Generic preset · made for this printer"), the "Open Filament Database: Spooler puts its values…" sentence and the "Picked by hand" and "OFD, untuned" tags. Presets are named without the `@printer` part and without `_local/spooler/`: the spool detail's **Send settings from** lists the printer each preset is for, a printer slot names its preset only when it is not the one Spooler made of the loaded filament, and the calibration question names the preset alone. A pick Spooler was not sure of has a small warning mark ("Another preset is a close match. Worth a look.").
 - Edit Spool is three tabs, **Spool**, **Filament** and **Presets**, instead of one long form. Presets holds your own preset for the spool and for every spool of its filament (two rows, each named for what it covers), the preset each printer's is based on, and **Use with**. Save opens the tab that holds a value to fix. Long explanations are behind an (i).
