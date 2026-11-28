@@ -385,7 +385,7 @@ def editor_data(sid: int | None) -> dict:
     return {"fields": _editor_fields(), "filaments": filaments, "vendors": vendors, "spool": spool,
             "use_with": {"on": _filament_profiles.presets_settings()["per_spool"], "printers": printers, "value": chosen},
             "preset_link": link,
-            # Add Spool > Look up in OFD runs at once when the user already agreed to contact the Open Filament Database.
+            # Add Spool > Find a community preset runs at once when the user already agreed to contact the Open Filament Database.
             "ofd_consent": _filament_profiles.presets_settings()["ofd"],
             # Preset: the parent Spooler's presets of this filament copy, per printer, and the other candidates.
             "preset_match": _filament_profiles.preset_match((spool or {}).get("filament") if isinstance(spool, dict) else None,
@@ -606,7 +606,7 @@ def editor_create(data: dict) -> dict:
     sid = (added or {}).get("id", "?") if isinstance(added, dict) else "?"
     text = (_i18n.tr("Added spool #{id} with the new filament #{filament}.", id=sid, filament=made) if made is not None
             else _i18n.tr("Added spool #{id}.", id=sid))
-    if isinstance(data.get("ofd"), str):   # Look up in OFD: the preset picked there, for the filament on every printer it fits
+    if isinstance(data.get("ofd"), str):   # Find a community preset: the preset picked there, for the filament on every printer it fits
         text += " " + _ofd_after_create(fid, data["ofd"])
     return {"ok": True, "text": text, "spool": sid}
 
@@ -662,9 +662,9 @@ def spool_action(data: object) -> dict:
                 return editor_create(data)
             if action == "save":
                 return editor_save(sid, data)
-            if action == "ofd_suggest":   # Add Spool > Look up in OFD
+            if action == "ofd_suggest":   # Add Spool > Find a community preset
                 key = data.get("key") if isinstance(data.get("key"), str) else ""   # the page's lookup, sent back
-                return {**_filament_profiles.ofd_suggest(data.get("vendor"), data.get("material"), data.get("name")), "key": key}
+                return {**_filament_profiles.ofd_suggest(data.get("vendor"), data.get("material"), data.get("name"), retry=data.get("retry") is True), "key": key}
             if action == "match_parent":
                 fid = _pos_int(data.get("filament"))
                 filament = _spoolman_sync.spoolman_call("GET", f"filament/{fid}") if fid else None
@@ -681,7 +681,7 @@ def start_spool_action(data: object, post) -> None:
     for a refresh when it gets it, so the list is re-read on the UI thread."""
     action = data.get("action") if isinstance(data, dict) else None
     if action == "ofd_suggest" and data.get("consent") is True and not _filament_profiles.presets_settings()["ofd"]:
-        # The user's click on Look up in OFD is the consent: kept, and OFD's address declared, here on the UI thread.
+        # The user's click on Find a community preset is the consent: kept, and OFD's address declared, here on the UI thread.
         _filament_profiles.set_ofd_consent(True)
         _capabilities.request_permissions()
 

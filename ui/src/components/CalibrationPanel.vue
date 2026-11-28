@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import Button from 'primevue/button';
-import { OuiIcon, OuiPanel } from '@orca-plugins/ui-foundation/src/components';
+import { OuiIcon, OuiPanel, presetDisplayName } from '@orca-plugins/ui-foundation/src/components';
 import { save as saveIcon, spoolman } from '@orca-plugins/ui-foundation/src/icons';
 import { m, answerCalibration, pending } from '../state/main';
 import { t, tMaybe, fmt } from '../core/i18n';
@@ -27,7 +27,7 @@ function value(text: string, unit = '', key = ''): string {
 </script>
 <template>
   <OuiPanel v-for="a in m.calibration" :key="a.name" :title="t('cal.title')" :icon="spoolman" tone="magenta" data-test="calibration" :data-name="a.name">
-    <p class="cal-text">{{ t('cal.text', { name: a.name }) }}</p>
+    <p class="cal-text" :title="a.name">{{ t('cal.text', { name: presetDisplayName(a.name) }) }}</p>
     <table class="cal-table">
       <thead><tr><th scope="col">{{ t('cal.setting') }}</th><th scope="col">{{ t('cal.old') }}</th><th scope="col">{{ t('cal.new') }}</th></tr></thead>
       <tbody><tr v-for="c in a.changes" :key="c.key" :data-key="c.key">

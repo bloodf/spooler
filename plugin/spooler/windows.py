@@ -133,7 +133,7 @@ class SpoolerWindow(orca.script.ScriptPluginCapabilityBase):
             url = (data.get("url") or "").strip()
             if self._settings_window is not None:
                 self._check_connection(url, self._settings_window, data.get("source"))
-        elif msg_type == "ofd":   # Settings > Presets: the Open Filament Database line; refresh: Read again; revoke
+        elif msg_type == "ofd":   # Settings > Presets: the Open Filament Database consent; revoke (refresh: read its list now, no longer offered by the page)
             window = self._settings_window
             if data.get("revoke") is True:
                 _filament_profiles.set_ofd_consent(False)
@@ -313,7 +313,7 @@ class SpoolerWindow(orca.script.ScriptPluginCapabilityBase):
                     result = _peers.fresh_spools(snapshot)
             except Exception as exc:  # never leave _refreshing set: the list would stop refreshing for good
                 _core.log.exception("Reading the spool list failed")
-                result = {"ok": False, "error": _i18n.tr("Could not read the spool list: {error}", error=exc)}
+                result = _sources.unread(exc)
             finally:
                 self._refreshing = False
             if panel.is_open():
@@ -537,7 +537,7 @@ if _core._PAGES:
                         result = _peers.fresh_spools(snapshot)
                 except Exception as exc:  # never leave _refreshing set: the list would stop refreshing for good
                     _core.log.exception("Reading the spool list failed")
-                    result = {"ok": False, "error": _i18n.tr("Could not read the spool list: {error}", error=exc)}
+                    result = _sources.unread(exc)
                 finally:
                     self._refreshing = False
                 self.post_message({"type": "spools", "low_stock_grams": low_stock_grams,
@@ -640,7 +640,7 @@ if _core._PAGES:
             elif msg_type == "test":
                 url = (data.get("url") or "").strip()
                 self._check_connection(url, self._settings_window, data.get("source"))
-            elif msg_type == "ofd":   # Settings > Presets: the Open Filament Database line; refresh: Read again; revoke
+            elif msg_type == "ofd":   # Settings > Presets: the Open Filament Database consent; revoke (refresh: read its list now, no longer offered by the page)
                 window = self._settings_window
                 if data.get("revoke") is True:
                     _filament_profiles.set_ofd_consent(False)

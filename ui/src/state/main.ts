@@ -27,6 +27,8 @@ export const m = reactive({
   origin: null as number | null,
   source: 'spoolman' as string,
   loadError: '',
+  /** The error's own text, when the plugin had no words for it: shown behind Details. */
+  loadDetail: '',
   errorCode: '',
   readFails: 0,   // failed reads in a row: one can be a blip, so a shown list keeps its actions until the second
   loadedAt: 0,
@@ -160,6 +162,7 @@ function render(p: any): void {
   m.readFails = p.ok ? 0 : m.readFails + 1;
   if (!p.ok) {
     m.loadError = p.error || t('common.unknownError');
+    m.loadDetail = typeof p.detail === 'string' ? p.detail : '';
     m.errorCode = p.error_code || 'read_failed';
     // Settled here, not by watching loadError: the same error twice in a row would never settle the toast.
     if (pending('refresh')) note('error', t('list.readFailedAt', { error: m.loadError }), 'refresh');
@@ -167,7 +170,7 @@ function render(p: any): void {
     if (typeof p.origin !== 'number' || p.origin !== m.origin) { m.spools = []; m.origin = null; }
     return;
   }
-  m.loadError = ''; m.errorCode = '';
+  m.loadError = ''; m.loadDetail = ''; m.errorCode = '';
   m.loadedAt = Date.now();
   if (pending('refresh')) note('success', t('list.refreshed'), 'refresh');
   // A refresh that brings the same spools keeps the list it has: a new array of new objects re-derives and redraws the whole

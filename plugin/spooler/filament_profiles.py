@@ -765,11 +765,11 @@ def with_ofd(preset: dict, ofd: dict | None) -> dict:
     return layered
 
 
-# --- Open Filament Database (Add Spool > Look up in OFD; nothing is contacted before the user's consent) ---------
+# --- Open Filament Database (Add Spool > Find a community preset; nothing is contacted before the user's consent) ---------
 # Add Spool lists the OFD presets of the new spool's manufacturer and material (filmatch.rank_ofd) once the user asked,
 # from OFD's index kept a day in <data folder>/spooler/ofd/. A preset picked from it keeps resolving from that folder
 # offline (_ofd_layer); listing, refreshing, editing and printing never fetch.
-OFD_RETRY = 15 * 60   # s after a failed index fetch before Spooler asks OFD again (unless the user asks: Read again)
+OFD_RETRY = 15 * 60   # s after a failed index fetch before Spooler asks OFD again (unless the user asks: Try again in Add Spool)
 _ofd_fail: dict = {"at": None, "error": ""}
 
 def ofd_folder() -> Path:
@@ -779,7 +779,7 @@ def ofd_folder() -> Path:
 def ofd_lookup(force: bool = False, now: float | None = None) -> dict:
     """filmatch.ofd_index for a lookup the user asked for (consent given). filmatch fetches again whenever no index is
     kept, so without network every call would wait for the timeout: after a failed fetch this reads only what is kept
-    for OFD_RETRY, unless force (Read again). Worker thread."""
+    for OFD_RETRY, unless force (Try again in Add Spool). Worker thread."""
     now = time.time() if now is None else now
     at = _ofd_fail["at"]
     backoff = not force and isinstance(at, (int, float)) and 0 <= now - at < OFD_RETRY
@@ -792,19 +792,20 @@ def ofd_lookup(force: bool = False, now: float | None = None) -> dict:
 
 def ofd_status(refresh: bool = False) -> dict:
     """Settings > Presets' OFD line: {"on"} (consent) and, with it, {"fetched", "version", "count", "stale", "error"}
-    of the kept index; refresh (Read again) asks OFD now. Worker thread."""
+    of the kept index; refresh asks OFD now (the page no longer offers it: it only revokes). Worker thread."""
     if not presets_settings()["ofd"]:
         return {"on": False}
     found = ofd_lookup(force=True) if refresh else ofd_index(str(ofd_folder()), offline=True)
     return {"on": True, "count": len(found["profiles"]), **{k: found[k] for k in ("fetched", "version", "stale", "error")}}
 
 
-def ofd_suggest(vendor: object, material: object, name: object = "") -> dict:
-    """Add Spool > Look up in OFD: the OFD presets of this manufacturer and material, best first. Only with the
-    user's consent (the page sends it with the first click). Worker thread."""
+def ofd_suggest(vendor: object, material: object, name: object = "", retry: bool = False) -> dict:
+    """Add Spool > Find a community preset: the OFD presets of this manufacturer and material, best first. Only with the
+    user's consent (the page sends it with the first click). retry: the user's Try again after a failed lookup, which
+    asks OFD now instead of waiting out OFD_RETRY. Worker thread."""
     if not presets_settings()["ofd"]:
         return {"ok": False, "text": "", "consent": False}
-    found = ofd_lookup()
+    found = ofd_lookup(force=retry)
     text = lambda v: v.strip() if isinstance(v, str) else ""  # noqa: E731
     ofd = rank_ofd(found["profiles"], text(vendor), text(material), text(name), MATCH_CHOICES)
     return {"ok": True, "text": "", "consent": True, "ofd": ofd, "ofd_error": "" if found["profiles"] else found["error"]}
@@ -858,7 +859,7 @@ def pick_parent(filament: object, target: object, name: object, ofd: object = No
 
 def ofd_pick_name(filament: dict, target: str, ofd: object, snap: dict) -> str | dict:
     """The remembered name ("ofd:<id>") for an OFD proposal on printer target, or the refusal: consent given, the id in
-    the kept index (Look up in OFD read it), the same manufacturer and material, and a parent this printer has for
+    the kept index (Find a community preset read it), the same manufacturer and material, and a parent this printer has for
     the material. The preset is fetched once, checked and kept in the OFD folder; its values go into Spooler's preset
     over its parent (build_preset)."""
     refused = {"ok": False, "text": _i18n.tr(MATCH_REFUSED)}
