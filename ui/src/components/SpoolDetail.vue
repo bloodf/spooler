@@ -6,7 +6,7 @@ import DataTable from 'primevue/datatable';
 import InputText from 'primevue/inputtext';
 import Select from 'primevue/select';
 import SelectButton from 'primevue/selectbutton';
-import { longList, OuiHint, OuiIcon, OuiKeyValue, OuiLevel, OuiMenu, OuiPanel, OuiSpark, OuiSpool, OuiSwatch, type OuiFact, type OuiMenuItem } from '@orca-plugins/ui-foundation/src/components';
+import { longList, OuiHint, OuiIcon, OuiKeyValue, OuiLevel, OuiMenu, OuiPanel, OuiSpark, OuiSpool, OuiSwatch, presetDisplayName, type OuiFact, type OuiMenuItem } from '@orca-plugins/ui-foundation/src/components';
 import { archive as archiveIcon, chevronDown, download, edit, external, scale, spool as spoolIcon, store, upload, x } from '@orca-plugins/ui-foundation/src/icons';
 import SpoolChips from './SpoolChips.vue';
 import { boot } from '../core/boot';
@@ -16,7 +16,6 @@ import { menu, closeDetail, pickStack, setMode, sendAction, openEditor, type Men
 import { ask, prompt } from '../core/dialog';
 import { note } from '../state/main';
 import { t, tn, fmt, locale } from '../core/i18n';
-import { presetLabel } from '../logic/presets';
 import { driedDays, gramsValid, formatWeight, levelTone, lowLevel, noteText, originalWeight, percentLeft, shown, spoolDirection, spoolPaint, tagUids, type Spool } from '../logic/spools';
 
 // The selected spool, beside the list: its picture, what it is and how much is left (the big figure with its level),
@@ -87,8 +86,8 @@ const noteLine = computed(() => noteText(s.value, { ...m.disp, comment: true }, 
 // Spooler's presets are named by the printer they are for (the plugin's label); two of one printer add the preset's own name.
 const presets = computed(() => { const list = detail.value?.presets ?? [];
   const twice = (label: string) => list.filter(p => !p.linked && p.label === label).length > 1;
-  return list.map(p => ({ value: p.name, label: p.linked ? t('detail.presetLinked', { name: presetLabel(p.name) })
-    : !p.label ? presetLabel(p.name) : twice(p.label) ? `${p.label} · ${presetLabel(p.name)}` : p.label })); });
+  return list.map(p => ({ value: p.name, label: p.linked ? t('detail.presetLinked', { name: presetDisplayName(p.name) })
+    : !p.label ? presetDisplayName(p.name) : twice(p.label) ? `${p.label} · ${presetDisplayName(p.name)}` : p.label })); });
 const presetPick = ref('');
 // A link of this spool alone: Spoolman keeps settings on the filament every spool of it shares, so the plugin won't send it.
 const ownLink = computed(() => !!detail.value?.presets?.find(p => p.name === presetPick.value)?.own);

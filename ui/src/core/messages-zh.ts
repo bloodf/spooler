@@ -23,7 +23,6 @@ export const zhCN: Record<MessageKey, string> = {
 
   'list.label': '料盘列表', 'list.count_one': '共 1 卷，显示 {shown} 卷', 'list.count_other': '共 {n} 卷，显示 {shown} 卷',
   'list.presets_one': '1 个 OrcaSlicer 耗材丝预设', 'list.presets_other': '{n} 个 OrcaSlicer 耗材丝预设',
-  'list.presetsFailed': 'OrcaSlicer 预设未更新：{error}',
   'list.refresh': '刷新', 'list.refreshing': '正在读取料盘列表…', 'list.refreshed': '料盘列表已更新',
   'list.retrying': '无法连接 Spoolman，正在重试',
   'set.refresh': 'Spoolman 刷新间隔',
@@ -138,9 +137,9 @@ export const zhCN: Record<MessageKey, string> = {
   'detail.rateNote': '每周平均，最近 4 周', 'detail.weeksAria': '最近 8 周每周使用的克数，从最早的一周开始：{values}',
   'detail.lastPrints': '使用此料盘的最近打印',
   'detail.preset': '发送以下预设的设置', 'detail.presetLinked': '{name} · 你的预设', 'detail.noPresets': '此料盘还没有 OrcaSlicer 预设。', 'detail.ownLink': '仅关联到此料盘。Spoolman 将设置保存在其所有料盘共用的耗材丝上，因此不会发送此预设：请在预设中保存更改，或改为关联耗材丝。', 'editor.presetLinkHelp': '为此料盘选择你自己的一个耗材丝预设。Spooler 将不再为它生成预设，而是选用你的预设。留空：使用耗材丝上的选择，否则使用 Spooler 的预设。', 'editor.presetLinkFilHelp': '为此耗材丝的所有料盘选择你自己的一个耗材丝预设；料盘上的选择优先。留空：使用 Spooler 的预设。', 'editor.presetLinkNone': 'Spooler 的预设',
-  'ofd.title': 'Open Filament Database', 'ofd.failed': '无法连接 Open Filament Database。', 'ofd.credit': '数据：Open Filament Database（openfilamentdatabase.org），© OpenFilamentCollective，MIT 许可证。其预设只是起点，未经调校。', 'ofd.badge': '社区预设', 'ofd.help': '一个免费的社区耗材列表。只有当您在“添加料盘”中点击“查找社区预设”时，Spooler 才会联系它；之后，“添加料盘”会自动查找，直到您在此处撤销。',
+  'ofd.title': 'Open Filament Database', 'ofd.failed': '无法连接 Open Filament Database。', 'ofd.credit': '数据：Open Filament Database（openfilamentdatabase.org），© OpenFilamentCollective，MIT 许可证。其预设只是起点，未经调校。', 'ofd.help': '一个免费的社区耗材列表。只有当您在“添加料盘”中点击“查找社区预设”时，Spooler 才会联系它；之后，“添加料盘”会自动查找，直到您在此处撤销。',
   'picker.spools': '料盘：{n}', 'picker.noColour': '无颜色', 'picker.choose': '选择料盘', 'ofd.consentOn': '已允许。“添加料盘”会查找社区预设。', 'ofd.consentOff': '尚未查询。“添加料盘”会在第一次查找前询问。', 'ofd.revoke': '撤销', 'ofd.lookup': '查找社区预设', 'ofd.askFirst': '仅在你点击时查询 openfilamentdatabase.org。', 'ofd.looking': '正在查找…', 'ofd.noneFound': '没有适用于 {vendor} {material} 的社区预设。', 'ofd.needVendor': '请填写耗材的厂商和材料以查找预设。', 'ofd.notPicked': '由 Spooler 自动选择',
-  'match.title': '基于', 'match.help': 'Spooler 为此耗材丝在每台打印机上复制的 OrcaSlicer 预设。“更改”可选择其他预设，Spooler 会记住。', 'match.none': '没有适合此材料的 OrcaSlicer 预设', 'match.tuned': '高级调校', 'match.change': '更改', 'match.auto': '自动', 'match.autoHint': '忘记手动选择的预设', 'match.remembered': '你的选择',           'progress.l.about': '大约', 'progress.l.left': '剩余', 'progress.l.done': '预计完成', 'progress.l.took': '用时', 'progress.l.finished': '完成时间', 'progress.l.layer': '层',
+  'match.title': '基于', 'match.help': 'Spooler 为此耗材丝在每台打印机上复制的 OrcaSlicer 预设。“更改”可选择其他预设，Spooler 会记住。', 'match.none': '没有适合此材料的 OrcaSlicer 预设', 'match.change': '更改', 'match.auto': '自动', 'match.autoHint': '忘记手动选择的预设', 'progress.l.about': '大约', 'progress.l.left': '剩余', 'progress.l.done': '预计完成', 'progress.l.took': '用时', 'progress.l.finished': '完成时间', 'progress.l.layer': '层',
 
   'plate.title': '当前盘', 'plate.attention_one': '1 项需要注意', 'plate.attention_other': '{n} 项需要注意', 'plate.ok': '用量充足',
   'plate.recheck': '重新检查', 'plate.recheckHelp': '对照料盘来源重新检查', 'plate.dismiss': '忽略', 'plate.dismissHelp': '隐藏，直到下次切片',
@@ -381,4 +380,5 @@ export const zhCN: Record<MessageKey, string> = {
   'editor.tabs': '此料盘的各部分', 'editor.tabFilament': '耗材丝', 'editor.pickSearch': '搜索耗材丝', 'editor.sameAsStart': '与初始重量相同', 'editor.ownFields': '你的 Spoolman 字段', 'editor.more': '打印与重量详情', 'editor.linkSpool': '此料盘的预设', 'editor.linkFil': '此耗材丝所有料盘的预设', 'ofd.start': '起始预设', 'ofd.setTitle': '社区预设（Open Filament Database）', 'presets.tunedMark': '{name} · 已调校', 'presets.inherited': '继承',
   'set.calibrationHelp': '校准 Spooler 预设时，将新值保存到 Spoolman。', 'set.refreshHelp': 'Spooler 打开时重新读取 Spoolman 的频率。', 'set.page.source': '来源', 'set.page.general': '常规', 'set.displayShown': '每个料盘显示的内容', 'set.displayBadges': '标记', 'set.displayBehaviour': '行为', 'set.showLog': '显示日志文件', 'set.logLabel': '日志文件',
   'spool.onPlateShort': '当前盘使用',
+  'match.review': '另一个预设也很接近，建议看一下。', 'list.presetsStale': 'OrcaSlicer 预设未更新', 'common.details': '详情',
 };

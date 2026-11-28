@@ -75,7 +75,7 @@ export function sendAction(action: string, extra: Record<string, unknown> = {}):
 // Spoolman has it now; a save or create answers like any card action. The editor stays open on a refusal, showing why.
 export const editor = reactive({ open: false, id: null as number | null, data: null as any, busy: false, error: '', made: null as number | null, ref: 0,
   rfid: null as null | { offer: RfidOffer; where: string },
-  /** Add Spool > Look up in OFD: the lookup for `key` (manufacturer|material), its proposals, or why there are none. */
+  /** Add Spool > Find a community preset: the lookup for `key` (manufacturer|material), its proposals, or why there are none. */
   ofd: null as null | { key: string; busy: boolean; list: OfdProposal[]; error: string } });
 export interface OfdProposal { id: string; name: string }
 // Each editor opened gets its own ref, which the plugin sends back: an answer for an editor closed since never touches the next one.
@@ -97,7 +97,7 @@ export function pickParent(filament: number | null, target: string, name: string
   bridge.postMain({ type: 'spool_action', action: 'match_parent', filament, target, name, ...(ofd ? { ofd } : {}), origin: m.origin, ref: editor.ref });
 }
 /**
- * Add Spool > Look up in OFD: the plugin contacts the Open Filament Database only after this (consent: the user's click,
+ * Add Spool > Find a community preset: the plugin contacts the Open Filament Database only after this (consent: the user's click,
  * remembered by the plugin, so later Add Spool dialogs look up by themselves) and answers with the proposals.
  * retry: Try again after a failed lookup, which asks the database now instead of waiting out the plugin's pause.
  */

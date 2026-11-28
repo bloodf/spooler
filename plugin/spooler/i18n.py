@@ -1550,12 +1550,12 @@ _TEXT_ROWS: dict[str, tuple[str, str, str, str, str]] = {
         "料盘 {id}",
         "szpula {id}",
     ),
-    "Could not read the spool list: {error}": (
-        "Não foi possível ler a lista de bobinas: {error}",
-        "No se pudo leer la lista de carretes: {error}",
-        "Die Spulenliste konnte nicht gelesen werden: {error}",
-        "无法读取料盘列表：{error}",
-        "Nie można odczytać listy szpul: {error}",
+    "Spooler couldn't read the answer.": (
+        "O Spooler não conseguiu ler a resposta.",
+        "Spooler no pudo leer la respuesta.",
+        "Spooler konnte die Antwort nicht lesen.",
+        "Spooler 无法读取响应。",
+        "Spooler nie mógł odczytać odpowiedzi.",
     ),
     "Test the connection successfully before saving.": (
         "Teste a conexão com sucesso antes de salvar.",

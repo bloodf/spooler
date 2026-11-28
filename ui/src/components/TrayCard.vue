@@ -1,11 +1,10 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { OuiIcon, OuiLevel, OuiSlot, OuiStatus } from '@orca-plugins/ui-foundation/src/components';
+import { OuiIcon, OuiLevel, OuiSlot, OuiStatus, presetDisplayName } from '@orca-plugins/ui-foundation/src/components';
 import { rfid } from '@orca-plugins/ui-foundation/src/icons';
 import { m } from '../state/main';
 import { t, locale } from '../core/i18n';
 import { LEVEL_KEY, formatWeight, levelTone, lowLevel, originalWeight, percentLeft, shown, spoolFraction } from '../logic/spools';
-import { presetLabel } from '../logic/presets';
 import type { Tray } from '../logic/printers';
 
 // One live slot (AMS tray, toolhead, external spool) as the printer reports it, with the spool it holds. One amount:
@@ -14,7 +13,7 @@ import type { Tray } from '../logic/printers';
 const props = defineProps<{ tray?: Tray | null; label: string; tool?: 1 | 2 | 3 | 4; active?: boolean; emptyLabel?: string; emptyHint?: string }>();
 const tr = computed<Tray>(() => props.tray ?? { empty: true });
 const pct = computed(() => (tr.value.remain == null ? null : Math.round(tr.value.remain)));
-const profile = computed(() => (tr.value.profile ? presetLabel(tr.value.profile) : ''));
+const profile = computed(() => (tr.value.profile ? presetDisplayName(tr.value.profile) : ''));
 const spool = computed(() => (tr.value.spool != null ? m.spools.find(s => String(s.id) === String(tr.value.spool) && !s.archived) ?? null : null));
 const d = computed(() => m.disp);
 // The drawn spool: Spoolman's weight, else the printer's percentage; null when neither is known (the full reel in the
@@ -37,6 +36,12 @@ const where = computed(() => (shown(d.value, 'head_spool') && spool.value
   ? [t('spool.numbered', { id: spool.value.id }), spool.value.location || '', by.value ? t(by.value[0]) : ''].filter(Boolean).join(' · ') : ''));
 const tip = computed(() => [profile.value ? t('tray.preset', { p: profile.value }) : '', by.value ? t(by.value[1]) : ''].filter(Boolean).join(' · '));
 const empty = computed(() => !!tr.value.empty);
+// The preset has a line of its own only when it says more than the slot already does: Spooler's preset of the loaded
+// filament is named after it (manufacturer, material, name), which the card shows above. The tooltip always has it.
+const presetLine = computed(() => {
+  const name = (tr.value.name || '').trim(), vendor = spool.value?.filament?.vendor?.name || '', same = (parts: string[]) => parts.filter(Boolean).join(' ').toLowerCase() === profile.value.toLowerCase();
+  return shown(d.value, 'head_preset') && profile.value && !same([name]) && !same([vendor, name]) && !same([vendor, tr.value.type || '', name]) ? profile.value : '';
+});
 const spoolPct = computed(() => (weight.value && spool.value ? percentLeft(spool.value) : null));
 </script>
 <template>
@@ -63,9 +68,9 @@ const spoolPct = computed(() => (weight.value && spool.value ? percentLeft(spool
       <p class="oui-meta">{{ emptyHint ?? t('tray.nothing') }}</p><slot />
     </template>
     <template v-else>
-      <div v-if="where || (shown(d, 'head_preset') && profile) || (tr.rfid && shown(d, 'head_rfid'))" class="tc-lines">
+      <div v-if="where || presetLine || (tr.rfid && shown(d, 'head_rfid'))" class="tc-lines">
         <p v-if="where" class="oui-meta oui-truncate" :title="where">{{ where }}</p>
-        <p v-if="shown(d, 'head_preset') && profile" class="oui-meta oui-truncate" :title="profile">{{ profile }}</p>
+        <p v-if="presetLine" class="oui-meta oui-truncate" :title="profile" data-test="slot-preset">{{ presetLine }}</p>
         <span v-if="tr.rfid && shown(d, 'head_rfid')" class="oui-chip tc-chip" :title="t('tray.rfid')"><OuiIcon :icon="rfid" :size="12" />RFID</span>
       </div>
       <slot />

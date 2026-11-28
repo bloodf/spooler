@@ -301,7 +301,8 @@ class RefreshRecoversTest(PeerCase):
                 self.assertFalse(host._refreshing)
         self.assertEqual(boom.call_count, 4)
         msgs = [m for m in posted + page.posted if m.get("type") == "spools"]
-        self.assertTrue(all(m["ok"] is False and "Spoolman said 500" in m["error"] for m in msgs))
+        # A sentence for the page; the error's own text is its detail (behind Details).
+        self.assertTrue(all(m["ok"] is False and m["error"] == "Spooler couldn't read the answer." and "Spoolman said 500" in m["detail"] for m in msgs))
 
     def test_a_failure_before_the_read_starts_does_not_stop_later_refreshes(self):
         self.settings["spoolman_url"] = "http://spoolman.test:7912"

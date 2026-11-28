@@ -73,6 +73,12 @@ def unreachable(exc: OSError, url: str = "") -> str:
     return _i18n.tr("Spooler couldn't reach Spoolman at {url}.", url=where)
 
 
+def unread(exc: Exception) -> dict:
+    """A read that failed for a reason Spooler has no words for: a sentence for the page, and the error's own text as
+    "detail", which the page keeps behind Details (it helps a bug report and says nothing to anyone else)."""
+    return {"ok": False, "error": _i18n.tr("Spooler couldn't read the answer."), "detail": str(exc) or type(exc).__name__}
+
+
 def no_answer(exc: OSError, who: str) -> str:
     """Why another service (Bambu Cloud, GitHub) gave no answer: the service, then the cause in a few words."""
     _core.log.warning("%s gave no answer: %s", who, getattr(exc, "reason", exc))
@@ -103,7 +109,7 @@ def ping(spoolman_url: str) -> dict:
         return {"ok": False, "error": error}
     except Exception as exc:
         _core.log.exception("Connection test failed")
-        return {"ok": False, "error": str(exc)}
+        return unread(exc)
     version = data.get("version", "unknown")
     _core.log.info("Connected to Spoolman %s at %s", version, spoolman_url)
     return {"ok": True, "version": version}

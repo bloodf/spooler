@@ -6,12 +6,11 @@ import InputNumber from 'primevue/inputnumber';
 import Select from 'primevue/select';
 import Checkbox from 'primevue/checkbox';
 import RadioButton from 'primevue/radiobutton';
-import { OuiFormRow, OuiFormSection, OuiHint, OuiIcon, OuiRequirement, OuiStatus, OuiSwatch, type OuiSettingsSection } from '@orca-plugins/ui-foundation/src/components';
+import { OuiFormRow, OuiFormSection, OuiHint, OuiIcon, OuiRequirement, OuiRequirementList, OuiSettingsPages, OuiStatus, OuiSwatch, type OuiSettingsSection } from '@orca-plugins/ui-foundation/src/components';
 import { chart, check, drop, eye, files, info, languages, layers, note, plug, plus, printer, save as saveIcon, scale, settings as settingsIcon, spoolman, store, x } from '@orca-plugins/ui-foundation/src/icons';
 import SourceBlock from './SourceBlock.vue';
 import PresetsBlock from './PresetsBlock.vue';
 import SetupWizard from './SetupWizard.vue';
-import SettingsPages from '../components/SettingsPages.vue';
 import * as bridge from '../core/bridge';
 import { boot } from '../core/boot';
 import { m, settingsPage } from '../state/main';
@@ -95,7 +94,7 @@ const sections = computed<OuiSettingsSection[]>(() => [
   { id: 's-general', label: t('set.page.general'), icon: settingsIcon },
 ]);
 // A "Settings" link that names a page (the window's boot, or openSettings(page) in the tab) opens it once Settings shows.
-const pages = ref<InstanceType<typeof SettingsPages>>();
+const pages = ref<InstanceType<typeof OuiSettingsPages>>();
 function follow() {
   const id = settingsPage.value || (boot.mode === 'settings' ? boot.page ?? '' : '');
   if (!id || (boot.mode === 'tab' && m.view !== 'settings')) return;
@@ -109,7 +108,7 @@ onMounted(follow);
 <template>
   <!-- One root: the tab hides this view with v-show and names it as a tab panel. -->
   <div class="set">
-  <SettingsPages ref="pages" :sections="sections" :nav-label="t('set.title')" :back-label="t('wiz.back')" :error-label="t('set.hasError')">
+  <OuiSettingsPages ref="pages" :sections="sections" :nav-label="t('set.title')" :back-label="t('wiz.back')" :error-label="t('set.hasError')">
     <div id="s-src" class="set-page">
       <OuiFormSection id="s-source" :icon="spoolman" tone="magenta" :title="t('set.source')" :description="t('set.guideText')">
         <template #actions><Button severity="secondary" size="small" :label="t('set.openGuide')" data-test="open-guide" data-focus-key="open-guide" @click="openWizard" /></template>
@@ -126,20 +125,21 @@ onMounted(follow);
         </OuiFormRow>
       </OuiFormSection>
       <OuiFormSection id="s-req" :icon="plug" tone="neutral" :title="t('req.title')" :description="t('req.help')">
-        <div aria-live="polite" data-test="requirements">
+        <!-- One Check again for the list: it runs the connection test again. -->
+        <OuiRequirementList v-if="req.list.length" :check-label="t('req.check')" :checking="req.checking" aria-live="polite" data-test="requirements" @check="checkRequirements">
           <template v-for="r in req.list" :key="r.id">
             <OuiRequirement :name="r.id === 'bambu' ? 'Bambu Cloud' : 'Spoolman'" :why="t(r.id === 'bambu' ? 'req.why.bambu' : 'req.why.spoolman')"
-                            :status="reqRow(r).status" :status-label="reqRow(r).label" :detail="reqRow(r).detail" :check-label="t('req.check')" data-test="req-row"
+                            :status="reqRow(r).status" :status-label="reqRow(r).label" :detail="reqRow(r).detail" data-test="req-row"
                             :install-text="r.status !== 'missing' ? undefined : t(r.id === 'bambu' ? 'req.bambuHow' : 'req.spoolmanInstall')"
                             :install-url="r.id === 'bambu' || r.status !== 'missing' ? undefined : SPOOLMAN_SITE" :install-label="t('req.install')"
-                            @check="checkRequirements" @open="bridge.postSettings({ type: 'spoolman_help' })" />
+                            @open="bridge.postSettings({ type: 'spoolman_help' })" />
             <div v-if="r.id !== 'bambu' && r.status === 'missing' && !req.checking" class="set-req-how" data-test="req-how">
               <pre class="oui-mono oui-well set-req-code">{{ SPOOLMAN_DOCKER }}</pre>
               <ul class="set-req-steps"><li v-for="line in reqSteps(r)" :key="line" class="oui-meta">{{ line }}</li></ul>
             </div>
           </template>
-          <p v-if="!req.list.length" class="oui-meta set-pad">{{ t('req.checking') }}</p>
-        </div>
+        </OuiRequirementList>
+        <p v-else class="oui-meta set-pad" aria-live="polite" data-test="requirements">{{ t('req.checking') }}</p>
       </OuiFormSection>
     </div>
     <div id="s-list" class="set-page">
@@ -233,7 +233,7 @@ onMounted(follow);
         </OuiFormRow>
         <OuiFormRow :label="t('set.preview')">
           <p v-if="!form.stats.on" class="oui-meta">{{ t('set.statsHidden') }}</p>
-          <p v-else class="set-end">{{ t('stats.cost') }}: <strong class="oui-num">{{ curSign }}24.10</strong><br><span class="oui-meta">Headphone_Stand.3mf · 94.3 g · {{ curSign }}2.08</span></p>
+          <p v-else>{{ t('stats.cost') }}: <strong class="oui-num">{{ curSign }}24.10</strong><br><span class="oui-meta">Headphone_Stand.3mf · 94.3 g · {{ curSign }}2.08</span></p>
         </OuiFormRow>
       </OuiFormSection>
       <OuiFormSection id="s-lang" :icon="languages" tone="neutral" :title="t('lang.title')">
@@ -260,9 +260,9 @@ onMounted(follow);
       <span v-if="saveWhy" id="save-why" class="oui-meta">{{ saveWhy }}</span>
       <span class="oui-spacer" />
       <Button severity="secondary" text :label="t('common.cancel')" data-test="cancel" @click="leave" />
-      <Button :label="t('set.save')" :disabled="!ready" :loading="saving" aria-describedby="save-why" data-test="save" @click="save"><template #icon><OuiIcon :icon="saveIcon" :size="14" /></template></Button>
+      <Button :label="t('set.save')" :disabled="!ready || !dirty" :loading="saving" aria-describedby="save-why" data-test="save" @click="save"><template #icon><OuiIcon :icon="saveIcon" :size="14" /></template></Button>
     </template>
-  </SettingsPages>
+  </OuiSettingsPages>
   <SetupWizard />
   </div>
 </template>
@@ -286,7 +286,6 @@ onMounted(follow);
 .set-pad > .oui-label:not(:first-child) { margin-top: var(--oui-s4); }
 .set-checks label { min-width: 0; padding-top: 1px; }
 .set-grow { flex: 1 1 160px; min-width: 0; }
-.set-end { text-align: end; }
 .set-log { overflow-wrap: anywhere; user-select: all; }
 .set-req-how { display: grid; gap: var(--oui-s1); padding: 0 var(--oui-s4) var(--oui-s3); }
 .set-req-code { margin: 0; padding: var(--oui-s2); white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; }

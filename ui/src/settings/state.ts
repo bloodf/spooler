@@ -11,7 +11,7 @@ const clone = (x: SettingsBoot) => JSON.parse(JSON.stringify(x)) as SettingsBoot
 export const saved = ref<SettingsBoot>(clone(boot.settings));
 export const form = reactive<SettingsBoot>(clone(boot.settings));
 // kind: 'pending' while a check is on its way, 'idle' when none was asked for (an edited address waits for Test).
-export const conn = reactive({ verifiedUrl: norm(boot.settings.verified_url), verifiedText: '', text: '', kind: 'pending' as 'ok' | 'pending' | 'idle' | 'error' });
+export const conn = reactive({ verifiedUrl: norm(boot.settings.verified_url), verifiedText: '', text: '', /** The error's own text, behind Details. */ detail: '', kind: 'pending' as 'ok' | 'pending' | 'idle' | 'error' });
 export const bambu = reactive({ verified: false, account: '', pane: 'login' as 'in' | 'login' | 'code', step: 'password', tfa: false,
   text: '', kind: 'pending' as 'ok' | 'pending' | 'idle' | 'error', email: '', password: '', region: 'global', code: '' });
 export const update = reactive({ busy: false, newer: '' });
@@ -47,7 +47,7 @@ export function onUrlInput(): void {
   else { conn.text = t('settings.pressTest'); conn.kind = 'idle'; }
 }
 export function test(): void {
-  conn.text = t('settings.testing'); conn.kind = 'pending';
+  conn.text = t('settings.testing'); conn.kind = 'pending'; conn.detail = '';
   bridge.postSettings({ type: 'test', source: 'spoolman', url: form.url.trim() });
 }
 export function checkBambu(): void {
@@ -125,11 +125,12 @@ function onMessage(d: any): void {
       bambu.kind = d.ok ? 'ok' : 'error';
       return;
     }
+    conn.detail = '';
     if (d.ok) {
       conn.verifiedUrl = norm(d.url || '');
       conn.verifiedText = t('settings.connected', { version: d.version });
       if (norm(form.url) === conn.verifiedUrl) { conn.text = conn.verifiedText; conn.kind = 'ok'; }
-    } else { conn.text = d.error || t('settings.failed'); conn.kind = 'error'; }
+    } else { conn.text = d.error || t('settings.failed'); conn.kind = 'error'; conn.detail = typeof d.detail === 'string' ? d.detail : ''; }
   }
 }
 

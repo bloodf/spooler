@@ -567,7 +567,7 @@ def get_spools(spoolman_url: str) -> dict:
     except Exception as exc:
         _report("Spool list", str(exc), exc_info=True)
         _sources.heard(spoolman_url, False, str(exc))
-        return {"ok": False, "error": str(exc)}
+        return _sources.unread(exc)
     _report("Spool list", None)
     _sources.heard(spoolman_url, True)
     pinned = getattr(_spoolman_sync._op, "origin", None)

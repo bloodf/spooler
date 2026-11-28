@@ -22,7 +22,7 @@ import { formatWeight, spoolDirection, spoolPaint, swatchHex, type Filament } fr
 import { matchFilament, rfidPrefill } from '../logic/rfid';
 import { changed, densityFor, editable, filamentForm, filamentPayload, filled, previewFilament, problems, spoolForm, spoolPayload, wasOf,
   type FilamentForm, type Raw, type SpoolForm } from '../logic/editor';
-import { presetLabels, useWithChanged, useWithPayload, type UseWithInfo } from '../logic/presets';
+import { useWithChanged, useWithPayload, type UseWithInfo } from '../logic/presets';
 
 // Add Spool (pick a Spoolman filament to restock, or make a new one, then the spool) and Edit Spool, with a live preview
 // drawn like the list's reels. Edit Spool is three tabs: the spool's own fields, its filament's (which every spool of that
@@ -46,7 +46,7 @@ const tried = ref(false);
 const uw = computed<UseWithInfo | undefined>(() => data.value?.use_with);
 const showUseWith = computed(() => !adding.value && !!uw.value?.printers?.length && (uw.value.on || uw.value.value !== null));
 const useWith = ref<string[]>([]);
-// Add Spool: the Open Filament Database proposal picked for the new spool (its OFD id), see Look up in OFD below.
+// Add Spool: the Open Filament Database proposal picked for the new spool (its OFD id), see Find a community preset below.
 const ofdPick = ref<string | null>(null);
 // OrcaSlicer preset (orca_filament_preset): one of your own filament presets for the spool, or for every spool of the filament.
 // Typed names are taken too (a preset of a printer not selected now is not listed by OrcaSlicer's compatibility).
@@ -57,17 +57,15 @@ const linkOf = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
 let suggested: number | null = null;
 // Based on: per printer, the OrcaSlicer system preset Spooler's preset of this filament copies (filmatch's pick, Advanced
 // tuning's, or one picked here by hand); Change picks another at once (remembered by the plugin). The plugin's score and
-// reasons stay in the plugin: the row shows the preset's name, without the printer part its hint already says.
-// An Open Filament Database preset is picked in Add Spool only (Look up in OFD); here it shows as the pick, and Change
+// reasons stay in the plugin, and so does where the pick came from: the row shows the preset's name, without the printer
+// part its label already says. A pick made by hand (or in Add Spool) is known by the Automatic choice Change then offers.
+// An Open Filament Database preset is picked in Add Spool only (Find a community preset); here it shows as the pick, and Change
 // offers the OrcaSlicer candidates and Automatic.
 type MatchRow = { target: string; label: string; name: string; source: 'auto' | 'tuned' | 'remembered' | 'ofd'; confident: boolean; candidates: { name: string }[] };
 const matches = computed<MatchRow[]>(() => (Array.isArray(data.value?.preset_match) ? data.value.preset_match : []));
-const matchLabels = computed(() => ({ change: t('match.change'), none: t('match.none'), score: '', auto: t('match.auto'), autoHint: t('match.autoHint') }));
-// What a row shows for each of its presets, and the preset a shown name stands for when it is picked.
-const shownNames = (row: MatchRow) => presetLabels([row.name, ...row.candidates.map(c => c.name)].filter(Boolean));
-const nameOf = (row: MatchRow, label: string | null) => (label === null ? null : [...shownNames(row)].find(([, l]) => l === label)?.[0] ?? label);
-const matchBadge = (row: MatchRow) => (row.source === 'remembered' ? t('match.remembered') : row.source === 'tuned' ? t('match.tuned') : row.source === 'ofd' ? t('ofd.badge') : undefined);
-const pickMatch = (row: MatchRow, label: string | null) => pickParent(rawFil.value?.id ?? null, row.target, nameOf(row, label));
+// review: said by a small mark beside a pick the plugin was not sure of (another preset came close).
+const matchLabels = computed(() => ({ change: t('match.change'), none: t('match.none'), review: t('match.review'), auto: t('match.auto'), autoHint: t('match.autoHint') }));
+const pickMatch = (row: MatchRow, name: string | null) => pickParent(rawFil.value?.id ?? null, row.target, name);
 const tabs = computed(() => [{ value: 'spool', label: t('list.col.spool') }, { value: 'filament', label: t('editor.tabFilament') },
   ...(pl.value || matches.value.length || showUseWith.value ? [{ value: 'presets', label: t('presets.title') }] : [])]);
 // The keyboard starts in the form (the dialog itself would start on its Close button): the filament search, or the first
@@ -111,6 +109,10 @@ const filaments = computed(() => ((data.value?.filaments ?? []) as Raw[])
   .sort((a, b) => a.label.localeCompare(b.label, locale.value)));
 // The preview and the wide dialog come with the fields; picking a filament to restock is a list, which shows it already.
 const listStep = computed(() => adding.value && step.value === 1 && source.value === 'existing');
+// Enter with the keyboard on the row already picked goes on (the list itself would only unpick it): what was picked when the key went down, before the list handles it.
+let hadPick: number | null = null;
+const enterDown = () => { hadPick = pickId.value; };
+const enterOn = () => { if (pickId.value !== null && hadPick === pickId.value) next(); };
 const materials = computed(() => [...new Set([...m.spools.map(s => s.filament?.material), ...((data.value?.filaments ?? []) as Raw[]).map(f => f.material)].filter(Boolean) as string[])].sort());
 const picked = computed(() => filaments.value.find(o => o.value === pickId.value)?.f ?? null);
 const withFilament = computed(() => !adding.value || source.value === 'new');
@@ -133,7 +135,7 @@ const weightLine = computed(() => (left.value === null ? t('spool.unknownLeft')
   : start.value === null ? w(left.value) : `${w(left.value)} ${t('weight.of', { total: w(start.value) })}`));
 const sub = computed(() => [pf.value.vendor?.name, pf.value.material, typeof pf.value.diameter === 'number' ? `${new Intl.NumberFormat(locale.value).format(pf.value.diameter)} mm` : ''].filter(Boolean).join(' · '));
 
-// ------------------------------------------------------------------ Look up in OFD (Add Spool only)
+// ------------------------------------------------------------------ Find a community preset (Add Spool only)
 // The Open Filament Database is contacted only after the user clicks Look up (the plugin keeps that consent; then a later
 // Add Spool looks up by itself). A proposal picked here goes with the create: the plugin fetches that preset once and
 // remembers it for the filament on every printer it fits, as Edit Spool's Change did.
@@ -223,9 +225,9 @@ async function save() {
 
           <template v-if="adding && step === 1">
             <SelectButton v-model="source" :options="sources" option-label="label" option-value="value" :allow-empty="false" :aria-label="t('editor.sourceLabel')" data-test="editor-source" />
-            <div v-if="source === 'existing'" class="oui-field se-pick">
+            <div v-if="source === 'existing'" class="oui-field se-pick" @keydown.enter.capture="enterDown" @keydown.enter="enterOn">
               <label id="se-pick-l">{{ t('editor.pick') }}</label>
-              <!-- The list is the step: always open, searched by typing; a double click or Enter goes on. A picked row stays picked. -->
+              <!-- The list is the step: always open, searched by typing. A double click goes on, and so does Enter: from the search it picks the row the arrows are on and submits the form; on the picked row itself, see enterOn. A picked row stays picked. -->
               <Listbox :model-value="pickId" :options="filaments" option-label="label" option-value="value" filter :filter-placeholder="t('editor.pickSearch')" scroll-height="228px"
                        :virtual-scroller-options="longList(filaments.length, 38)" :invalid="tried && pickId === null" :empty-message="t('editor.noFilaments')" :empty-filter-message="t('picker.noMatch')"
                        aria-labelledby="se-pick-l" aria-describedby="se-pick-h" data-test="editor-pick" @update:model-value="v => { if (v != null) pickId = v; }" @option-dblclick="next">
@@ -266,7 +268,7 @@ async function save() {
                 <p class="oui-meta">{{ t('ofd.notPicked') }}</p>
               </template>
               <div v-else class="oui-row se-ofd">
-                <OuiPresetMatch :name="ofdChosen?.name ?? null" :confident="true" :badge="ofdChosen ? t('ofd.badge') : undefined" :remembered="!!ofdChosen" :labels="ofdLabels"
+                <OuiPresetMatch :name="ofdChosen?.name ?? null" :confident="true" :remembered="!!ofdChosen" :labels="ofdLabels"
                                 :candidates="ofdList.map(c => ({ name: c.name }))" @pick="pickOfd" />
                 <OuiHint :label="t('ofd.title')" :text="t('ofd.credit')" data-test="ofd-credit" />
               </div>
@@ -324,8 +326,8 @@ async function save() {
             </template>
             <h3 v-if="matches.length" class="oui-label se-h oui-row">{{ t('match.title') }}<OuiHint :label="t('match.title')" :text="t('match.help')" /></h3>
             <OuiFormRow v-for="row in matches" :key="row.target" :label="row.label" data-test="editor-match">
-              <OuiPresetMatch :name="shownNames(row).get(row.name) ?? row.name" :confident="row.confident" :badge="matchBadge(row)" :remembered="row.source === 'remembered' || row.source === 'ofd'"
-                              :candidates="row.candidates.map(c => ({ name: shownNames(row).get(c.name) ?? c.name }))" :labels="matchLabels" :busy="editor.busy"
+              <OuiPresetMatch :name="row.name" :confident="row.confident" :remembered="row.source === 'remembered' || row.source === 'ofd'"
+                              :candidates="row.candidates.map(c => ({ name: c.name }))" :labels="matchLabels" :busy="editor.busy"
                               @pick="name => pickMatch(row, name)" /></OuiFormRow>
             <OuiFormRow v-if="showUseWith" :label="t('presets.useWith')" for="se-usewith">
               <MultiSelect v-model="useWith" input-id="se-usewith" :options="uw?.printers ?? []" option-label="label" option-value="target" display="chip"
@@ -367,10 +369,6 @@ async function save() {
 .se-sec { display: grid; border: 1px solid var(--oui-border); border-radius: var(--oui-radius); }
 .se-sec > * + * { border-top: 1px solid var(--oui-border); }
 .se-sec > datalist { display: none; }
-/* A candidate list is as wide as its row; a printer's row gives its preset the room, so its badge and Change stay beside the name. */
-.se-sec .oui-match { flex: 1 1 100%; }
-.se-sec .oui-match-id { flex-basis: 120px; }
-.se-sec [data-test="editor-match"] { grid-template-columns: minmax(120px, 1fr) minmax(0, 2.4fr); }
 .se-sec .oui-formrow-control > .p-multiselect { flex: 1 1 160px; min-width: 0; }
 .se-ofd { align-items: flex-start; flex-wrap: nowrap; width: 100%; }
 .se-tabs { justify-self: start; }

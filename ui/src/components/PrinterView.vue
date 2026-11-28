@@ -57,7 +57,9 @@ const how = computed(() => {
 </template>
 <style>
 /* min-width: a grid item is otherwise as wide as its widest header's unwrapped text (a long link error in the dock). */
-.pv-now { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(460px, 100%), 1fr)); align-items: stretch; gap: var(--oui-s3); min-width: 0; }
+/* Now: one column, two from 1160 px; panels of a row share its height, and an odd last one takes the whole row. */
+.pv-now { display: grid; grid-template-columns: minmax(0, 1fr); align-items: stretch; gap: var(--oui-s3); min-width: 0; }
+@container oui-page (min-width: 1160px) { .pv-now { grid-template-columns: repeat(2, minmax(0, 1fr)); } .pv-now > :last-child:nth-child(odd) { grid-column: 1 / -1; } }
 .pv-now:empty { display: none; }
 .pv-grid { columns: 1; column-gap: var(--oui-s3); min-width: 0; }
 .pv-grid > * { break-inside: avoid; margin-block-end: var(--oui-s3); }

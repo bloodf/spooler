@@ -72,7 +72,7 @@ if (ask) __t.handler({type: 'spool_detail', detail: {id: ask.id, sign: '€', gr
   prints: [96, 94.3, 31.5, 12.5, 125.7].map((g, i) => ({time: now - i * 4 * 86400 - 3600, name: ['Desk_Organiser_Plate_1', 'Headphone_Stand', 'Cable_Clip_x12', 'Benchy', 'Drawer_Divider_Set'][i], grams: g, cost: g * .02}))}});
 if (SCN.startsWith('stack')) { document.querySelector(SCN === 'stackcards' ? '.sc-card[data-stack]' : 'tr[data-stack]').click(); await settle(); }
 if (SCN === 'stackspool') { document.querySelector('[data-pick="1"]').click(); await settle(); }
-if (SCN === 'cardsclosed') { document.querySelector('[data-test="detail-close"]').click(); await settle(); }
+if (SCN === 'cardsclosed') { document.querySelector('[data-test="detail-close"]')?.click(); await settle(); }
 await sleep(500);
 `;
 // [scene, page mode, theme, language, width, height, zoom]: the reference sizes (1900x1000, 1280x720, 720 narrow) and the 380 px dock.

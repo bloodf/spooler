@@ -42,7 +42,7 @@ async function pick(root, label) {
 const sentOf = type => __t.sent.filter(m => m.type === type);
 const lastOf = type => [...__t.sent].reverse().find(m => m.type === type);
 const card = id => q('[data-spool="' + id + '"]');
-// Toasts (the shared host, bottom-left); one leaving stays in the DOM for its transition.
+// Toasts (the shared host, bottom-right); one leaving stays in the DOM for its transition.
 const liveToasts = () => qa('.oui-toast:not(.oui-toast-leave-active)');
 const toasts = () => liveToasts().map(text).join(' | ');
 const alerts = () => liveToasts().filter(x => x.getAttribute('role') === 'alert').map(text).join(' | ');
@@ -416,10 +416,21 @@ test('list: no toolbar over a list that is not there; the reason is a sentence; 
   await until(() => byTest('empty-error'), 'the read error');
   assert(!byTest('search') && !byTest('filters-toggle') && !byTest('view-cards'), 'no search, filters or views over the message');
   eq(text(q('.oui-empty-text .oui-meta', byTest('empty-error'))), 'Spoolman isn’t answering at http://spoolman:7912. Is it running?', 'the reason, as the plugin words it');
-  assert(!q('.oui-mono, .oui-error-detail', byTest('empty-error')), 'as text of the page, not as a line of code');
+  assert(!q('details', byTest('empty-error')), 'with nothing more to open: the plugin had words for it');
+  // An error the plugin has no words for: its sentence, and the text of the error closed behind Details.
+  await post({type: 'spools', ok: false, origin: 1, source: 'spoolman', error: 'Spooler couldn’t read the answer.', detail: 'JSONDecodeError: Expecting value: line 1 column 1 (char 0)', error_code: 'read_failed', peers: {u1control: false}});
+  const raw = q('details', byTest('empty-error'));
+  assert(raw && !raw.open && text(q('summary', raw)) === 'Details' && text(raw).includes('JSONDecodeError'), 'the raw error is behind a closed Details: ' + text(byTest('empty-error')));
+  eq(text(q('.oui-empty-text .oui-meta', byTest('empty-error'))), 'Spooler couldn’t read the answer.', 'and not in the sentence');
   await spools(SPOOLS);
   assert(byTest('search') && byTest('filters-toggle') && byTest('view-cards'), 'with a list, its toolbar');
   eq(text(byTest('source-state')), 'Updated just now', 'how fresh the list is');
+  await spools(SPOOLS, {profiles: {count: 0, error: 'RuntimeError: bundle refused'}});
+  const stale = byTest('presets-stale');
+  assert(text(q('strong', stale)) === 'OrcaSlicer presets not updated' && !q('details', stale).open && text(q('details', stale)).includes('bundle refused'), 'presets that could not be rebuilt: said once, the error behind Details');
+  assert(!text(q('.oui-toolbar')).includes('bundle refused'), 'and not in the toolbar');
+  await spools(SPOOLS);
+  assert(!byTest('presets-stale'), 'gone with the next good sync');
   assert(!text(q('.oui-appbar')).includes('7912') && byTest('source-chip').title === 'spoolman:7912', 'the address is configuration: the tooltip of the chip has it, the bar does not');
 `);
 test('list: the State column is one line (the level, one fact, then +n); the detail has every fact and Reorder', `
@@ -749,7 +760,7 @@ test('B-20: action errors stay until closed and are announced; successes clear',
   await sleep(5600);
   await until(() => !toasts().includes('Spool #1 updated'), 'success clears after 5 s');
 `, { slow: true });
-test('toasts: one stack bottom-left, each with a Close button', `
+test('toasts: one stack bottom-right, each with a Close button', `
   await spools(SPOOLS);
   await post({type: 'sent', ok: false, text: 'First failure'});
   await post({type: 'action_result', ok: true, text: 'Spool #2 updated'});
@@ -758,9 +769,10 @@ test('toasts: one stack bottom-left, each with a Close button', `
   assert(host.getAttribute('aria-label') === 'Messages', 'named region');
   const items = liveToasts();
   eq(items.length, 2, 'stacked: ' + toasts());
+  // The older toast slides up to make room (the host's move transition): measured once it has.
+  await until(() => items[0].getBoundingClientRect().bottom <= items[1].getBoundingClientRect().top + 1, 'newest at the bottom');
   const r = items[1].getBoundingClientRect();
-  assert(r.left <= 24 && innerHeight - r.bottom <= 24, 'bottom-left: ' + r.left + ',' + (innerHeight - r.bottom));
-  assert(items[0].getBoundingClientRect().top < r.top, 'newest at the bottom');
+  assert(innerWidth - r.right <= 24 && innerHeight - r.bottom <= 24, 'bottom-right, where the page has no primary actions: ' + (innerWidth - r.right) + ',' + (innerHeight - r.bottom));
   assert(items.every(x => btn('Close', x)), 'every toast has Close');
   await click(btn('Close', items[0]));
   await until(() => liveToasts().length === 1 && !toasts().includes('First failure'), 'closed one leaves');
@@ -845,9 +857,13 @@ test('slot card shows the spool details and says it was linked by U1 Control', `
   await tab('printer');
   await post({type: 'live', live: {...LIVE, links: {'auto-u1': 'live'}}});
   const c = q('.tc');
-  for (const s of ['Acme', 'PLA', '980 g of 1,000 g left', 'Spool #2', 'Shelf B', 'linked by U1 Control', 'Acme PLA Black'])
+  for (const s of ['Acme', 'PLA', '980 g of 1,000 g left', 'Spool #2', 'Shelf B', 'linked by U1 Control'])
     assert(text(c).includes(s), 'slot card has ' + s + ': ' + text(c));
-  assert(!text(c).includes('@U1') && !text(c).includes('_local') && !c.getAttribute('title').includes('@U1'), 'the preset by its name, without the printer part or the folder Spooler keeps it in');
+  assert(c.getAttribute('title').includes('OrcaSlicer preset: Acme PLA Black') && !/@U1|_local/.test(c.getAttribute('title') + text(c)), 'the preset by its name, without the printer part or the folder Spooler keeps it in');
+  assert(!q('[data-test="slot-preset"]', c), 'the preset Spooler made of this very filament repeats it: no line of its own');
+  await post({type: 'live', live: {...LIVE, links: {'auto-u1': 'live'}, printers: [{...LIVE.printers[0], units: [{id: 0, kind: 'ams', trays: [{...TRAY, profile: 'My tuned PLA @U1'}]}]}]}});
+  eq(text(q('[data-test="slot-preset"]', q('.tc'))), 'My tuned PLA', 'another preset is named on the card');
+  await post({type: 'live', live: {...LIVE, links: {'auto-u1': 'live'}}});
   assert(!text(c).includes('#111111'), 'no colour code unless its Display switch is on');
   assert(c.getAttribute('title').includes('Spool linked by U1 Control'), 'tooltip names U1 Control (X05)');
   eq(qa('[data-source]', c).map(e => [e.dataset.source, text(e)]), [['spoolman', '980 g of 1,000 g left'], ['printer', 'printer reports 98%']], 'one amount, from Spoolman, with what the printer reports as a caption');
@@ -863,19 +879,23 @@ test('slot spools: the real amount; loaded with no amount the full reel and the 
   await post({type: 'live', live: {...LIVE, links: {'auto-u1': 'live'}, printers: [{...LIVE.printers[0], units: [{id: 0, kind: 'ams', trays}]}]}});
   await until(() => qa('.tc').length === 3, 'three slot cards');
   const drawn = qa('.tc .oui-spool').map(s => [s.dataset.level, s.hasAttribute('data-unknown'), s.querySelector('.oui-spool-unknown')?.textContent ?? null]);
-  eq(drawn, [['5', false, null], ['1', true, '?'], ['8', false, null]], 'Spoolman 400 of 1000 g; loaded, amount unknown; empty');
+  eq(drawn, [['5', false, null], ['1', true, '?']], 'Spoolman 400 of 1000 g; loaded, amount unknown');
+  const none = qa('.tc')[2];
+  assert(!q('.oui-spool', none) && text(none).includes('Empty') && none.getBoundingClientRect().height < qa('.tc')[0].getBoundingClientRect().height / 2, 'an empty slot is one light row, with no drawn spool');
 `);
 test('F11: assign and picker are keyboard controls; focus returns to the slot', `
-  await spools([{id: 7, remaining_weight: 100, filament: {id: 1, name: 'PLA Black'}}], {printers: [{id: 'p1', name: 'P', units: [{kind: 'ams', slots: [null, null, null, null]}]}]});
+  await spools([{id: 7, remaining_weight: 100, filament: {id: 1, name: 'PLA Black', color_hex: '111111'}}], {printers: [{id: 'p1', name: 'P', units: [{kind: 'ams', slots: [null, null, null, null]}]}]});
   await tab('printer');
   const a = q('[data-focus-key="assign:p1:0:2"]');
   eq(a.getAttribute('aria-label'), 'Assign a spool to slot 3 of P', 'named control');
   a.focus(); await press('Enter');
   await until(() => document.activeElement && document.activeElement.matches('[data-spick="search"]'), 'search focused');
   eq(text(q('[data-focus-key="assign:p1:0:2"]')), 'Cancel', 'the button that opened the picker now closes it, and says so');
-  eq(text(byTest('picker-note')), 'Spools already in a slot are not listed.', 'the note is a line under the swatches');
-  const note = byTest('picker-note').getBoundingClientRect(), box = q('[data-spick="search"]').getBoundingClientRect();
-  assert(!q('.oui-hint', byTest('picker')) && note.top >= box.bottom, 'nothing sits over the search box');
+  const hint = q('.oui-spick-hint', byTest('picker'));
+  eq(text(hint), 'Spools already in a slot are not listed.', 'the note is a line under the swatches');
+  assert(!q('.oui-hint', byTest('picker')) && hint.getBoundingClientRect().top >= q('[data-spick="search"]').getBoundingClientRect().bottom, 'nothing sits over the search box');
+  eq(text(q('[data-colour] .oui-spick-name', byTest('picker'))), 'Black', 'a swatch is named by its colour, in words');
+  assert(!/#[0-9a-f]{6}/i.test(q('[data-colour]', byTest('picker')).title), 'never by a colour code: ' + q('[data-colour]', byTest('picker')).title);
   await press('ArrowDown');
   assert(document.activeElement.matches('[data-colour]'), 'Down moves to the colours');
   await press('Escape');
@@ -888,18 +908,19 @@ test('F11: assign and picker are keyboard controls; focus returns to the slot', 
   await until(() => document.activeElement === q('[data-focus-key="clear:p1:0:2"]'), 'focus on the slot\\'s remove button');
 `);
 test('picker search: words in any order, accents ignored, an id is exact', `
-  await spools([{id: 7, remaining_weight: 100, filament: {id: 1, name: 'Preto Fosco', vendor: {name: 'Polymaker'}}},
-    {id: 70, remaining_weight: 100, filament: {id: 2, name: 'Café Brown', vendor: {name: 'Acme'}}}],
+  await spools([{id: 7, remaining_weight: 100, filament: {id: 1, name: 'Preto Fosco', color_hex: '111111', vendor: {name: 'Polymaker'}}},
+    {id: 70, remaining_weight: 100, filament: {id: 2, name: 'Café Brown', color_hex: '8d5a3b', vendor: {name: 'Acme'}}}],
     {printers: [{id: 'p1', name: 'P', units: [{kind: 'ams', slots: [null, null, null, null]}]}]});
   await tab('printer');
   q('[data-focus-key="assign:p1:0:2"]').focus(); await press('Enter');
   await until(() => document.activeElement && document.activeElement.matches('[data-spick="search"]'), 'search focused');
-  // Neither has a colour: one swatch, named after the fullest spool it holds.
+  // One swatch per colour, named by the colour in words: Preto Fosco is the black one, Café Brown the brown one.
+  eq(swatchNames(), ['Black', 'Brown'], 'both, before a search');
   const typeIn = async v => { const i = q('[data-spick="search"]'); i.value = v; i.dispatchEvent(new Event('input', {bubbles: true})); await new Promise(r => setTimeout(r, 50)); return swatchNames(); };
-  eq(await typeIn('polymaker preto'), ['Preto Fosco'], 'vendor and name, any order');
-  eq(await typeIn('cafe'), ['Café Brown'], 'accents');
-  eq(await typeIn('7'), ['Preto Fosco'], 'an id is exact: not 70');
-  eq(await typeIn('#70'), ['Café Brown'], '#id');
+  eq(await typeIn('polymaker preto'), ['Black'], 'vendor and name, any order');
+  eq(await typeIn('cafe'), ['Brown'], 'accents');
+  eq(await typeIn('7'), ['Black'], 'an id is exact: not 70');
+  eq(await typeIn('#70'), ['Brown'], '#id');
 `);
 test('F12: age alone does not redraw a slot; going stale is shown', `
   await spools(SPOOLS, {printers: [{id: 'p', name: 'X1', auto: true, ip: '10.0.0.9', units: []}], live_ok: true});
@@ -1090,9 +1111,10 @@ test('assign spool: a Kobra ACE slot and a U1 toolhead take a spool from a searc
   await click(qa('[data-act="bind"]', k)[1]);
   const picker = q('[data-test="picker"]', k);
   eq(qa('[data-colour]', picker).length, 1, 'colour first: both spools are Black, one swatch');
-  assert(!q('.oui-spool', picker) && text(q('[data-colour]', picker)) === '2', 'no spool drawn, the count on the swatch: ' + text(picker));
+  assert(!q('.oui-spool', picker) && text(q('[data-colour]', picker)) === '2Black', 'no spool drawn; the count and the colour, in words, on the swatch: ' + text(picker));
+  eq(q('[data-colour]', picker).title, 'Black · Spools: 2', 'its tooltip says the same, with no colour code');
   await type(q('[data-spick="search"]', k), 'Shelf B');
-  eq(q('[data-colour]', picker).title, 'Black · #111111 · Spools: 1', 'search narrows the colour to its spools');
+  eq(q('[data-colour]', picker).title, 'Black', 'search narrows the colour to its spools');
   await type(q('[data-spick="search"]', k), '');
   await click(q('[data-colour]', picker));
   await until(() => qa('.oui-spick-list [data-spool]').length === 2, 'several spools of that colour: the dialog lists them');
@@ -1447,10 +1469,11 @@ test('settings: one switch per Display option, drying table, save waits for a pa
   await click(byTest('test'));
   eq(lastOf('test'), {type: 'test', source: 'spoolman', url: 'http://spoolman:7912', view: 'settings'}, 'test tagged for the Settings view');
   await post({type: 'test_result', source: 'spoolman', ok: true, url: 'http://spoolman:7912', version: '0.22', view: 'settings'});
-  assert(text(byTest('conn-status')).includes('Spoolman v0.22') && !byTest('save').disabled, 'tested: save on');
+  assert(text(byTest('conn-status')).includes('Spoolman v0.22') && byTest('save').disabled, 'tested, and nothing changed yet: nothing to save');
   await type(q('[aria-label="Material to add"]'), ' nylon  cf');
   await press('Enter');
   assert(q('#dry-NYLON\\\\ CF'), 'material normalised');
+  assert(!byTest('save').disabled, 'a change, and a tested source: save on');
   await click(q('#d-diameter'));
   assert(!q('#auto-keep').checked, 'automatic Keep Slots Synced is off by default');
   await click(q('#auto-keep'));
@@ -1534,8 +1557,9 @@ test('requirements: one block, the source row says why and how to install it; Ch
   assert(link && link.href === 'https://github.com/Donkie/Spoolman', 'install link');
   await click(link);
   eq(sentOf('spoolman_help').length, 1, 'install guide opened by the plugin');
-  await click(btn('Check again', reqRow()));
-  eq(sentOf('requirements').length, 1, 'check again asked');
+  assert(!btn('Check again', reqRow()), 'the row has no button of its own');
+  await click(btn('Check again', sec));
+  eq(sentOf('requirements').length, 1, 'check again, once for the list, asked');
   eq(reqRow().dataset.status, 'checking', 'checking');
   await post({type: 'test_result', source: 'spoolman', ok: true, url: 'http://spoolman:7912', version: '0.22',
     requirements: [{id: 'spoolman', status: 'ok', details: '0.22'}]});
@@ -1646,6 +1670,13 @@ test('editor: add a spool of an existing filament, with typed extra fields and a
   eq(qa('[data-test="editor-pick"] [role=option]').map(x => vis(x)), ['Black Acme · PLA', 'Blue Acme · PETG'], 'the list is the step: every filament, by name, with its manufacturer and material');
   assert(!byTest('editor-preview'), 'and no preview of a spool that is not chosen yet');
   assert(document.activeElement.matches('[data-test="editor-pick"] input'), 'the keyboard starts in the search, not on Close');
+  // The keyboard alone: type to search, Down to the row, Enter picks it and goes on.
+  await type(q('[data-test="editor-pick"] input'), 'blu');
+  eq(qa('[data-test="editor-pick"] [data-label]').map(x => x.dataset.label), ['Acme · Blue · PETG'], 'typing searches');
+  await press('ArrowDown'); await press('Enter');
+  assert(text(dialogEl()).includes('Step 2 of 2'), 'Enter picks the row and goes on');
+  eq(text(byTest('preview-name')), 'Blue', 'with that filament');
+  await click(byTest('editor-back'));
   await pickFilament('Acme · Black · PLA');
   await click(byTest('editor-next'));
   assert(text(dialogEl()).includes('Step 2 of 2') && !byTest('editor-filament'), 'step 2: the spool');
@@ -1905,8 +1936,9 @@ test('editor: Based on shows each printer\'s preset by its name, with no score o
   await edTab('presets');
   const mbox = byTest('editor-match');
   eq(vis(mbox), 'Snapmaker U1 Generic PLA Change', 'the printer, the preset by its name and Change: nothing else');
+  assert(!q('.oui-match-unsure', mbox), 'a sure pick has no mark');
   const inner = () => text(byTest('editor-presets'));
-  for (const leak of ['Score', 'material PLA', 'Generic preset', 'made for this printer', '@U1', 'not on the spool', 'Picked by hand', 'untuned'])
+  for (const leak of ['Score', 'material PLA', 'Generic preset', 'made for this printer', '@U1', 'not on the spool', 'Picked by hand', 'Your choice', 'untuned'])
     assert(!inner().includes(leak), 'none of the reasons, scores or raw names of the plugin: ' + leak + ' in ' + inner());
   await click(mbox.querySelector('.oui-match-change'));
   await until(() => mbox.querySelectorAll('.oui-match-option').length === 2, 'candidates listed, no Automatic while not picked by hand');
@@ -1917,9 +1949,13 @@ test('editor: Based on shows each printer\'s preset by its name, with no score o
   eq([picked.action, picked.target, picked.name, picked.filament], ['match_parent', 'Snapmaker U1 (0.4 nozzle)', 'Generic PLA Silk @U1', RAW1.filament.id], 'remembers it at once');
   await post({type: 'action_result', action: 'match_parent', ok: true, text: '', ref: editorRef(),
               match: [{...match, name: 'Generic PLA Silk @U1', source: 'remembered', score: 5, reasons: choices[1].reasons}]});
-  await until(() => text(byTest('editor-match')).includes('Your choice'), 'the new pick, marked');
-  eq(vis(byTest('editor-match')), 'Snapmaker U1 Generic PLA Silk Your choice Change', 'as the choice of the user, with no score');
+  await until(() => vis(byTest('editor-match')) === 'Snapmaker U1 Generic PLA Silk Change', 'the new pick, by its name, with no score and no tag saying where it came from: ' + vis(byTest('editor-match')));
   assert(dialogOpen(), 'the editor stays open');
+  await post({type: 'action_result', action: 'match_parent', ok: true, text: '', ref: editorRef(), match: [{...match, confident: false}]});
+  await until(() => q('.oui-match-unsure', byTest('editor-match')), 'a pick the plugin was not sure of has a small mark');
+  eq(q('.oui-match-unsure', byTest('editor-match')).title, 'Another preset is a close match. Worth a look.', 'which says why, and nothing about scores');
+  await post({type: 'action_result', action: 'match_parent', ok: true, text: '', ref: editorRef(),
+              match: [{...match, name: 'Generic PLA Silk @U1', source: 'remembered', score: 5, reasons: choices[1].reasons}]});
   await click(byTest('editor-match').querySelector('.oui-match-change'));
   await until(() => text(byTest('editor-match')).includes('Automatic'), 'Automatic offered for a pick made by hand');
 `);
@@ -1977,7 +2013,7 @@ test('editor: Edit Spool never looks up the Open Filament Database; an OFD pick 
   await post({...editorData(RAW1), editor: {...editorData(RAW1).editor, preset_match: [base], ofd_consent: true}});
   await until(() => byTest('editor-match'), 'the row');
   await edTab('presets');
-  assert(text(byTest('editor-match')).includes('Community preset') && text(byTest('editor-match')).includes('Polymaker Dual') && !text(byTest('editor-match')).includes('untuned'), 'a preset picked from OFD shows as such');
+  eq(vis(byTest('editor-match')), 'Snapmaker U1 Polymaker Dual Panchroma Matte PLA (OFD) Change', 'a preset picked from OFD shows by its name, with no tag');
   assert(!byTest('editor-ofd') && !byTest('ofd-lookup'), 'no lookup when editing');
   await click(q('.oui-match-change', byTest('editor-match')));
   await until(() => qa('.oui-match-option', byTest('editor-match')).length === 2, 'Automatic and the OrcaSlicer candidate');
@@ -2009,7 +2045,7 @@ test('editor: Add Spool looks up the Open Filament Database only after the click
   eq(qa('.oui-match-option', byTest('editor-ofd')).map(text), ['Acme Matte PLA (OFD)', 'Acme PLA (OFD)'], 'a plain list of names');
   for (const leak of ['Score', 'untuned', 'material PLA', 'manufacturer Acme', 'puts its values']) assert(!text(byTest('editor-ofd')).includes(leak), 'no score, reasons or source sentence: ' + leak);
   await click(qa('.oui-match-option', byTest('editor-ofd')).find(b => text(b).includes('Acme Matte PLA')));
-  assert(text(byTest('editor-ofd')).includes('Acme Matte PLA (OFD)') && text(byTest('editor-ofd')).includes('Community preset'), 'the pick shows');
+  assert(text(byTest('editor-ofd')).includes('Acme Matte PLA (OFD)') && !text(byTest('editor-ofd')).includes('Spooler chooses automatically'), 'the pick shows');
   await click(byTest('editor-save'));
   eq([lastOf('spool_action').action, lastOf('spool_action').filament_id, lastOf('spool_action').ofd], ['create', 5, 'ee9f'], 'the create carries the OFD id');
   await post({type: 'action_result', action: 'create', ok: true, text: 'Added spool #44.', ref: editorRef()});

@@ -175,10 +175,9 @@ const headMeta = computed(() => {
     low: stock.filter(s => lowLevel(s.remaining_weight, m.low)).length };
 });
 const syncTitle = computed(() => (m.profiles.count && !m.profiles.error ? `${t('list.syncHelp')} (${tn('list.presets', m.profiles.count)})` : t('list.syncHelp')));
-// The toolbar's count, only while a search or filter narrows the list (the header has the total), and why the presets
-// are out of date; then the list state: first use, no address, read error, empty, filters (S01/S02).
-const countLine = computed(() => [filtered.value.length !== m.spools.length ? tn('list.count', m.spools.length, { shown: fmt.number(filtered.value.length), n: fmt.number(m.spools.length) }) : '',
-  m.profiles.error ? t('list.presetsFailed', { error: m.profiles.error }) : ''].filter(Boolean).join(' · '));
+// The toolbar's count, only while a search or filter narrows the list (the header has the total);
+// then the list state: first use, no address, read error, empty, filters (S01/S02).
+const countLine = computed(() => (filtered.value.length !== m.spools.length ? tn('list.count', m.spools.length, { shown: fmt.number(filtered.value.length), n: fmt.number(m.spools.length) }) : ''));
 const listState = computed(() => {
   if (!m.received) return 'loading';
   if (m.errorCode === 'no_url') return 'no_url';
@@ -202,11 +201,14 @@ const setArchived = (on: boolean) => bridge.postMain({ type: 'spool_action', act
         <Button v-if="m.source === 'spoolman'" :label="t('editor.add')" :disabled="!!sourceOff" data-test="add-spool" @click="openEditor(null)"><template #icon><OuiIcon :icon="plus" :size="14" /></template></Button>
       </template>
     </OuiPageHeader>
-    <OuiBanner :show="!!staleAt" tone="warn" :title="t('list.readFailed.title')" data-test="stale"
+    <OuiBanner :show="!!staleAt" tone="warn" :title="t('list.readFailed.title')" :details="m.loadDetail || null" :details-label="t('common.details')" data-test="stale"
                dismissible :dismiss-key="`stale:${m.source}:${m.loadError}`" :close-label="t('common.close')">
       <span class="sp-hint-p">{{ m.loadError }}</span><span class="sp-hint-p">{{ t('list.stale', { time: staleAt }) }}</span>
       <template #actions><Button severity="secondary" size="small" :label="t('common.retry')" @click="refresh"><template #icon><OuiIcon :icon="refreshIcon" :size="14" /></template></Button></template>
     </OuiBanner>
+    <!-- The presets could not be rebuilt: said once, with the error's own text behind Details. -->
+    <OuiBanner :show="!!m.profiles.error" tone="warn" :title="t('list.presetsStale')" :details="m.profiles.error || null" :details-label="t('common.details')" data-test="presets-stale"
+               dismissible :dismiss-key="`presets:${m.profiles.error}`" :close-label="t('common.close')" />
     <PlatePanel v-if="!m.showPrinterTab" />
 
     <div class="oui-split sp-grid" :data-detail="!!selected || !!stackSpools || undefined">
@@ -221,7 +223,7 @@ const setArchived = (on: boolean) => bridge.postMain({ type: 'spool_action', act
           </Select>
           <Button severity="secondary" text size="small" :label="activeFilters ? t('filters.toggleN', { n: activeFilters }) : t('filters.toggle')" :aria-expanded="filtersOpen" aria-controls="sv-panel"
                   data-test="filters-toggle" @click="filtersOpen = !filtersOpen"><template #icon><OuiIcon :icon="filter" :size="14" /></template></Button>
-          <span class="oui-toolbar-summary oui-meta oui-num" :class="{ 'sv-bad': !!m.profiles.error }" aria-live="polite" data-test="count">{{ countLine }}</span>
+          <span class="oui-toolbar-summary oui-meta oui-num" aria-live="polite" data-test="count">{{ countLine }}</span>
           <template #end>
             <span class="oui-row sv-views" role="group" :aria-label="t('list.view')">
               <Button v-for="[v, icon] in VIEWS" :key="v" severity="secondary" :text="view !== v" size="small" :aria-label="t(`list.${v}`)" :title="t(`list.${v}`)" :aria-pressed="view === v"
@@ -248,7 +250,7 @@ const setArchived = (on: boolean) => bridge.postMain({ type: 'spool_action', act
           <OuiEmpty v-if="listState === 'loading'" state="loading" :title="t('list.loading')" role="status" />
           <OuiEmpty v-else-if="listState === 'no_url'" :image="shelf" :title="t('list.noUrl.title')" :text="t('list.noUrl.body')" data-test="empty-no-url">
             <template #actions><Button :label="t('nav.openSettings')" @click="openSettings('s-src')"><template #icon><OuiIcon :icon="settings" :size="14" /></template></Button></template></OuiEmpty>
-          <OuiEmpty v-else-if="listState === 'error'" state="error" :title="t('list.readFailed.title')" :text="m.loadError" data-test="empty-error">
+          <OuiEmpty v-else-if="listState === 'error'" state="error" :title="t('list.readFailed.title')" :text="m.loadError" :details="m.loadDetail || null" :details-label="t('common.details')" data-test="empty-error">
             <template #actions><Button severity="secondary" :label="t('common.retry')" @click="refresh"><template #icon><OuiIcon :icon="refreshIcon" :size="14" /></template></Button>
               <Button severity="secondary" :label="t('nav.openSettings')" @click="openSettings('s-src')" /></template></OuiEmpty>
           <OuiEmpty v-else-if="listState === 'empty'" :image="shelf" :title="t('list.empty.title')" :text="m.source === 'bambu' ? t('list.empty.bambu') : t('list.empty.body')" data-test="empty-none">
@@ -292,6 +294,5 @@ const setArchived = (on: boolean) => bridge.postMain({ type: 'spool_action', act
 .sv-panel { border-top: 1px solid var(--oui-border); }
 .sv-copt { display: inline-flex; align-items: center; gap: var(--oui-s2); width: 100%; }
 .sv-n { margin-inline-start: auto; padding-inline-start: var(--oui-s3); }
-.sv-bad { color: var(--oui-danger); }
 .sv-match { width: 36px; height: var(--oui-control-sm); padding: 0; border: 1px solid var(--oui-control-border); border-radius: var(--oui-radius); background: none; }
 </style>
