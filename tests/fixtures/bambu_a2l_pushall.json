@@ -1,0 +1,42 @@
+{
+  "print": {
+    "command": "push_status",
+    "sequence_id": "0",
+    "msg": 0,
+    "gcode_state": "IDLE",
+    "mc_percent": 0,
+    "mc_remaining_time": 0,
+    "subtask_name": "",
+    "gcode_file": "",
+    "lights_report": [{"node": "chamber_light", "mode": "on"}],
+    "nozzle_diameter": "0.4",
+    "nozzle_temper": 24.0,
+    "bed_temper": 23.0,
+    "vir_slot": [
+      {
+        "id": "254",
+        "tag_uid": "0000000000000000",
+        "tray_id_name": "",
+        "tray_info_idx": "GFL99",
+        "tray_type": "PLA",
+        "tray_sub_brands": "",
+        "tray_color": "F2754EFF",
+        "tray_weight": "0",
+        "tray_diameter": "1.75",
+        "tray_temp": "0",
+        "tray_time": "0",
+        "bed_temp_type": "0",
+        "bed_temp": "0",
+        "nozzle_temp_max": "220",
+        "nozzle_temp_min": "190",
+        "remain": 0,
+        "k": 0.02,
+        "n": 1,
+        "cali_idx": -1,
+        "tray_uuid": "00000000000000000000000000000000",
+        "ctype": 0,
+        "cols": ["F2754EFF"]
+      }
+    ]
+  }
+}

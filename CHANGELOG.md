@@ -10,6 +10,7 @@ Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); 
 
 ### Fixed
 - A Klipper printer whose Moonraker has its Spoolman integration set up but disconnected, or that answered with a server error or not at all, could have its print offered for booking here too, and Moonraker books it again once Spoolman is back (#134). A set-up integration now always books its own prints, connected or not; only a Moonraker without it (no `/server/spoolman` endpoint) lets Spooler book, and an unclear answer keeps the last one, or books nothing.
+- A Bambu printer without an AMS, such as the A2L, stayed on "Waiting for the printer to report its slots…" with Live Link on (#133). Newer Bambu firmware reports the external spool in `vir_slot` instead of `vt_tray`; Spooler now reads both, so the external spool shows as one slot and its prints can be booked. On a dual-nozzle printer the second holder (id 255) shows only when the first is not reported.
 
 ## [0.36.0] - 2026-11-28
 
