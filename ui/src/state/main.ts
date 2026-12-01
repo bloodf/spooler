@@ -244,7 +244,7 @@ function onMessage(d: any): void {
       if (d.confirm) { quiet('moon:' + d.id); listeners.moonConfirm.forEach(h => h(d)); break; }
       settle('moon:' + d.id, !!d.ok, d.text || '');
       break;
-    case 'sent': settle('send', !!d.ok, d.text || ''); break;
+    case 'sent': settle('send', !!d.ok, d.text || ''); if (d.ok) listeners.actionOk.forEach(h => h()); break;  // the detail asks again what is left to send
     case 'live': {
       // Spooler changed the saved printers itself (a slice filled the toolheads): take them, or the next edit saves over it.
       if (typeof d.printers_rev === 'number' && d.printers_rev !== m.printersRev) { m.printersRev = d.printers_rev; if (Array.isArray(d.printers)) m.cfg = d.printers; }

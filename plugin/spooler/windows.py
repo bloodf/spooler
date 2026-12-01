@@ -261,7 +261,8 @@ class SpoolerWindow(orca.script.ScriptPluginCapabilityBase):
         elif msg_type == "stats_export":
             _filament_profiles.spawn(lambda: self._post({"type": "stats_export", **_stats.export_history(data.get("period"))}), name="spooler-export")
         elif msg_type == "spool_detail":
-            _filament_profiles.spawn(lambda: self._post({"type": "spool_detail", "detail": _stats.spool_detail(data.get("id"))}), name="spooler-detail")
+            send = _spoolman_sync.sendable(data.get("id"))  # on the UI thread, where the presets are read
+            _filament_profiles.spawn(lambda: self._post({"type": "spool_detail", "detail": _stats.spool_detail(data.get("id"), send)}), name="spooler-detail")
         elif msg_type == "send":
             _spoolman_sync.start_send(self._post, chosen=data)
         elif msg_type in ("calibration_save", "calibration_skip"):
@@ -480,7 +481,8 @@ if _core._PAGES:
                 elif msg_type == "stats_export":
                     _filament_profiles.spawn(lambda: self.post_message({"type": "stats_export", **_stats.export_history(data.get("period"))}))
                 elif msg_type == "spool_detail":
-                    _filament_profiles.spawn(lambda: self.post_message({"type": "spool_detail", "detail": _stats.spool_detail(data.get("id"))}))
+                    send = _spoolman_sync.sendable(data.get("id"))  # on the UI thread, where the presets are read
+                    _filament_profiles.spawn(lambda: self.post_message({"type": "spool_detail", "detail": _stats.spool_detail(data.get("id"), send)}))
                 elif msg_type == "plate_recheck":
                     _filament_profiles.spawn(_plate_check.recheck)
                 elif msg_type == "plate_dismiss":

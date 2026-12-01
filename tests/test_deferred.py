@@ -169,6 +169,7 @@ class LegacyWindowAfterCloseTest(unittest.TestCase):
 
     def test_every_reply_survives_a_closed_window(self):
         with mock.patch.object(sp, "stats_data", return_value={}), mock.patch.object(sp, "spool_detail", return_value={}), \
+                mock.patch.object(sp, "sendable", return_value=None), \
                 mock.patch.object(sp, "export_history", return_value={"ok": True}), \
                 mock.patch.object(sp, "live_message", return_value={"type": "live"}), \
                 mock.patch.object(sp, "start_send") as send, mock.patch.object(sp, "start_preset_sync"), \

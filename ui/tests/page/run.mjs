@@ -831,6 +831,19 @@ test('S03: Send acts on the preset picked in the spool detail, and explains itse
   await post({type: 'spool_detail', detail: {id: 1, sign: '£', grams: 0, cost: null, rate: null, weeks: null, prints: [], presets: []}});
   await until(() => byTest('no-presets'), 'no preset yet: says how to get one');
   assert(!byTest('send'), 'nothing to send');
+  // The plugin says which presets have something to send: only those are offered, and with none the block is gone.
+  await post({type: 'spool_detail', detail: {id: 1, sign: '£', grams: 0, cost: null, rate: null, weeks: null, prints: [],
+    presets: [{name: '_local/spooler/PLA #1 @Snapmaker U1', label: 'Snapmaker U1', linked: false, send: false},
+              {name: '_local/spooler/PLA #1 @Sovol SV06', label: 'Sovol SV06', linked: false, send: true}]}});
+  await until(() => byTest('send'), 'Send shown for the preset with edits');
+  eq(text(q('.p-select-label', byTest('preset-pick'))), 'Sovol SV06', 'only the preset with something to send is offered');
+  await post({type: 'spool_detail', detail: {id: 1, sign: '£', grams: 0, cost: null, rate: null, weeks: null, prints: [],
+    presets: [{name: '_local/spooler/PLA #1 @Snapmaker U1', label: 'Snapmaker U1', linked: false, send: false}]}});
+  await until(() => !byTest('detail-preset'), 'nothing to send: no Send block');
+  assert(!byTest('no-presets'), 'and no "no presets" note: the spool has one');
+  const asked = sentOf('spool_detail').length;
+  await post({type: 'sent', ok: true, text: 'Sent.'});
+  await until(() => sentOf('spool_detail').length > asked, 'after a send the detail asks again what is left to send');
 `);
 test('X01/X05: with U1 Control running, each tab says where the U1 lives and why two tabs', `
   await spools(SPOOLS, {peers: {u1control: true}});

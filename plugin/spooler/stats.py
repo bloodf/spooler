@@ -187,8 +187,9 @@ def weekly_rates(hist: list[dict], now: float) -> dict:
     return rate
 
 
-def spool_detail(spool_id: object) -> dict:
-    """Prints that used one spool, what they booked, the weekly rate and the weeks left."""
+def spool_detail(spool_id: object, send: set | None = None) -> dict:
+    """Prints that used one spool, what they booked, the weekly rate and the weeks left, and its presets, each
+    with whether Send to Spoolman has something to send for it (send, from sendable(); None: unknown, so yes)."""
     try:
         sid = int(spool_id)
     except (TypeError, ValueError):
@@ -206,7 +207,7 @@ def spool_detail(spool_id: object) -> dict:
     rate = weekly_rates(hist, time.time()).get(sid)
     left = next((sp.get("remaining_weight") for sp in (_plate_check.plate_spools(url) if url else None) or [] if sp.get("id") == sid), None)
     weeks = left / rate if rate and isinstance(left, (int, float)) else None
-    presets = [{k: v for k, v in p.items() if k != "where"}
+    presets = [{**{k: v for k, v in p.items() if k != "where"}, "send": send is None or p["name"] in send}
                for p in _spoolman_sync.spool_presets(_moonraker._spool_by_id(sid, _core._spool_cache.get("spools") or []))]
     return {"id": sid, "prints": prints, "grams": round(sum(p["grams"] for p in prints), 1), "presets": presets,
             "cost": round(sum(costs), 2) if costs else None, "rate": round(rate, 1) if rate else None,
