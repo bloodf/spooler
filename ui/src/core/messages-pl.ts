@@ -168,7 +168,7 @@ export const pl: Record<MessageKey, string> = {
   'printer.ace': 'ACE', 'printer.holder': 'Uchwyt na szpule',
   'printer.ams': 'AMS', 'printer.ht': 'AMS HT', 'printer.external': 'Szpula zewnętrzna', 'printer.externalShort': 'Zewnętrzna',
   'printer.toolheads': 'Głowice', 'printer.slotOf': '{unit}, slot {n}', 'printer.slotN': 'slot {n}', 'printer.theExternal': 'szpula zewnętrzna',
-  'printer.defaultName': 'Drukarka', 'printer.defaultNameN': 'Drukarka {n}', 'printer.nameLabel': 'Nazwa drukarki', 'printer.rename': 'Zmień nazwę: {name}',
+  'printer.defaultName': 'Drukarka', 'printer.defaultNameN': 'Drukarka {n}', 'printer.nameLabel': 'Nazwa drukarki', 'printer.rename': 'Zmień nazwę: {name}', 'printer.nameFromPreset': 'Zostaw puste, aby użyć nazwy profilu: {name}',
   'printer.assigned': 'Przypisane sloty: {used} z {total}', 'printer.addUnit': 'Na początek dodaj AMS albo szpulę zewnętrzną',
   'printer.addAms': '+ AMS', 'printer.addHt': '+ AMS HT', 'printer.addExt': '+ Szpula zewnętrzna', 'printer.remove': 'Usuń drukarkę',
   'printer.removeUnit': 'Usuń {unit}', 'printer.clearSlot': 'Usuń szpulę ze slotu {n}', 'printer.notFound': 'Nie znaleziono szpuli',

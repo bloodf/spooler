@@ -148,7 +148,7 @@ export const zhCN: Record<MessageKey, string> = {
   'printer.ace': 'ACE', 'printer.holder': '料盘架',
   'printer.ams': 'AMS', 'printer.ht': 'AMS HT', 'printer.external': '外置料盘', 'printer.externalShort': '外置', 'printer.toolheads': '工具头',
   'printer.slotOf': '{unit} 槽位 {n}', 'printer.slotN': '槽位 {n}', 'printer.theExternal': '外置料盘',
-  'printer.defaultName': '打印机', 'printer.defaultNameN': '打印机 {n}', 'printer.nameLabel': '打印机名称', 'printer.rename': '重命名 {name}',
+  'printer.defaultName': '打印机', 'printer.defaultNameN': '打印机 {n}', 'printer.nameLabel': '打印机名称', 'printer.rename': '重命名 {name}', 'printer.nameFromPreset': '留空则使用预设名称：{name}',
   'printer.assigned': '已分配 {used}/{total} 个槽位', 'printer.addUnit': '先添加一个 AMS 或外置料盘',
   'printer.addAms': '+ AMS', 'printer.addHt': '+ AMS HT', 'printer.addExt': '+ 外置料盘', 'printer.remove': '移除打印机',
   'printer.removeUnit': '移除 {unit}', 'printer.clearSlot': '从槽位 {n} 移除料盘', 'printer.notFound': '未找到料盘',
