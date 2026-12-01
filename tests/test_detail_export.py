@@ -103,3 +103,42 @@ class TotalsTest(StatsBase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SendableTest(unittest.TestCase):
+    """The detail's Send to Spoolman block lists only presets with something to send; the presets are read again first."""
+
+    PRESETS = [{"name": "_local/spooler/A @U1", "label": "U1", "linked": False, "where": (1, "U1")},
+               {"name": "_local/spooler/A @SV06", "label": "SV06", "linked": False, "where": (1, "SV06")},
+               {"name": "Mine", "label": "U1", "linked": True, "where": (1, "U1"), "own": True}]
+
+    def sendable(self, changes, snapshot=object()):
+        def chosen(data):
+            found = changes.get(data["preset"], {})
+            if isinstance(found, Exception):
+                raise found
+            return data["preset"], found, None
+        with mock.patch.object(sp, "source", return_value="spoolman"), \
+             mock.patch.object(sp, "refresh_snapshot", return_value=snapshot) as refresh, \
+             mock.patch.object(sp, "spool_presets", return_value=self.PRESETS), \
+             mock.patch.object(sp, "chosen_changes", side_effect=chosen):
+            out = sp.sendable(1)
+        return out, refresh.call_count
+
+    def test_only_presets_with_changes(self):
+        out, refreshed = self.sendable({"_local/spooler/A @SV06": {"filament_flow_ratio": ("0.95", "0.98")}})
+        self.assertEqual(out, {"_local/spooler/A @SV06"})
+        self.assertEqual(refreshed, 1)  # unsaved edits made since the page last asked count
+
+    def test_a_refusal_keeps_the_block_to_say_why(self):
+        out, _ = self.sendable({"_local/spooler/A @U1": RuntimeError("Select a printer first")})
+        self.assertEqual(out, {"_local/spooler/A @U1"})
+
+    def test_unknown_when_presets_unreadable(self):
+        self.assertIsNone(self.sendable({}, snapshot=None)[0])
+
+    def test_detail_marks_each_preset(self):
+        with mock.patch.object(sp, "spool_presets", return_value=self.PRESETS[:2]):
+            marks = {p["name"]: p["send"] for p in sp.spool_detail(1, {"_local/spooler/A @U1"})["presets"]}
+            self.assertEqual(marks, {"_local/spooler/A @U1": True, "_local/spooler/A @SV06": False})
+            self.assertTrue(all(p["send"] for p in sp.spool_detail(1, None)["presets"]))  # unknown: shown

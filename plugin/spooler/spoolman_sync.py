@@ -197,6 +197,33 @@ def spool_presets(spool: dict | None) -> list[dict]:
     return first + sorted(out, key=lambda p: (p["name"] != edited, p["where"][1] != selected, p["name"].casefold()))
 
 
+def sendable(spool_id: object) -> set[str] | None:
+    """The names of a spool's presets Send to Spoolman has something to send for: unsaved edits, or a linked
+    preset's saved settings that differ from Spooler's; a preset it would refuse with a reason counts, so
+    the reason is still given. Reads the presets again first, so edits made since the page last asked
+    count. None when that can't be told. UI thread."""
+    try:
+        if _sources.source() != "spoolman" or _moonraker.refresh_snapshot() is None:
+            return None
+    except Exception:
+        _core.log.exception("Could not read OrcaSlicer's presets for a spool's detail")
+        return None
+    spool = _moonraker._spool_by_id(spool_id, _core._spool_cache.get("spools") or [])
+    out = set()
+    for pick in spool_presets(spool):
+        if pick.get("own"):
+            continue  # never sent: Spoolman keeps settings on the filament
+        try:
+            if chosen_changes({"spool": spool_id, "preset": pick["name"]})[1]:
+                out.add(pick["name"])
+        except RuntimeError:
+            out.add(pick["name"])
+        except Exception:
+            _core.log.exception("Could not tell whether %s has changes to send", pick["name"])
+            out.add(pick["name"])
+    return out
+
+
 def chosen_changes(data: object) -> tuple[str, dict, tuple]:
     """(name, {setting: (value, base)}, (filament id, printer preset) for a linked preset, else None) for Send to Spoolman on the preset
     picked in a spool's detail: its unsaved edits when it is the preset open in OrcaSlicer's filament

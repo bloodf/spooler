@@ -5,6 +5,9 @@ Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); 
 
 ## [Unreleased]
 
+### Changed
+- The spool detail shows **Send to Spoolman** only when there is something to send: a preset with unsaved edits, or your linked preset whose settings differ from Spooler's. It lists only those presets, and reads OrcaSlicer's presets again each time a spool opens, and after a send, so an edit made in the meantime counts.
+
 ## [0.36.0] - 2026-11-28
 
 ### Changed
