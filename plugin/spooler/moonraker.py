@@ -396,8 +396,9 @@ def moon_poll(base: str) -> tuple[dict, bool]:
         if not lanes:
             try:
                 active = _moon_get(base, "/server/spoolman/spool_id").get("spool_id")
-            except urllib.error.HTTPError:
-                active, solo = None, True  # Moonraker without its Spoolman integration: the spool is set here
+            except urllib.error.HTTPError as exc:
+                # Moonraker without its Spoolman integration (404): the spool is set here. Any other error says nothing.
+                active, solo = None, exc.code == 404
     spools, target = _core._spool_cache["spools"] or [], _peers.target_for_host(base)
     doc, heads = moon_report(status, active, spools, target, lanes)
     # The Snapmaker U1's toolheads are booked by u1control, so its prints never are here (_moon_run).
@@ -421,13 +422,28 @@ def moon_poll(base: str) -> tuple[dict, bool]:
     return doc, heads
 
 
-def moon_spoolman_connected(base: str) -> bool:
-    """Whether Moonraker's own Spoolman integration is set up and connected: it then books the
-    printer's filament use itself, and Spooler must not book it a second time."""
+def moon_spoolman_owns(base: str) -> bool | None:
+    """Whether Moonraker's own Spoolman integration books the printer's filament use, so Spooler must
+    not book it a second time. True once the integration is set up, connected or not: a disconnected
+    one keeps its reports and sends them when Spoolman is back. False only for a definite "not set up"
+    (404: no [spoolman] section in moonraker.conf). None when unknown (5xx, timeout, no answer)."""
     try:
-        return bool(_moon_get(base, "/server/spoolman/status").get("spoolman_connected"))
-    except urllib.error.HTTPError:
-        return False  # no [spoolman] section in moonraker.conf
+        _moon_get(base, "/server/spoolman/status")
+    except urllib.error.HTTPError as exc:
+        return False if exc.code == 404 else None
+    except (urllib.error.URLError, OSError, ValueError):
+        return None
+    return True
+
+
+def moon_book_ok(base: str, doc: dict, last: object) -> bool:
+    """Whether Spooler may book this Klipper printer's prints. Never for the Snapmaker U1 (u1control
+    books it), Happy Hare, or a Moonraker whose Spoolman integration is set up. An unknown answer keeps
+    the last one, and with none, Spooler doesn't book: never count a print twice."""
+    if doc.get("u1") or doc.get("hh"):
+        return False
+    owns = moon_spoolman_owns(base)
+    return bool(last) if owns is None else not owns
 
 
 def moon_mark(pid: str, doc: dict, heads: bool) -> None:

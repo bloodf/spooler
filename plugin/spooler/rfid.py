@@ -250,7 +250,7 @@ def usage_track(dev_id: str, state: dict, has_state: bool) -> list[tuple]:
     """
     # Printers found from a preset's host address ("auto-..." ids) are booked only when nothing else
     # does it: the Snapmaker U1's toolheads are booked by u1control, a Moonraker with its Spoolman
-    # integration connected books its own use, and Anycubic printers report no print state. _moon_run
+    # integration set up books its own use (even while disconnected: it sends its reports later), and Anycubic printers report no print state. _moon_run
     # sets book_ok for a Klipper printer that is none of these; anything else would count twice, so
     # its prints are only noted in Spooler's history ("record"), never sent to Spoolman.
     record = str(dev_id).startswith("auto-") and not state.get("book_ok")

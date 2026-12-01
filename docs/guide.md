@@ -288,7 +288,9 @@ finishes** choose **Ask me before booking**, **Book automatically** or **Don't t
 Slots whose spool can't be identified, and prints that were cancelled (where the grams are estimated
 from the progress), always have to be booked manually, and nothing is booked twice. PrusaLink,
 OctoPrint and Klipper prints are always asked before booking, and Klipper prints are booked here
-only when Moonraker's own Spoolman integration is off, otherwise the filament would count twice.
+only when Moonraker's own Spoolman integration isn't set up, otherwise the filament would count twice.
+A set-up integration counts as booking even while it is disconnected from Spoolman, since Moonraker
+sends its retained use once it reconnects; when Moonraker doesn't answer, Spooler doesn't book.
 Bambu Cloud has no booking, as there is no way to write to its filament library.
 
 ## Stats tab
