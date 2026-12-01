@@ -5,6 +5,9 @@ Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); 
 
 ## [Unreleased]
 
+### Fixed
+- A Bambu printer without an AMS, such as the A2L, stayed on "Waiting for the printer to report its slots…" with Live Link on (#133). Newer Bambu firmware reports the external spool in `vir_slot` instead of `vt_tray`; Spooler now reads both, so the external spool shows as one slot and its prints can be booked. On a dual-nozzle printer the second holder (id 255) shows only when the first is not reported.
+
 ## [0.36.0] - 2026-11-28
 
 ### Changed
