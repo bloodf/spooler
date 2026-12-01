@@ -5,14 +5,17 @@ Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); 
 
 ## [Unreleased]
 
+## [0.38.0] - 2026-12-01
+
 ### Added
-- Elegoo Centauri Carbon 2: a printer found on your OrcaSlicer presets asks for its access code on its card, then shows its CANVAS slots and the running print. Spooler only reads it.
-- Elegoo Centauri Carbon (first model): the same, with no code. Not yet tried on a real printer; connect it first while it is idle.
+- Elegoo Centauri Carbon 2: a printer found on your OrcaSlicer presets asks for its access code on its card, then shows its CANVAS slots and the running print. Spooler only reads it. Thanks to @luizcorreia (#141).
+- Elegoo Centauri Carbon (first model): the same, with no code. Not yet tried on a real printer. Its CANVAS is asked for only while the printer is idle, since its firmware can stop on a command it doesn't know.
 - CANVAS slots are matched to Spoolman spools by brand, material and colour. A tray often says ELEGOO for another brand's filament, so a single filament of that material in exactly that colour matches too.
 - **Assign spool** on a loaded CANVAS slot (Spoolman only). The spool's location becomes "<printer model> C<slot>", replacing the one it had, and **Unassign** clears it. An assigned spool wins over what the printer reports until you change it.
 
 ### Changed
 - The slot spool picker names a swatch after its spool (brand and name) when it holds one product; a swatch holding several keeps the colour's name.
+- The page is built with ui-foundation 5.14.4 and @vitejs/plugin-vue 6.1.0.
 - Spooler shares a Centauri Carbon 2 with OrcaSlicer and other apps: it reads the replies the printer sends them and takes one of its few client connections only for what nobody else asks.
 
 ### Fixed
