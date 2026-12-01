@@ -148,7 +148,7 @@ export const de: Record<MessageKey, string> = {
   'printer.ace': 'ACE', 'printer.holder': 'Spulenhalter',
   'printer.ams': 'AMS', 'printer.ht': 'AMS HT', 'printer.external': 'Externe Spule', 'printer.externalShort': 'Extern', 'printer.toolheads': 'Werkzeugköpfe',
   'printer.slotOf': '{unit} Slot {n}', 'printer.slotN': 'Slot {n}', 'printer.theExternal': 'die externe Spule',
-  'printer.defaultName': 'Drucker', 'printer.defaultNameN': 'Drucker {n}', 'printer.nameLabel': 'Druckername', 'printer.rename': '{name} umbenennen',
+  'printer.defaultName': 'Drucker', 'printer.defaultNameN': 'Drucker {n}', 'printer.nameLabel': 'Druckername', 'printer.rename': '{name} umbenennen', 'printer.nameFromPreset': 'Leer lassen, um den Namen des Profils zu verwenden: {name}',
   'printer.assigned': '{used} von {total} Slots belegt', 'printer.addUnit': 'Fügen Sie zum Start ein AMS oder eine externe Spule hinzu',
   'printer.addAms': '+ AMS', 'printer.addHt': '+ AMS HT', 'printer.addExt': '+ Externe Spule', 'printer.remove': 'Drucker entfernen',
   'printer.removeUnit': '{unit} entfernen', 'printer.clearSlot': 'Spule aus Slot {n} entfernen', 'printer.notFound': 'Spule nicht gefunden',

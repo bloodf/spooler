@@ -179,7 +179,7 @@ As atualizações ao vivo usam o WebSocket do Spoolman em <code>/api/v1/spool</c
 <details>
 <summary>Quais impressões o Spooler lança no Spoolman?</summary>
 
-As impressões Bambu pelo Live Link. As de Klipper, PrusaLink e OctoPrint sempre pedem confirmação, e as de Klipper só quando a integração do próprio Moonraker com o Spoolman está desligada, para nada contar duas vezes. A Snapmaker U1 é lançada pelo U1 Control. As impressões Anycubic ainda não são lançadas; <a href="docs/kobra-booking.md">docs/kobra-booking.md</a> (em inglês) explica o que falta.
+As impressões Bambu pelo Live Link. As de Klipper, PrusaLink e OctoPrint sempre pedem confirmação, e as de Klipper só quando a integração do próprio Moonraker com o Spoolman não está configurada, para nada contar duas vezes. A Snapmaker U1 é lançada pelo U1 Control. As impressões Anycubic ainda não são lançadas; <a href="docs/kobra-booking.md">docs/kobra-booking.md</a> (em inglês) explica o que falta.
 </details>
 
 <details>

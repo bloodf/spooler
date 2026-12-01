@@ -205,13 +205,6 @@ class MoonrakerTest(unittest.TestCase):
         self.assertEqual(sp.moon_items({"filament_weight_total": 7.0, "filament_type": "PLA"})[0]["grams"], 7.0)
         self.assertIsNone(sp.moon_items({}))
 
-    def test_spoolman_status(self):
-        with mock.patch.object(sp, "_moon_get", return_value={"spoolman_connected": True}):
-            self.assertTrue(sp.moon_spoolman_connected("http://k"))
-        err = sp.urllib.error.HTTPError("u", 404, "nf", {}, None)
-        with mock.patch.object(sp, "_moon_get", side_effect=err):
-            self.assertFalse(sp.moon_spoolman_connected("http://k"))
-
     def test_klipper_booked_only_when_allowed(self):
         def state(book_ok):
             return {"name": "K1", "link": "auto-k", "units": {}, "ext": {}, "book_ok": book_ok,
@@ -251,6 +244,87 @@ class MoonrakerTest(unittest.TestCase):
         self.assertEqual(store["prints"], [])  # nothing waits to be booked here
         self.assertEqual(len(noted), 1)
         self.assertEqual([(r["spool"], r["grams"], r["state"]) for r in noted[0]["rows"]], [(5, 12.5, "booked")])
+
+
+def _http(code):
+    return sp.urllib.error.HTTPError("http://k/server/spoolman/status", code, "x", {}, None)
+
+
+class MoonrakerOwnershipTest(unittest.TestCase):
+    """#134: only a Moonraker without its Spoolman integration (404) lets Spooler book a Klipper print.
+    A set-up integration books it, connected or not, and an unknown answer never turns booking on."""
+
+    CONNECTED = {"spoolman_connected": True}
+    DISCONNECTED = {"spoolman_connected": False, "pending_reports": [{"spool_id": 5, "filament_used": 100.0}]}
+
+    def book_ok(self, answer, last=None, doc=None):
+        side = answer if isinstance(answer, BaseException) else None
+        with mock.patch.object(sp, "_moon_get", return_value=None if side else answer, side_effect=side):
+            return sp.moon_book_ok("http://k", doc or {}, last)
+
+    def finish_print(self, book_ok):
+        """Run one print through usage_track and usage_finish; (pending confirmations, history notes)."""
+        state = {"name": "K1", "link": "auto-k", "units": {}, "ext": {}, "book_ok": book_ok, "idle_seen": True,
+                 "job": {"gcode_state": "RUNNING", "mc_percent": 1, "subtask_name": "cube", "gcode_file": "cube.gcode"}}
+        store = {"prints": [], "active": {}, "last": {}, "done": []}
+        noted = []
+        with mock.patch.object(sp, "source", return_value="spoolman"), mock.patch.object(sp, "usage_mode", return_value="auto"), \
+             mock.patch.object(sp, "usage_load", return_value=store), mock.patch.object(sp, "usage_save"), \
+             mock.patch.object(sp, "current_origin", return_value=("http://sm", 1)), \
+             mock.patch.object(sp, "plate_spools", return_value=SPOOLS), \
+             mock.patch.object(sp, "usage_book", side_effect=AssertionError("never booked without asking")), \
+             mock.patch.object(sp, "hist_note", side_effect=lambda e, by_id: noted.append(e)):
+            sp.usage_track("auto-k", state, True)
+            state["run"]["trays"] = [{"id": "0", "spool_id": 5, "key": 0}]
+            state["job"] = dict(state["job"], gcode_state="FINISH", mc_percent=100)
+            end = [e for e in sp.usage_track("auto-k", state, True) if e[0] == "end"]
+            run = dict(end[0][2], file=[{"n": 1, "grams": 12.5, "preset": "", "material": "PLA", "colour": "FF0000"}])
+            sp.usage_finish(run, "auto-k")
+        return len(store["prints"]), len(noted)
+
+    def test_connected_integration_books_itself(self):
+        self.assertIs(self.book_ok(self.CONNECTED), False)
+        self.assertEqual(self.finish_print(False), (0, 1))  # history only
+
+    def test_configured_but_disconnected_still_owns_booking(self):
+        self.assertIs(self.book_ok(self.DISCONNECTED), False)
+        self.assertIs(self.book_ok(self.DISCONNECTED, last=True), False)
+        self.assertEqual(self.finish_print(False), (0, 1))
+
+    def test_server_error_never_turns_booking_on(self):
+        self.assertIs(self.book_ok(_http(503)), False)
+        self.assertIs(self.book_ok(_http(500), last=False), False)
+        self.assertIs(self.book_ok(_http(503), last=True), True)  # keeps the last definite answer
+
+    def test_timeout_and_no_answer_never_turn_booking_on(self):
+        for err in (TimeoutError("timed out"), sp.urllib.error.URLError("refused"), ConnectionResetError(), ValueError("bad json")):
+            self.assertIs(self.book_ok(err), False, err)
+            self.assertIs(self.book_ok(err, last=False), False, err)
+
+    def test_absent_integration_lets_spooler_book(self):
+        self.assertIs(self.book_ok(_http(404)), True)
+        self.assertIs(self.book_ok(_http(404), last=False), True)
+        self.assertEqual(self.finish_print(True), (1, 0))  # one confirmation to answer, nothing noted
+
+    def test_u1_and_happy_hare_never_booked_here(self):
+        self.assertIs(self.book_ok(_http(404), doc={"u1": True}), False)
+        self.assertIs(self.book_ok(_http(404), doc={"hh": True}), False)
+
+    def test_reconnect_replaying_a_retained_report_counts_once(self):
+        # Disconnected while the print ran: Moonraker keeps the 100 mm report, sends it once Spoolman is
+        # back. Spooler, never the owner meanwhile, books nothing, so the print is booked by Moonraker only.
+        last = None
+        for answer in (self.DISCONNECTED, _http(503), TimeoutError(), self.CONNECTED):
+            last = self.book_ok(answer, last)
+            self.assertIs(last, False, answer)
+        self.assertEqual(self.finish_print(last), (0, 1))
+
+    def test_spool_id_server_error_is_not_a_missing_integration(self):
+        with mock.patch.object(sp, "_moon_get", side_effect=lambda base, path: {"status": {}} if "objects" in path
+                               else (_ for _ in ()).throw(_http(503))), \
+             mock.patch.object(sp, "moon_lanes", return_value=None), mock.patch.object(sp, "moon_found", return_value=None) as found:
+            sp.moon_poll("http://k")
+        self.assertFalse(found.call_args[0][5])  # solo only for a 404
 
 
 class NeverAutoBookTest(unittest.TestCase):

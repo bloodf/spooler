@@ -199,8 +199,8 @@ def spool_presets(spool: dict | None) -> list[dict]:
 
 def sendable(spool_id: object) -> set[str] | None:
     """The names of a spool's presets Send to Spoolman has something to send for: unsaved edits, or a linked
-    preset's saved settings that differ from Spooler's; a preset it would refuse with a reason counts, so
-    the reason is still given. Reads the presets again first, so edits made since the page last asked
+    preset's saved settings that differ from Spooler's; a preset it would refuse with a reason (a link of
+    this spool alone, say) counts, so the reason is still given. Reads the presets again first, so edits made since the page last asked
     count. None when that can't be told. UI thread."""
     try:
         if _sources.source() != "spoolman" or _moonraker.refresh_snapshot() is None:
@@ -211,8 +211,6 @@ def sendable(spool_id: object) -> set[str] | None:
     spool = _moonraker._spool_by_id(spool_id, _core._spool_cache.get("spools") or [])
     out = set()
     for pick in spool_presets(spool):
-        if pick.get("own"):
-            continue  # never sent: Spoolman keeps settings on the filament
         try:
             if chosen_changes({"spool": spool_id, "preset": pick["name"]})[1]:
                 out.add(pick["name"])

@@ -42,15 +42,37 @@ def _slug(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")[:24] or "printer"
 
 
+def printer_names(settings: dict | None = None) -> dict:
+    """The names given in the Printer tab to printers found from the presets, by host address."""
+    names = (settings or _core.get_settings()).get("printer_names")
+    return {str(k): str(v).strip()[:40] for k, v in names.items()
+            if isinstance(v, str) and v.strip()} if isinstance(names, dict) else {}
+
+
+def _named(printer: dict, names: dict) -> dict:
+    custom = names.get(printer["ip"], "")
+    preset = printer.get("preset_name") or printer["name"]
+    return dict(printer, name=custom or preset, preset_name=preset, custom_name=custom)
+
+
 def auto_printers(snapshot: dict) -> list[dict]:
-    """One Printer tab entry per host address found on your printer presets."""
+    """One Printer tab entry per host address found on your printer presets, named as you named it in the
+    Printer tab, else after your preset that holds the address, else after the printer model."""
     found: dict = {}
     for printer in snapshot.get("printers") or []:
         for host in printer["hosts"]:
+            preset = ((printer.get("names") or {}).get(host) or printer["label"])[:40]
             found.setdefault(host, {"id": "auto-" + _slug(urllib.parse.urlsplit(host).netloc),
-                                    "name": printer["label"][:40], "units": [], "ip": host, "serial": "",
+                                    "name": preset, "preset_name": preset, "units": [], "ip": host, "serial": "",
                                     "kind": "moonraker", "auto": True})
-    return list(found.values())
+    names = printer_names()
+    return [_named(p, names) for p in found.values()]
+
+
+def rename_auto(settings: dict) -> None:
+    """Apply the names saved in settings to the printers found from the presets."""
+    names = printer_names(settings)
+    _auto_printers[:] = [_named(p, names) for p in _auto_printers]
 
 
 def refresh_snapshot() -> dict | None:
@@ -374,8 +396,9 @@ def moon_poll(base: str) -> tuple[dict, bool]:
         if not lanes:
             try:
                 active = _moon_get(base, "/server/spoolman/spool_id").get("spool_id")
-            except urllib.error.HTTPError:
-                active, solo = None, True  # Moonraker without its Spoolman integration: the spool is set here
+            except urllib.error.HTTPError as exc:
+                # Moonraker without its Spoolman integration (404): the spool is set here. Any other error says nothing.
+                active, solo = None, exc.code == 404
     spools, target = _core._spool_cache["spools"] or [], _peers.target_for_host(base)
     doc, heads = moon_report(status, active, spools, target, lanes)
     # The Snapmaker U1's toolheads are booked by u1control, so its prints never are here (_moon_run).
@@ -399,13 +422,28 @@ def moon_poll(base: str) -> tuple[dict, bool]:
     return doc, heads
 
 
-def moon_spoolman_connected(base: str) -> bool:
-    """Whether Moonraker's own Spoolman integration is set up and connected: it then books the
-    printer's filament use itself, and Spooler must not book it a second time."""
+def moon_spoolman_owns(base: str) -> bool | None:
+    """Whether Moonraker's own Spoolman integration books the printer's filament use, so Spooler must
+    not book it a second time. True once the integration is set up, connected or not: a disconnected
+    one keeps its reports and sends them when Spoolman is back. False only for a definite "not set up"
+    (404: no [spoolman] section in moonraker.conf). None when unknown (5xx, timeout, no answer)."""
     try:
-        return bool(_moon_get(base, "/server/spoolman/status").get("spoolman_connected"))
-    except urllib.error.HTTPError:
-        return False  # no [spoolman] section in moonraker.conf
+        _moon_get(base, "/server/spoolman/status")
+    except urllib.error.HTTPError as exc:
+        return False if exc.code == 404 else None
+    except (urllib.error.URLError, OSError, ValueError):
+        return None
+    return True
+
+
+def moon_book_ok(base: str, doc: dict, last: object) -> bool:
+    """Whether Spooler may book this Klipper printer's prints. Never for the Snapmaker U1 (u1control
+    books it), Happy Hare, or a Moonraker whose Spoolman integration is set up. An unknown answer keeps
+    the last one, and with none, Spooler doesn't book: never count a print twice."""
+    if doc.get("u1") or doc.get("hh"):
+        return False
+    owns = moon_spoolman_owns(base)
+    return bool(last) if owns is None else not owns
 
 
 def moon_mark(pid: str, doc: dict, heads: bool) -> None:

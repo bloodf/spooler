@@ -179,7 +179,7 @@ Live updates use Spoolman's WebSocket at <code>/api/v1/spool</code>. The proxy m
 <details>
 <summary>Which prints does Spooler book to Spoolman?</summary>
 
-Bambu prints over Live Link. Klipper, PrusaLink and OctoPrint prints are always asked first, and Klipper only when Moonraker's own Spoolman integration is off, so nothing counts twice. The Snapmaker U1 is booked by U1 Control. Anycubic prints are not booked yet; <a href="docs/kobra-booking.md">docs/kobra-booking.md</a> says what is missing.
+Bambu prints over Live Link. Klipper, PrusaLink and OctoPrint prints are always asked first, and Klipper only when Moonraker's own Spoolman integration isn't set up, so nothing counts twice. The Snapmaker U1 is booked by U1 Control. Anycubic prints are not booked yet; <a href="docs/kobra-booking.md">docs/kobra-booking.md</a> says what is missing.
 </details>
 
 <details>

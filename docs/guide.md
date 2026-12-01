@@ -194,7 +194,10 @@ checks the fullest matching spool of each slot.
 ## Printer tab
 
 The **Printer** tab sits beside **Spools** and shows a panel for each of your printers. Any printer
-preset with a host address appears there with no further setup:
+preset with a host address appears there with no further setup. It is named after your printer preset
+that holds the address (or the printer model, when that preset is a system one); the pencil beside the
+name renames it, and the name is kept with your settings by host address. Clearing it goes back to the
+preset's name.
 
 | Printer | What is shown | How spools are matched |
 |---|---|---|
@@ -285,7 +288,9 @@ finishes** choose **Ask me before booking**, **Book automatically** or **Don't t
 Slots whose spool can't be identified, and prints that were cancelled (where the grams are estimated
 from the progress), always have to be booked manually, and nothing is booked twice. PrusaLink,
 OctoPrint and Klipper prints are always asked before booking, and Klipper prints are booked here
-only when Moonraker's own Spoolman integration is off, otherwise the filament would count twice.
+only when Moonraker's own Spoolman integration isn't set up, otherwise the filament would count twice.
+A set-up integration counts as booking even while it is disconnected from Spoolman, since Moonraker
+sends its retained use once it reconnects; when Moonraker doesn't answer, Spooler doesn't book.
 Bambu Cloud has no booking, as there is no way to write to its filament library.
 
 ## Stats tab

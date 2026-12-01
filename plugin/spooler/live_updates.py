@@ -312,6 +312,14 @@ def _int(value: object, default: int = -1) -> int:
         return default
 
 
+def vir_ext(slots: object) -> dict | None:
+    """The external spool in a Bambu report's print.vir_slot (newer firmware, e.g. the A2L, sends it instead
+    of vt_tray): the entry with id 254, or 255 on a dual-nozzle printer. None when it has neither."""
+    # ponytail: one external slot; a dual-nozzle printer's second holder (255) shows only without a 254.
+    found = {_int(s.get("id")): s for s in slots if isinstance(s, dict)} if isinstance(slots, list) else {}
+    return found.get(254) or found.get(255)
+
+
 def live_apply(dev_id: str, name: str, doc: object, link: str = "", full: bool = False) -> None:
     """Merge a printer report into the live state. A Bambu report is a delta: units, slots and the
     external spool it doesn't mention stay. full (Moonraker and Anycubic, which report everything
@@ -341,6 +349,7 @@ def live_apply(dev_id: str, name: str, doc: object, link: str = "", full: bool =
                 else:
                     slots.setdefault(_int(tray["id"]), {}).update(tray)
         ext = report.get("vt_tray")
+        ext = ext if isinstance(ext, dict) else vir_ext(report.get("vir_slot"))
         if isinstance(ext, dict):
             if set(ext) <= {"id"}:
                 state["ext"].clear()

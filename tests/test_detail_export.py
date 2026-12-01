@@ -131,8 +131,9 @@ class SendableTest(unittest.TestCase):
         self.assertEqual(refreshed, 1)  # unsaved edits made since the page last asked count
 
     def test_a_refusal_keeps_the_block_to_say_why(self):
-        out, _ = self.sendable({"_local/spooler/A @U1": RuntimeError("Select a printer first")})
-        self.assertEqual(out, {"_local/spooler/A @U1"})
+        out, _ = self.sendable({"_local/spooler/A @U1": RuntimeError("Select a printer first"),
+                                "Mine": RuntimeError("linked to this spool only")})
+        self.assertEqual(out, {"_local/spooler/A @U1", "Mine"})
 
     def test_unknown_when_presets_unreadable(self):
         self.assertIsNone(self.sendable({}, snapshot=None)[0])

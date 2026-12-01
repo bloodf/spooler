@@ -1096,6 +1096,26 @@ test('Klipper printer: hand-set gates, toolheads, slice fill switch and presets 
   await spools(SPOOLS, {printers: [{...voron, managed: true}], printer_presets: []});
   assert(!q('[data-test="klipper-slots"]') && !q('[data-test="presets"]'), 'printer reporting its own gates: read-only, nothing to set');
 `);
+test('Klipper printer found from a preset: renamed in the Printer tab; an empty name is the preset name again', `
+  const voron = {id: 'auto-v', name: 'My CoreXY', preset_name: 'My CoreXY', custom_name: '', auto: true, kind: 'moonraker', ip: 'http://10.0.0.9', units: [], has_code: true};
+  await spools(SPOOLS, {printers: [voron]});
+  await tab('printer');
+  assert(!q('.pp [data-act="layout"]') && !q('.pp [data-act="link"]'), 'only the name can change on a printer found from a preset');
+  await click(q('.pp [data-act="rename"]'));
+  await until(() => document.activeElement && document.activeElement.matches('input'), 'name field focused');
+  eq([document.activeElement.value, document.activeElement.placeholder], ['', 'My CoreXY'], 'empty, the preset name as its placeholder');
+  await type(document.activeElement, 'Trad Rack box');
+  await press('Enter');
+  const saved = lastOf('printers').printers[0];
+  eq([saved.name, saved.custom_name, saved.preset_name], ['Trad Rack box', 'Trad Rack box', 'My CoreXY'], 'the typed name is saved and shown');
+  await spools(SPOOLS, {printers: [{...voron, name: 'Trad Rack box', custom_name: 'Trad Rack box'}]});
+  await click(q('.pp [data-act="rename"]'));
+  await until(() => document.activeElement && document.activeElement.matches('input'), 'name field focused again');
+  eq(document.activeElement.value, 'Trad Rack box', 'the given name to edit');
+  await type(document.activeElement, '');
+  await press('Enter');
+  eq([lastOf('printers').printers[0].name, lastOf('printers').printers[0].custom_name], ['My CoreXY', ''], 'cleared: the preset name');
+`);
 // ------------------------------------------------------------------ Printer tab: linking spools to live slots, notes, overflow
 const LIVE_SLOTS = `
 const auto = (id, name) => ({id, name, auto: true, kind: 'moonraker', managed: true, ip: 'http://' + id + '.example', units: []});

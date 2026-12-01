@@ -148,7 +148,7 @@ export const es: Record<MessageKey, string> = {
   'printer.ace': 'ACE', 'printer.holder': 'Portabobinas',
   'printer.ams': 'AMS', 'printer.ht': 'AMS HT', 'printer.external': 'Carrete externo', 'printer.externalShort': 'Externo', 'printer.toolheads': 'Cabezales',
   'printer.slotOf': '{unit} ranura {n}', 'printer.slotN': 'la ranura {n}', 'printer.theExternal': 'el carrete externo',
-  'printer.defaultName': 'Impresora', 'printer.defaultNameN': 'Impresora {n}', 'printer.nameLabel': 'Nombre de la impresora', 'printer.rename': 'Renombrar {name}',
+  'printer.defaultName': 'Impresora', 'printer.defaultNameN': 'Impresora {n}', 'printer.nameLabel': 'Nombre de la impresora', 'printer.rename': 'Renombrar {name}', 'printer.nameFromPreset': 'Déjelo vacío para usar el nombre del perfil, {name}',
   'printer.assigned': '{used} de {total} ranuras asignadas', 'printer.addUnit': 'Añade un AMS o un carrete externo para empezar',
   'printer.addAms': '+ AMS', 'printer.addHt': '+ AMS HT', 'printer.addExt': '+ Carrete externo', 'printer.remove': 'Eliminar impresora',
   'printer.removeUnit': 'Eliminar {unit}', 'printer.clearSlot': 'Quitar el carrete de la ranura {n}', 'printer.notFound': 'Carrete no encontrado',

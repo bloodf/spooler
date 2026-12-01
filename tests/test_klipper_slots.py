@@ -332,6 +332,30 @@ class SaveTest(KlipperCase):
         self.assertFalse(saved["slice_fill"])
         self.assertEqual([p["id"] for p in self.settings["printers"]["spoolman"]], ["mk4"])
 
+    def test_name_given_in_the_printer_tab_wins_and_survives(self):
+        # #132: kept in the settings by host address, so a plugin update or a new preset snapshot keeps it.
+        sp.save_printers([dict(AUTO, custom_name="  Trad Rack box\n ")])
+        self.assertEqual(self.settings["printer_names"], {BASE: "Trad Rack box"})
+        self.assertEqual(sp._auto_printers[0]["name"], "Trad Rack box")
+        snap = {"printers": [{"label": "Generic Klipper Printer", "hosts": [BASE], "names": {BASE: "My CoreXY"}}]}
+        sp._auto_printers[:] = sp.auto_printers(snap)  # what refresh_snapshot does
+        found = sp._auto_printers[0]
+        self.assertEqual((found["name"], found["preset_name"], found["custom_name"]), ("Trad Rack box", "My CoreXY", "Trad Rack box"))
+        self.assertEqual(sp.printers_cfg()[0]["name"], "Trad Rack box")
+        # Cleared on the page: back to the preset's name.
+        sp.save_printers([dict(found, custom_name="")])
+        self.assertEqual(self.settings["printer_names"], {})
+        self.assertEqual(sp._auto_printers[0]["name"], "My CoreXY")
+
+    def test_names_only_for_hosts_a_preset_has_and_old_settings_load(self):
+        self.settings["printer_names"] = {"http://gone:7125": "Old one", BASE: 5}  # hand-edited junk is ignored
+        sp.save_printers([dict(AUTO, ip="http://elsewhere", custom_name="X"), dict(AUTO)])  # no custom_name: untouched
+        self.assertEqual(self.settings["printer_names"], {"http://gone:7125": "Old one"})
+        del self.settings["printer_names"]  # settings from 0.36.0 and earlier
+        self.assertEqual(sp.printer_names(), {})
+        self.assertEqual(sp.auto_printers({"printers": [{"label": "Generic Klipper Printer", "hosts": [BASE]}]})[0]["name"],
+                         "Generic Klipper Printer")  # no user preset: the system model
+
     def test_gate_count_is_capped(self):
         sp.save_printers([dict(AUTO, units=[{"kind": "gate", "slots": [None] * 40}])])
         self.assertEqual(len(self.settings["moon_slots"]["spoolman"][PID]["gates"]), sp.MOON_GATES)
