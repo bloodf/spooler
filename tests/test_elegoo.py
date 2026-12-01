@@ -250,6 +250,10 @@ class FakePrinter:
                         self.subscribe(sock, packet[1])
                     if packet[0] >> 4 == 3:
                         self.answer(sock, *sp._mqtt_message(packet))
+        except (ConnectionResetError, ConnectionAbortedError):
+            # Windows resets a socket closed with replies still unread, which can drop the DISCONNECT before it is
+            # read here: the client closed the connection all the same.
+            self.disconnected.set()
         except (OSError, ConnectionError):
             pass
 
