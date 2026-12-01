@@ -243,9 +243,7 @@ def _kx_colour(value: object) -> str:
 def spool_at_kx_slot(spools: list[dict], names: tuple, number: int) -> dict | None:
     """The spool Kobra Control bound to ACE slot S<number> (1-based, box * 4 + slot + 1): its Spoolman location
     is exactly "<printer name> S<n>". Between spools with that location the one used last wins, as there."""
-    keys = {_moonraker._location_key(_moonraker.location_for(name, "S", number)) for name in names}
-    found = [s for s in spools if not s.get("archived") and _moonraker._location_key(s.get("location")) in keys]
-    return max(found, key=lambda s: str(s.get("last_used") or "")) if found else None
+    return _moonraker.spool_at_slot(spools, names, "S", number)
 
 
 def kx_tray(slot: int, item: object, spools: list[dict], target: str, number: int = 0) -> dict:
@@ -463,26 +461,31 @@ def _kx_from_kobra(pid: str, link: dict, held: dict) -> None:
 
 
 def printer_kind(base: str) -> str:
-    """'moonraker', 'anycubic' or 'none'. Raises URLError when nothing answers at all."""
+    """'moonraker', 'anycubic', 'elegoo' or 'none'. Raises URLError when nothing answers at all."""
     try:
         if _moonraker.is_moonraker(base):
             return "moonraker"
         moonraker_down = None
     except (urllib.error.URLError, OSError) as exc:
         moonraker_down = exc
+    unreachable = None
     try:
         kx_info(base)
         return "anycubic"
     except (urllib.error.URLError, OSError) as exc:
         if moonraker_down is not None:
-            raise exc
+            unreachable = exc
     except ValueError:
         pass
+    if _elegoo.answers(_host(base)):
+        return "elegoo"
+    if unreachable is not None:
+        raise unreachable
     return "none"
 
 
 def _moon_run(pid: str, link: dict, stop: threading.Event) -> None:
-    """Read a printer found from a preset's host address: Moonraker, or Anycubic LAN mode."""
+    """Read a printer found from a preset's host address: Moonraker, Anycubic LAN mode or a Centauri Carbon."""
     fails = 0
     kind = None
     checked = 0.0
@@ -494,7 +497,7 @@ def _moon_run(pid: str, link: dict, stop: threading.Event) -> None:
                 kind = "anycubic" if _peers.kobra_holds(link["ip"]) is not None else printer_kind(link["ip"])
                 if kind == "none":
                     _live_updates._live["links"][pid] = "none"
-                    _core.log.info("%s is neither a Moonraker nor an Anycubic printer, not reading it", link["name"])
+                    _core.log.info("%s is not a Moonraker, Anycubic or Centauri Carbon printer, not reading it", link["name"])
                     return
             if kind == "anycubic":
                 _moonraker.moon_found(link["ip"], 1, True)  # its ACE units report their own spools
@@ -505,6 +508,11 @@ def _moon_run(pid: str, link: dict, stop: threading.Event) -> None:
                     stop.wait(KX_KOBRA_SECS)
                     continue
                 _kx_session(pid, link, stop)
+                continue
+            if kind == "elegoo":
+                _moonraker.moon_found(link["ip"], 1, True)  # its CANVAS trays report their own spools
+                if not _elegoo.run(pid, link, stop):
+                    return  # waiting for an access code: saving one starts the link again
                 continue
             # Every slot is reported each time (empty ones as {"id": n}), so nothing goes stale.
             doc, heads = _moonraker.moon_poll(link["ip"])
@@ -543,6 +551,7 @@ def _moon_run(pid: str, link: dict, stop: threading.Event) -> None:
 
 # Modules used only when a function runs, imported last: they may import this one in turn.
 from . import core as _core  # noqa: E402
+from . import elegoo as _elegoo  # noqa: E402
 from . import live_updates as _live_updates  # noqa: E402
 from . import moonraker as _moonraker  # noqa: E402
 from . import peers as _peers  # noqa: E402

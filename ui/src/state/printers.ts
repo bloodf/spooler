@@ -60,11 +60,19 @@ export function saveLink(id: string, f: LinkForm, remove: boolean): void {
   if (f.code || clear) bridge.postMain({ type: 'printer_code', id, code: clear ? '' : f.code });
   const p = m.cfg.find(x => x.id === id);
   m.liveOn = m.liveOn || !!(p?.ip && p.has_code);
+  pollSoon();
+}
+/** The access code of a printer found from the presets: nothing else about it is the page's to save. */
+export function saveCode(id: string, code: string): void {
+  bridge.postMain({ type: 'printer_code', id, code });
+  pollSoon();
+}
+function pollSoon(): void {
   m.liveKey = '';
   window.setTimeout(pollLive, 300);
 }
 
-/** Link a spool to a U1 toolhead or an Anycubic Kobra ACE or spool holder slot (on), or unlink it: the plugin writes the spool's Spoolman location. */
+/** Link a spool to a U1 toolhead, an Anycubic Kobra ACE or spool holder slot or a CANVAS slot (on), or unlink it: the plugin writes the spool's Spoolman location. */
 export function bindSlot(link: string, slot: number, spool: number, on: boolean): void {
   showBound(link, slot, spool, on);
   bridge.postMain({ type: 'spool_action', action: on ? 'bind' : 'unbind', id: spool, printer: link, slot, origin: m.origin });
@@ -73,13 +81,14 @@ export function bindSlot(link: string, slot: number, spool: number, on: boolean)
 
 // Optimistic: the slot shows the spool the moment it is picked; the plugin's answer keeps it or, when the write failed, puts back
 // what the slot showed. A live message that carries the new link replaces it as before.
+const LINKED = { T: 'u1control', S: 'kobracontrol', C: 'spooler' } as const;
 let undoBind: LivePrinter[] | null = null;
 function showBound(link: string, slot: number, spool: number, on: boolean): void {
   const found = on ? m.spools.find(s => s.id === spool) : null;
   if (on && !found) return;
   const before = m.live.printers;
   const tray = (lv: LivePrinter, tr: Tray): Tray => (on && found
-    ? { ...tr, empty: false, spool, linked: lv.bind === 'S' ? 'kobracontrol' : 'u1control', name: found.filament?.name || tr.name, type: found.filament?.material || tr.type,
+    ? { ...tr, empty: false, spool, linked: LINKED[lv.bind || 'T'], name: found.filament?.name || tr.name, type: found.filament?.material || tr.type,
         colour: found.filament?.color_hex || tr.colour }
     : { ...tr, spool: null, linked: '' });
   const next = before.map(lv => (lv.link !== link ? lv : { ...lv, units: lv.units.map(u => ({ ...u, trays: u.trays.map((tr, i) => (linkSlot(lv, u, i) === slot ? tray(lv, tr) : tr)) })) }));

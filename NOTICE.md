@@ -9,7 +9,7 @@ Spooler is free software, licensed under the GNU General Public License version 
 
 It owes thanks to [Spoolman](https://github.com/Donkie/Spoolman), [OrcaSlicer](https://github.com/OrcaSlicer/OrcaSlicer) and [q2-offload](https://github.com/cedbossneo/q2-offload).
 
-Spooler is an independent project, not affiliated with or endorsed by Spoolman, OrcaSlicer, Snapmaker, Sovol, Anycubic or Bambu Lab.
+Spooler is an independent project, not affiliated with or endorsed by Spoolman, OrcaSlicer, Snapmaker, Sovol, Anycubic, Elegoo or Bambu Lab.
 
 ## Contributors
 
