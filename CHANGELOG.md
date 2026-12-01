@@ -5,6 +5,9 @@ Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); 
 
 ## [Unreleased]
 
+### Changed
+- Shared UI foundation 5.14.2.
+
 ### Fixed
 - A Klipper printer whose Moonraker has its Spoolman integration set up but disconnected, or that answered with a server error or not at all, could have its print offered for booking here too, and Moonraker books it again once Spoolman is back (#134). A set-up integration now always books its own prints, connected or not; only a Moonraker without it (no `/server/spoolman` endpoint) lets Spooler book, and an unclear answer keeps the last one, or books nothing.
 
