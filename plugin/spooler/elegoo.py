@@ -387,8 +387,11 @@ def _cc_session(pid: str, link: dict, board: str, stop: threading.Event) -> None
             if now - heard > CC_SILENT:
                 raise ConnectionError("The printer stopped answering")
             for cmd, every in CC_EVERY.items():
-                # The CANVAS command: once, then only on a printer that answered it.
-                if now - asked[cmd] < every or (cmd == CC_GET_CANVAS and _cc_canvas.get(pid) is False):
+                # The CANVAS command: once, then only on a printer that answered it. The first one waits for an
+                # idle printer: a command its firmware doesn't know can crash it, and the print with it.
+                tried = _cc_canvas.get(pid)
+                idle = _dict(status.get("PrintInfo")).get("Status") == 0
+                if now - asked[cmd] < every or (cmd == CC_GET_CANVAS and (tried is False or (tried is None and not idle))):
                     continue
                 request = os.urandom(8).hex()
                 if cmd == CC_GET_CANVAS:

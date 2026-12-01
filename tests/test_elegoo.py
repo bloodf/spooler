@@ -402,6 +402,7 @@ BOARD = "0123456789abcdef"
 CC_STATUS = {"CurrentStatus": [1], "TempOfNozzle": 210.4, "PrintInfo": {
     "Status": 13, "CurrentLayer": 34, "TotalLayer": 438, "CurrentTicks": 364.98, "TotalTicks": 4504,
     "Filename": "tower_PLA_1h15m.gcode", "Progress": 9}}
+CC_IDLE = {"CurrentStatus": [0], "PrintInfo": {"Status": 0}}
 
 
 class CcReportTest(unittest.TestCase):
@@ -440,8 +441,8 @@ class CcReportTest(unittest.TestCase):
 class FakeCentauri:
     """The CC's WebSocket on this computer. canvas None: the CANVAS command is never answered."""
 
-    def __init__(self, canvas=None, full=False):
-        self.canvas, self.full = canvas, full
+    def __init__(self, canvas=None, full=False, status=CC_STATUS):
+        self.canvas, self.full, self.status = canvas, full, status
         self.commands, self.closed = [], threading.Event()
         self.server = socket.create_server(("127.0.0.1", 0))
         self.port = self.server.getsockname()[1]
@@ -482,7 +483,7 @@ class FakeCentauri:
             body = json.loads(frame[2])["Data"]
             self.commands.append(body["Cmd"])
             if body["Cmd"] == 0:
-                self.send(sock, {"Topic": f"sdcp/status/{BOARD}", "Status": CC_STATUS})
+                self.send(sock, {"Topic": f"sdcp/status/{BOARD}", "Status": self.status})
             elif body["Cmd"] == 324 and self.canvas is not None:
                 self.send(sock, {"Topic": f"sdcp/response/{BOARD}", "Data": {
                     "Cmd": 324, "RequestID": body["RequestID"], "Data": dict(self.canvas, Ack=0)}})
@@ -532,17 +533,32 @@ class CcSessionTest(unittest.TestCase):
     def trays_shown(self):
         return bool((sp._live["printers"].get(self.PID) or {}).get("units"))
 
+    def job_state(self):
+        found = next((p for p in sp.live_snapshot()["printers"] if p["id"] == self.PID), None)
+        return ((found or {}).get("job") or {}).get("state")
+
     def test_canvas_and_print(self):
-        fake = self.serve(canvas=CANVAS)
-        printer = self.read(fake, self.trays_shown)
+        fake = self.serve(canvas=CANVAS, status=CC_IDLE)
+
+        def until():
+            if 324 in fake.commands:  # a print starts once the CANVAS was read
+                fake.status = CC_STATUS
+            return self.trays_shown() and self.job_state() == "RUNNING"
+        printer = self.read(fake, until)
         self.assertEqual([t["spool"] for t in printer["units"][0]["trays"]], [2, 1, None, None])
         self.assertEqual((printer["job"]["state"], printer["job"]["pct"], printer["job"]["layers"]), ("RUNNING", 9, 438))
         self.assertTrue(set(fake.commands) <= {0, 324}, "only read commands are ever sent")
 
-    def test_unanswered_canvas_command_is_sent_once(self):
-        fake = self.serve()
+    def test_no_canvas_command_while_a_print_runs(self):
+        fake = self.serve(canvas=CANVAS)
         printer = self.read(fake, lambda: fake.commands.count(0) >= 5 and sp._live["links"].get(self.PID) == "live")
-        self.assertEqual((printer["units"], printer["job"]["pct"]), ([], 9))
+        self.assertEqual((printer["units"], printer["job"]["state"]), ([], "RUNNING"))
+        self.assertNotIn(324, fake.commands)
+
+    def test_unanswered_canvas_command_is_sent_once(self):
+        fake = self.serve(status=CC_IDLE)
+        printer = self.read(fake, lambda: fake.commands.count(0) >= 5 and sp._live["links"].get(self.PID) == "live")
+        self.assertEqual((printer["units"], printer["job"]["state"]), ([], "IDLE"))
         fake.closed.clear()
         self.read(fake, lambda: fake.commands.count(0) >= 10)  # a reconnect asks for it no more
         self.assertEqual(fake.commands.count(324), 1)
