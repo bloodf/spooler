@@ -29,9 +29,10 @@ const weight = computed(() => {
   const full = originalWeight(s);
   return t('weight.left', { w: formatWeight(s.remaining_weight, ex.value, locale.value) + (typeof full === 'number' ? ' ' + t('weight.of', { total: formatWeight(full, ex.value, locale.value) }) : '') });
 });
-// Linked through a Spoolman location that U1 Control or Kobra Control reads (the page can change it on these slots).
+// Linked through a Spoolman location that U1 Control, Kobra Control or Spooler reads (the page can change it on these slots).
 const by = computed(() => (tr.value.linked === 'u1control' ? ['tray.linkedU1', 'tray.linkedU1Tip'] as const
-  : tr.value.linked === 'kobracontrol' ? ['tray.linkedKobra', 'tray.linkedKobraTip'] as const : null));
+  : tr.value.linked === 'kobracontrol' ? ['tray.linkedKobra', 'tray.linkedKobraTip'] as const
+  : tr.value.linked === 'spooler' ? ['tray.assigned', 'tray.assignedTip'] as const : null));
 const where = computed(() => (shown(d.value, 'head_spool') && spool.value
   ? [t('spool.numbered', { id: spool.value.id }), spool.value.location || '', by.value ? t(by.value[0]) : ''].filter(Boolean).join(' · ') : ''));
 const tip = computed(() => [profile.value ? t('tray.preset', { p: profile.value }) : '', by.value ? t(by.value[1]) : ''].filter(Boolean).join(' · '));

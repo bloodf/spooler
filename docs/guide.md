@@ -205,6 +205,7 @@ preset's name.
 | Klipper with a filament changer run by AFC, Happy Hare or another tool that writes Moonraker's `lane_data` (for example Elegoo Centauri Carbon with CANVAS on OpenCentauri) | Every lane | By the spool id the lane reports, else by vendor, material and colour |
 | Single-extruder Klipper (for example Sovol SV06 with Klipper) | The spool Moonraker's Spoolman integration has marked as active | It is that spool |
 | Anycubic Kobra X, and other Anycubic printers in LAN mode | Each slot of the multi-colour box (ACE) and the external spool | By material and colour |
+| Elegoo Centauri Carbon 2, and Centauri Carbon on Elegoo's firmware | Each slot of the CANVAS and the running print | By the spool you assigned to the slot, else by brand, material and colour (see [Elegoo Centauri Carbon](#elegoo-centauri-carbon)) |
 
 For an Anycubic printer, turn on LAN mode on the printer and put its IP address in the printer
 preset's host field. Hover a slot to see which OrcaSlicer preset matches it. Hosts that aren't
@@ -214,6 +215,27 @@ On a single-extruder Klipper printer, **Change spool** picks another non-archive
 **Clear** unsets it, so Moonraker books the next print to the right spool. While the printer prints
 or is paused it asks first, since Moonraker would then book the rest of that print to the new spool.
 Not offered on the U1 or on filament changers, which manage their own spools.
+
+### Elegoo Centauri Carbon
+
+Put the printer's IP address in the printer preset's host field. A Centauri Carbon 2 then asks for
+its access code, shown on the printer's screen, on its card in the **Printer** tab; one with no
+access code set needs nothing. The first Centauri Carbon has no code. It has not been tried on a
+real printer yet, so connect it the first time while it is idle. Spooler only reads either printer.
+
+Each CANVAS slot is matched to a spool by brand, material and colour. A slot often says ELEGOO for
+another brand's filament, so when no spool of that brand fits, the one filament of that material in
+exactly that colour is taken. With two such filaments Spooler picks neither.
+
+With Spoolman as the source, **Assign spool** on a loaded slot settles which spool it is. The
+spool's Spoolman location becomes `<printer model> C<slot>` (slots 1 to 4 on the first CANVAS, 5 to 8
+on the second, and so on), replacing the location it had, and any other spool with that location
+loses it. An assigned spool wins over what the printer reports until you change it or use
+**Unassign**, which clears the location, so assign again after loading a different filament.
+
+A Centauri Carbon 2 serves only a few clients at a time. Spooler first listens to the replies the
+printer sends to OrcaSlicer or another app, and takes a connection of its own only for what nobody
+else asks. If the card says the printer has no free connection, close another app connected to it.
 
 ### Printers you add yourself
 
@@ -347,6 +369,10 @@ defaults.
 - Filament used by Anycubic prints is not booked to Spoolman yet: the printer's print-status
   messages must first be captured from a real print. See [kobra-booking.md](kobra-booking.md) if you
   have a Kobra and want to help.
+- Prints on either Elegoo Centauri Carbon running Elegoo's firmware are shown, but not booked and not
+  added to the print history. A spool outside the CANVAS is not shown.
+- The first Elegoo Centauri Carbon is built from the protocol's community documentation and tested
+  against simulated answers, not a real printer yet.
 - Filament usage on Klipper printers is best tracked by Moonraker's own
   [Spoolman integration](https://moonraker.readthedocs.io/en/latest/configuration/#spoolman).
 - PrusaLink, OctoPrint and Klipper booking is built from the printers' API documentation and tested
@@ -393,4 +419,4 @@ defaults.
   bundle approach.
 
 This is an independent project and is not affiliated with or endorsed by Spoolman, OrcaSlicer,
-Snapmaker, Sovol, Anycubic or Bambu Lab.
+Snapmaker, Sovol, Anycubic, Elegoo or Bambu Lab.

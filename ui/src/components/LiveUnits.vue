@@ -34,15 +34,16 @@ async function clear() {
 }
 function pick(id: number) { ui.picking = null; moonSet(props.link, id); }
 
-// Linking a slot: the 0-based slot U1 Control (toolhead) or Kobra Control (box * 4 + slot) counts.
-const bindable = computed(() => (props.lv.bind === 'T' || props.lv.bind === 'S') && m.source === 'spoolman');
+// Linking a slot: the 0-based slot U1 Control (toolhead), Kobra Control or a CANVAS (unit * 4 + slot) counts.
+const bindable = computed(() => !!props.lv.bind && m.source === 'spoolman');
 const slotOf = (u: LiveUnit, i: number) => linkSlot(props.lv, u, i);
 const canBind = (tr: Tray) => bindable.value && !tr.empty && tr.linked !== 'printer';
-const bound = (tr: Tray) => tr.spool != null && (tr.linked === 'u1control' || tr.linked === 'kobracontrol');
+const bound = (tr: Tray) => tr.spool != null && ['u1control', 'kobracontrol', 'spooler'].includes(tr.linked || '');
 const isBinding = (slot: number) => !!ui.picking?.bind && ui.picking.p === props.link && ui.picking.s === slot;
 const printing = computed(() => !!props.lv.job && PROG_LIVE.includes(props.lv.job.state));
 async function busyOk(): Promise<boolean> {
-  return !printing.value || ask({ title: t('bind.busyTitle', { printer: props.lv.name }), text: t('bind.busyText', { printer: props.lv.name }),
+  // Nothing books a CANVAS print, so changing a slot while one runs costs nothing.
+  return !printing.value || props.lv.bind === 'C' || ask({ title: t('bind.busyTitle', { printer: props.lv.name }), text: t('bind.busyText', { printer: props.lv.name }),
     yes: t('bind.busyYes'), no: t('common.goBack'), danger: true });
 }
 async function bindPick(slot: number, id: number) { ui.picking = null; if (await busyOk()) bindSlot(props.link, slot, id, true); }

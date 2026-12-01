@@ -13,7 +13,7 @@ import SpoolSlot from './SpoolSlot.vue';
 import SpoolPicker from './SpoolPicker.vue';
 import { m, words } from '../state/main';
 import { showSpool } from '../state/menu';
-import { ui, rename, addUnitTo, removeUnit, removePrinter, setSlot, saveLink, setGates, setSliceFill, setPresets } from '../state/printers';
+import { ui, rename, addUnitTo, removeUnit, removePrinter, setSlot, saveLink, saveCode, setGates, setSliceFill, setPresets } from '../state/printers';
 import { ask } from '../core/dialog';
 import { t } from '../core/i18n';
 import { LIVE_STALE, MAX_GATES, MAX_UNITS, fillable, isKlipperManual, isNet, unitLabel, type ManualPrinter, type ManualUnit, type PrinterType } from '../logic/printers';
@@ -46,12 +46,18 @@ const status = computed<{ state: OuiState; text: string } | null>(() => {
   if (live.value) return (lv.value?.age ?? 0) > LIVE_STALE ? { state: 'stale', text: t('link.stale') }
     : { state: 'ok', text: lv.value?.via === 'kobracontrol' ? t('link.kobra') : t('link.live') };
   if (link.value === 'kobra_wait') return { state: 'connecting', text: t('link.kobraWait') };
-  const failed: Record<string, string> = { auth: net.value ? t('link.authNet') : t('link.auth'), serial: t('link.serial'),
+  if (link.value === 'elegoo_code') return { state: 'warn', text: t('link.elegooCode') };
+  if (link.value === 'elegoo_busy') return { state: 'warn', text: t('link.elegooBusy') };
+  const failed: Record<string, string> = { auth: net.value ? t('link.authNet') : t('link.auth'), elegoo_auth: t('link.auth'), serial: t('link.serial'),
     unreachable: net.value ? t('link.unreachableNet', { ip: p.value.ip }) : t('link.unreachable', { ip: p.value.ip }),
     none: t(/^(https?:\/\/)?(127\.|localhost\b|\[?::1\]?)/i.test(p.value.ip) ? 'link.local' : 'link.none', { ip: p.value.ip }) };
   if (failed[link.value]) return { state: link.value === 'unreachable' ? 'offline' : 'error', text: failed[link.value] };
   return { state: 'connecting', text: link.value === 'waiting' ? t('link.waiting') : t('link.connecting', { ip: p.value.ip }) };
 });
+// A Centauri Carbon 2 found from the presets has no Live Link form: its card asks for the one thing it needs.
+const asksCode = computed(() => link.value === 'elegoo_code' || link.value === 'elegoo_auth');
+const accessCode = ref('');
+function codeSave() { const code = accessCode.value.trim(); if (!code) return; saveCode(p.value.id, code); accessCode.value = ''; }
 const total = computed(() => p.value.units.reduce((a, u) => a + u.slots.length, 0));
 const used = computed(() => p.value.units.reduce((a, u) => a + u.slots.filter(Boolean).length, 0));
 const sub = computed(() => (total.value ? t('printer.assigned', { used: used.value, total: total.value }) : p.value.auto ? '' : t('printer.addUnit')));
@@ -172,6 +178,13 @@ const toolOf = (u: ManualUnit) => { const n = u.kind === 'tool' ? p.value.units.
           <Button v-if="p.ip" severity="danger" outlined :label="t('link.remove')" @click="linkSave(true)" /></div>
       </form>
 
+      <form v-if="asksCode" class="pp-code oui-well" data-test="access-code" @submit.prevent="codeSave">
+        <div class="oui-field"><label :for="`access-${p.id}`">{{ t('link.code') }}</label>
+          <Password v-model="accessCode" :input-id="`access-${p.id}`" :feedback="false" toggle-mask autocomplete="off" :placeholder="t('link.codePh')" fluid /></div>
+        <Button type="submit" :label="t('common.save')" :disabled="!accessCode.trim()" />
+        <OuiHint :label="t('link.code')" :text="t('link.elegooHelp')" />
+      </form>
+
       <LiveUnits v-if="live && lv && !net && !handSet" :lv="lv" :link="p.id" />
       <template v-else-if="!p.auto || handSet">
         <template v-for="r in rows" :key="r.key">
@@ -224,9 +237,10 @@ const toolOf = (u: ManualUnit) => { const n = u.kind === 'tool' ? p.value.units.
 .pp-sub { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .pp-sub:empty { display: none; }
 .pp-chip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pp-klipper { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--oui-s3); padding: var(--oui-s3); }
-.pp-klipper > .oui-field { flex: 0 1 220px; }
+.pp-klipper, .pp-code { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--oui-s3); padding: var(--oui-s3); }
+.pp-klipper > .oui-field, .pp-code > .oui-field { flex: 0 1 220px; }
 .pp-klipper > .oui-row, .pp-khint { align-self: center; }
+.pp-code > .p-button { flex: none; }
 .pp-presets { max-width: 60ch; }
 .pp-presets .p-multiselect { width: 100%; }
 </style>

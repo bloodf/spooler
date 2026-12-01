@@ -150,9 +150,17 @@ def _bound_here(location: object, names: tuple, number: int) -> int:
 
 
 def location_for(name: str, letter: str, number: int) -> str:
-    """The Spoolman location that binds a slot: "<printer name> T<n>" (u1control) or "<printer name> S<n>"
-    (Kobra Control), n 1-based."""
+    """The Spoolman location that binds a slot: "<printer name> T<n>" (u1control), "<printer name> S<n>"
+    (Kobra Control) or "<printer name> C<n>" (Spooler's own, an Elegoo CANVAS), n 1-based."""
     return " ".join(f"{name} {letter}{number}".split())[:64]
+
+
+def spool_at_slot(spools: list[dict], names: tuple, letter: str, number: int) -> dict | None:
+    """The spool whose Spoolman location is exactly "<printer name> <letter><number>", for any of the
+    printer's names. Between spools with that location the one used last wins."""
+    keys = {_location_key(location_for(name, letter, number)) for name in names}
+    found = [s for s in spools if not s.get("archived") and _location_key(s.get("location")) in keys]
+    return max(found, key=lambda s: str(s.get("last_used") or "")) if found else None
 
 
 def spool_at_location(spools: list[dict], printer: str | tuple, number: int) -> dict | None:

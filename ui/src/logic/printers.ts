@@ -5,8 +5,9 @@ export interface Tray { slot?: number; empty?: boolean; type?: string; name?: st
 export interface LiveUnit { id: number | string; kind: string; trays: Tray[]; source?: 'ace' | 'holder' | ''; box?: number }
 export interface LivePrinter { id?: string; link?: string; name: string; heads?: boolean; unit_label?: string; units: LiveUnit[]; ext?: Tray | null;
   age?: number; spool_set?: boolean; hh?: boolean; job?: Job | null;
-  /** The slots the page may link a spool to: 'T' U1 toolheads (U1 Control's location), 'S' Anycubic Kobra ACE and spool holder slots (Kobra Control's). */
-  bind?: '' | 'T' | 'S';
+  /** The slots the page may link a spool to: 'T' U1 toolheads (U1 Control's location), 'S' Anycubic Kobra ACE and spool holder slots (Kobra Control's),
+   *  'C' Elegoo CANVAS slots (Spooler's own). */
+  bind?: '' | 'T' | 'S' | 'C';
   /** 'kobracontrol': the slots come from Kobra Control, which holds the printer (Spooler doesn't connect to it). */
   via?: '' | 'kobracontrol' }
 export interface Job { state: string; name?: string; pct?: number; stage?: string; layer?: number; layers?: number; left?: number | null;
@@ -75,8 +76,8 @@ export function liveUnitName(lv: LivePrinter, u: LiveUnit, w: Words): string {
   return lv.unit_label && lv.units.length === 1 ? lv.unit_label : `${lv.unit_label || w.ams} ${ams.indexOf(u) + 1}`;
 }
 
-/** The 0-based slot a spool link names: Kobra Control's unit id * 4 + slot (ACE 0-3, the holder after the last ACE), U1 Control's toolhead number. */
-export const linkSlot = (lv: LivePrinter, u: LiveUnit, i: number) => (lv.bind === 'S' ? Number(u.id) * 4 + i : i);
+/** The 0-based slot a spool link names: unit id * 4 + slot for a Kobra (ACE 0-3, the holder after the last ACE) and a CANVAS, the toolhead number for a U1. */
+export const linkSlot = (lv: LivePrinter, u: LiveUnit, i: number) => (lv.bind === 'S' || lv.bind === 'C' ? Number(u.id) * 4 + i : i);
 
 export function slotName(lv: LivePrinter, u: LiveUnit | null, i: number, ext: boolean, w: Words): string {
   if (ext || !u) return w.externalShort;

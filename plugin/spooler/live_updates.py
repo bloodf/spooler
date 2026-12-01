@@ -49,9 +49,9 @@ def _mqtt_packet(first: int, body: bytes) -> bytes:
     return bytes([first]) + _mqtt_len(len(body)) + body
 
 
-def _mqtt_connect(user: str, password: str) -> bytes:
+def _mqtt_connect(user: str, password: str, client_id: str = "") -> bytes:
     body = _mqtt_str("MQTT") + b"\x04\xc2" + struct.pack("!H", 60)
-    body += _mqtt_str("spooler-" + os.urandom(4).hex()) + _mqtt_str(user) + _mqtt_str(password)
+    body += _mqtt_str(client_id or "spooler-" + os.urandom(4).hex()) + _mqtt_str(user) + _mqtt_str(password)
     return _mqtt_packet(0x10, body)
 
 
@@ -161,31 +161,31 @@ def _ws_frame(opcode: int, payload: bytes) -> bytes:
     return head + mask + bytes(b ^ mask[i % 4] for i, b in enumerate(payload))
 
 
-def _ws_read(sock) -> tuple[bool, int, bytes] | None:
+def _ws_read(sock, who: str = "Spoolman") -> tuple[bool, int, bytes] | None:
     """Next frame as (final, opcode, payload), or None on timeout."""
     try:
         first = sock.recv(1)
     except socket.timeout:
         return None
     if not first:
-        raise ConnectionError("Spoolman closed the connection")
-    second = _mqtt_exact(sock, 1, "Spoolman")[0]
+        raise ConnectionError(f"{who} closed the connection")
+    second = _mqtt_exact(sock, 1, who)[0]
     size = second & 127
     if size == 126:
-        size = struct.unpack("!H", _mqtt_exact(sock, 2, "Spoolman"))[0]
+        size = struct.unpack("!H", _mqtt_exact(sock, 2, who))[0]
     elif size == 127:
-        size = struct.unpack("!Q", _mqtt_exact(sock, 8, "Spoolman"))[0]
+        size = struct.unpack("!Q", _mqtt_exact(sock, 8, who))[0]
     if size > WS_MAX:
-        raise ConnectionError(f"Spoolman sent a {size} byte frame")
-    mask = _mqtt_exact(sock, 4, "Spoolman") if second & 128 else b""
-    data = _mqtt_exact(sock, size, "Spoolman") if size else b""
+        raise ConnectionError(f"{who} sent a {size} byte frame")
+    mask = _mqtt_exact(sock, 4, who) if second & 128 else b""
+    data = _mqtt_exact(sock, size, who) if size else b""
     if mask:
         data = bytes(b ^ mask[i % 4] for i, b in enumerate(data))
     return bool(first[0] & 0x80), first[0] & 15, data
 
 
-def _ws_handshake(sock, url: str) -> None:
-    """Ask for the upgrade and check Spoolman's Sec-WebSocket-Accept; raises ConnectionError."""
+def _ws_handshake(sock, url: str, who: str = "Spoolman") -> None:
+    """Ask for the upgrade and check the server's Sec-WebSocket-Accept; raises ConnectionError."""
     parts = urllib.parse.urlsplit(url)
     key = base64.b64encode(os.urandom(16)).decode("ascii")
     auth = "".join(f"{k}: {v}\r\n" for k, v in _core.split_auth(url)[1].items())
@@ -195,16 +195,16 @@ def _ws_handshake(sock, url: str) -> None:
                   f"User-Agent: {_core.PLUGIN_NAME}/{_core.PLUGIN_VERSION}\r\n\r\n").encode("ascii"))
     head = b""
     while not head.endswith(b"\r\n\r\n"):  # byte by byte, so no frame is read with the headers
-        head += _mqtt_exact(sock, 1, "Spoolman")
+        head += _mqtt_exact(sock, 1, who)
         if len(head) > 16384:
-            raise ConnectionError("Spoolman's upgrade answer is too long")
+            raise ConnectionError(f"{who}'s upgrade answer is too long")
     lines = head.decode("latin-1").split("\r\n")
     if lines[0].split(" ")[1:2] != ["101"]:
-        raise ConnectionError(f"Spoolman refused the WebSocket ({lines[0].strip()})")
+        raise ConnectionError(f"{who} refused the WebSocket ({lines[0].strip()})")
     headers = {k.strip().lower(): v.strip() for k, _, v in (line.partition(":") for line in lines[1:]) if k}
     want = base64.b64encode(hashlib.sha1(key.encode("ascii") + WS_GUID).digest()).decode("ascii")
     if headers.get("sec-websocket-accept") != want:
-        raise ConnectionError("Spoolman's WebSocket answer has the wrong key")
+        raise ConnectionError(f"{who}'s WebSocket answer has the wrong key")
 
 
 def _ws_change(text: bytes) -> bool:
@@ -320,11 +320,12 @@ def vir_ext(slots: object) -> dict | None:
     return found.get(254) or found.get(255)
 
 
-def live_apply(dev_id: str, name: str, doc: object, link: str = "", full: bool = False) -> None:
+def live_apply(dev_id: str, name: str, doc: object, link: str = "", full: bool = False, track: bool = True) -> None:
     """Merge a printer report into the live state. A Bambu report is a delta: units, slots and the
-    external spool it doesn't mention stay. full (Moonraker and Anycubic, which report everything
+    external spool it doesn't mention stay. full (Moonraker, Anycubic and Elegoo, which report everything
     each time) replaces them, so a unit or lane that is gone, or a switch between the external
-    spool and an MMU, shows at once."""
+    spool and an MMU, shows at once. track=False shows the print without following it for booking or
+    history."""
     report = doc.get("print") if isinstance(doc, dict) else None
     if not isinstance(report, dict):
         return
@@ -383,7 +384,7 @@ def live_apply(dev_id: str, name: str, doc: object, link: str = "", full: bool =
                     prog["end"] = time.time()
             else:
                 prog.pop("end", None)
-        if job:
+        if job and track:
             state.setdefault("job", {}).update(job)
             events += _rfid.usage_track(dev_id, state, "gcode_state" in report)
     for event in events:
@@ -543,7 +544,10 @@ def save_printer_code(pid: object, code: object) -> None:
 def prune_codes() -> None:
     mine = {_code_key(p["id"]) for p in _printers.printers_cfg() if p.get("ip")}
     codes = read_codes()
-    kept = {k: v for k, v in codes.items() if not k.startswith(f"{_sources.source()}:") or k in mine}
+    source = f"{_sources.source()}:"
+    # Until OrcaSlicer's presets are read, the printers found on them aren't listed: their codes stay.
+    unread = () if _moonraker._auto_printers else (source + "auto-",)
+    kept = {k: v for k, v in codes.items() if not k.startswith(source) or k in mine or k.startswith(unread)}
     if kept != codes:
         write_codes(kept)
 
@@ -559,10 +563,12 @@ class TopicError(Exception):
 PUSHALL = '{"pushing": {"sequence_id": "0", "command": "pushall"}}'
 
 
-def _mqtt_run(sock, user: str, password: str, topics: list[str], push: list[tuple[str, str]], on_report, keep) -> None:
-    """One MQTT session: connect, subscribe, request status, feed reports to on_report."""
+def _mqtt_run(sock, user: str, password: str, topics: list[str], push: list[tuple[str, str]], on_report, keep,
+              client_id: str = "", tick=None) -> None:
+    """One MQTT session: connect, subscribe, request status, feed reports to on_report. tick, called after
+    each read (at least every 5 s), returns further messages to publish."""
     sock.settimeout(5)
-    sock.sendall(_mqtt_connect(user, password))
+    sock.sendall(_mqtt_connect(user, password, client_id))
     packet = _mqtt_read(sock)
     if not packet or packet[0] >> 4 != 2 or len(packet[1]) < 2:
         raise ConnectionError("The printer didn't accept the live connection")
@@ -598,6 +604,8 @@ def _mqtt_run(sock, user: str, password: str, topics: list[str], push: list[tupl
                 continue
             for reply_topic, payload in on_report(dev_id, doc) or []:
                 sock.sendall(_mqtt_publish(reply_topic, payload))
+        for topic, payload in (tick() if tick else []):
+            sock.sendall(_mqtt_publish(topic, payload))
         if time.monotonic() - ping > LIVE_PING:
             sock.sendall(b"\xc0\x00")
             ping = time.monotonic()
@@ -698,10 +706,12 @@ def _local_sync_locked() -> bool:
     codes = read_codes()
     wanted = {}
     for printer in _printers.printers_cfg():
-        if printer.get("kind") == "moonraker":
-            wanted[printer["id"]] = {"ip": printer["ip"], "name": printer["name"], "kind": "moonraker"}
-            continue
         code = codes.get(_code_key(printer["id"]))
+        if printer.get("kind") == "moonraker":
+            # A code is saved only for a printer found to need one (Centauri Carbon 2).
+            wanted[printer["id"]] = {"ip": printer["ip"], "name": printer["name"], "kind": "moonraker",
+                                     **({"code": code} if code else {})}
+            continue
         if printer.get("type") in _printers.NET_KINDS:
             if printer.get("ip") and code:
                 wanted[printer["id"]] = {"kind": printer["type"], "ip": printer["ip"], "user": printer.get("user", ""),
@@ -720,7 +730,8 @@ def _local_sync_locked() -> bool:
                 _live["printers"].pop(pid, None)
     for pid, link in wanted.items():
         entry = _local.get(pid)
-        if entry and (entry["thread"].is_alive() or _live["links"].get(pid) in ("auth", "none", "serial")):
+        if entry and (entry["thread"].is_alive()
+                      or _live["links"].get(pid) in ("auth", "none", "serial", "elegoo_code", "elegoo_auth")):
             continue
         stop = threading.Event()
         run = {"moonraker": _anycubic._moon_run, "prusalink": _netprinters._net_run, "octoprint": _netprinters._net_run}.get(link.get("kind"), _local_run)
@@ -757,6 +768,7 @@ def live_poll() -> dict:
 from . import anycubic as _anycubic  # noqa: E402
 from . import filament_profiles as _filament_profiles  # noqa: E402
 from . import i18n as _i18n  # noqa: E402
+from . import moonraker as _moonraker  # noqa: E402
 from . import netprinters as _netprinters  # noqa: E402
 from . import printers as _printers  # noqa: E402
 from . import rfid as _rfid  # noqa: E402

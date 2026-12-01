@@ -83,25 +83,26 @@ def _dried_extra(sid: int, value: str | None) -> dict | str:
 
 
 def _binds(location: object, letter: str, names: tuple, number: int) -> bool:
-    """Whether a Spoolman location is the peer plugin's binding of slot <letter><number> on this printer."""
+    """Whether a Spoolman location binds slot <letter><number> on this printer."""
     if letter == "T":
         return _moonraker._bound_here(location, names, number) > 0
-    return _moonraker._location_key(location) in {_moonraker._location_key(_moonraker.location_for(name, "S", number)) for name in names}
+    return _moonraker._location_key(location) in {_moonraker._location_key(_moonraker.location_for(name, letter, number)) for name in names}
 
 
 def slot_bind(sid: int, pid: object, slot: object, on: bool) -> dict:
-    """Link spool sid to a live printer's slot, or unlink it, the way the plugin that owns the printer reads
-    the link: the spool's Spoolman location "<printer name> T<n>" for a Snapmaker U1 toolhead (U1 Control) and
-    "<printer name> S<n>" for an Anycubic Kobra ACE or spool holder slot (Kobra Control; n = unit id * 4 + slot + 1). Linking clears that location from any other
-    spool that holds it, so one spool is in each slot. Nothing is sent to the printer. Refused for every other
-    printer: their slots are the printer's own (Bambu, Happy Hare, AFC) or set on the printer's card."""
+    """Link spool sid to a live printer's slot, or unlink it, as the spool's Spoolman location, read back by
+    whoever shows the slot: "<printer name> T<n>" for a Snapmaker U1 toolhead (U1 Control), "<printer name> S<n>"
+    for an Anycubic Kobra ACE or spool holder slot (Kobra Control) and "<printer name> C<n>" for an Elegoo CANVAS
+    slot (Spooler itself); n = unit id * 4 + slot + 1. Linking clears that location from any other spool that
+    holds it, so one spool is in each slot. Nothing is sent to the printer. Refused for every other printer:
+    their slots are the printer's own (Bambu, Happy Hare, AFC) or set on the printer's card."""
     no = lambda text: {"ok": False, "text": text}  # noqa: E731
     number = slot + 1 if isinstance(slot, int) and not isinstance(slot, bool) and 0 <= slot < _moonraker.LANE_MAX else 0
     printer = next((p for p in _moonraker._auto_printers if p["id"] == str(pid)), None)
     with _live_updates._live_lock:
         letter = (_live_updates._live["printers"].get(str(pid)) or {}).get("bind") or ""
-    if printer is None or letter not in ("T", "S") or not number or (letter == "T" and number > _printers.MOON_TOOLS):
-        return no(_i18n.tr("Spooler can only link a spool to a Snapmaker U1 toolhead or an Anycubic Kobra ACE or spool holder slot."))
+    if printer is None or letter not in ("T", "S", "C") or not number or (letter == "T" and number > _printers.MOON_TOOLS):
+        return no(_i18n.tr("Spooler can only link a spool to a Snapmaker U1 toolhead, an Anycubic Kobra ACE or spool holder slot, or an Elegoo CANVAS slot."))
     names = _peers.location_names(_peers.target_for_host(printer["ip"])) or (printer["name"],)
     location = _moonraker.location_for(names[-1], letter, number)
     spools = _core._spool_cache["spools"] or []
@@ -114,6 +115,7 @@ def slot_bind(sid: int, pid: object, slot: object, on: bool) -> dict:
         _spoolman_sync.spoolman_call("PATCH", f"spool/{sid}", {"location": None})
         spool["location"] = None   # the page's next list is the cached one, already right
         _peers.links_changed()
+        _elegoo.redraw(str(pid))
         return {"ok": True, "patched": True, "text": _i18n.tr("Spool #{id} is no longer linked to {slot}.", id=sid, slot=location)}
     _spoolman_sync.spoolman_call("PATCH", f"spool/{sid}", {"location": location})
     spool["location"] = location
@@ -122,6 +124,7 @@ def slot_bind(sid: int, pid: object, slot: object, on: bool) -> dict:
             _spoolman_sync.spoolman_call("PATCH", f"spool/{other['id']}", {"location": None})
             other["location"] = None
     _peers.links_changed()
+    _elegoo.redraw(str(pid))
     return {"ok": True, "patched": True, "text": _i18n.tr("Spool #{id} linked to {slot}.", id=sid, slot=location)}
 
 
@@ -826,6 +829,7 @@ def usage_undo(entry_id: str) -> str:
 
 # Modules used only when a function runs, imported last: they may import this one in turn.
 from . import capabilities as _capabilities  # noqa: E402
+from . import elegoo as _elegoo  # noqa: E402
 from . import i18n as _i18n  # noqa: E402
 from . import live_updates as _live_updates  # noqa: E402
 from . import moonraker as _moonraker  # noqa: E402

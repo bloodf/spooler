@@ -44,12 +44,12 @@ Por arquivo:
 |---|---|
 | OrcaSlicer | 2.5.0 ou mais novo, pelas APIs de perfis para plugins |
 | Uma origem de bobinas | Um servidor [Spoolman](https://github.com/Donkie/Spoolman) acessível, ou uma conta Bambu Cloud (só leitura, experimental) |
-| Impressoras | Opcional. São lidas Klipper/Moonraker, Snapmaker U1, Anycubic em modo LAN, Bambu Lab em modo LAN, PrusaLink e OctoPrint |
+| Impressoras | Opcional. São lidas Klipper/Moonraker, Snapmaker U1, Anycubic em modo LAN, Elegoo Centauri Carbon e Centauri Carbon 2, Bambu Lab em modo LAN, PrusaLink e OctoPrint |
 | Sistema | Windows, macOS ou Linux |
 
 [docs/install.md](docs/install.md) mostra cada passo com uma figura (em inglês).
 
-O Spooler é um fork do [Spoolio](https://github.com/danm1989/spoolio-orcaslicer), de Dan J Moore, que acrescenta um guia de configuração. É um projeto independente, sem vínculo com Spoolman, OrcaSlicer, Snapmaker, Sovol, Anycubic ou Bambu Lab e sem o endosso deles.
+O Spooler é um fork do [Spoolio](https://github.com/danm1989/spoolio-orcaslicer), de Dan J Moore, que acrescenta um guia de configuração. É um projeto independente, sem vínculo com Spoolman, OrcaSlicer, Snapmaker, Sovol, Anycubic, Elegoo ou Bambu Lab e sem o endosso deles.
 
 ## 🧰 Recursos
 
@@ -121,6 +121,8 @@ Como cada impressora é lida:
 | Klipper com AFC, Happy Hare ou outra ferramenta que grave `lane_data` | Todas as trilhas, relacionadas pelo id da bobina, senão por fabricante, material e cor | Endereço de host no perfil da impressora |
 | Klipper de um extrusor, por exemplo Sovol SV06 | A bobina ativa do Moonraker, com **Trocar bobina** e **Limpar** | Endereço de host no perfil da impressora |
 | Anycubic Kobra X e outras Anycubic | Slots do ACE e a bobina externa, relacionados por material e cor | Modo LAN ligado, endereço IP no campo de host do perfil da impressora |
+| Elegoo Centauri Carbon 2 | Slots do CANVAS, relacionados por marca, material e cor ou atribuídos com **Atribuir bobina**; progresso da impressão | Endereço IP no campo de host do perfil da impressora e depois o código de acesso no card dela |
+| Elegoo Centauri Carbon com o firmware da Elegoo (ainda não testada numa impressora real) | O mesmo | Endereço IP no campo de host do perfil da impressora |
 | Bambu Lab | Slots do AMS e a bobina externa como a impressora informa | **Live Link** com endereço IP e código de acesso, modo LAN ligado |
 | PrusaLink, OctoPrint | Progresso da impressão; cabeças atribuídas à mão | **Live Link** com a senha da impressora ou uma chave de aplicativo |
 
@@ -130,13 +132,13 @@ O Spooler não tem telemetria nem conta. Ele fala com os servidores que você in
 
 | Onde | O que o Spooler lê | O que o Spooler grava |
 |---|---|---|
-| Seu servidor Spoolman | Bobinas, filamentos, locais e a versão do servidor | Os campos extras de que precisa (`orca_settings`, `dried` e os três campos de calibração; nunca apaga um campo), as edições de perfil que você envia, as ações que você faz nas bobinas e os gramas lançados |
-| Suas impressoras, na rede local | Relatórios de estado pelo Moonraker, pelo modo LAN da Anycubic e pelo Live Link Bambu | Só a bobina ativa do Moonraker, quando você usa **Trocar bobina** ou **Limpar** |
+| Seu servidor Spoolman | Bobinas, filamentos, locais e a versão do servidor | Os campos extras de que precisa (`orca_settings`, `dried` e os três campos de calibração; nunca apaga um campo), as edições de perfil que você envia, as ações que você faz nas bobinas (atribuir uma bobina a um slot define o local dela) e os gramas lançados |
+| Suas impressoras, na rede local | Relatórios de estado pelo Moonraker, pelo modo LAN da Anycubic, pelos protocolos da Elegoo Centauri Carbon e pelo Live Link Bambu | Só a bobina ativa do Moonraker, quando você usa **Trocar bobina** ou **Limpar** |
 | Bambu Cloud, se você escolher | Sua biblioteca de filamentos | Nada. O token de acesso fica no seu computador, a senha nunca |
 | GitHub | O número da última versão, ao verificar atualizações | Nada |
 | Seu computador | Os perfis do OrcaSlicer e o uso de filamento da mesa fatiada | Os perfis dele na pasta de usuário do OrcaSlicer, e ajustes, log, histórico e exportações CSV em `<pasta de dados do OrcaSlicer>/spooler/` |
 
-Os códigos de acesso das impressoras ficam nessa pasta e só vão para a própria impressora. As conexões com impressoras Bambu e Anycubic não verificam o certificado da impressora, porque elas usam certificados autoassinados, então confiam na sua rede local. O carrinho de recompra abre uma busca do filamento no seu navegador, só quando você clica. O Spooler não baixa código nem inicia programas. [SECURITY.md](SECURITY.md) (em inglês) tem a lista completa e como relatar um problema.
+Os códigos de acesso das impressoras ficam nessa pasta e só vão para a própria impressora. As conexões com impressoras Bambu e Anycubic não verificam o certificado da impressora, porque elas usam certificados autoassinados, então confiam na sua rede local. As conexões com impressoras Elegoo não são criptografadas, então o código de acesso da Centauri Carbon 2 trafega em texto puro na sua rede. O carrinho de recompra abre uma busca do filamento no seu navegador, só quando você clica. O Spooler não baixa código nem inicia programas. [SECURITY.md](SECURITY.md) (em inglês) tem a lista completa e como relatar um problema.
 
 ## ❓ Perguntas frequentes
 
@@ -179,7 +181,7 @@ As atualizações ao vivo usam o WebSocket do Spoolman em <code>/api/v1/spool</c
 <details>
 <summary>Quais impressões o Spooler lança no Spoolman?</summary>
 
-As impressões Bambu pelo Live Link. As de Klipper, PrusaLink e OctoPrint sempre pedem confirmação, e as de Klipper só quando a integração do próprio Moonraker com o Spoolman não está configurada, para nada contar duas vezes. A Snapmaker U1 é lançada pelo U1 Control. As impressões Anycubic ainda não são lançadas; <a href="docs/kobra-booking.md">docs/kobra-booking.md</a> (em inglês) explica o que falta.
+As impressões Bambu pelo Live Link. As de Klipper, PrusaLink e OctoPrint sempre pedem confirmação, e as de Klipper só quando a integração do próprio Moonraker com o Spoolman não está configurada, para nada contar duas vezes. A Snapmaker U1 é lançada pelo U1 Control. As impressões Anycubic ainda não são lançadas; <a href="docs/kobra-booking.md">docs/kobra-booking.md</a> (em inglês) explica o que falta. As impressões das duas Elegoo Centauri Carbon com o firmware da Elegoo não são lançadas.
 </details>
 
 <details>

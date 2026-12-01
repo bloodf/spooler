@@ -25,17 +25,23 @@ Knowing this helps judge a report:
     `dried` date is sent alone; on older versions, which replace the whole extra map, the spool's
     extra fields are read again and sent back with only `dried` changed, and when Spooler can't read
     the version or those fields it writes nothing.
+  - when you assign a spool to a printer slot, or unassign it: the spool's location.
   - when a Bambu Live Link print is booked: the used grams, and the same grams back on Undo
     (Spoolman 0.18 or newer only). Prints on the Snapmaker U1 and other Klipper printers are never
     booked by Spooler.
   Each write goes to the Spoolman the operation started with; if the address or source changes
   meanwhile, Spooler stops before writing more.
 - **Your printers on the local network**, found from the host address on your OrcaSlicer printer
-  presets: Moonraker over HTTP, Anycubic LAN mode over MQTT/TLS, and Bambu Live Link over MQTT/TLS
-  and FTPS with the access code you enter. Spooler reads them and asks them for status reports.
+  presets: Moonraker over HTTP, Anycubic LAN mode over MQTT/TLS, Elegoo Centauri Carbon 2 over
+  MQTT with the access code you enter (found by a UDP probe), Elegoo Centauri Carbon over a
+  WebSocket with no password, and Bambu Live Link over MQTT/TLS and FTPS with the access code you
+  enter. Spooler reads them and asks them for status reports.
   The one setting it changes is Moonraker's active spool, when you use Change Spool or Clear on a
   single-extruder Klipper printer. The TLS links to Bambu and Anycubic printers don't verify the
   printer's certificate (the printers use self-signed ones), so they trust your local network.
+  The links to Elegoo printers are not encrypted, which is all the printers offer: the Centauri
+  Carbon 2's access code crosses your network in the clear. On that printer Spooler also receives
+  the replies sent to its other clients.
 - **Bambu Cloud**, only when you pick it as the spool source and sign in. The token is kept in
   `bambu_auth.json` in Spooler's data folder.
 - **GitHub**, to check for a newer release.

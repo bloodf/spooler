@@ -27,6 +27,7 @@ from . import (  # noqa: F401
     capabilities,
     core,
     editor,
+    elegoo,
     filament_profiles,
     filmatch,
     i18n,

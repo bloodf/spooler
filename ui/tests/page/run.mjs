@@ -907,7 +907,7 @@ test('F11: assign and picker are keyboard controls; focus returns to the slot', 
   const hint = q('.oui-spick-hint', byTest('picker'));
   eq(text(hint), 'Spools already in a slot are not listed.', 'the note is a line under the swatches');
   assert(!q('.oui-hint', byTest('picker')) && hint.getBoundingClientRect().top >= q('[data-spick="search"]').getBoundingClientRect().bottom, 'nothing sits over the search box');
-  eq(text(q('[data-colour] .oui-spick-name', byTest('picker'))), 'Black', 'a swatch is named by its colour, in words');
+  eq(text(q('[data-colour] .oui-spick-name', byTest('picker'))), 'PLA Black', 'a swatch is named after its spool');
   assert(!/#[0-9a-f]{6}/i.test(q('[data-colour]', byTest('picker')).title), 'never by a colour code: ' + q('[data-colour]', byTest('picker')).title);
   await press('ArrowDown');
   assert(document.activeElement.matches('[data-colour]'), 'Down moves to the colours');
@@ -927,13 +927,14 @@ test('picker search: words in any order, accents ignored, an id is exact', `
   await tab('printer');
   q('[data-focus-key="assign:p1:0:2"]').focus(); await press('Enter');
   await until(() => document.activeElement && document.activeElement.matches('[data-spick="search"]'), 'search focused');
-  // One swatch per colour, named by the colour in words: Preto Fosco is the black one, Café Brown the brown one.
-  eq(swatchNames(), ['Black', 'Brown'], 'both, before a search');
+  // One swatch per colour, named after its spool: brand and name.
+  const preto = 'Polymaker Preto Fosco', cafe = 'Acme Café Brown';
+  eq(swatchNames(), [preto, cafe], 'both, before a search');
   const typeIn = async v => { const i = q('[data-spick="search"]'); i.value = v; i.dispatchEvent(new Event('input', {bubbles: true})); await new Promise(r => setTimeout(r, 50)); return swatchNames(); };
-  eq(await typeIn('polymaker preto'), ['Black'], 'vendor and name, any order');
-  eq(await typeIn('cafe'), ['Brown'], 'accents');
-  eq(await typeIn('7'), ['Black'], 'an id is exact: not 70');
-  eq(await typeIn('#70'), ['Brown'], '#id');
+  eq(await typeIn('polymaker preto'), [preto], 'vendor and name, any order');
+  eq(await typeIn('cafe'), [cafe], 'accents');
+  eq(await typeIn('7'), [preto], 'an id is exact: not 70');
+  eq(await typeIn('#70'), [cafe], '#id');
 `);
 test('F12: age alone does not redraw a slot; going stale is shown', `
   await spools(SPOOLS, {printers: [{id: 'p', name: 'X1', auto: true, ip: '10.0.0.9', units: []}], live_ok: true});
@@ -1067,6 +1068,45 @@ test('a printer found from a preset stays listed when its host is not one Spoole
   await settle();
   assert(text(q('.pp .oui-status')).includes('is this computer'), 'a loopback host is said to be this computer: ' + text(q('.pp .oui-status')));
 `);
+test('a Centauri Carbon 2 asks for its access code on its card, then shows its slots', `
+  const cc = {id: 'auto-cc', name: 'Centauri Carbon 2', auto: true, kind: 'moonraker', managed: true, ip: 'http://192.0.2.10', units: [], has_code: true};
+  await spools(SPOOLS, {printers: [cc], live_ok: true});
+  await tab('printer');
+  assert(!byTest('access-code'), 'no field before the printer asks');
+  const says = (state, units) => post({type: 'live', live: {links: {[cc.id]: state}, printers: units ? [{id: cc.id, link: cc.id, name: cc.name, age: 0, unit_label: 'CANVAS', units}] : []}});
+  await says('elegoo_code');
+  assert(text(q('.pp .oui-status')).includes('access code'), 'the card says what it needs: ' + text(q('.pp .oui-status')));
+  const save = () => q('[data-test="access-code"] button[type="submit"]');
+  assert(save().disabled, 'nothing to save yet');
+  await type(q('[data-test="access-code"] input'), ' a1B2c3 ');
+  await click(save());
+  eq(lastOf('printer_code'), {type: 'printer_code', id: cc.id, code: 'a1B2c3'}, 'only the code is sent');
+  assert(!lastOf('printers'), 'the printer list is not saved');
+  eq(q('[data-test="access-code"] input').value, '', 'the typed code is not kept on the page');
+  await says('elegoo_auth');
+  assert(text(q('.pp .oui-status')).includes('Wrong access code') && byTest('access-code'), 'a refused code asks again');
+  await says('elegoo_busy');
+  assert(text(q('.pp .oui-status')).includes('no free connection') && !byTest('access-code'), 'busy is not a code problem');
+  await says('live', [{id: 0, kind: 'ams', trays: [{...TRAY, rfid: false, linked: ''}]}]);
+  assert(!byTest('access-code') && q('.tc') && text(q('.pp')).includes('CANVAS'), 'live: the CANVAS slots show');
+`);
+test('a CANVAS slot takes a spool picked by hand, even while printing', `
+  const cc = {id: 'auto-cc', name: 'Centauri Carbon 2', auto: true, kind: 'moonraker', managed: true, ip: 'http://192.0.2.10', units: [], has_code: true};
+  await spools(SPOOLS, {printers: [cc], live_ok: true});
+  await tab('printer');
+  const show = trays => post({type: 'live', live: {links: {[cc.id]: 'live'}, printers: [{id: cc.id, link: cc.id, name: cc.name, age: 0, unit_label: 'CANVAS', bind: 'C',
+    job: {state: 'RUNNING', name: 'Benchy', pct: 10}, units: [{id: 1, kind: 'ams', trays}]}]}});
+  const loose = {...TRAY, spool: null, linked: '', rfid: false};
+  await show([loose]);
+  await click(q('[data-act="bind"]'));
+  await pickId(2);
+  eq(lastOf('spool_action'), {type: 'spool_action', action: 'bind', id: 2, printer: cc.id, slot: 4, origin: lastOf('spool_action').origin}, 'the second CANVAS counts on from the first');
+  assert(text(q('.tc')).includes('assigned by you'), 'the slot says it was picked by hand: ' + text(q('.tc')));
+  await show([{...loose, spool: 2, linked: 'spooler'}]);
+  await click(q('[data-act="unbind"]'));
+  await yes();
+  eq([lastOf('spool_action').action, lastOf('spool_action').slot], ['unbind', 4], 'and it can be taken off');
+`);
 test('Klipper printer: hand-set gates, toolheads, slice fill switch and presets per printer', `
   const voron = {id: 'auto-v', name: 'Voron', auto: true, kind: 'moonraker', ip: 'http://10.0.0.9', units: [], has_code: true};
   const mk4 = {id: 'mk4', name: 'MK4', type: 'prusalink', ip: '10.0.0.5', has_code: true, units: [{kind: 'tool', slots: [null]}]};
@@ -1144,10 +1184,10 @@ test('assign spool: a Kobra ACE slot and a U1 toolhead take a spool from a searc
   await click(qa('[data-act="bind"]', k)[1]);
   const picker = q('[data-test="picker"]', k);
   eq(qa('[data-colour]', picker).length, 1, 'colour first: both spools are Black, one swatch');
-  assert(!q('.oui-spool', picker) && text(q('[data-colour]', picker)) === '2Black', 'no spool drawn; the count and the colour, in words, on the swatch: ' + text(picker));
-  eq(q('[data-colour]', picker).title, 'Black · Spools: 2', 'its tooltip says the same, with no colour code');
+  assert(!q('.oui-spool', picker) && text(q('[data-colour]', picker)) === '2Acme Black', 'no spool drawn; the count and the one product, on the swatch: ' + text(picker));
+  eq(q('[data-colour]', picker).title, 'Acme Black · Spools: 2', 'its tooltip says the same, with no colour code');
   await type(q('[data-spick="search"]', k), 'Shelf B');
-  eq(q('[data-colour]', picker).title, 'Black', 'search narrows the colour to its spools');
+  eq(q('[data-colour]', picker).title, 'Acme Black', 'search narrows the colour to its spools');
   await type(q('[data-spick="search"]', k), '');
   await click(q('[data-colour]', picker));
   await until(() => qa('.oui-spick-list [data-spool]').length === 2, 'several spools of that colour: the dialog lists them');
