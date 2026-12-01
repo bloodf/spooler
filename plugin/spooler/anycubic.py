@@ -514,15 +514,13 @@ def _moon_run(pid: str, link: dict, stop: threading.Event) -> None:
             if time.monotonic() - checked > 60 and not busy:
                 # Re-checked while idle only, so a booking rule can't change in the middle of a print.
                 checked = time.monotonic()
-                try:
-                    connected = _moonraker.moon_spoolman_connected(link["ip"])
-                except (urllib.error.URLError, OSError, ValueError):
-                    connected = True  # unknown: assume it books, never count twice
+                with _live_updates._live_lock:
+                    last = (_live_updates._live["printers"].get(pid) or {}).get("book_ok")
+                book_ok = _moonraker.moon_book_ok(link["ip"], doc, last)
                 with _live_updates._live_lock:
                     state = _live_updates._live["printers"].setdefault(pid, {"name": link["name"], "units": {}, "ext": {},
                                                                "time": 0.0, "link": pid})
-                    # The Snapmaker U1 (toolheads) is booked by u1control; a Moonraker with Spoolman books itself.
-                    state["book_ok"] = not doc.get("u1") and not doc.get("hh") and not connected
+                    state["book_ok"] = book_ok
             _live_updates.live_apply(pid, link["name"], doc, link=pid, full=True)
             with _live_updates._live_lock:
                 if stop.is_set():
