@@ -136,9 +136,11 @@ the ones added by hand for Bambu Live Link:
 | Klipper filament changers | Moonraker `lane_data` | `lane_units()` |
 | Other Klipper | Moonraker's Spoolman integration | `moon_report()` |
 | Anycubic Kobra X | LAN mode MQTT/TLS | `kx_report()` |
+| Elegoo Centauri Carbon 2 | UDP probe, then MQTT with the access code | `elegoo.report()` |
+| Elegoo Centauri Carbon | UDP probe, then SDCP over a WebSocket | `elegoo.report()` |
 | Bambu Lab | Live Link, MQTT/TLS + FTPS | `live_apply()` |
 
-Moonraker and Anycubic report every slot each time, so their reports replace the printer's units
+Moonraker, Anycubic and Elegoo report every slot each time, so their reports replace the printer's units
 (`live_apply(..., full=True)`); Bambu reports are deltas and are merged. MQTT packets over
 `MQTT_MAX` bytes or with a malformed length are refused before their body is read, and a packet
 must arrive whole within `PACKET_SECS`.
@@ -158,11 +160,11 @@ endpoint answers 404) and no MMU gets one extruder slot set by hand (`moon_entry
 Happy Hare counts as an MMU only when its `mmu` object reports gates, or says it is enabled without
 giving a gate count (`mmu_present()`).
 
-**Assign spool** on a U1 toolhead or an ACE slot (`slot_bind()`, the `bind` and `unbind` card
-actions) writes the link the owning plugin reads: the spool's Spoolman location `<printer> T<n>`
-(U1 Control) or `<printer> S<n>` (Kobra Control), and clears that location from any other spool. The
-name is the printer model, except for an ACE slot of the printer Kobra Control shows: there Kobra
-Control's presence names the printer (`"printer": {"host", "name"}`), and Spooler writes and reads that
+**Assign spool** on a U1 toolhead, an ACE slot or a CANVAS slot (`slot_bind()`, the `bind` and
+`unbind` card actions) writes the spool's Spoolman location: `<printer> T<n>` (read by U1 Control),
+`<printer> S<n>` (Kobra Control) or `<printer> C<n>` (Spooler itself), and clears that location
+from any other spool. The name is the printer model, except for an ACE slot of the printer Kobra
+Control shows: there Kobra Control's presence names the printer (`"printer": {"host", "name"}`), and Spooler writes and reads that
 name, so a printer renamed in Kobra Control still links both ways (`location_names()`). It writes
 nothing to the printer and is refused for other printers.
 
@@ -175,6 +177,22 @@ plugin says it changed a link (below).
 Single-extruder Klipper printers can have their active spool changed from the Printer tab
 (`moon_set_spool()`, which posts to Moonraker's `/server/spoolman/spool_id`). It checks the printer
 again first and refuses the U1 and lane printers.
+
+### Elegoo Centauri Carbon
+
+`elegoo.py` reads both models, and `printer_kind()` finds them by their answer to a UDP probe. A
+CANVAS slot is the spool at the location `<printer> C<n>` (n = unit × 4 + slot + 1), else it goes
+through `slot_tray()` with the reported brand, or, when no spool of that brand fits, with the one
+filament of that material in exactly that colour (`_any_brand()`). Their prints are shown but not
+tracked (`live_apply(..., track=False)`): the printers report no filament used per slot.
+
+The Centauri Carbon 2 serves few registered clients, but any connection to its broker may subscribe
+to every client's replies. Spooler subscribes to `elegoo/<serial>/+/api_response` and `api_status`,
+and registers only when the status or the CANVAS has gone unanswered for `CC2_QUIET` seconds, after
+listening for `CC2_LISTEN`. Only the status (1002) and CANVAS (2005) reads are sent.
+
+The first Centauri Carbon is polled for its status (command 0). The CANVAS command (324) is repeated
+only on a printer that answered it, since its firmware can crash on repeated unknown commands.
 
 ### Anycubic debug capture
 
