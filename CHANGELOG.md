@@ -5,6 +5,9 @@ Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); 
 
 ## [Unreleased]
 
+### Added
+- Release wheels carry a GitHub build provenance attestation, so you can check that a downloaded `spooler_any.whl` was built by this repository's release workflow: `gh attestation verify spooler_any.whl -R bloodf/spooler`.
+
 ## [0.38.0] - 2026-12-01
 
 ### Added
