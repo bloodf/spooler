@@ -5,11 +5,16 @@ Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); 
 
 ## [Unreleased]
 
+### Added
+- Printers found from a printer preset's host address (Klipper through Moonraker) are named after your own preset that holds the address instead of the system printer model, so several printers built on "Generic Klipper Printer" no longer share one name (#132). The model is still used when no preset of yours holds it. The pencil beside the name renames such a printer in the Printer tab; the name is saved in `spooler_settings.json` by host address, so it survives updates, and wins over the preset's name. Clearing it goes back to the preset's name.
+
 ### Changed
+- The spool detail shows **Send to Spoolman** only when there is something to send: a preset with unsaved edits, or your linked preset whose settings differ from Spooler's. It lists only those presets, and reads OrcaSlicer's presets again each time a spool opens, and after a send, so an edit made in the meantime counts.
 - Shared UI foundation 5.14.2.
 
 ### Fixed
 - A Klipper printer whose Moonraker has its Spoolman integration set up but disconnected, or that answered with a server error or not at all, could have its print offered for booking here too, and Moonraker books it again once Spoolman is back (#134). A set-up integration now always books its own prints, connected or not; only a Moonraker without it (no `/server/spoolman` endpoint) lets Spooler book, and an unclear answer keeps the last one, or books nothing.
+- A Bambu printer without an AMS, such as the A2L, stayed on "Waiting for the printer to report its slots…" with Live Link on (#133). Newer Bambu firmware reports the external spool in `vir_slot` instead of `vt_tray`; Spooler now reads both, so the external spool shows as one slot and its prints can be booked. On a dual-nozzle printer the second holder (id 255) shows only when the first is not reported.
 
 ## [0.36.0] - 2026-11-28
 

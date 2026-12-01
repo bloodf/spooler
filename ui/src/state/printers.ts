@@ -20,7 +20,11 @@ export function addPrinter(): string {
   ui.renaming = id;
   return id;
 }
-export const rename = (id: string, name: string) => update(id, p => ({ ...p, name: name.trim().slice(0, 40) || p.name }));
+/** A printer found from the presets keeps the name typed here over its preset's; an empty one goes back to the preset's. */
+export const rename = (id: string, name: string) => update(id, p => {
+  const typed = name.trim().slice(0, 40);
+  return p.auto ? { ...p, custom_name: typed, name: typed || p.preset_name || p.name } : { ...p, name: typed || p.name };
+});
 export const addUnitTo = (id: string, kind: UnitKind) => update(id, p => addUnit(p, kind));
 export const removeUnit = (id: string, ui_: number) => update(id, p => ({ ...p, units: p.units.filter((_, i) => i !== ui_) }));
 export function removePrinter(id: string): void {

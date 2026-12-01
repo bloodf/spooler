@@ -42,15 +42,37 @@ def _slug(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")[:24] or "printer"
 
 
+def printer_names(settings: dict | None = None) -> dict:
+    """The names given in the Printer tab to printers found from the presets, by host address."""
+    names = (settings or _core.get_settings()).get("printer_names")
+    return {str(k): str(v).strip()[:40] for k, v in names.items()
+            if isinstance(v, str) and v.strip()} if isinstance(names, dict) else {}
+
+
+def _named(printer: dict, names: dict) -> dict:
+    custom = names.get(printer["ip"], "")
+    preset = printer.get("preset_name") or printer["name"]
+    return dict(printer, name=custom or preset, preset_name=preset, custom_name=custom)
+
+
 def auto_printers(snapshot: dict) -> list[dict]:
-    """One Printer tab entry per host address found on your printer presets."""
+    """One Printer tab entry per host address found on your printer presets, named as you named it in the
+    Printer tab, else after your preset that holds the address, else after the printer model."""
     found: dict = {}
     for printer in snapshot.get("printers") or []:
         for host in printer["hosts"]:
+            preset = ((printer.get("names") or {}).get(host) or printer["label"])[:40]
             found.setdefault(host, {"id": "auto-" + _slug(urllib.parse.urlsplit(host).netloc),
-                                    "name": printer["label"][:40], "units": [], "ip": host, "serial": "",
+                                    "name": preset, "preset_name": preset, "units": [], "ip": host, "serial": "",
                                     "kind": "moonraker", "auto": True})
-    return list(found.values())
+    names = printer_names()
+    return [_named(p, names) for p in found.values()]
+
+
+def rename_auto(settings: dict) -> None:
+    """Apply the names saved in settings to the printers found from the presets."""
+    names = printer_names(settings)
+    _auto_printers[:] = [_named(p, names) for p in _auto_printers]
 
 
 def refresh_snapshot() -> dict | None:

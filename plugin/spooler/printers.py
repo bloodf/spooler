@@ -148,6 +148,7 @@ def save_printers(value: object) -> None:
 
 def _save_printers(value: object) -> None:
     _core.update_settings(lambda settings: _printer_changes(settings, value))
+    _moonraker.rename_auto(_core.get_settings())
     _live_updates.prune_codes()  # a printer removed takes its access code with it
     _live_updates._local_sync()
 
@@ -174,7 +175,19 @@ def _printer_changes(settings: dict, value: object) -> dict:
     kept = {k: dict(v, tools=free(v["tools"]), gates=free(v["gates"])) for k, v in old.items()
             if k not in new}
     moon[_sources.source()] = {**kept, **new}
-    return {"printers": saved, "moon_slots": moon}
+    return {"printers": saved, "moon_slots": moon, "printer_names": _name_changes(settings, value)}
+
+
+def _name_changes(settings: dict, value: object) -> dict:
+    """The names given to printers found from the presets, by host address, after saving value: an entry
+    carrying "custom_name" sets it, or clears it when empty. Hosts no preset has now keep theirs."""
+    names = _moonraker.printer_names(settings)
+    hosts = {p["ip"] for p in _moonraker._auto_printers}
+    for item in value if isinstance(value, list) else []:
+        if isinstance(item, dict) and item.get("auto") and "custom_name" in item and item.get("ip") in hosts:
+            custom = re.sub(r"[\x00-\x1f]", " ", str(item.get("custom_name") or "")).strip()[:40]
+            names = {k: v for k, v in names.items() if k != item["ip"]} | ({item["ip"]: custom} if custom else {})
+    return names
 
 
 _printers_rev = {"n": 0}  # bumped when Spooler itself changes the saved printers (slice fill)

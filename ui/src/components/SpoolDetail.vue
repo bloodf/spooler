@@ -22,7 +22,7 @@ import { driedDays, gramsValid, formatWeight, levelTone, lowLevel, noteText, ori
 // what you can do to it (Spoolman only), its facts, its weekly use and the prints that used it. The plugin sends the print history
 // (spool_detail) when the spool is picked.
 interface Detail { prints: { time: number; name?: string; grams: number; cost?: number | null }[]; grams: number; cost: number | null; sign: string; rate: number | null; weeks: number | null;
-  presets?: { name: string; label: string; linked: boolean; own?: boolean }[] }
+  presets?: { name: string; label: string; linked: boolean; own?: boolean; send?: boolean }[] }
 const props = defineProps<{ spool: Spool; /** Opened from a stack of this many spools: a link back to its list. */ back?: number }>();
 const s = computed(() => props.spool);
 const f = computed(() => s.value.filament || {});
@@ -84,7 +84,8 @@ const cart = computed(() => m.cart && typeof s.value.remaining_weight === 'numbe
 const noteLine = computed(() => noteText(s.value, { ...m.disp, comment: true }, boot.own_fields, v => t('spool.lot', { lot: v })));
 // Send to Spoolman acts on the preset picked here: your own linked one, else Spooler's preset of this spool for each printer.
 // Spooler's presets are named by the printer they are for (the plugin's label); two of one printer add the preset's own name.
-const presets = computed(() => { const list = detail.value?.presets ?? [];
+// Only the presets with something to send (unsaved edits, or a linked preset's own settings); none: no Send block at all.
+const presets = computed(() => { const list = (detail.value?.presets ?? []).filter(p => p.send !== false);
   const twice = (label: string) => list.filter(p => !p.linked && p.label === label).length > 1;
   return list.map(p => ({ value: p.name, label: p.linked ? t('detail.presetLinked', { name: presetDisplayName(p.name) })
     : !p.label ? presetDisplayName(p.name) : twice(p.label) ? `${p.label} · ${presetDisplayName(p.name)}` : p.label })); });
@@ -208,7 +209,7 @@ async function save() {
       <OuiMenu ref="more" />
       <p v-if="sourceOff && !menu.mode" id="sd-off" class="oui-sr" data-test="actions-off">{{ t('detail.actionsOff', { reason: sourceOff }) }}</p>
     </div>
-    <div v-if="canAct && detail" class="sd-preset" data-test="detail-preset">
+    <div v-if="canAct && detail && (presets.length || !detail.presets?.length)" class="sd-preset" data-test="detail-preset">
       <template v-if="presets.length">
         <div class="oui-field"><label :for="`sd-preset-${s.id}`">{{ t('detail.preset') }}</label>
           <Select v-model="presetPick" :input-id="`sd-preset-${s.id}`" :options="presets" option-label="label" option-value="value" :virtual-scroller-options="longList(presets.length, 32)" size="small" fluid aria-describedby="sd-send-h" data-test="preset-pick" /></div>

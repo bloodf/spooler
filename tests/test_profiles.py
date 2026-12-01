@@ -319,8 +319,10 @@ class SnapshotTest(unittest.TestCase):
     def test_auto_printers_one_per_host(self):
         orca.host.preset_bundle = lambda: Bundle(self.root, selected=2)
         sp.refresh_snapshot()
+        # #132: named after your own preset holding the address (the first visible one), not the system model.
         found = {p["ip"]: p["name"] for p in sp._auto_printers}
-        self.assertEqual(found, {"http://192.0.2.83": "Snapmaker U1", "http://192.0.2.234": "Sovol SV06"})
+        self.assertEqual(found, {"http://192.0.2.83": "Snapmaker U1 (0.4 nozzle) Balanced",
+                                 "http://192.0.2.234": "Sovol SV06 0.4 nozzle - Klipper"})
         self.assertEqual(sp.target_for_host("http://192.0.2.234"), SV06)
         sp._auto_printers.clear()
 

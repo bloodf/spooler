@@ -260,8 +260,8 @@ class ChosenTest(unittest.TestCase):
     def test_detail_lists_the_presets(self):
         with mock.patch.object(sp, "hist_load", lambda: []), mock.patch.object(sp, "plate_spools", lambda url: []):
             detail = sp.spool_detail(2)
-        self.assertEqual(detail["presets"][0], {"name": MINE, "label": "Snapmaker U1", "linked": True, "own": True})
-        self.assertEqual(detail["presets"][-1], {"name": "_local/spooler/Preto @Sovol SV06", "label": "Sovol SV06", "linked": False})
+        self.assertEqual(detail["presets"][0], {"name": MINE, "label": "Snapmaker U1", "linked": True, "own": True, "send": True})
+        self.assertEqual(detail["presets"][-1], {"name": "_local/spooler/Preto @Sovol SV06", "label": "Sovol SV06", "linked": False, "send": True})
 
 
 class LinkedSendTest(unittest.TestCase):

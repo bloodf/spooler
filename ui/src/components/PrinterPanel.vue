@@ -70,7 +70,7 @@ const chip = computed(() => {
 
 const nameInput = ref<{ $el: HTMLInputElement } | null>(null);
 const draftName = ref(p.value.name);
-watch(() => ui.renaming, async id => { if (id === p.value.id) { draftName.value = p.value.name; await nextTick(); nameInput.value?.$el.focus(); nameInput.value?.$el.select(); } }, { immediate: true });
+watch(() => ui.renaming, async id => { if (id === p.value.id) { draftName.value = p.value.auto ? p.value.custom_name ?? '' : p.value.name; await nextTick(); nameInput.value?.$el.focus(); nameInput.value?.$el.select(); } }, { immediate: true });
 function commitName(keep: boolean) { if (ui.renaming !== p.value.id) return; ui.renaming = ''; if (keep) rename(p.value.id, draftName.value); }
 
 const form = reactive({ type: 'bambu' as PrinterType, ip: '', serial: '', user: '', code: '', slice_fill: true });
@@ -137,17 +137,20 @@ const toolOf = (u: ManualUnit) => { const n = u.kind === 'tool' ? p.value.units.
   <OuiPanel class="pp" :icon="printerIcon" :aria-labelledby="`pp-${p.id}`">
     <template #title>
       <InputText v-if="ui.renaming === p.id" ref="nameInput" v-model="draftName" size="small" maxlength="40" :aria-label="t('printer.nameLabel')"
+                 :placeholder="p.auto ? p.preset_name : undefined" :title="p.auto && p.preset_name ? t('printer.nameFromPreset', { name: p.preset_name }) : undefined"
                  @keydown.enter.prevent="commitName(true)" @keydown.escape.prevent="commitName(false)" @blur="commitName(true)" />
       <span v-else :id="`pp-${p.id}`" class="pp-name">{{ p.name }}</span>
     </template>
     <template #meta><OuiStatus v-if="status" :state="status.state" role="status" :title="status.text">{{ status.text }}</OuiStatus><span v-else class="pp-sub" role="status">{{ sub }}</span>
       <span v-if="chip" class="oui-chip pp-chip" data-test="printer-chip" :title="chip">{{ chip }}</span></template>
-    <template v-if="!p.auto" #actions>
+    <template #actions>
       <Button v-if="ui.renaming !== p.id" severity="secondary" text size="small" :aria-label="t('printer.rename', { name: p.name })" :title="t('printer.rename', { name: p.name })" data-act="rename" @click="ui.renaming = p.id">
         <template #icon><OuiIcon :icon="edit" :size="14" /></template></Button>
-      <Button v-if="editable" severity="secondary" size="small" :label="t('link.button')" :aria-expanded="ui.linkOpen === p.id" data-act="link" @click="toggleLink"><template #icon><OuiIcon :icon="linkIcon" :size="14" /></template></Button>
-      <Button severity="secondary" text size="small" :label="t('printer.layout')" aria-haspopup="menu" data-act="layout" @click="e => layout?.open(e, layoutItems)"><template #icon><OuiIcon :icon="chevronDown" :size="14" /></template></Button>
-      <OuiMenu ref="layout" />
+      <template v-if="!p.auto">
+        <Button v-if="editable" severity="secondary" size="small" :label="t('link.button')" :aria-expanded="ui.linkOpen === p.id" data-act="link" @click="toggleLink"><template #icon><OuiIcon :icon="linkIcon" :size="14" /></template></Button>
+        <Button severity="secondary" text size="small" :label="t('printer.layout')" aria-haspopup="menu" data-act="layout" @click="e => layout?.open(e, layoutItems)"><template #icon><OuiIcon :icon="chevronDown" :size="14" /></template></Button>
+        <OuiMenu ref="layout" />
+      </template>
     </template>
 
     <div class="oui-stack">
