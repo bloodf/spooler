@@ -5,6 +5,9 @@ Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); 
 
 ## [Unreleased]
 
+### Added
+- Printers found from a printer preset's host address (Klipper through Moonraker) are named after your own preset that holds the address instead of the system printer model, so several printers built on "Generic Klipper Printer" no longer share one name (#132). The model is still used when no preset of yours holds it. The pencil beside the name renames such a printer in the Printer tab; the name is saved in `spooler_settings.json` by host address, so it survives updates, and wins over the preset's name. Clearing it goes back to the preset's name.
+
 ## [0.36.0] - 2026-11-28
 
 ### Changed

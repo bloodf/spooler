@@ -194,7 +194,10 @@ checks the fullest matching spool of each slot.
 ## Printer tab
 
 The **Printer** tab sits beside **Spools** and shows a panel for each of your printers. Any printer
-preset with a host address appears there with no further setup:
+preset with a host address appears there with no further setup. It is named after your printer preset
+that holds the address (or the printer model, when that preset is a system one); the pencil beside the
+name renames it, and the name is kept with your settings by host address. Clearing it goes back to the
+preset's name.
 
 | Printer | What is shown | How spools are matched |
 |---|---|---|

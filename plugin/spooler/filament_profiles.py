@@ -980,7 +980,8 @@ def _root_printer(printers, preset) -> str:
 
 def target_printers(bundle) -> list[dict]:
     """Your printers: the system presets behind every printer preset with a host address, and
-    behind the selected printer, each with a short label and the hosts that point at it."""
+    behind the selected printer, each with a short label, the hosts that point at it and, per host,
+    the name of your own preset that holds it ("names")."""
     printers = bundle.printers
     found: dict = {}
 
@@ -988,9 +989,12 @@ def target_printers(bundle) -> list[dict]:
         target = _root_printer(printers, preset)
         if not target:
             return
-        entry = found.setdefault(target, {"target": target, "hosts": []})
+        entry = found.setdefault(target, {"target": target, "hosts": [], "names": {}})
         if host and host not in entry["hosts"]:
             entry["hosts"].append(host)
+        is_user = getattr(preset, "is_user", None)
+        if host and callable(is_user) and is_user():
+            entry["names"].setdefault(host, re.sub(r"[\x00-\x1f]", " ", str(preset.name)).strip())
         root = printers.find_preset(target)
         entry["model"] = str(root.config_value("printer_model") or "").strip() if root else ""
         # Numbers serialize comma-separated ("0.4,0.4"), strings semicolon-separated.

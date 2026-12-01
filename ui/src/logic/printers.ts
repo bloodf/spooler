@@ -15,7 +15,9 @@ export type UnitKind = 'ams' | 'ht' | 'ext' | 'tool' | 'gate';
 export type PrinterType = 'bambu' | 'prusalink' | 'octoprint';
 export interface ManualUnit { kind: UnitKind; slots: (string | number | null)[] }
 export interface ManualPrinter { id: string; name: string; auto?: boolean; kind?: string; ip?: string; serial?: string; has_code?: boolean; units: ManualUnit[];
-  type?: PrinterType; user?: string; slice_fill?: boolean; managed?: boolean }
+  type?: PrinterType; user?: string; slice_fill?: boolean; managed?: boolean;
+  /** Found from the presets: the name its preset gives it, and the one given here ('' for none), which wins. */
+  preset_name?: string; custom_name?: string }
 /** A filament of the last slice that matches several spools: which one goes on the printer's slot. */
 export interface SlicePick { printer: string; name: string; n: number; slice: number; unit: number; slot: number; material: string; colour: string; spools: number[] }
 
