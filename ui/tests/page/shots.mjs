@@ -29,7 +29,7 @@ const usage = {enabled: true, mode: 'ask', prints: [
   {id: 'b', name: 'Headphone_Stand', printer: 'X1C', result: 'finished', time: now - 90000, state: 'unknown', rows: [{slot: 2, grams: 94.3, label: 'Acme PLA Black', state: 'unknown', op: 'book', error: 'Spoolman timed out', colour: '1a1a1a'}]}]};
 const payload = SCN === 'nourl' ? {type: 'spools', ok: false, error: 'No Spoolman URL configured yet - click Settings to set one.', error_code: 'no_url', peers: {u1control: false}}
   : {type: 'spools', ok: true, origin: 1, source: 'spoolman', spools: SCN === 'empty' ? [] : SPOOLS, low_stock_grams: 100, weight_display: 'both', display: ${JSON.stringify(DISPLAY)},
-    show_cart: true, spool_columns: 1, spool_view: /^(cards|stackcards)/.test(SCN) ? 'cards' : 'table', show_printer_tab: true, live_ok: true, profiles: {count: 12}, peers: {u1control: SCN !== 'empty'}, usage, stats: {on: true, cur: 'spoolman'},
+    show_cart: true, spool_columns: 1, spool_view: /^(cards|stackcards|groupedcards)/.test(SCN) ? 'cards' : 'table', show_printer_tab: true, live_ok: true, profiles: {count: 12}, peers: {u1control: SCN !== 'empty'}, usage, stats: {on: true, cur: 'spoolman'},
     printers: [{id: 'p1', name: 'X1C', ip: '192.168.1.50', has_code: true, units: []}, {id: 'p2', name: 'Workshop Prusa', units: [{kind: 'ams', slots: ['5', null, null, null]}, {kind: 'ext', slots: [null]}]}]};
 await until(() => __t.handler);
 __t.handler(payload);
@@ -46,6 +46,8 @@ if (SCN === 'kobra') {   // ACE 1 and ACE 3 (box ids 0 and 2) then the spool hol
     {id: 0, kind: 'ams', source: 'ace', box: 0, trays: ace}, {id: 2, kind: 'ams', source: 'ace', box: 2, trays: ace},
     {id: 3, kind: 'ams', source: 'holder', box: -1, trays: ace.slice(0, 3)}]}]}});
 }
+// The tab is remembered across scenes (one browser): every other scene starts on Spools.
+if (!['printer', 'stats', 'kobra'].includes(SCN) && document.querySelector('[data-tab="spools"]')) { document.querySelector('[data-tab="spools"]').click(); await sleep(300); }
 if (SCN === 'printer' || SCN === 'stats' || SCN === 'kobra') { document.querySelector('[data-tab="' + (SCN === 'kobra' ? 'printer' : SCN) + '"]').click(); await sleep(300); }
 if (SCN === 'kobra') { const labels = [...document.querySelectorAll('.lu h3')].map(h => h.textContent.trim()); if (labels.join('|') !== 'ACE 1|ACE 3|' + (document.documentElement.lang === 'pt-BR' ? 'Suporte de carretel' : 'Spool holder')) throw new Error('labels: ' + labels); }
 if (SCN === 'printer') { const t = document.querySelector('.us-toggle'); if (t && !t.open) t.querySelector('summary').click(); }
@@ -56,7 +58,7 @@ if (SCN === 'stats') { const s = [...__t.sent].reverse().find(m => m.type === 's
     soon: [{label: 'PETG HF - Cobalt Blue', colour: '2850a8', weeks: 0.5, low: true, pct: 7, left: 70}], waste: {model: 2000, support: 230, purge: 150, mcost: 34, scost: 4, pcost: 3, cost: 7, prints: 12},
     worst: [{kind: 'purge', name: 'Multicolour_Logo', g: 60, cost: 1.1}], failed: {prints: 1, g: 35, cost: .6}, shelf: {g: 2235, value: 38.5, unpriced: 1, mats: [{name: 'PLA', g: 2150, value: 36}]},
     history: [{time: now - 3600, name: 'Desk_Organiser_Plate_1', printer: 'X1C', result: 'finished', rows: [{label: 'Acme PLA', colour: '1a1a1a', material: 'PLA', grams: 96, cost: 1.9, ws: .08, wp: .05}]}]}});
-  const h = document.querySelector('.stv-hh summary'); if (h) h.click(); }
+  await until(() => document.querySelector('.stv-hh summary'), 'history panel'); document.querySelector('.stv-hh summary').click(); await settle(); }
 if (SCN === 'menu') { document.querySelector('[data-stack] .st-head').click(); await settle(); document.querySelector('tr[data-spool="3"]').click(); await settle();
   document.querySelector('[data-detail] [data-focus-key="act:weight"]').click(); }
 if (SCN === 'toasts') { __t.handler({type: 'sent', ok: false, text: 'Spoolman refused the filament: 422 Unprocessable Entity'});
@@ -73,6 +75,11 @@ if (ask) __t.handler({type: 'spool_detail', detail: {id: ask.id, sign: '€', gr
 if (SCN.startsWith('stack')) { document.querySelector(SCN === 'stackcards' ? '.sc-card[data-stack]' : 'tr[data-stack]').click(); await settle(); }
 if (SCN === 'stackspool') { document.querySelector('[data-pick="1"]').click(); await settle(); }
 if (SCN === 'cardsclosed') { document.querySelector('[data-test="detail-close"]')?.click(); await settle(); }
+if (SCN.startsWith('grouped')) {   // the list grouped by location, one group closed
+  if (!document.querySelector('[data-test="group"]')) { document.querySelector('[data-test="filters-toggle"]').click(); await settle(); }
+  document.querySelector('[data-test="group"]').click(); await until(() => document.querySelector('.p-select-overlay [role=option]'), 'group options');
+  [...document.querySelectorAll('.p-select-overlay [role=option]')].find(o => o.textContent.trim() === 'Group: location').click(); await settle();
+  document.querySelector('.sv-ghead summary').click(); await settle(); }
 await sleep(500);
 `;
 // [scene, page mode, theme, language, width, height, zoom]: the reference sizes (1900x1000, 1280x720, 720 narrow) and the 380 px dock.
@@ -90,10 +97,13 @@ const SCENES = [
   ['stale', 'tab', 'dark', 'en', 1280, 720, 1], ['toasts', 'tab', 'light', 'en', 1280, 720, 1], ['toasts', 'tab', 'dark', 'en', 1280, 720, 1], ['toasts', 'main', 'dark', 'en', 380, 900, 1],
   ['printer', 'tab', 'light', 'en', 1900, 1000, 1], ['printer', 'tab', 'dark', 'en', 1280, 720, 1], ['printer', 'tab', 'dark', 'pt_BR', 720, 1000, 1], ['printer', 'tab', 'light', 'en', 640, 900, 2],
   ['kobra', 'tab', 'dark', 'en', 1280, 720, 1], ['kobra', 'tab', 'light', 'pt_BR', 380, 900, 1],
+  ['grouped', 'tab', 'light', 'en', 1280, 720, 1], ['groupedcards', 'tab', 'dark', 'en', 1900, 1000, 1],
   ['stats', 'tab', 'dark', 'en', 1900, 1000, 1], ['stats', 'tab', 'light', 'en', 1280, 720, 1], ['stats', 'tab', 'light', 'pt_BR', 720, 1000, 1],
   ['tabsettings', 'tab', 'dark', 'en', 1900, 1000, 1], ['settings', 'settings', 'light', 'en', 1280, 720, 1], ['settings', 'settings', 'dark', 'pt_BR', 1280, 720, 1],
   ['settings', 'settings', 'dark', 'en', 720, 1000, 1], ['reqs', 'settings', 'light', 'en', 1280, 720, 1], ['reqs', 'settings', 'dark', 'en', 380, 900, 1], ['settings', 'settings', 'light', 'pt_BR', 640, 900, 2],
   ['wizard', 'settings', 'dark', 'en', 1280, 720, 1], ['wizard', 'settings', 'light', 'pt_BR', 720, 1000, 1],
+  // 420x800: a narrow window, where the page alone should scroll
+  ['spools', 'tab', 'light', 'en', 420, 800, 1], ['printer', 'tab', 'dark', 'en', 420, 800, 1], ['stats', 'tab', 'light', 'en', 420, 800, 1], ['settings', 'settings', 'dark', 'en', 420, 800, 1],
 ];
 const dir = await mkdtemp(join(tmpdir(), 'spooler-shots-'));
 const browser = await launch();
@@ -113,18 +123,25 @@ try {
       ${mode === 'settings' ? `await sleep(400); if (SCN === 'reqs') { __t.handler({type: 'test_result', source: 'spoolman', ok: false, url: 'http://192.168.1.10:7912', error: 'Can’t reach http://192.168.1.10:7912: connection refused'}); await sleep(300); }` : STATE}
       const over = [...document.querySelectorAll('body *')].filter(e => { const r = e.getBoundingClientRect(); return r.width && r.right > innerWidth + 1 && getComputedStyle(e).position !== 'fixed'; })
         .slice(0, 5).map(e => e.tagName + '.' + String(e.className).slice(0, 40));
+      // One scroll owner per view: a scroller (overflow auto/scroll with more content than room) inside another scroller.
+      const scrolls = e => { const o = getComputedStyle(e); return /(auto|scroll)/.test(o.overflowY + o.overflowX) && (e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1); };
+      const name = e => e.tagName + (e.className && typeof e.className === 'string' ? '.' + e.className.trim().split(/\s+/).slice(0, 2).join('.') : '');
+      const scrollers = [...document.querySelectorAll('body *')].filter(e => !e.closest('[role=dialog], .p-select-overlay, .p-popover, .p-menu-overlay') && scrolls(e));
+      const nested = scrollers.flatMap(e => { const up = scrollers.filter(a => a !== e && a.contains(e)); return up.length ? [name(e) + ' in ' + up.map(name).join(' > ')] : []; });
+      const docScroll = document.documentElement.scrollHeight > innerHeight + 1;
+      if (docScroll && scrollers.some(e => e.clientHeight >= innerHeight * 0.6)) nested.push('document scrolls while ' + scrollers.filter(e => e.clientHeight >= innerHeight * 0.6).map(name).join(', ') + ' scrolls');
       const b = document.querySelector('.p-button'); const cs = b ? getComputedStyle(b) : null;
-      return { overflowX: document.documentElement.scrollWidth > innerWidth, scrollWidth: document.documentElement.scrollWidth, innerWidth, overflowing: over,
+      return { nested, overflowX: document.documentElement.scrollWidth > innerWidth, scrollWidth: document.documentElement.scrollWidth, innerWidth, overflowing: over,
         dom: document.getElementsByTagName('*').length, lang: document.documentElement.lang, dark: document.documentElement.classList.contains('orca-dark'),
         bodyFont: getComputedStyle(document.body).fontSize, buttonRadius: cs && cs.borderRadius, buttonFont: cs && cs.fontSize,
         violations: __t.violations, errors: __t.errors, rejections: __t.rejections }; })()`);
     const name = `MOCK-spooler-${scn}-${mode}-${theme}-${lang}-${width}x${height}${scale > 1 ? '-zoom200' : ''}.png`;
     await writeFile(join(OUT, name), await p.screenshot());
     metrics.push({ name, ...m });
-    console.log(name, JSON.stringify({ overflowX: m.overflowX, over: m.overflowing, dom: m.dom, lang: m.lang, dark: m.dark }));
+    console.log(name, JSON.stringify({ overflowX: m.overflowX, nested: m.nested, over: m.overflowing, dom: m.dom, lang: m.lang, dark: m.dark }));
     await p.close();
   }
 } finally { await browser.close(); await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); }
 await writeFile(join(OUT, 'metrics-spooler.json'), JSON.stringify(metrics, null, 2));
-if (metrics.some(m => m.overflowX || m.violations.length || m.errors.length || m.rejections.length)) { console.log('PROBLEMS'); process.exit(1); }
+if (metrics.some(m => m.overflowX || m.nested.length || m.violations.length || m.errors.length || m.rejections.length)) { console.log('PROBLEMS'); process.exit(1); }
 console.log('OK');

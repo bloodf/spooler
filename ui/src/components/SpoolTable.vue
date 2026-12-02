@@ -77,6 +77,10 @@ function box(el: unknown, i: number) {
   if (old) { seen?.unobserve(old); sizes?.unobserve(old); boxes.delete(i); }
   if (!(el instanceof HTMLElement)) return;
   boxes.set(i, el);
+  // The list scrolls inside its panel beside the detail (wide), else the page scrolls it: watch whichever scrolls.
+  const list = el.closest('.sp-scroll');
+  const root = list && /(auto|scroll)/.test(getComputedStyle(list).overflowY) ? list : null;
+  if (seen && seen.root !== root) { seen.disconnect(); seen = undefined; }
   if (typeof IntersectionObserver !== 'undefined' && !seen) {
     seen = new IntersectionObserver(entries => {
       const next = new Set(near.value);
@@ -84,7 +88,8 @@ function box(el: unknown, i: number) {
       for (const e of entries) { const k = Number((e.target as HTMLElement).dataset.part);
         if (e.isIntersecting) next.add(k); else if (e.boundingClientRect.height > 0) next.delete(k); }
       near.value = next;
-    }, { root: el.closest('.sp-scroll'), rootMargin: '600px 0px' });
+    }, { root, rootMargin: '600px 0px' });
+    for (const other of boxes.values()) seen.observe(other);
   }
   if (typeof ResizeObserver !== 'undefined' && !sizes) {
     sizes = new ResizeObserver(entries => {
@@ -142,7 +147,7 @@ async function partKeys(e: KeyboardEvent, i: number) {
         <template #title><span class="sv-gname">{{ groups[r.group!].label }}</span> <span class="oui-meta">{{ tn('group.count', groups[r.group!].count) }}</span></template>
         <template #meta><span class="sv-gbar"><span class="oui-meta oui-num">{{ left(groups[r.group!].totals) }} {{ leftOf(groups[r.group!].totals) }}</span><OuiLevel :fraction="frac(groups[r.group!].totals)" /></span></template>
       </OuiDisclosure>
-      <button v-if="!r.hidden" type="button" class="sc-card" :class="[rowClass(r), { 'sc-sel': isSel(r) }]" v-bind="rowAttrs(r)"
+      <button v-if="!r.hidden" type="button" class="sp-pick sc-card" :class="[rowClass(r), { 'sc-sel': isSel(r) }]" v-bind="rowAttrs(r)"
  :aria-current="isSel(r) || undefined" @click="onRow(r)">
         <OuiSpool v-bind="spoolPaint(fil(r))" :direction="spoolDirection(fil(r))" :fraction="frac(sum(r))" :size="r.kind === 'spool' && r.child ? 48 : 64" />
         <span class="sc-body">
@@ -228,10 +233,12 @@ async function partKeys(e: KeyboardEvent, i: number) {
    and names wrap rather than cut. The open one has the teal frame. */
 .sc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(248px, 100%), 1fr)); gap: var(--oui-s2); padding: var(--oui-s3); }
 .orca-ui .sc-ghead { grid-column: 1 / -1; border-bottom: 1px solid var(--oui-border); }
-.orca-ui .sc-card { display: flex; gap: var(--oui-s3); align-items: flex-start; min-width: 0; padding: var(--oui-s3); border: 0; border-radius: var(--oui-radius-lg);
+/* A spool to pick, drawn as a card (the list's cards, a stack's spools): one look for both. */
+.orca-ui .sp-pick { display: flex; gap: var(--oui-s3); min-width: 0; border: 0; border-radius: var(--oui-radius-lg);
   background: var(--oui-raised); box-shadow: inset 0 0 0 1px var(--oui-border); color: var(--oui-text); font: inherit; text-align: start; cursor: pointer; }
-.orca-ui .sc-card:hover { box-shadow: inset 0 0 0 1px var(--oui-control-border); }
-.orca-ui .sc-card:focus-visible { outline: 2px solid var(--oui-primary-mark); outline-offset: 1px; }
+.orca-ui .sp-pick:hover { box-shadow: inset 0 0 0 1px var(--oui-control-border); }
+.orca-ui .sp-pick:focus-visible { outline: 2px solid var(--oui-primary-mark); outline-offset: 1px; }
+.orca-ui .sc-card { align-items: flex-start; padding: var(--oui-s3); }
 .orca-ui .sc-card.sc-sel { box-shadow: inset 0 0 0 2px var(--oui-primary-mark); }
 .sc-card.sp-child { margin-inline-start: var(--oui-s4); }
 .sc-card.sp-archived > * { opacity: .72; }

@@ -278,8 +278,10 @@ const setArchived = (on: boolean) => bridge.postMain({ type: 'spool_action', act
 
 <style>
 /* .oui-split: list and detail side by side from 900 px (the detail is 320 px, 400 from 1160 px: it holds a table);
-   below that the detail takes the list's place, with a link back. The list scrolls inside its panel, so the detail stays in view. */
-.sp-scroll { container: sp-list / inline-size; max-height: calc(100vh - 180px); min-height: 200px; overflow: auto; }
+   below that the detail takes the list's place, with a link back. Side by side, the list scrolls inside its panel so the
+   detail stays in view; narrower, the page is the one scroller (no list scrolling inside a scrolling page). */
+.sp-scroll { container: sp-list / inline-size; }
+@container oui-page (min-width: 900px) { .sp-scroll { max-height: calc(100vh - 180px); min-height: 200px; overflow: auto; } }
 .sp-list > .oui-toolbar ~ .sp-scroll { border-top: 1px solid var(--oui-border); }
 .sp-detail { display: grid; gap: var(--oui-s2); align-content: start; min-width: 0; }
 .orca-ui .sv-back.p-button { justify-self: start; padding-inline: 0; }

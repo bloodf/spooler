@@ -117,7 +117,7 @@ SCENES = {
 }
 
 LANGS = {"en": "en", "pt-BR": "pt_BR"}     # file suffix -> what OrcaSlicer reports as its language
-EXPORT_LANGS = ("en",)    # the listing and README.md are English; README.pt-BR.md keeps its earlier images
+EXPORT_LANGS = ("en", "pt-BR")    # README.md and README.pt-BR.md each show their own language
 
 
 def exports() -> list[dict]:
@@ -191,9 +191,10 @@ def demo_state(sp):
     spools_msg = {"type": "spools", "ok": True, "spools": spools, "low_stock_grams": 100,
                   "show_printer_tab": True,
                   "weight_display": "both", "show_cart": False, "spool_columns": 2,
-                  "printers": cfg, "live_ok": True, "usage": {"mode": "off", "runs": []},
+                  "printers": cfg, "live_ok": True, "usage": {"enabled": True, "mode": "ask", "prints": []},
+                  "stats": {"on": True, "cur": "spoolman"},   # the Stats tab, as a Spoolman user sees it
                   "progress": sp.progress_settings(), "profiles": {"count": 24, "error": ""}}
-    live_msg = {"type": "live", "live": sp.live_snapshot(), "usage": {"mode": "off", "runs": []}}
+    live_msg = {"type": "live", "live": sp.live_snapshot(), "usage": {"enabled": True, "mode": "ask", "prints": []}}
     return spools_msg, live_msg
 
 
@@ -251,7 +252,7 @@ def plugin_page(sp, view: str, spools_msg: dict, live_msg: dict, wizard_step: in
     ``script`` runs on the page before it is captured."""
     with host_language(sp, lang):
         page = sp.tab_html(initial_view="settings" if view == "settings" else "main",
-                           current_url="http://spoolman.local:7912", low_stock_grams=100,
+                           current_url="http://localhost:7912", low_stock_grams=100,
                            columns=2, progress=sp.progress_settings(), wizard=wizard_step is not None)
     bridge = f"""<style>{ORCA_THEME if host_theme else NO_SCROLLBAR}</style><script>
 (function () {{
@@ -270,7 +271,7 @@ def plugin_page(sp, view: str, spools_msg: dict, live_msg: dict, wizard_step: in
       if (m.view === "settings") {{
         if (m.type === "ready" || m.type === "test")
           send({{view: "settings", type: "test_result", source: "spoolman", ok: true,
-                url: "http://spoolman.local:7912", version: "0.27.1"}});
+                url: "http://localhost:7912", version: "0.27.1"}});
         return;
       }}
       if (m.type === "ready" || m.type === "refresh") send(spools);

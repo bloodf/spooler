@@ -5,6 +5,17 @@ Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); 
 
 ## [Unreleased]
 
+### Fixed
+- The spool list no longer scrolls inside a scrolling page in a narrow window or the OrcaSlicer dock: the page is the one scroller there. Side by side with the spool detail, the list still scrolls in its own panel.
+- On the Printer tab, the panels above the printers each keep their own height, so the plate check no longer leaves an empty block beside a long Filament usage panel.
+- The plate check bars use the same level bar as the rest of the page (6 px, the shared radius), with what the plate needs striped over it.
+- In the dark theme, the weekly chart shows black and near-black filament instead of an empty-looking bar.
+- The list's cards and a stack's spools share one look for hover and keyboard focus.
+
+### Changed
+- Shared Orca UI foundation 5.17.0.
+- README and Orca Cloud screenshots show the current page (with the Stats tab), in English and Portuguese.
+
 ## [0.39.3] - 2026-12-02
 
 ### Changed

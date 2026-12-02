@@ -1355,11 +1355,11 @@ for (const width of [1280, 1900]) {
       if (above.length) gaps.push(Math.round(r.top - Math.max(...above.map(o => o.bottom))));
     }
     assert(gaps.every(g => g <= 40), 'gaps: ' + gaps.join(', '));
-    // What is happening now sits above them: panels of one row share its height, so the printers start right under it.
-    const now = qa('.pv-now > *').map(e => e.getBoundingClientRect()).filter(r => r.height);
+    // What is happening now sits above them, each panel at its own height (none stretched into an empty block), tops aligned.
+    const now = qa('.pv-now > *').map(e => ({ r: e.getBoundingClientRect(), own: e.scrollHeight })).filter(x => x.r.height);
     assert(now.length, 'the running print, the plate check or the prints to book');
-    for (const r of now) eq(now.filter(o => Math.abs(o.top - r.top) < 2).map(o => Math.round(o.height)).filter(h => h !== Math.round(r.height)), [], 'one height per row');
-    assert(Math.min(...items.map(r => r.top)) - Math.max(...now.map(r => r.bottom)) <= 40, 'no gap between the two regions');
+    for (const x of now) assert(Math.abs(x.r.height - x.own) < 2, 'a panel keeps its own height: ' + Math.round(x.r.height) + ' vs ' + x.own);
+    assert(Math.min(...items.map(r => r.top)) - Math.max(...now.map(x => x.r.bottom)) <= 40, 'no gap between the two regions');
   `, { width });
 }
 test('Happy Hare gates are shown read-only with their note', `
@@ -1475,6 +1475,10 @@ test('weekly use is split by filament, each part named', `
   eq(parts.map(i => i.getAttribute('title')), ['PLA Red: 30 g', 'PETG Blue: 10 g'], 'one part per filament');
   eq(parts.map(i => getComputedStyle(i).backgroundColor), ['rgb(255, 0, 0)', 'rgb(0, 0, 255)'], 'in the filament colours');
   assert(q('.stv-weeks').getAttribute('aria-label').includes('PETG Blue: 10 g'), 'read out too');
+  await post({type: 'stats', stats: {period: lastOf('stats').period, since: now - 86400, sign: '', grams: 40, prints: 1, cost: null, low: 0, mats: [], top: [], soon: [],
+    weeks: [{start: now - 86400, now: true, parts: [{g: 30, colour: '1a1a1a', label: 'PLA Black'}]}], failed: {prints: 0, g: 0, cost: 0}, history: []}});
+  await settle();
+  assert(getComputedStyle(q('.stv-bar > i')).backgroundColor !== 'rgb(26, 26, 26)', 'a near-black filament is lifted so the part shows');
 `);
 test('stats tiles, shelf, waste, failed marker, history and export', `
   await spools(SPOOLS, {usage: {enabled: true, mode: 'ask', prints: []}, stats: {on: true, cur: 'spoolman'}});
@@ -2365,7 +2369,14 @@ try {
         + Object.entries(sc.storage || {}).map(([k, v]) => `localStorage.setItem(${JSON.stringify(k)}, ${JSON.stringify(v)});`).join('');
       const file = join(dir, `p${k}.html`);
       await writeFile(file, preparePage(page, boot));
-      const p = await bounded(browser.newPage(), 'open page / initialize DevTools');
+      // A busy machine can stall opening a page: try once more, and on a second stall report this scenario and go on.
+      let p;
+      try { p = await bounded(browser.newPage(), 'open page / initialize DevTools'); }
+      catch (first) {
+        if (first.code !== 'PAGE_TIMEOUT') throw first;
+        try { p = await bounded(browser.newPage(), 'open page / initialize DevTools (retry)'); }
+        catch (e) { failed++; results.push({ name: sc.name, ok: false, error: String(e.message || e) }); console.log(`FAIL ${sc.name}\n     ${e.message || e}`); continue; }
+      }
       const started = Date.now();
       try {
         await bounded(p.size(sc.width ?? 1280, 900), 'set viewport');
@@ -2391,10 +2402,9 @@ try {
               focus: document.hasFocus(), mounted: !!document.querySelector('#app > *'),
               messages: window.__t?.sent, errors: window.__t?.errors, rejections: window.__t?.rejections })`), 'timeout diagnostics', 2000));
           } catch (diagnostic) { console.log(String(diagnostic)); }
-          throw e;
         }
       } finally {
-        await bounded(p.close(), 'close page');
+        try { await bounded(p.close(), 'close page'); } catch (e) { console.log(String(e.message || e)); }   // one stuck page never ends the run
       }
     }
   }));
