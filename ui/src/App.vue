@@ -87,7 +87,7 @@ const state = computed<{ state: OuiState; label: string; text: string }>(() => {
     </template>
     <ConfirmDialog />
     <SlicePick v-if="!settingsOnly" />
-    <OuiToastHost :close-label="t('common.close')" :label="t('status.region')" />
+    <OuiToastHost :label="t('status.region')" />
   </div>
 </template>
 

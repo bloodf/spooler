@@ -4,8 +4,8 @@ import Button from 'primevue/button';
 import Select from 'primevue/select';
 import Dialog from 'primevue/dialog';
 import InputNumber from 'primevue/inputnumber';
-import { longList, OuiIcon, OuiPanel, OuiStatus, OuiSwatch } from '@orca-plugins/ui-foundation/src/components';
-import { chevronDown, chevronRight, clipboard, undo as undoIcon } from '@orca-plugins/ui-foundation/src/icons';
+import { longList, OuiDisclosure, OuiIcon, OuiPanel, OuiStatus, OuiSwatch } from '@orca-plugins/ui-foundation/src/components';
+import { clipboard, undo as undoIcon } from '@orca-plugins/ui-foundation/src/icons';
 import * as bridge from '../core/bridge';
 import { m, usageState, type UsagePrint } from '../state/main';
 import { t, tn, fmt, locale } from '../core/i18n';
@@ -87,11 +87,10 @@ const left = (id?: number | null) => m.spools.find(s => s.id === id)?.remaining_
       <label id="us-mode-l" class="oui-meta us-mode-l">{{ t('usage.whenDone') }}</label>
       <Select :model-value="m.usage.mode" size="small" :options="modes" option-label="label" option-value="value" aria-labelledby="us-mode-l" @update:model-value="setMode" />
     </template>
-    <button v-if="list.length" type="button" class="us-toggle" :aria-expanded="open" aria-controls="us-list" @click="open = !open">
-      <OuiIcon :icon="open ? chevronDown : chevronRight" :size="14" /><strong>{{ t('usage.recent') }}</strong>
-      <span class="oui-meta">{{ tn('usage.lastN', list.length) }}</span><OuiStatus v-if="todo" state="pending">{{ tn('usage.toBook', todo) }}</OuiStatus></button>
-    <p v-else class="oui-meta us-pad">{{ t('usage.none') }}</p>
-    <div v-if="list.length && open" id="us-list" class="us-list">
+    <OuiDisclosure v-if="list.length" v-model:open="open" class="us-toggle">
+      <template #title>{{ t('usage.recent') }} <span class="oui-meta">{{ tn('usage.lastN', list.length) }}</span></template>
+      <template v-if="todo" #meta><OuiStatus state="pending">{{ tn('usage.toBook', todo) }}</OuiStatus></template>
+    <div v-if="open" id="us-list" class="us-list">
       <article v-for="p in list" :key="p.id" class="us-card" :class="{ undone: p.state === 'undone' }" :data-run="p.id">
         <div class="us-head">
           <div class="us-id"><strong class="us-name">{{ p.name }}</strong><span class="oui-meta">{{ p.printer }} · {{ result(p) }} · {{ when(p.time) }}</span></div>
@@ -133,6 +132,8 @@ const left = (id?: number | null) => m.spools.find(s => s.id === id)?.remaining_
         <p v-if="p.state === 'pending' && !bookable(p)" class="us-note us-why"><OuiStatus state="warn" variant="plain">{{ t('usage.gramsNeeded') }}</OuiStatus></p>
       </article>
     </div>
+    </OuiDisclosure>
+    <p v-else class="oui-meta us-pad">{{ t('usage.none') }}</p>
     <Dialog :visible="!!undoPrint" modal :header="t('usage.undoTitle')" :closable="!usageState.undoing" :draggable="false" :style="{ width: 'min(520px, calc(100vw - 32px))' }"
             @update:visible="v => { if (!v && !usageState.undoing) undoRun = null; }" @after-hide="restoreFocus">
       <div v-if="undoPrint" class="oui-stack">
@@ -152,7 +153,8 @@ const left = (id?: number | null) => m.spools.find(s => s.id === id)?.remaining_
 <style>
 .us-mode-l { white-space: nowrap; }
 .us-pad { padding: var(--oui-s3); }
-.orca-ui .us-toggle { display: flex; flex-wrap: wrap; align-items: center; gap: var(--oui-s2); width: 100%; padding: var(--oui-s3); border: 0; background: none; color: var(--oui-text); font: inherit; text-align: start; cursor: pointer; }
+.us-toggle > .oui-disclosure-summary > .oui-disclosure-head { min-height: 44px; padding-inline: var(--oui-s3); }
+.us-toggle > .oui-disclosure-body { padding: 0; }
 .us-list { display: grid; }
 .us-card { display: grid; gap: var(--oui-s2); padding: var(--oui-s3); border-top: 1px solid var(--oui-border); min-width: 0; }
 .us-card.undone .us-name { color: var(--oui-muted); text-decoration: line-through; }

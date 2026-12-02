@@ -2,7 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import Column from 'primevue/column';
 import DataTable from 'primevue/datatable';
-import { OuiIcon, OuiLevel, OuiSpool, OuiSwatch } from '@orca-plugins/ui-foundation/src/components';
+import { OuiDisclosure, OuiIcon, OuiLevel, OuiSpool, OuiSwatch } from '@orca-plugins/ui-foundation/src/components';
 import { chevronDown, chevronRight, edit, mapPin } from '@orca-plugins/ui-foundation/src/icons';
 import SpoolChips from './SpoolChips.vue';
 import { boot } from '../core/boot';
@@ -19,6 +19,8 @@ export interface GroupInfo { label: string; count: number; totals: Totals; open:
 const props = defineProps<{ rows: Row[]; groups?: Record<string, GroupInfo> | null; selected: number | null; cards?: boolean;
   /** How the rows are sorted, marked on the column that sorts them. */ sort?: { key: SortKey; dir: 'asc' | 'desc' } }>();
 const emit = defineEmits<{ stack: [key: string]; group: [key: string]; /** A column header was clicked. */ sort: [key: SortKey, dir: 'asc' | 'desc'] }>();
+/** A group header opened or closed: toggle only when it differs (a header drawn already open also fires toggle). */
+const groupTo = (key: string, open: boolean) => { if (props.groups?.[key] && props.groups[key].open !== open) emit('group', key); };
 
 const ex = computed(() => shown(m.disp, 'exact_weight'));
 const first = (r: Row) => (r.kind === 'stack' ? r.items[0] : r.spool);
@@ -136,11 +138,10 @@ async function partKeys(e: KeyboardEvent, i: number) {
   <div v-if="!near.has(pi)" class="sp-part-box" :style="{ height: boxHeight(pi) }" />
   <div v-else-if="cards" class="sc-grid" data-test="cards">
     <template v-for="r in part.rows" :key="r.key">
-      <button v-if="groups && groupStart(r)" type="button" class="sv-ghead sc-ghead" :aria-expanded="groups[r.group!].open" @click="emit('group', r.group!)">
-        <OuiIcon :icon="groups[r.group!].open ? chevronDown : chevronRight" :size="14" />
-        <span class="sv-gname"><strong>{{ groups[r.group!].label }}</strong> <span class="oui-meta">{{ tn('group.count', groups[r.group!].count) }}</span></span>
-        <span class="sv-gbar"><span class="oui-meta oui-num">{{ left(groups[r.group!].totals) }} {{ leftOf(groups[r.group!].totals) }}</span><OuiLevel :fraction="frac(groups[r.group!].totals)" /></span>
-      </button>
+      <OuiDisclosure v-if="groups && groupStart(r)" class="sv-ghead sc-ghead" :open="groups[r.group!].open" @update:open="v => groupTo(r.group!, v)">
+        <template #title><span class="sv-gname">{{ groups[r.group!].label }}</span> <span class="oui-meta">{{ tn('group.count', groups[r.group!].count) }}</span></template>
+        <template #meta><span class="sv-gbar"><span class="oui-meta oui-num">{{ left(groups[r.group!].totals) }} {{ leftOf(groups[r.group!].totals) }}</span><OuiLevel :fraction="frac(groups[r.group!].totals)" /></span></template>
+      </OuiDisclosure>
       <button v-if="!r.hidden" type="button" class="sc-card" :class="[rowClass(r), { 'sc-sel': isSel(r) }]" v-bind="rowAttrs(r)"
  :aria-current="isSel(r) || undefined" @click="onRow(r)">
         <OuiSpool v-bind="spoolPaint(fil(r))" :direction="spoolDirection(fil(r))" :fraction="frac(sum(r))" :size="r.kind === 'spool' && r.child ? 48 : 64" />
@@ -165,12 +166,11 @@ async function partKeys(e: KeyboardEvent, i: number) {
              :pt="{ bodyRow: ({ context }: { context: { index: number } }) => rowAttrs(part.rows[context.index]) }" @row-click="e => onRow(e.data)">
     <template v-if="groups" #groupheader="{ data }">
       <span v-if="!groupStart(data)" class="sp-gcont" />
-      <button v-else type="button" class="sv-ghead" :aria-expanded="groups[data.group].open" @click="emit('group', data.group)">
-        <OuiIcon :icon="groups[data.group].open ? chevronDown : chevronRight" :size="14" />
-        <span class="sv-gname"><strong>{{ groups[data.group].label }}</strong> <span class="oui-meta">{{ tn('group.count', groups[data.group].count) }}</span></span>
-        <span class="sv-gbar"><span class="oui-meta oui-num">{{ left(groups[data.group].totals) }} {{ leftOf(groups[data.group].totals) }}<template v-if="pctSide(groups[data.group].totals)"> · {{ pctSide(groups[data.group].totals) }}</template></span>
-          <OuiLevel :fraction="frac(groups[data.group].totals)" /></span>
-      </button>
+      <OuiDisclosure v-else class="sv-ghead" :open="groups[data.group].open" @update:open="v => groupTo(data.group, v)">
+        <template #title><span class="sv-gname">{{ groups[data.group].label }}</span> <span class="oui-meta">{{ tn('group.count', groups[data.group].count) }}</span></template>
+        <template #meta><span class="sv-gbar"><span class="oui-meta oui-num">{{ left(groups[data.group].totals) }} {{ leftOf(groups[data.group].totals) }}<template v-if="pctSide(groups[data.group].totals)"> · {{ pctSide(groups[data.group].totals) }}</template></span>
+          <OuiLevel :fraction="frac(groups[data.group].totals)" /></span></template>
+      </OuiDisclosure>
     </template>
     <Column :header="t('list.col.spool')" class="sp-c-spool">
       <template #body="{ data: r }">
@@ -227,7 +227,7 @@ async function partKeys(e: KeyboardEvent, i: number) {
    drawn spool is the colour on the card. The cards of a row share its height, with the state chips at the bottom; chips
    and names wrap rather than cut. The open one has the teal frame. */
 .sc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(248px, 100%), 1fr)); gap: var(--oui-s2); padding: var(--oui-s3); }
-.orca-ui .sc-ghead { grid-column: 1 / -1; padding: var(--oui-s1) 0; border-bottom: 1px solid var(--oui-border); }
+.orca-ui .sc-ghead { grid-column: 1 / -1; border-bottom: 1px solid var(--oui-border); }
 .orca-ui .sc-card { display: flex; gap: var(--oui-s3); align-items: flex-start; min-width: 0; padding: var(--oui-s3); border: 0; border-radius: var(--oui-radius-lg);
   background: var(--oui-raised); box-shadow: inset 0 0 0 1px var(--oui-border); color: var(--oui-text); font: inherit; text-align: start; cursor: pointer; }
 .orca-ui .sc-card:hover { box-shadow: inset 0 0 0 1px var(--oui-control-border); }
@@ -266,8 +266,8 @@ async function partKeys(e: KeyboardEvent, i: number) {
 .sp-loc > .oui-icon { color: var(--oui-muted); }
 .sp-narrow { display: none; flex-wrap: wrap; gap: var(--oui-s1); margin-top: 2px; }
 /* The group header: name and count on the left, what is left in the whole group on the right (never squeezed). */
-.orca-ui .sv-ghead { display: flex; align-items: center; gap: var(--oui-s2); width: 100%; padding: 2px 0; border: 0; background: none; color: var(--oui-text); font: inherit; text-align: start; cursor: pointer; }
-.sv-gname { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+/* Only the header: the group's rows are the list's own rows below it. */
+.sv-ghead > .oui-disclosure-body { display: none; }
 .sv-gbar { display: grid; gap: 4px; min-width: 90px; white-space: nowrap; text-align: end; }
 /* Narrow list: the location goes first, then material and state move under the name. */
 @container sp-col (max-width: 760px) { .orca-ui .sp-wider { display: none; } }

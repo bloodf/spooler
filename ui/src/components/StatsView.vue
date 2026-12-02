@@ -4,8 +4,8 @@ import Button from 'primevue/button';
 import Column from 'primevue/column';
 import DataTable from 'primevue/datatable';
 import Select from 'primevue/select';
-import { OuiBanner, OuiEmpty, OuiIcon, OuiLevel, OuiPageHeader, OuiPanel, OuiReadout, OuiSpool, OuiStatus, OuiSwatch, type OuiTone } from '@orca-plugins/ui-foundation/src/components';
-import { boxes, chart, chevronDown, chevronRight, coins, download, error as errorIcon, history, hourglass, layers, percent, printer, refresh, scale, target, trash, warehouse, warning } from '@orca-plugins/ui-foundation/src/icons';
+import { OuiBanner, OuiDisclosure, OuiEmpty, OuiIcon, OuiLevel, OuiPageHeader, OuiPanel, OuiReadout, OuiSpool, OuiStatus, OuiSwatch, type OuiTone } from '@orca-plugins/ui-foundation/src/components';
+import { boxes, chart, coins, download, error as errorIcon, history, hourglass, layers, percent, printer, refresh, scale, target, trash, warehouse, warning } from '@orca-plugins/ui-foundation/src/icons';
 import * as bridge from '../core/bridge';
 import { m, note, on } from '../state/main';
 import { spoolFraction } from '../logic/spools';
@@ -40,7 +40,7 @@ function setPeriod(v: string) {
   try { localStorage.setItem('spooler.period', v); } catch { /* per viewer */ }
   ask();
 }
-function toggleHist() { histOpen.value = !histOpen.value; try { localStorage.setItem('spooler.history', histOpen.value ? '1' : '0'); } catch { /* per viewer */ } }
+function setHist(v: boolean) { histOpen.value = v; try { localStorage.setItem('spooler.history', v ? '1' : '0'); } catch { /* per viewer */ } }
 function exportCsv() { exporting.value = true; bridge.postMain({ type: 'stats_export', period: period.value }); }
 
 const periods = computed(() => (['30', '90', 'year', 'all'] as const).map(v => ({ value: v, label: t(`stats.period.${v}`) })));
@@ -94,7 +94,7 @@ const soonLabel = (s: any) => {
         <Select :model-value="period" :options="periods" option-label="label" option-value="value" aria-labelledby="stv-p" data-test="period" @update:model-value="setPeriod" />
       </template>
     </OuiPageHeader>
-    <OuiBanner :show="!!error" tone="error" :title="error" dismissible :dismiss-key="`stats-error:${period}:${error}`" :close-label="t('common.close')" data-test="stats-error">
+    <OuiBanner :show="!!error" tone="error" :title="error" dismissible :dismiss-key="`stats-error:${period}:${error}`" data-test="stats-error">
       <template #actions><Button severity="secondary" size="small" :label="t('common.retry')" @click="ask"><template #icon><OuiIcon :icon="refresh" :size="14" /></template></Button></template></OuiBanner>
     <OuiPanel v-if="!data"><OuiEmpty compact state="loading" :title="t('stats.loading')" role="status" /></OuiPanel>
     <template v-else>
@@ -161,11 +161,10 @@ const soonLabel = (s: any) => {
                 <span class="oui-num">{{ w(x.g) }}<template v-if="x.cost"> · {{ money(x.cost) }}</template></span></div>
             </div>
           </div></OuiPanel>
-        <OuiPanel class="stv-wide" :icon="history" tone="neutral" flush data-test="history">
-          <template #title><button type="button" class="stv-hh" :aria-expanded="histOpen" aria-controls="stv-hist" @click="toggleHist">{{ t('stats.history') }}<OuiIcon :icon="histOpen ? chevronDown : chevronRight" :size="14" /></button></template>
-          <template #meta>{{ tn('stats.printsN', data.prints) }} · {{ w(data.grams) }}<template v-if="data.cost !== null"> · {{ money(data.cost) }}</template><template
+        <OuiPanel class="stv-wide" tone="neutral" flush data-test="history">
+          <OuiDisclosure class="stv-hh" :icon="history" :title="t('stats.history')" :open="histOpen" @update:open="setHist"><template #meta>{{ tn('stats.printsN', data.prints) }} · {{ w(data.grams) }}<template v-if="data.cost !== null"> · {{ money(data.cost) }}</template><template
             v-if="data.waste"> · {{ t('stats.wastedN', { w: w(data.waste.support + data.waste.purge) }) }}</template></template>
-          <div v-show="histOpen" id="stv-hist">
+          <div id="stv-hist">
             <p v-if="!data.history.length" class="oui-muted stv-pad">{{ t('stats.noHistory') }}</p>
             <div v-else class="oui-table-wrap"><DataTable :value="data.history.slice(0, shownN)" size="small" class="stv-table">
               <Column :header="t('stats.col.date')" class="oui-num stv-c-date"><template #body="{ data: e }">{{ date(e.time) }}</template></Column>
@@ -182,7 +181,7 @@ const soonLabel = (s: any) => {
               <Button v-if="data.history.length > shownN" severity="secondary" size="small" :label="t('stats.more')" @click="shownN += 20" />
               <Button v-if="data.history.length" severity="secondary" size="small" :label="t('stats.export')" :loading="exporting" data-test="export" @click="exportCsv"><template #icon><OuiIcon :icon="download" :size="14" /></template></Button>
             </div>
-          </div></OuiPanel>
+          </div></OuiDisclosure></OuiPanel>
       </div>
     </template>
   </div>
@@ -218,7 +217,8 @@ const soonLabel = (s: any) => {
 .stv-t i { display: block; height: 100%; min-width: 3px; border-radius: 3px; background: var(--oui-tone); }
 .stv-wi { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: var(--oui-s4) var(--oui-s6); }
 .stv-h { margin-bottom: var(--oui-s2); }
-.orca-ui .stv-hh { display: inline-flex; align-items: center; gap: var(--oui-s2); padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.stv-hh > .oui-disclosure-summary > .oui-disclosure-head { min-height: 44px; padding-inline: var(--oui-s3); }
+.stv-hh > .oui-disclosure-body { padding: 0; }
 .stv-pad { padding: var(--oui-s3); }
 .stv-table table { min-width: 620px; }
 .stv-c-date { width: 132px; } .stv-c-num { width: 84px; }

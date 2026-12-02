@@ -108,7 +108,7 @@ onMounted(follow);
 <template>
   <!-- One root: the tab hides this view with v-show and names it as a tab panel. -->
   <div class="set">
-  <OuiSettingsPages ref="pages" :sections="sections" :nav-label="t('set.title')" :back-label="t('wiz.back')" :error-label="t('set.hasError')">
+  <OuiSettingsPages ref="pages" :sections="sections" :nav-label="t('set.title')" :error-label="t('set.hasError')">
     <div id="s-src" class="set-page">
       <OuiFormSection id="s-source" :icon="spoolman" tone="magenta" :title="t('set.source')" :description="t('set.guideText')">
         <template #actions><Button severity="secondary" size="small" :label="t('set.openGuide')" data-test="open-guide" data-focus-key="open-guide" @click="openWizard" /></template>

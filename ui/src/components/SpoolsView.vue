@@ -201,14 +201,14 @@ const setArchived = (on: boolean) => bridge.postMain({ type: 'spool_action', act
         <Button v-if="m.source === 'spoolman'" :label="t('editor.add')" :disabled="!!sourceOff" data-test="add-spool" @click="openEditor(null)"><template #icon><OuiIcon :icon="plus" :size="14" /></template></Button>
       </template>
     </OuiPageHeader>
-    <OuiBanner :show="!!staleAt" tone="warn" :title="t('list.readFailed.title')" :details="m.loadDetail || null" :details-label="t('common.details')" data-test="stale"
-               dismissible :dismiss-key="`stale:${m.source}:${m.loadError}`" :close-label="t('common.close')">
+    <OuiBanner :show="!!staleAt" tone="warn" :title="t('list.readFailed.title')" :details="m.loadDetail || null" data-test="stale"
+               dismissible :dismiss-key="`stale:${m.source}:${m.loadError}`">
       <span class="sp-hint-p">{{ m.loadError }}</span><span class="sp-hint-p">{{ t('list.stale', { time: staleAt }) }}</span>
       <template #actions><Button severity="secondary" size="small" :label="t('common.retry')" @click="refresh"><template #icon><OuiIcon :icon="refreshIcon" :size="14" /></template></Button></template>
     </OuiBanner>
     <!-- The presets could not be rebuilt: said once, with the error's own text behind Details. -->
-    <OuiBanner :show="!!m.profiles.error" tone="warn" :title="t('list.presetsStale')" :details="m.profiles.error || null" :details-label="t('common.details')" data-test="presets-stale"
-               dismissible :dismiss-key="`presets:${m.profiles.error}`" :close-label="t('common.close')" />
+    <OuiBanner :show="!!m.profiles.error" tone="warn" :title="t('list.presetsStale')" :details="m.profiles.error || null" data-test="presets-stale"
+               dismissible :dismiss-key="`presets:${m.profiles.error}`" />
     <PlatePanel v-if="!m.showPrinterTab" />
 
     <div class="oui-split sp-grid" :data-detail="!!selected || !!stackSpools || undefined">
@@ -250,7 +250,7 @@ const setArchived = (on: boolean) => bridge.postMain({ type: 'spool_action', act
           <OuiEmpty v-if="listState === 'loading'" state="loading" :title="t('list.loading')" role="status" />
           <OuiEmpty v-else-if="listState === 'no_url'" :image="shelf" :title="t('list.noUrl.title')" :text="t('list.noUrl.body')" data-test="empty-no-url">
             <template #actions><Button :label="t('nav.openSettings')" @click="openSettings('s-src')"><template #icon><OuiIcon :icon="settings" :size="14" /></template></Button></template></OuiEmpty>
-          <OuiEmpty v-else-if="listState === 'error'" state="error" :title="t('list.readFailed.title')" :text="m.loadError" :details="m.loadDetail || null" :details-label="t('common.details')" data-test="empty-error">
+          <OuiEmpty v-else-if="listState === 'error'" state="error" :title="t('list.readFailed.title')" :text="m.loadError" :details="m.loadDetail || null" data-test="empty-error">
             <template #actions><Button severity="secondary" :label="t('common.retry')" @click="refresh"><template #icon><OuiIcon :icon="refreshIcon" :size="14" /></template></Button>
               <Button severity="secondary" :label="t('nav.openSettings')" @click="openSettings('s-src')" /></template></OuiEmpty>
           <OuiEmpty v-else-if="listState === 'empty'" :image="shelf" :title="t('list.empty.title')" :text="m.source === 'bambu' ? t('list.empty.bambu') : t('list.empty.body')" data-test="empty-none">

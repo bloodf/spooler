@@ -199,10 +199,10 @@ test('cards: search, filters, sort and groups match the table', `
   await pick(byTest('group'), 'Group: location');
   await both('grouped');
   const heads = qa('.sc-ghead');
-  eq(heads.map(h => text(q('strong', h))).sort(), ['Dry box', 'Shelf A', 'Shelf B'], 'one header per location');
+  eq(heads.map(h => text(q('.sv-gname', h))).sort(), ['Dry box', 'Shelf A', 'Shelf B'], 'one header per location');
   const dry = heads.find(h => text(h).includes('Dry box'));
-  await click(dry);
-  eq(dry.getAttribute('aria-expanded'), 'false', 'group closed');
+  await click(q('summary', dry));
+  eq(dry.open, false, 'group closed');
   assert(!ids().includes('12') && ids().length === 3, 'its card hidden: ' + ids());
 `, { shared: true });
 test('cards: each shows its spool, colour, weight and state; the unknown amount has the ? mark', `
@@ -1395,7 +1395,7 @@ test('unknown booking asks the user instead of offering Book; resolve sends the 
   await spools(SPOOLS, {usage: {enabled: true, mode: 'ask', prints: [{id: 'job', name: 'Benchy', printer: 'X1', result: 'finished', pct: 100, time: Date.now() / 1000, state: 'unknown',
     rows: [{slot: 1, grams: 10, label: 'PLA', state: 'unknown', op: 'book', error: 'check'}]}]}});
   await tab('printer');
-  if (!q('#us-list')) await click(q('.us-toggle'));
+  if (!q('#us-list')) await click(q('.us-toggle summary'));
   const c = q('[data-run="job"]');
   assert(text(c).includes('Check Spoolman') && btn('It was booked', c) && btn('It wasn’t booked', c), 'asks');
   assert(!q('[data-usage="book"]', c), 'no Book');
@@ -1409,7 +1409,7 @@ test('booking: grams editable and required, chosen spool sent with origin; undo 
     {id: 'b', name: 'Cube', printer: 'X1', result: 'finished', time: now, state: 'booked', rows: [{slot: 2, grams: 5, label: 'Acme Black', spool: 1, state: 'booked'}]}]};
   await spools(SPOOLS, {usage});
   await tab('printer');
-  if (!q('#us-list')) await click(q('.us-toggle'));
+  if (!q('#us-list')) await click(q('.us-toggle summary'));
   const a = q('[data-run="a"]');
   assert(text(a).includes('Not identified'), 'unidentified spool flagged');
   await type(q('[data-run="a"] .us-g input'), '');
@@ -1431,7 +1431,7 @@ for (const [host, shown, pasted] of [['en', '2.5 g', '7.5 g'], ['de', '2,5 g', '
     rows: [{slot: 1, grams: 12.3, label: 'Acme Black', spool: 1, material: 'PLA'}]}]};
   await spools(SPOOLS, {usage});
   await tab('printer');
-  if (!q('#us-list')) await click(q('.us-toggle'));
+  if (!q('#us-list')) await click(q('.us-toggle summary'));
   const input = () => q('[data-run="a"] .us-g input');
   await type(input(), '2.5');
   input().blur(); await settle();
@@ -1488,7 +1488,7 @@ test('stats tiles, shelf, waste, failed marker, history and export', `
   const s = text(q('.stv'));
   for (const k of ['On the shelf', 'Lost to failed prints', 'Wasted filament', 'Usage ratios', 'Most wasteful prints', '1 without a price', 'On the shelf by material'])
     assert(s.includes(k), 'stats has ' + k);
-  if (q('.stv-hh').getAttribute('aria-expanded') !== 'true') await click(q('.stv-hh'));
+  if (!q('.stv-hh').open) await click(q('.stv-hh summary'));
   assert(text(byTest('history')).includes('lost 10.0 g') && qa('th').some(th => text(th) === 'Waste'), 'failed marker and waste column');
   await click(byTest('export'));
   eq(lastOf('stats_export').period, d.period, 'export asked');
@@ -2264,7 +2264,7 @@ test('2000 spools: the slot picker draws one swatch per colour and a colour\'s d
   await click(q('[data-colour]', picker));
   eq(lastOf('printers').printers[0].units[0].slots[2], '1999', 'its colour holds only it: picked at once');
   await settle();
-  if (!q('#us-list')) await click(q('.us-toggle'));
+  if (!q('#us-list')) await click(q('.us-toggle summary'));
   t0 = performance.now();
   q('[data-run="a"] .us-sel').click();
   await until(() => qa('.p-select-overlay [role=option]').length, 'the usage list opens');

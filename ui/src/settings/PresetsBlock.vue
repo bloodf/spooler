@@ -47,7 +47,7 @@ function set(key: TuneKey | 'parent', v: number | string | null): void {
     <div class="set-pad">
       <p class="oui-meta" data-test="preset-mode-help">{{ form.presets.per_spool ? t('presets.spoolHelp') : t('presets.filamentHelp') }}</p>
       <OuiBanner :show="switching" tone="info" :title="t('presets.unsaved')" data-test="preset-unsaved"
-                 dismissible :dismiss-key="`preset-switch:${form.presets.per_spool ? 'spool' : 'filament'}`" :close-label="t('common.close')" />
+                 dismissible :dismiss-key="`preset-switch:${form.presets.per_spool ? 'spool' : 'filament'}`" />
     </div>
 
     <OuiFormRow :label="t('ofd.setTitle')" data-test="ofd-consent">
