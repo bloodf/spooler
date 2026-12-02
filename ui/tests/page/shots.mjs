@@ -48,7 +48,7 @@ if (SCN === 'kobra') {   // ACE 1 and ACE 3 (box ids 0 and 2) then the spool hol
 }
 if (SCN === 'printer' || SCN === 'stats' || SCN === 'kobra') { document.querySelector('[data-tab="' + (SCN === 'kobra' ? 'printer' : SCN) + '"]').click(); await sleep(300); }
 if (SCN === 'kobra') { const labels = [...document.querySelectorAll('.lu h3')].map(h => h.textContent.trim()); if (labels.join('|') !== 'ACE 1|ACE 3|' + (document.documentElement.lang === 'pt-BR' ? 'Suporte de carretel' : 'Spool holder')) throw new Error('labels: ' + labels); }
-if (SCN === 'printer') { const t = document.querySelector('.us-toggle'); if (t && t.getAttribute('aria-expanded') !== 'true') t.click(); }
+if (SCN === 'printer') { const t = document.querySelector('.us-toggle'); if (t && !t.open) t.querySelector('summary').click(); }
 if (SCN === 'stats') { const s = [...__t.sent].reverse().find(m => m.type === 'stats');
   __t.handler({type: 'stats', stats: {period: s.period, since: now - 86400 * 60, sign: '€', grams: 2380, prints: 14, cost: 41.2, low: 2,
     mats: [{name: 'PLA', g: 1500}, {name: 'PETG', g: 700}, {name: 'TPU', g: 180}], top: [{spool: 1, label: 'Acme PLA Matte - Black', colour: '1a1a1a', g: 900}, {spool: 3, label: 'Bambu PETG HF - Cobalt Blue', colour: '2850a8', g: 700}],
@@ -56,7 +56,7 @@ if (SCN === 'stats') { const s = [...__t.sent].reverse().find(m => m.type === 's
     soon: [{label: 'PETG HF - Cobalt Blue', colour: '2850a8', weeks: 0.5, low: true, pct: 7, left: 70}], waste: {model: 2000, support: 230, purge: 150, mcost: 34, scost: 4, pcost: 3, cost: 7, prints: 12},
     worst: [{kind: 'purge', name: 'Multicolour_Logo', g: 60, cost: 1.1}], failed: {prints: 1, g: 35, cost: .6}, shelf: {g: 2235, value: 38.5, unpriced: 1, mats: [{name: 'PLA', g: 2150, value: 36}]},
     history: [{time: now - 3600, name: 'Desk_Organiser_Plate_1', printer: 'X1C', result: 'finished', rows: [{label: 'Acme PLA', colour: '1a1a1a', material: 'PLA', grams: 96, cost: 1.9, ws: .08, wp: .05}]}]}});
-  const h = document.querySelector('.stv-hh'); if (h) h.click(); }
+  const h = document.querySelector('.stv-hh summary'); if (h) h.click(); }
 if (SCN === 'menu') { document.querySelector('[data-stack] .st-head').click(); await settle(); document.querySelector('tr[data-spool="3"]').click(); await settle();
   document.querySelector('[data-detail] [data-focus-key="act:weight"]').click(); }
 if (SCN === 'toasts') { __t.handler({type: 'sent', ok: false, text: 'Spoolman refused the filament: 422 Unprocessable Entity'});
