@@ -86,7 +86,7 @@ export const en = {
   'list.noMatch.title': 'No spools match these filters', 'list.noMatch.body': 'Change the search or clear the filters to see every spool.',
   'list.stale': 'Showing the list read at {time}; it may be out of date.',
 
-  'filters.toggle': 'Filters', 'filters.toggleN': 'Filters ({n})', 'filters.search': 'Name, location, lot, comment or #number…',
+  'filters.toggle': 'Filters', 'filters.toggleN': 'Filters ({n})', 'filters.search': 'Name, location, lot or comment…',
   'filters.searchLabel': 'Filter spools', 'filters.colour': 'Filter by colour', 'filters.allColours': 'All colours',
   'filters.material': 'Material', 'filters.allMaterials': 'All materials', 'filters.vendor': 'Manufacturer', 'filters.allVendors': 'All manufacturers',
   'filters.groupLabel': 'Group spools', 'filters.sortLabel': 'Sort spools', 'filters.asc': 'Ascending', 'filters.desc': 'Descending',
@@ -472,7 +472,7 @@ export const ptBR: Record<MessageKey, string> = {
   'list.noMatch.title': 'Nenhuma bobina com estes filtros', 'list.noMatch.body': 'Mude a busca ou limpe os filtros para ver todas as bobinas.',
   'list.stale': 'Mostrando a lista lida às {time}; ela pode estar desatualizada.',
 
-  'filters.toggle': 'Filtros', 'filters.toggleN': 'Filtros ({n})', 'filters.search': 'Nome, local, lote, comentário ou #número…',
+  'filters.toggle': 'Filtros', 'filters.toggleN': 'Filtros ({n})', 'filters.search': 'Nome, local, lote ou comentário…',
   'filters.searchLabel': 'Filtrar bobinas', 'filters.colour': 'Filtrar por cor', 'filters.allColours': 'Todas as cores',
   'filters.material': 'Material', 'filters.allMaterials': 'Todos os materiais', 'filters.vendor': 'Fabricante', 'filters.allVendors': 'Todos os fabricantes',
   'filters.groupLabel': 'Agrupar bobinas', 'filters.sortLabel': 'Ordenar bobinas', 'filters.asc': 'Crescente', 'filters.desc': 'Decrescente',

@@ -87,7 +87,7 @@ export const es: Record<MessageKey, string> = {
   'list.noMatch.title': 'Ningún carrete coincide con estos filtros', 'list.noMatch.body': 'Cambia la búsqueda o quita los filtros para ver todos los carretes.',
   'list.stale': 'Se muestra la lista leída a las {time}; puede estar desactualizada.',
 
-  'filters.toggle': 'Filtros', 'filters.toggleN': 'Filtros ({n})', 'filters.search': 'Nombre, ubicación, lote, comentario o #número…',
+  'filters.toggle': 'Filtros', 'filters.toggleN': 'Filtros ({n})', 'filters.search': 'Nombre, ubicación, lote o comentario…',
   'filters.searchLabel': 'Filtrar carretes', 'filters.colour': 'Filtrar por color', 'filters.allColours': 'Todos los colores',
   'filters.material': 'Material', 'filters.allMaterials': 'Todos los materiales', 'filters.vendor': 'Fabricante', 'filters.allVendors': 'Todos los fabricantes',
   'filters.groupLabel': 'Agrupar carretes', 'filters.sortLabel': 'Ordenar carretes', 'filters.asc': 'Ascendente', 'filters.desc': 'Descendente',

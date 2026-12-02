@@ -221,8 +221,8 @@
       "operation": "scaled; page screenshot (stock, dark, en, 758x731 at 2x) placed in the empty square, corners rounded 9.6 px",
       "width": 1600,
       "height": 900,
-      "bytes": 1339360,
-      "sha256": "24e672dc43914413e5c165f7d0fb024579a69aa9dee0e4d849f6136f5fab478a",
+      "bytes": 1338386,
+      "sha256": "cdb8839b3f764a73e6c00192a67584db328c34256b513e129573e51604e52ed2",
       "date": "2026-12-02"
     },
     {
@@ -455,8 +455,8 @@
       "operation": "scaled; page screenshot (stock, dark, pt-BR, 758x729 at 2x) placed in the empty square, corners rounded 9.6 px",
       "width": 1600,
       "height": 900,
-      "bytes": 1358820,
-      "sha256": "2e9045394194aeeb1db151c029a207cde46f30fbece8bbb2e9676a11c640cda0",
+      "bytes": 1358308,
+      "sha256": "c72c81f9fb674469c7d125f96ab8ad72b32b3196769c21065e541a61ec5b44c6",
       "date": "2026-12-02"
     },
     {
@@ -624,8 +624,8 @@
       "operation": "page screenshot (wide, dark, en, 1280x720 at 2x)",
       "width": 2560,
       "height": 1440,
-      "bytes": 504829,
-      "sha256": "ce10dfe520c8fef22fca62c043a00ae6a20a97572bfa52e479fe92374d6ef0ee",
+      "bytes": 503223,
+      "sha256": "4856cb00d891b219b1aa1a6da8cd25286726cd852fa14d19e59f4ef81cce0e13",
       "date": "2026-12-02"
     },
     {
@@ -650,8 +650,8 @@
       "operation": "page screenshot (wide, light, en, 1280x720 at 2x)",
       "width": 2560,
       "height": 1440,
-      "bytes": 484770,
-      "sha256": "33b1cdb2536e8c5e207d9f94e122ca6d9b318b7298c62e4cac8ecb78115580e4",
+      "bytes": 483224,
+      "sha256": "a8fb4898d1f7ddda7430f6f3763abc70ccb73b980ddc0088a33e416c4c83ee30",
       "date": "2026-12-02"
     },
     {
@@ -676,8 +676,8 @@
       "operation": "page screenshot (wide, dark, pt-BR, 1280x720 at 2x)",
       "width": 2560,
       "height": 1440,
-      "bytes": 519109,
-      "sha256": "37c325abe1e85cc2e5259b82415174010e7c3d8d5eb1b40147f2bf39ab0fe68d",
+      "bytes": 517446,
+      "sha256": "464be334c0ece1e7e080b9868c0cec5929086fbb89c66579a5901bb46e1ee848",
       "date": "2026-12-02"
     },
     {
@@ -702,8 +702,8 @@
       "operation": "page screenshot (wide, light, pt-BR, 1280x720 at 2x)",
       "width": 2560,
       "height": 1440,
-      "bytes": 499834,
-      "sha256": "39d0ac7c0f8391710d20dd7fe70301f9c6664c65b9ac6cbb7a52a284d9bcf830",
+      "bytes": 497864,
+      "sha256": "27c28a1b7405510751964fc7d11a8ffe0f96a2793ee6e3b3078623e6b3e084c5",
       "date": "2026-12-02"
     },
     {

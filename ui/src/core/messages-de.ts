@@ -87,7 +87,7 @@ export const de: Record<MessageKey, string> = {
   'list.noMatch.title': 'Keine Spule passt zu diesen Filtern', 'list.noMatch.body': 'Ändern Sie die Suche oder löschen Sie die Filter, um alle Spulen zu sehen.',
   'list.stale': 'Angezeigt wird die Liste von {time}; sie ist möglicherweise veraltet.',
 
-  'filters.toggle': 'Filter', 'filters.toggleN': 'Filter ({n})', 'filters.search': 'Name, Ort, Charge, #Nr.…',
+  'filters.toggle': 'Filter', 'filters.toggleN': 'Filter ({n})', 'filters.search': 'Name, Ort, Charge, Kommentar…',
   'filters.searchLabel': 'Spulen filtern', 'filters.colour': 'Nach Farbe filtern', 'filters.allColours': 'Alle Farben',
   'filters.material': 'Material', 'filters.allMaterials': 'Alle Materialien', 'filters.vendor': 'Hersteller', 'filters.allVendors': 'Alle Hersteller',
   'filters.groupLabel': 'Spulen gruppieren', 'filters.sortLabel': 'Spulen sortieren', 'filters.asc': 'Aufsteigend', 'filters.desc': 'Absteigend',

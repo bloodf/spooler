@@ -87,7 +87,7 @@ export const zhCN: Record<MessageKey, string> = {
   'list.noMatch.title': '没有符合这些筛选条件的料盘', 'list.noMatch.body': '修改搜索内容或清除筛选条件，即可查看所有料盘。',
   'list.stale': '当前显示的是 {time} 读取的列表，可能已过期。',
 
-  'filters.toggle': '筛选', 'filters.toggleN': '筛选（{n}）', 'filters.search': '名称、位置、批号、备注或 #编号…',
+  'filters.toggle': '筛选', 'filters.toggleN': '筛选（{n}）', 'filters.search': '名称、位置、批号或备注…',
   'filters.searchLabel': '筛选料盘', 'filters.colour': '按颜色筛选', 'filters.allColours': '所有颜色',
   'filters.material': '材料', 'filters.allMaterials': '所有材料', 'filters.vendor': '供应商', 'filters.allVendors': '所有供应商',
   'filters.groupLabel': '料盘分组', 'filters.sortLabel': '料盘排序', 'filters.asc': '升序', 'filters.desc': '降序',

@@ -157,7 +157,7 @@ const toolOf = (u: ManualUnit) => { const n = u.kind === 'tool' ? p.value.units.
 <template>
   <OuiPanel class="pp" :icon="printerIcon" :aria-labelledby="`pp-${p.id}`">
     <template #title>
-      <InputText v-if="ui.renaming === p.id" ref="nameInput" v-model="draftName" size="small" maxlength="40" :aria-label="t('printer.nameLabel')"
+      <InputText v-if="ui.renaming === p.id" ref="nameInput" v-model="draftName" size="small" maxlength="40" autocorrect="off" autocapitalize="off" spellcheck="false" :aria-label="t('printer.nameLabel')"
                  :placeholder="p.auto ? p.preset_name : undefined" :title="p.auto && p.preset_name ? t('printer.nameFromPreset', { name: p.preset_name }) : undefined"
                  @keydown.enter.prevent="commitName(true)" @keydown.escape.prevent="commitName(false)" @blur="commitName(!nameError)" :invalid="!!nameError" :aria-describedby="nameError ? `pp-name-err-${p.id}` : undefined" />
       <span v-if="nameError" :id="`pp-name-err-${p.id}`" class="oui-formrow-error pp-name-err" role="alert" data-test="name-error">{{ nameError }}</span>
@@ -182,10 +182,10 @@ const toolOf = (u: ManualUnit) => { const n = u.kind === 'tool' ? p.value.units.
         <div class="oui-field"><label :for="`type-${p.id}`">{{ t('link.type') }}</label>
           <Select v-model="form.type" :input-id="`type-${p.id}`" :options="types" option-label="label" option-value="value" data-test="link-type" /></div>
         <label class="oui-field"><span class="pp-lab">{{ form.type === 'bambu' ? t('link.ip') : t('link.address') }}</span>
-          <InputText v-model="form.ip" :placeholder="form.type === 'octoprint' ? '192.168.1.50:5000' : '192.168.1.50'" autocomplete="off" :invalid="!!addrError" data-test="link-ip" @input="tried = false" />
+          <InputText v-model="form.ip" :placeholder="form.type === 'octoprint' ? '192.168.1.50:5000' : '192.168.1.50'" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" :invalid="!!addrError" data-test="link-ip" @input="tried = false" />
           <span v-if="addrError" class="oui-formrow-error" role="alert" data-test="address-error">{{ addrError }}</span></label>
-        <label v-if="form.type === 'bambu'" class="oui-field"><span class="pp-lab">{{ t('link.serialLabel') }}</span><InputText v-model="form.serial" :placeholder="t('link.serialPh')" autocomplete="off" /></label>
-        <label v-if="form.type === 'prusalink'" class="oui-field"><span class="pp-lab">{{ t('link.user') }}</span><InputText v-model="form.user" placeholder="maker" maxlength="64" autocomplete="off" data-test="link-user" /></label>
+        <label v-if="form.type === 'bambu'" class="oui-field"><span class="pp-lab">{{ t('link.serialLabel') }}</span><InputText v-model="form.serial" :placeholder="t('link.serialPh')" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" /></label>
+        <label v-if="form.type === 'prusalink'" class="oui-field"><span class="pp-lab">{{ t('link.user') }}</span><InputText v-model="form.user" placeholder="maker" maxlength="64" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-test="link-user" /></label>
         <div class="oui-field"><label :for="`code-${p.id}`">{{ codeLabel }}</label>
           <Password v-model="form.code" :input-id="`code-${p.id}`" :feedback="false" toggle-mask autocomplete="off" :placeholder="keepsCode ? t('link.codeSaved') : codeHint" fluid /></div>
         <span v-if="form.type !== 'bambu'" class="oui-row pp-full"><Checkbox v-model="form.slice_fill" binary :input-id="`fill-${p.id}`" />

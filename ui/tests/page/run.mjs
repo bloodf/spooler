@@ -339,6 +339,9 @@ test('search covers location, lot, comment and spool number', `
   await spools([...SPOOLS, ...NOTED], {display: {...DEFAULTS, group_same: false}});
   const ids = () => qa('[data-spool]').map(c => +c.dataset.spool).sort();
   const find = async v => { await type(byTest('search'), v); return ids(); };
+  const box = byTest('search');
+  eq([box.getAttribute('autocorrect'), box.getAttribute('autocapitalize'), box.getAttribute('spellcheck')], ['off', 'off', 'false'], 'no autocorrect or spellcheck');
+  assert(!box.placeholder.includes('#'), 'no spool number in the placeholder: ' + box.placeholder);
   eq(await find('shelf b'), [2], 'location');
   eq(await find('l-42'), [7], 'lot');
   eq(await find('textured'), [7], 'comment');
@@ -1062,6 +1065,7 @@ test('printer names and addresses: another printer\'s name or address, and an ad
   await click(btn('Add printer'));
   const id = lastOf('printers').printers[2].id;
   await until(() => document.activeElement && document.activeElement.matches('input'), 'name field focused');
+  eq(['autocorrect', 'autocapitalize', 'spellcheck'].map(k => document.activeElement.getAttribute(k)), ['off', 'off', 'false'], 'no autocorrect on the name');
   await type(document.activeElement, 'voron');
   await press('Enter');
   assert(text(byTest('name-error')).includes('already called voron'), 'a taken name is said where it is typed');
@@ -1072,6 +1076,8 @@ test('printer names and addresses: another printer\'s name or address, and an ad
   eq(lastOf('printers').printers[2].name, 'Bench', 'renamed');
   const panelOf = () => qa('.pp').find(x => text(x.querySelector('.pp-name')) === 'Bench');
   await click(q('[data-act="link"]', panelOf()));
+  for (const el of [byTest('link-ip'), q('.pp-link input[placeholder]:not([data-test])')])
+    eq([el.getAttribute('autocorrect'), el.getAttribute('autocapitalize'), el.getAttribute('spellcheck')], ['off', 'off', 'false'], 'no autocorrect on address fields');
   await type(byTest('link-ip'), '10.0.0.5:80');
   await click(btn('Save'));
   assert(text(byTest('address-error')).includes('isn’t an address Spooler can use'), 'a port on a Bambu address is refused');

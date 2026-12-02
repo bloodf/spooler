@@ -72,7 +72,7 @@ export const pl: Record<MessageKey, string> = {
   'list.noMatch.body': 'Zmień wyszukiwanie albo wyczyść filtry, aby zobaczyć wszystkie szpule.',
   'list.stale': 'Pokazano listę odczytaną o {time}; może być nieaktualna.',
 
-  'filters.toggle': 'Filtry', 'filters.toggleN': 'Filtry ({n})', 'filters.search': 'Nazwa, lokalizacja, partia, komentarz lub #numer…',
+  'filters.toggle': 'Filtry', 'filters.toggleN': 'Filtry ({n})', 'filters.search': 'Nazwa, lokalizacja, partia lub komentarz…',
   'filters.searchLabel': 'Filtruj szpule', 'filters.colour': 'Filtruj według koloru', 'filters.allColours': 'Wszystkie kolory',
   'filters.material': 'Materiał', 'filters.allMaterials': 'Wszystkie materiały', 'filters.vendor': 'Producent', 'filters.allVendors': 'Wszyscy producenci',
   'filters.groupLabel': 'Grupuj szpule', 'filters.sortLabel': 'Sortuj szpule', 'filters.asc': 'Rosnąco', 'filters.desc': 'Malejąco',
