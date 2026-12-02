@@ -4,7 +4,7 @@
   "private": true,
   "license": "GPL-3.0-only",
   "type": "module",
-  "description": "Spooler pages (Vue 3 + PrimeVue 5, shared Orca UI foundation 5.0.8), built into one offline HTML file shipped as plugin/spooler/app.html",
+  "description": "Spooler pages (Vue 3 + PrimeVue 5, shared Orca UI foundation, pinned by tag below), built into one offline HTML file shipped as plugin/spooler/app.html",
   "scripts": {
     "typecheck": "node node_modules/@orca-plugins/ui-foundation/scripts/vue-tsc.mjs --noEmit",
     "build": "node node_modules/@orca-plugins/ui-foundation/scripts/vue-tsc.mjs --noEmit && vite build && node scripts/emit.mjs && python3 ../scripts/embed_ui.py",
@@ -20,7 +20,7 @@
   },
   "devDependencies": {
     "@typescript/typescript6": "6.0.2",
-    "@vitejs/plugin-vue": "6.1.0",
+    "@vitejs/plugin-vue": "6.1.1",
     "typescript": "7.0.2",
     "vite": "8.4.1",
     "vite-plugin-singlefile": "2.3.4",

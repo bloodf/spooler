@@ -1025,6 +1025,12 @@ test('manual printer editing: add, rename, units, remove with confirmation', `
   await layout('Remove printer'); await yes();
   eq(lastOf('printers').printers.length, 0, 'removed');
 `);
+test('a new printer never takes a name another printer has', `
+  await spools(SPOOLS, {printers: [{id: 'p1', name: 'Printer 2', units: []}]});
+  await tab('printer');
+  await click(byTest('add-printer'));
+  eq(lastOf('printers').printers.map(p => p.name), ['Printer 2', 'Printer 3'], 'next free number');
+`);
 test('network printer: PrusaLink link form, toolheads, and a slice-filled toolhead taken from the live poll', `
   await spools(SPOOLS);
   await tab('printer');

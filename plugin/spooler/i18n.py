@@ -1550,6 +1550,20 @@ _TEXT_ROWS: dict[str, tuple[str, str, str, str, str]] = {
         "料盘 {id}",
         "szpula {id}",
     ),
+    "Spoolman didn't answer as expected.": (
+        "O Spoolman não respondeu como esperado.",
+        "Spoolman no respondió como se esperaba.",
+        "Spoolman hat nicht wie erwartet geantwortet.",
+        "Spoolman 的响应不符合预期。",
+        "Spoolman nie odpowiedział zgodnie z oczekiwaniami.",
+    ),
+    "{name} was removed during a print; its filament use could not be booked.": (
+        "{name} foi removida durante uma impressão; o consumo de filamento não pôde ser lançado.",
+        "{name} se quitó durante una impresión; no se pudo registrar su consumo de filamento.",
+        "{name} wurde während eines Drucks entfernt; der Filamentverbrauch konnte nicht gebucht werden.",
+        "{name} 在打印过程中被移除，无法记录其耗材用量。",
+        "{name} została usunięta w trakcie wydruku; nie udało się zaksięgować zużycia filamentu.",
+    ),
     "Spooler couldn't read the answer.": (
         "O Spooler não conseguiu ler a resposta.",
         "Spooler no pudo leer la respuesta.",

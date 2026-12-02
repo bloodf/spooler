@@ -714,7 +714,8 @@ def same_link(a: dict | None, b: dict | None) -> bool:
 def _local_sync_locked() -> bool:
     codes = read_codes()
     wanted = {}
-    for printer in _printers.printers_cfg():
+    configured = _printers.printers_cfg()
+    for printer in configured:
         code = codes.get(_code_key(printer["id"]))
         if printer.get("kind") == "moonraker":
             # A code is saved only for a printer found to need one (Centauri Carbon 2).
@@ -742,7 +743,11 @@ def _local_sync_locked() -> bool:
             del _local[pid]
             _live["links"].pop(pid, None)
             with _live_lock:
-                _live["printers"].pop(pid, None)
+                state = _live["printers"].pop(pid, None) or {}
+            if pid not in {p["id"] for p in configured} and _sources.source() == "spoolman":
+                # Removed, not just edited: a print it was running is finished as unknown, to book by hand.
+                record = pid.startswith("auto-") and not state.get("book_ok")
+                _filament_profiles.spawn(_rfid.usage_orphan, pid, entry["link"]["name"], record)
     for pid, link in wanted.items():
         entry = _local.get(pid)
         if entry and (entry["thread"].is_alive()

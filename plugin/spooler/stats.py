@@ -133,7 +133,8 @@ def hist_note(entry: dict, by_id: dict) -> None:
         hist.append({"id": entry["id"], "time": entry.get("time") or time.time(), "name": entry.get("name") or "",
                      "printer": entry.get("printer") or "", "result": entry.get("result") or "",
                      "pct": entry.get("pct"), "rows": rows,
-                     **({"origin": entry["origin"]} if entry.get("origin") else {})})
+                     **({"origin": entry["origin"]} if entry.get("origin") else {}),
+                     **({"printer_id": entry["printer_id"]} if entry.get("printer_id") else {})})
         hist.sort(key=lambda e: e.get("time") or 0)
     elif old is None:
         return

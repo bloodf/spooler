@@ -239,8 +239,8 @@ def same_job(a: dict | None, b: dict | None) -> bool:
     return all(a[k] == b[k] for k in known)
 
 
-def _ended(run: dict, printer: str, result: str, pct: int) -> dict:
-    return {**run, "printer": printer, "result": result, "pct": 100 if result == "finished" else pct}
+def _ended(run: dict, printer: str, result: str, pct: int, pid: str = "") -> dict:
+    return {**run, "printer": printer, "printer_id": pid, "result": result, "pct": 100 if result == "finished" else pct}
 
 
 def usage_track(dev_id: str, state: dict, has_state: bool) -> list[tuple]:
@@ -274,7 +274,7 @@ def usage_track(dev_id: str, state: dict, has_state: bool) -> list[tuple]:
     run = state.get("run")
     if fresh and run and not same_job(run["job"], ident):
         # The tracked print ended while the link was down and another one has run since.
-        events.append(("end", dev_id, {**_ended(run, state["name"], "unknown", run["pct"]), "record": record}))
+        events.append(("end", dev_id, {**_ended(run, state["name"], "unknown", run["pct"], dev_id), "record": record}))
         state["run"] = run = None
     if run is None:
         if fresh and gcode in ("FINISH", "FAILED") and state.get("last") and not same_job(state["last"], ident):
@@ -309,7 +309,7 @@ def usage_track(dev_id: str, state: dict, has_state: bool) -> list[tuple]:
     state["idle_seen"] = True
     state["last"] = ident if ident["name"] or ident["file"] else state.get("last")
     result = "finished" if gcode == "FINISH" else "cancelled"
-    events.append(("end", dev_id, {**_ended(run, state["name"], result, max(run["pct"], pct)), "record": record}))
+    events.append(("end", dev_id, {**_ended(run, state["name"], result, max(run["pct"], pct), dev_id), "record": record}))
     return events
 
 
@@ -605,7 +605,7 @@ def _missed(dev_id: str, info: dict) -> None:
         trays = _loaded(state) if state else []
     run = {"id": run_id, "plan": None, "file": items, "job": ident, "trays": trays, "late": True, "record": info.get("record"),
            "name": (ident["name"] or ident["file"] or "Print")[:80], "pct": info["pct"]}
-    usage_finish(_ended(run, info["printer"], info["result"], info["pct"]), dev_id)
+    usage_finish(_ended(run, info["printer"], info["result"], info["pct"], dev_id), dev_id)
 
 
 def _end(dev_id: str, run: dict) -> None:
@@ -618,6 +618,27 @@ def _end(dev_id: str, run: dict) -> None:
         if run["result"] != "unknown":
             d["last"][dev_id] = run["job"]
     _store(drop)
+
+
+def usage_orphan(dev_id: str, name: str, record: bool) -> None:
+    """Finish the saved run of a printer removed mid-print as "unknown": it is never booked by itself, it waits
+    in Recent bookings as Not booked for the user to book or dismiss. Says so when its filament use is unknown."""
+    with _netprinters._usage_lock:
+        run = _netprinters.usage_load()["active"].get(dev_id)
+    if not run:
+        return
+    if not record and not (run.get("file") or run.get("plan")):
+        _plate_check.push_notice("warning", _i18n.tr(ORPHAN_TEXT, name=name))
+    # No dev_id: the printer is gone, so its job file is not fetched.
+    usage_finish({**_ended(run, name, "unknown", run["pct"], dev_id), "record": record})
+
+    def drop(d):
+        if (d["active"].get(dev_id) or {}).get("id") == run["id"]:
+            d["active"].pop(dev_id)
+    _store(drop)
+
+
+ORPHAN_TEXT = "{name} was removed during a print; its filament use could not be booked."
 
 
 def usage_event(kind: str, dev_id: str, data: dict) -> None:
@@ -667,7 +688,7 @@ def usage_finish(run: dict, dev_id: str = "") -> None:
                      "how": "rfid" if spool else "", "label": _spool_label(by_id[spool["id"]]) if spool else "",
                      "state": "open", "error": "", **{k: item[k] for k in ("ws", "wp") if k in item}})
     late = bool(run.get("late")) or run["result"] == "unknown"
-    entry = {"id": run["id"], "printer": run["printer"], "name": run["name"], "result": run["result"],
+    entry = {"id": run["id"], "printer": run["printer"], "printer_id": run.get("printer_id") or "", "name": run["name"], "result": run["result"],
              "pct": run["pct"], "time": time.time(), "rows": rows, "late": late, "src": src, "state": "pending",
              "origin": url}  # the Spoolman these spool ids belong to; it is only booked there
     if run.get("record"):
@@ -744,9 +765,12 @@ def maybe_applied(exc: Exception) -> bool:
 def _spoolman_error(exc: Exception) -> str:
     if isinstance(exc, urllib.error.HTTPError):
         return _i18n.tr("Spoolman refused it (HTTP {code})", code=exc.code)
-    if isinstance(exc, urllib.error.URLError):
+    if isinstance(exc, OSError):  # URLError, a bare timeout, a dropped connection
         return _sources.unreachable(exc)
-    return str(exc)
+    if isinstance(exc, RuntimeError):
+        return str(exc)  # Spooler's own refusals (NotSent and the like), already a translated sentence
+    _core.log.warning("Spoolman's answer: %r", exc)
+    return _i18n.tr("Spoolman didn't answer as expected.")
 
 
 def u1_bound(location: object) -> bool:

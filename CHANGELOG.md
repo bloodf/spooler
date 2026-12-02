@@ -5,6 +5,15 @@ Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); 
 
 ## [Unreleased]
 
+### Fixed
+- A printer removed while it was printing no longer leaves that print unbooked forever. The print waits in Recent bookings as Not booked, with its Book button, and when Spooler has no filament figures for it, an OrcaSlicer notification says so.
+- Two printers found on your presets whose addresses differ only after the first 24 characters or only in punctuation each get their own card, slots and booking. A printer that already had its id keeps it, so nothing saved is lost.
+- Two printers with the same name are told apart: the later one gets a number ("Prusa MK4 2"), and Add printer picks a name no other printer has. History entries now also keep which printer they came from.
+- A Spoolman timeout or dropped connection during booking shows a sentence in your language instead of the system's own error text.
+
+### Changed
+- `@vitejs/plugin-vue` 6.1.1 (build tool update; no visible change on the page).
+
 ## [0.39.1] - 2026-12-02
 
 ### Changed
