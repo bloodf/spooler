@@ -85,11 +85,21 @@ class LocationsTest(MultiBase):
         self.assertEqual(self.calls, [("PATCH", "spool/1", {"location": "Garage U1 T1"}),
                                       ("PATCH", "spool/8", {"location": None})])
 
-    def test_without_locations_the_clear_loop_takes_exact_matches_only(self):
+    def test_without_locations_the_clear_loop_stays_loose(self):
+        # An older U1 Control publishes no names: "Workshop U1 T1" may be this U1's own link, so it is cleared
+        # too, else two spools would show in one toolhead.
         self.spools += [spool(3, "Snapmaker U1 T1"), spool(9, "Workshop U1 T1")]
         self.assertTrue(sp.slot_bind(1, "auto-u1a", 0, True)["ok"])
         self.assertEqual(self.calls, [("PATCH", "spool/1", {"location": "Snapmaker U1 T1"}),
-                                      ("PATCH", "spool/3", {"location": None})])
+                                      ("PATCH", "spool/3", {"location": None}), ("PATCH", "spool/9", {"location": None})])
+
+    def test_a_host_not_yet_published_keeps_the_model_name(self):
+        # Kobra Control published only kxa, under the model name: kxb still reads and writes the model name.
+        self.write("kobracontrol", presence("kobracontrol", [{"host": "kxa.example", "name": "Anycubic Kobra X"}]))
+        sp.watch_peer_links()
+        self.assertEqual(sp.location_names(KOBRA, "http://kxb.example"), ("Anycubic Kobra X",))
+        self.assertTrue(sp.slot_bind(1, "auto-kxb", 0, True)["ok"])
+        self.assertEqual(self.calls, [("PATCH", "spool/1", {"location": "Anycubic Kobra X S1"})])
 
     def test_two_kobras_one_unnamed(self):
         self.write("kobracontrol", presence("kobracontrol", [{"host": "kxa.example", "name": "Anycubic Kobra X"},
@@ -170,11 +180,18 @@ class SlicePlanTest(unittest.TestCase):
         sp.usage_track(pid, state, True)
         return state["run"]["plan"]
 
-    def test_plan_goes_to_the_printer_sliced_for_once(self):
+    def test_plan_goes_to_the_printer_sliced_for(self):
         sp.usage_plan(self.SLOTS, "http://b.example:7125", "Preset B")
         self.assertIsNone(self.start("auto-a"))
         self.assertEqual(self.start("auto-b")[0]["grams"], 10.0)
-        self.assertIsNone(self.start("auto-b"))   # consumed
+        self.assertIsNotNone(self.start("auto-b"))   # a reprint without a new slice keeps it
+
+    def test_plan_for_an_unlinked_host_or_a_single_printer_is_taken(self):
+        sp.usage_plan(self.SLOTS, "http://c.example")
+        self.assertIsNotNone(self.start("auto-a"))
+        sp.usage_plan(self.SLOTS, "http://b.example")
+        del sp._local["auto-b"]
+        self.assertIsNotNone(self.start("auto-a"))
 
     def test_plan_for_the_printer_chosen_for_the_preset(self):
         with mock.patch.object(sp, "slice_map", return_value={"Preset B": "auto-b"}):
@@ -185,7 +202,7 @@ class SlicePlanTest(unittest.TestCase):
     def test_plan_with_no_printer_named_goes_to_the_next_print(self):
         sp.usage_plan(self.SLOTS)
         self.assertIsNotNone(self.start("auto-a"))
-        self.assertIsNone(self.start("auto-b"))
+        self.assertIsNotNone(self.start("auto-b"))
 
 
 class RenameTest(unittest.TestCase):
@@ -221,6 +238,14 @@ class RemovedReportTest(unittest.TestCase):
             sp._local_session("bambu-x", {"ip": "192.0.2.9", "serial": "SERIAL", "code": "1", "name": "X1"}, stop)
         self.assertNotIn("bambu-x", sp._live["printers"])
         sp._live["links"].pop("bambu-x", None)
+
+    def test_kobra_control_report_after_removal_is_dropped(self):
+        stop = threading.Event()
+        stop.set()
+        sp._kx_from_kobra("auto-kgone", {"ip": "http://kgone.example", "name": "Gone"},
+                          {"connected": True, "boxes": []}, stop)
+        self.assertNotIn("auto-kgone", sp._live["printers"])
+        sp._live["links"].pop("auto-kgone", None)
 
     def test_elegoo_report_after_removal_is_dropped(self):
         stop = threading.Event()

@@ -509,9 +509,20 @@ def location_names(target: str, host: str = "", own: str = "") -> tuple:
     shared = own and any(_hostname(p["ip"]) != here and target_for_host(p["ip"]) == target for p in _moonraker._auto_printers)
     model = () if shared else (printer.get("label"), printer.get("model"))
     others = {_moonraker._location_key(n) for n in location_others(host, own)}
+    if not mine:
+        # Nothing published for this host (an older peer, or not yet): its label and model still read, even when
+        # another host publishes exactly that name. Only other printers' custom names are dropped.
+        others -= {_moonraker._location_key(n) for n in model if n}
     # Last: the name Kobra Control uses for this printer, which Spooler then also writes (slot_bind).
     return tuple(name for name in dict.fromkeys((*mine, own, *model, legacy))
                  if name and _moonraker._location_key(name) not in others)
+
+
+def location_known(host: str, own: str = "") -> bool:
+    """Whether the other printers' link names are known here (a peer publishes this host or others, or the card
+    links under its own name): only then may linking clear exact links alone (slot_bind)."""
+    here = _hostname(host)
+    return bool(location_others(host, own)) or any(here and h == here for h, _ in _published())
 
 
 def location_write(target: str, host: str = "", own: str = "") -> str:

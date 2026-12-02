@@ -578,28 +578,27 @@ def usage_plan(slots: list[dict], host: str = "", preset: str = "") -> None:
         return
     used = [{key: slot[key] for key in ("n", "grams", "preset", "colour", "material")}
             for slot in slots if slot["grams"] > 0]
-    _usage["plan"] = {"slots": used, "time": time.time(), "printer": slice_map().get(preset, "") if preset else "",
-                      "host": _peers._hostname(host)} if used else None
+    with _usage_lock:
+        _usage["plan"] = {"slots": used, "time": time.time(), "printer": slice_map().get(preset, "") if preset else "",
+                          "host": _peers._hostname(host)} if used else None
     _live_updates._local_sync()
 
 
 def take_plan(dev_id: str) -> list | None:
-    """The last slice plan's filament for a print starting on dev_id, once. Only for the printer it was sliced
-    for; a slice that names no printer (no chosen printer, no print host) goes to the next print, as before."""
-    plan = _usage["plan"]
+    """The last slice plan's filament for a print starting on dev_id. Kept after use, so a reprint without a new
+    slice still has it. Scoped to the printer it was sliced for (chosen for its preset, else at its print host)
+    when that is one of the linked printers; a slice naming no linked printer, or a single linked printer, takes
+    any print, as before."""
+    with _usage_lock:
+        plan = _usage["plan"]
     if not plan:
         return None
-    if plan.get("printer"):
-        fits = plan["printer"] == dev_id
-    elif plan.get("host"):
-        link = (_live_updates._local.get(dev_id) or {}).get("link") or {}
-        fits = _peers._hostname(link.get("ip")) == plan["host"]
+    links = {pid: _peers._hostname((entry.get("link") or {}).get("ip")) for pid, entry in list(_live_updates._local.items())}
+    if plan.get("printer") in links:
+        meant = {plan["printer"]}
     else:
-        fits = True
-    if not fits:
-        return None
-    _usage["plan"] = None
-    return plan["slots"]
+        meant = {pid for pid, host in links.items() if plan.get("host") and host == plan["host"]}
+    return plan["slots"] if len(links) <= 1 or not meant or dev_id in meant else None
 
 
 def _tag_ids(value: object) -> set[str]:

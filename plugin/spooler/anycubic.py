@@ -439,6 +439,8 @@ def _kx_session(pid: str, link: dict, stop: threading.Event) -> None:
             # Every slot is in each report (empty ones as {"id": n}), so nothing goes stale.
             report = kx_report(state["boxes"] or [], state["external"], _core._spool_cache["spools"] or [],
                                _peers.target_for_host(base), base)
+            if stop.is_set():
+                return  # removed while this report was on its way
             _live_updates.live_apply(pid, link["name"], report, link=pid, full=True)
             with _live_updates._live_lock:
                 if pid in _live_updates._live["printers"]:
@@ -446,13 +448,15 @@ def _kx_session(pid: str, link: dict, stop: threading.Event) -> None:
             _live_updates._live["links"][pid] = "live"
 
 
-def _kx_from_kobra(pid: str, link: dict, held: dict) -> None:
+def _kx_from_kobra(pid: str, link: dict, held: dict, stop: threading.Event | None = None) -> None:
     """Show the slots Kobra Control reports for a printer it holds (peers.kobra_holds), numbered and matched to
     Spoolman as Spooler's own session does; no connection to the printer. "kobra_wait" while it is not connected."""
     if not held["connected"]:
         _live_updates._live["links"][pid] = "kobra_wait"
         return
     report = kx_report(held["boxes"], None, _core._spool_cache["spools"] or [], _peers.target_for_host(link["ip"]), link["ip"])
+    if stop is not None and stop.is_set():
+        return  # removed while Kobra Control's report was read
     _live_updates.live_apply(pid, link["name"], report, link=pid, full=True)
     with _live_updates._live_lock:
         if pid in _live_updates._live["printers"]:
@@ -503,7 +507,7 @@ def _moon_run(pid: str, link: dict, stop: threading.Event) -> None:
                 _moonraker.moon_found(link["ip"], 1, True)  # its ACE units report their own spools
                 held = _peers.kobra_holds(link["ip"])
                 if held is not None:
-                    _kx_from_kobra(pid, link, held)
+                    _kx_from_kobra(pid, link, held, stop)
                     fails = 0
                     stop.wait(KX_KOBRA_SECS)
                     continue

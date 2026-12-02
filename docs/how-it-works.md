@@ -163,8 +163,9 @@ giving a gate count (`mmu_present()`).
 **Assign spool** on a U1 toolhead, an ACE slot or a CANVAS slot (`slot_bind()`, the `bind` and
 `unbind` card actions) writes the spool's Spoolman location: `<printer> T<n>` (read by U1 Control),
 `<printer> S<n>` (Kobra Control) or `<printer> C<n>` (Spooler itself), and clears that location
-from any other spool that holds exactly that location (a U1's looser "<anything> U1 T<n>" form is read,
-never cleared). For a U1 toolhead or an ACE slot the name is the one U1 Control or Kobra Control
+from any other spool that holds it. Once U1 Control or Kobra Control publishes the other printers' names
+(`"locations"`, below), only exact links are cleared (a U1's looser "<anything> U1 T<n>" form is read,
+never cleared); without them every link that binds the slot is cleared, as before. For a U1 toolhead or an ACE slot the name is the one U1 Control or Kobra Control
 publishes for that printer's address (`"locations"`, below), else the printer model, except for the
 printer Kobra Control shows: there Kobra Control's presence names the printer (`"printer": {"host",
 "name"}`), and Spooler writes and reads that name, so a printer renamed in Kobra Control still links
@@ -178,7 +179,9 @@ printer they know and the name its slot links use:
 Spooler reads at most 32 entries per plugin, each a short `host` and `name` string (others are
 skipped), and compares addresses by host name only (no scheme or port), as it does for
 `"printers"` and Kobra's `"printer"`. A card then reads the name published for its own address
-first, keeps the label and model, and drops any name another printer publishes. A location whose
+first, keeps the label and model, and drops any name another printer publishes (an address with no
+name published yet keeps its label and model even then). A slice plan books the printer it was sliced
+for when that printer is linked; it stays for a reprint until the next slice. A location whose
 name is exactly another known printer's never binds that card, not even through the "ends in U1"
 rule (`location_others()`). Without `"locations"` (older plugins) links work as before.
 

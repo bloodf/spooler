@@ -109,6 +109,7 @@ def slot_bind(sid: int, pid: object, slot: object, on: bool) -> dict:
     target, own = _peers.target_for_host(printer["ip"]), printer["name"] if letter == "C" else ""
     names = _peers.location_names(target, printer["ip"], own) or (printer["name"],)
     others = _peers.location_others(printer["ip"], own)
+    exact = _peers.location_known(printer["ip"], own)
     location = _moonraker.location_for(_peers.location_write(target, printer["ip"], own) or names[-1], letter, number)
     spools = _core._spool_cache["spools"] or []
     spool = _moonraker._spool_by_id(sid, spools)
@@ -125,8 +126,9 @@ def slot_bind(sid: int, pid: object, slot: object, on: bool) -> dict:
     _spoolman_sync.spoolman_call("PATCH", f"spool/{sid}", {"location": location})
     spool["location"] = location
     for other in spools:
-        # Only this printer's exact links: a loose "<anything> U1 T<n>" may be another U1's.
-        if other.get("id") != sid and not other.get("archived") and _binds(other.get("location"), letter, names, number, exact=True):
+        # With the other printers' names known, only this printer's exact links: a loose "<anything> U1 T<n>" may
+        # be another U1's. Without them (an older U1 Control), every link that binds here, so one spool is in a slot.
+        if other.get("id") != sid and not other.get("archived") and _binds(other.get("location"), letter, names, number, others, exact):
             _spoolman_sync.spoolman_call("PATCH", f"spool/{other['id']}", {"location": None})
             other["location"] = None
     _peers.links_changed()
