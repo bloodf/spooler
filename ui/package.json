@@ -20,7 +20,7 @@
   },
   "devDependencies": {
     "@typescript/typescript6": "6.0.2",
-    "@vitejs/plugin-vue": "6.1.0",
+    "@vitejs/plugin-vue": "6.1.1",
     "typescript": "7.0.2",
     "vite": "8.4.1",
     "vite-plugin-singlefile": "2.3.4",
