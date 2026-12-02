@@ -486,15 +486,20 @@ def slice_pick(data: object) -> bool:
     return apply_pick(take_pick(data), data)
 
 
-def slice_fill_ctx(ctx, slots: list[dict]) -> None:
-    """slice_fill for the printer preset being sliced for, off the slicing thread."""
+def slice_dest(ctx) -> tuple[str, str]:
+    """(print host, printer preset) a slice is for."""
     def value(key: str) -> object:
         try:
             return ctx.config_value(key)
         except Exception:
             return None
     host = _moonraker.moon_base(value("print_host")) or _filament_profiles._ui_snap.get("host") or ""
-    preset = str(value("printer_settings_id") or _filament_profiles._ui_snap.get("preset") or "")
+    return host, str(value("printer_settings_id") or _filament_profiles._ui_snap.get("preset") or "")
+
+
+def slice_fill_ctx(ctx, slots: list[dict]) -> None:
+    """slice_fill for the printer preset being sliced for, off the slicing thread."""
+    host, preset = slice_dest(ctx)
     if (host or preset) and any(s.get("grams", 0) > 0 for s in slots):
         _filament_profiles.spawn(slice_fill, slots, host, None, preset, name="spooler-slice-fill")
 
@@ -566,14 +571,35 @@ def usage_state() -> dict:
     return {"enabled": enabled, "mode": usage_mode(), "prints": _usage_seen["prints"] if enabled else []}
 
 
-def usage_plan(slots: list[dict]) -> None:
-    """Store the latest slice plan for booking the print that follows."""
+def usage_plan(slots: list[dict], host: str = "", preset: str = "") -> None:
+    """Store the latest slice plan for booking the print that follows on the printer it was sliced for: the one
+    chosen for its printer preset, else the one at its print host (take_plan)."""
     if _sources.source() != "spoolman":
         return
     used = [{key: slot[key] for key in ("n", "grams", "preset", "colour", "material")}
             for slot in slots if slot["grams"] > 0]
-    _usage["plan"] = {"slots": used, "time": time.time()} if used else None
+    _usage["plan"] = {"slots": used, "time": time.time(), "printer": slice_map().get(preset, "") if preset else "",
+                      "host": _peers._hostname(host)} if used else None
     _live_updates._local_sync()
+
+
+def take_plan(dev_id: str) -> list | None:
+    """The last slice plan's filament for a print starting on dev_id, once. Only for the printer it was sliced
+    for; a slice that names no printer (no chosen printer, no print host) goes to the next print, as before."""
+    plan = _usage["plan"]
+    if not plan:
+        return None
+    if plan.get("printer"):
+        fits = plan["printer"] == dev_id
+    elif plan.get("host"):
+        link = (_live_updates._local.get(dev_id) or {}).get("link") or {}
+        fits = _peers._hostname(link.get("ip")) == plan["host"]
+    else:
+        fits = True
+    if not fits:
+        return None
+    _usage["plan"] = None
+    return plan["slots"]
 
 
 def _tag_ids(value: object) -> set[str]:

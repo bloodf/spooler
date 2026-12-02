@@ -246,7 +246,7 @@ def spool_at_kx_slot(spools: list[dict], names: tuple, number: int) -> dict | No
     return _moonraker.spool_at_slot(spools, names, "S", number)
 
 
-def kx_tray(slot: int, item: object, spools: list[dict], target: str, number: int = 0) -> dict:
+def kx_tray(slot: int, item: object, spools: list[dict], target: str, number: int = 0, host: str = "") -> dict:
     """A Bambu-shaped tray for one Anycubic slot, matched to a Spoolman spool: the one Kobra Control bound to
     slot S<number> (number > 0), else by material and colour. The ACE's consumables_percent is a printer
     percentage only for a slot with no Spoolman spool (Kobra Control draws a linked slot from Spoolman too) and
@@ -258,7 +258,7 @@ def kx_tray(slot: int, item: object, spools: list[dict], target: str, number: in
         return {"id": str(slot)}
     percent = item.get("consumables_percent")
     remain = percent if isinstance(percent, (int, float)) and not isinstance(percent, bool) and 0 <= percent < 100 else None
-    bound = spool_at_kx_slot(spools, _peers.location_names(target), number) if number > 0 else None
+    bound = spool_at_kx_slot(spools, _peers.location_names(target, host), number) if number > 0 else None
     if bound is not None:  # the bound spool's own colour: its name, id and swatch agree, whatever the ACE read
         return _moonraker._spool_tray(slot, bound, target, linked="kobracontrol")
     found = _plate_check.match_spools({"preset": "", "vendor": "", "material": kind, "colour": colour}, spools) if colour else []
@@ -307,7 +307,7 @@ def kx_merge_boxes(old: object, new: object) -> list:
     return [b for k, b in keyed.items() if k is not None]
 
 
-def kx_report(boxes: object, external: object, spools: list[dict], target: str = "") -> dict:
+def kx_report(boxes: object, external: object, spools: list[dict], target: str = "", host: str = "") -> dict:
     """A Bambu-shaped report from multiColorBox and extfilbox replies, numbered as kobracontrol's ace.py does:
     an ACE (box id >= 0) is the unit of its id with 4 slots; the spool holder (box id -1) is the unit after the
     last ACE (0 alone), cut to 3 slots when an ACE is there. Each unit says its "source" ("ace" or "holder"),
@@ -328,14 +328,14 @@ def kx_report(boxes: object, external: object, spools: list[dict], target: str =
         else:
             aces[_kx_box_id(box)] = _kx_place(slots, 4)
     units = [{"id": str(n), "source": "ace", "box": n, "size": 4,
-              "tray": [kx_tray(i, s, spools, target, n * 4 + i + 1) for i, s in enumerate(aces[n])]}
+              "tray": [kx_tray(i, s, spools, target, n * 4 + i + 1, host) for i, s in enumerate(aces[n])]}
              for n in sorted(aces)]
     if holder is not None:
         pos, cap = max(aces, default=-1) + 1, 3 if aces else 4
         held = _kx_place(holder, cap)
         # With an ACE the holder is always its 3 positions; alone it is as many as the printer reported.
         units.append({"id": str(pos), "source": "holder", "box": -1, "size": 3 if aces else max(1, len(held)),
-                      "tray": [kx_tray(i, s, spools, target, pos * 4 + i + 1) for i, s in enumerate(held)]})
+                      "tray": [kx_tray(i, s, spools, target, pos * 4 + i + 1, host) for i, s in enumerate(held)]})
     report: dict = {"ams": {"ams": units}}
     if isinstance(external, dict):
         report["vt_tray"] = dict(kx_tray(_moonraker.MOON_EXT, external, spools, target), id=str(_moonraker.MOON_EXT))
@@ -438,7 +438,7 @@ def _kx_session(pid: str, link: dict, stop: threading.Event) -> None:
                 continue
             # Every slot is in each report (empty ones as {"id": n}), so nothing goes stale.
             report = kx_report(state["boxes"] or [], state["external"], _core._spool_cache["spools"] or [],
-                               _peers.target_for_host(base))
+                               _peers.target_for_host(base), base)
             _live_updates.live_apply(pid, link["name"], report, link=pid, full=True)
             with _live_updates._live_lock:
                 if pid in _live_updates._live["printers"]:
@@ -452,7 +452,7 @@ def _kx_from_kobra(pid: str, link: dict, held: dict) -> None:
     if not held["connected"]:
         _live_updates._live["links"][pid] = "kobra_wait"
         return
-    report = kx_report(held["boxes"], None, _core._spool_cache["spools"] or [], _peers.target_for_host(link["ip"]))
+    report = kx_report(held["boxes"], None, _core._spool_cache["spools"] or [], _peers.target_for_host(link["ip"]), link["ip"])
     _live_updates.live_apply(pid, link["name"], report, link=pid, full=True)
     with _live_updates._live_lock:
         if pid in _live_updates._live["printers"]:

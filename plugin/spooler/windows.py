@@ -748,7 +748,7 @@ if _core._SLICING:
                     return orca.ExecutionResult.success()
                 enabled, margin = _core.plate_settings()
                 slots = _plate_check.plate_slots(ctx, _plate_check.parse_usage(_plate_check.read_tail(ctx.gcode_path)))
-                _netprinters.usage_plan(slots)
+                _netprinters.usage_plan(slots, *_netprinters.slice_dest(ctx))
                 _netprinters.slice_fill_ctx(ctx, slots)
                 if enabled:
                     if any(slot["grams"] > 0 for slot in slots):

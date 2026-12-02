@@ -134,11 +134,11 @@ def _location_key(text: object) -> str:
     return " ".join(str(text or "").split()).casefold()
 
 
-def _bound_here(location: object, names: tuple, number: int) -> int:
+def _bound_here(location: object, names: tuple, number: int, others: tuple = ()) -> int:
     """How surely a location is u1control's binding of toolhead T<number> on this printer:
     2 for "<name> T<n>" with one of its names, 1 for any name ending in the word "U1"
     (u1control's printer name is "Snapmaker U1" unless renamed, e.g. "Workshop U1"; the oldest
-    form is "U1 T<n>"), 0 for no binding."""
+    form is "U1 T<n>"), 0 for no binding or a name in others (another printer's own name)."""
     key = _location_key(location)
     suffix = f" t{number}"
     if not key.endswith(suffix):
@@ -146,6 +146,8 @@ def _bound_here(location: object, names: tuple, number: int) -> int:
     name = key[:-len(suffix)].strip()
     if name in {_location_key(n) for n in names}:
         return 2
+    if name in {_location_key(n) for n in others}:
+        return 0
     return 1 if re.fullmatch(r"(?:.*\s)?u1", name) else 0
 
 
@@ -163,14 +165,15 @@ def spool_at_slot(spools: list[dict], names: tuple, letter: str, number: int) ->
     return max(found, key=lambda s: str(s.get("last_used") or "")) if found else None
 
 
-def spool_at_location(spools: list[dict], printer: str | tuple, number: int) -> dict | None:
+def spool_at_location(spools: list[dict], printer: str | tuple, number: int, others: tuple = ()) -> dict | None:
     """The spool u1control bound to toolhead T<number> on stock U1 firmware, where the binding is
     the spool's Spoolman location "<printer name> T<n>". Spooler never writes locations on its
     own; only the card's Move action does, after a second click when it unlinks a toolhead. A location naming this printer exactly beats one that only ends in "U1"; two
-    spools equally sure: the last used wins. Limit: two U1s on one system preset share their
-    names here, so a spool left at the other U1's location can still match."""
+    spools equally sure: the last used wins. A location named after another printer (others, from the names
+    U1 Control publishes per address) never matches. Limit: without those, two U1s on one system preset share
+    their names here, so a spool left at the other U1's location can still match."""
     names = (printer,) if isinstance(printer, str) else tuple(printer)
-    scored = [(_bound_here(s.get("location"), names, number), s) for s in spools if not s.get("archived")]
+    scored = [(_bound_here(s.get("location"), names, number, others), s) for s in spools if not s.get("archived")]
     best = max((score for score, _ in scored), default=0)
     found = [s for score, s in scored if score and score == best]
     if len(found) > 1:
@@ -205,7 +208,7 @@ def slot_tray(slot: int, spool_id: object, uid: str, vendor: str, kind: str, rgb
             "tag_uid": uid, "remain": None, "spool_id": None, "profile": ""}
 
 
-def head_tray(index: int, config: dict, detect: dict, spools: list[dict], target: str = "") -> dict:
+def head_tray(index: int, config: dict, detect: dict, spools: list[dict], target: str = "", host: str = "") -> dict:
     """A Bambu-shaped tray for one Snapmaker U1 toolhead."""
     if not _list_at(config.get("filament_exist"), index):
         return {"id": str(index)}
@@ -216,7 +219,8 @@ def head_tray(index: int, config: dict, detect: dict, spools: list[dict], target
     uid = _card_uid(_list_at((detect or {}).get("info"), index))
     label = " ".join(part for part in (vendor, kind, "" if sub.upper() in ("", "NONE", "BASIC") else sub) if part)
     return slot_tray(index, _list_at(config.get("filament_spool_id"), index), uid, vendor, kind, rgba,
-                     label, spools, target, location=(_peers.location_names(target), index + 1), sub=sub)
+                     label, spools, target, sub=sub,
+                     location=(_peers.location_names(target, host), index + 1, _peers.location_others(host)))
 
 
 LANE_MAX = 64  # more lanes than any filament changer has; a bad number can't build a huge list
@@ -276,7 +280,7 @@ def mmu_units(mmu: dict, spools: list[dict], target: str) -> list[dict]:
 
 
 def moon_report(status: dict, active_spool: object, spools: list[dict], target: str = "",
-                lanes: dict | None = None) -> tuple[dict, bool]:
+                lanes: dict | None = None, host: str = "") -> tuple[dict, bool]:
     """(Bambu-shaped report, has toolheads) from Moonraker's answers."""
     config = status.get("print_task_config")
     if isinstance(config, dict) and isinstance(config.get("filament_exist"), list):
@@ -285,7 +289,7 @@ def moon_report(status: dict, active_spool: object, spools: list[dict], target: 
         # that many toolheads; with no extruder answered at all the config is all there is.
         heads = len(config["filament_exist"])
         heads = min(heads, moon_tool_count(status)) or heads
-        trays = [head_tray(i, config, detect, spools, target) for i in range(heads)]
+        trays = [head_tray(i, config, detect, spools, target, host) for i in range(heads)]
         ams: dict = {"ams": [{"id": "0", "tray": trays}]}
         # The toolhead holding the print: "extruder" is head 0, "extruderN" head N (what the page marks active).
         toolhead = status.get("toolhead")
@@ -408,7 +412,7 @@ def moon_poll(base: str) -> tuple[dict, bool]:
                 # Moonraker without its Spoolman integration (404): the spool is set here. Any other error says nothing.
                 active, solo = None, exc.code == 404
     spools, target = _core._spool_cache["spools"] or [], _peers.target_for_host(base)
-    doc, heads = moon_report(status, active, spools, target, lanes)
+    doc, heads = moon_report(status, active, spools, target, lanes, base)
     # The Snapmaker U1's toolheads are booked by u1control, so its prints never are here (_moon_run).
     # Happy Hare ("mmu" object) reports its gates and books them through its own Spoolman integration:
     # read-only even with no gate reported, never filled or booked here.

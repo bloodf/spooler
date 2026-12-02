@@ -5,6 +5,13 @@ Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); 
 
 ## [Unreleased]
 
+### Fixed
+- Two printers of one model (two Snapmaker U1, two Kobra, two Centauri Carbon) no longer read, link or clear each other's spools. Spooler uses the printer name U1 Control and Kobra Control publish for each address, a CANVAS slot links under its card's name, and linking a slot clears only that printer's exact links.
+- A Kobra printer whose address Kobra Control has without `http://` is now matched to its card, so a renamed Kobra links under its new name.
+- A slice's filament plan is booked only for the printer it was sliced for, and only once.
+- Renaming a printer during a print no longer restarts its live link, so the print is still booked.
+- A printer removed while a report was on its way no longer comes back as an empty card.
+
 ## [0.38.0] - 2026-12-01
 
 ### Added
