@@ -45,6 +45,7 @@ export const m = reactive({
   slicePicks: [] as SlicePick[],
   sliceMap: {} as Record<string, string>,
   printerPresets: [] as string[],
+  removedPrinters: [] as { ip: string; name: string }[],   // found from the presets, removed by the user
   showPrinterTab: true,
   liveOn: false,
   live: { status: 'off', printers: [] as LivePrinter[], links: {} as Record<string, string> },
@@ -198,6 +199,7 @@ function render(p: any): void {
   if (Array.isArray(p.slice_picks)) m.slicePicks = p.slice_picks;
   if (p.slice_map && typeof p.slice_map === 'object') m.sliceMap = p.slice_map;
   if (Array.isArray(p.printer_presets)) m.printerPresets = p.printer_presets;
+  if (Array.isArray(p.removed_printers)) m.removedPrinters = p.removed_printers;
   if (typeof p.show_printer_tab === 'boolean') m.showPrinterTab = p.show_printer_tab;
   m.liveOn = p.live_ok === true;
   if (p.usage) setUsage(p.usage, false);
@@ -247,7 +249,7 @@ function onMessage(d: any): void {
     case 'sent': settle('send', !!d.ok, d.text || ''); if (d.ok) listeners.actionOk.forEach(h => h()); break;  // the detail asks again what is left to send
     case 'live': {
       // Spooler changed the saved printers itself (a slice filled the toolheads): take them, or the next edit saves over it.
-      if (typeof d.printers_rev === 'number' && d.printers_rev !== m.printersRev) { m.printersRev = d.printers_rev; if (Array.isArray(d.printers)) m.cfg = d.printers; }
+      if (typeof d.printers_rev === 'number' && d.printers_rev !== m.printersRev) { m.printersRev = d.printers_rev; if (Array.isArray(d.printers)) m.cfg = d.printers; if (Array.isArray(d.removed_printers)) m.removedPrinters = d.removed_printers; }
       if (Array.isArray(d.slice_picks)) m.slicePicks = d.slice_picks;
       if (Array.isArray(d.printer_presets)) m.printerPresets = d.printer_presets;
       const key = liveSig(d.live);

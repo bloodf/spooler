@@ -47,8 +47,21 @@ if (SCN === 'kobra') {   // ACE 1 and ACE 3 (box ids 0 and 2) then the spool hol
     {id: 3, kind: 'ams', source: 'holder', box: -1, trays: ace.slice(0, 3)}]}]}});
 }
 // The tab is remembered across scenes (one browser): every other scene starts on Spools.
-if (!['printer', 'stats', 'kobra'].includes(SCN) && document.querySelector('[data-tab="spools"]')) { document.querySelector('[data-tab="spools"]').click(); await sleep(300); }
-if (SCN === 'printer' || SCN === 'stats' || SCN === 'kobra') { document.querySelector('[data-tab="' + (SCN === 'kobra' ? 'printer' : SCN) + '"]').click(); await sleep(300); }
+if (!['printer', 'stats', 'kobra', 'crudadd', 'crudedit'].includes(SCN) && document.querySelector('[data-tab="spools"]')) { document.querySelector('[data-tab="spools"]').click(); await sleep(300); }
+if (['printer', 'stats', 'kobra', 'crudadd', 'crudedit'].includes(SCN)) { document.querySelector('[data-tab="' + (SCN === 'stats' ? 'stats' : 'printer') + '"]').click(); await sleep(300); }
+// Printer add / edit / remove: printers found from the presets (each with Remove), one removed and offered back under Add printer.
+if (SCN === 'crudadd') {
+  __t.handler({type: 'live', live: {links: {p1: 'live'}, printers: []}, printers_rev: 9, removed_printers: [{ip: 'http://192.168.1.61', name: 'Voron 2.4'}],
+    printers: [{id: 'p1', name: 'X1C', ip: '192.168.1.50', has_code: true, units: []}, {id: 'auto-u1', name: 'Snapmaker U1', auto: true, kind: 'moonraker', managed: true, ip: 'http://192.168.1.60', units: []}]});
+  await settle(); document.querySelector('[data-test="add-printer"]').click(); await settle(); }
+if (SCN === 'crudedit') {
+  const set = (el, v) => { el.value = v; el.dispatchEvent(new Event('input', {bubbles: true})); };
+  const card = [...document.querySelectorAll('.pp')].find(x => x.querySelector('.pp-name')?.textContent.trim() === 'Workshop Prusa');
+  card.querySelector('[data-act="link"]').click(); await settle();
+  set(card.querySelector('[data-test="link-ip"]'), '192.168.1.50'); await settle();
+  card.querySelector('.pp-link button[type="submit"]').click(); await settle();
+  card.querySelector('[data-act="rename"]').click(); await settle();
+  set(card.querySelector('.p-inputtext'), 'x1c'); await settle(); }
 if (SCN === 'kobra') { const labels = [...document.querySelectorAll('.lu h3')].map(h => h.textContent.trim()); if (labels.join('|') !== 'ACE 1|ACE 3|' + (document.documentElement.lang === 'pt-BR' ? 'Suporte de carretel' : 'Spool holder')) throw new Error('labels: ' + labels); }
 if (SCN === 'printer') { const t = document.querySelector('.us-toggle'); if (t && !t.open) t.querySelector('summary').click(); }
 if (SCN === 'stats') { const s = [...__t.sent].reverse().find(m => m.type === 'stats');
@@ -96,6 +109,7 @@ const SCENES = [
   ['empty', 'tab', 'light', 'pt_BR', 1280, 720, 1], ['nourl', 'tab', 'dark', 'en', 1280, 720, 1], ['nourl', 'main', 'light', 'en', 380, 900, 1], ['error', 'tab', 'light', 'en', 1280, 720, 1],
   ['stale', 'tab', 'dark', 'en', 1280, 720, 1], ['toasts', 'tab', 'light', 'en', 1280, 720, 1], ['toasts', 'tab', 'dark', 'en', 1280, 720, 1], ['toasts', 'main', 'dark', 'en', 380, 900, 1],
   ['printer', 'tab', 'light', 'en', 1900, 1000, 1], ['printer', 'tab', 'dark', 'en', 1280, 720, 1], ['printer', 'tab', 'dark', 'pt_BR', 720, 1000, 1], ['printer', 'tab', 'light', 'en', 640, 900, 2],
+  ['crudadd', 'tab', 'light', 'en', 1280, 720, 1], ['crudadd', 'tab', 'dark', 'pt_BR', 380, 900, 1], ['crudedit', 'tab', 'dark', 'en', 1280, 720, 1], ['crudedit', 'tab', 'light', 'en', 380, 900, 1],
   ['kobra', 'tab', 'dark', 'en', 1280, 720, 1], ['kobra', 'tab', 'light', 'pt_BR', 380, 900, 1],
   ['grouped', 'tab', 'light', 'en', 1280, 720, 1], ['groupedcards', 'tab', 'dark', 'en', 1900, 1000, 1],
   ['stats', 'tab', 'dark', 'en', 1900, 1000, 1], ['stats', 'tab', 'light', 'en', 1280, 720, 1], ['stats', 'tab', 'light', 'pt_BR', 720, 1000, 1],

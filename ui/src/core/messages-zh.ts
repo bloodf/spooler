@@ -181,7 +181,7 @@ export const zhCN: Record<MessageKey, string> = {
   'tray.assigned': '由你分配', 'tray.assignedTip': '在 Spooler 中分配到此槽位的料盘',
   'tray.linkedKobra': '由 Kobra Control 关联',
   'tray.linkedKobraTip': '由 Kobra Control 关联的料盘',
-  'confirm.removeUnit': '要从 {printer} 移除 {unit} 及其槽位分配吗？', 'confirm.removePrinter': '要从 Spooler 移除 {printer} 及其槽位分配吗？',
+  'confirm.removeUnit': '要从 {printer} 移除 {unit} 及其槽位分配吗？', 'confirm.removePrinter': '要从 Spooler 移除 {printer} 及其槽位分配吗？', 'confirm.removeAuto': '要从 Spooler 移除 {printer} 吗？它仍保留在您的 OrcaSlicer 打印机预设中，点击“添加打印机”即可重新添加。', 'printer.addNew': '新打印机', 'printer.addBack': '重新添加 {printer}', 'link.badAddress': 'Spooler 无法使用此地址。请输入 IP 地址或主机名，例如 192.168.1.50。', 'link.addressTaken': '已有其他打印机使用此地址。', 'printer.nameTaken': '已有其他打印机名为 {name}。',
   'link.type': '打印机类型', 'link.typeBambu': 'Bambu Lab（局域网模式）', 'link.address': '地址', 'link.user': '用户名',
   'link.password': '密码', 'link.apiKey': 'API 密钥', 'link.passwordPh': '显示在打印机的 PrusaLink 页面', 'link.apiKeyPh': '来自 OctoPrint 的 Application Keys',
   'link.sliceFill': '根据切片结果填充工具头',

@@ -181,7 +181,7 @@ export const de: Record<MessageKey, string> = {
   'tray.assigned': 'von Ihnen zugewiesen', 'tray.assignedTip': 'In Spooler diesem Slot zugewiesene Spule',
   'tray.linkedKobra': 'von Kobra Control verknüpft',
   'tray.linkedKobraTip': 'Von Kobra Control verknüpfte Spule',
-  'confirm.removeUnit': '{unit} und die zugehörigen Slot-Zuweisungen von {printer} entfernen?', 'confirm.removePrinter': '{printer} und die zugehörigen Slot-Zuweisungen aus Spooler entfernen?',
+  'confirm.removeUnit': '{unit} und die zugehörigen Slot-Zuweisungen von {printer} entfernen?', 'confirm.removePrinter': '{printer} und die zugehörigen Slot-Zuweisungen aus Spooler entfernen?', 'confirm.removeAuto': '{printer} aus Spooler entfernen? Er bleibt in Ihren OrcaSlicer-Druckerprofilen, und Drucker hinzufügen holt ihn zurück.', 'printer.addNew': 'Neuer Drucker', 'printer.addBack': '{printer} wieder hinzufügen', 'link.badAddress': 'Diese Adresse kann Spooler nicht verwenden. Geben Sie eine IP-Adresse oder einen Hostnamen ein, z. B. 192.168.1.50.', 'link.addressTaken': 'Ein anderer Drucker hat bereits diese Adresse.', 'printer.nameTaken': 'Ein anderer Drucker heißt bereits {name}.',
   'link.type': 'Druckertyp', 'link.typeBambu': 'Bambu Lab (LAN-Modus)', 'link.address': 'Adresse', 'link.user': 'Benutzername',
   'link.password': 'Passwort', 'link.apiKey': 'API-Schlüssel', 'link.passwordPh': 'Am Drucker unter PrusaLink angezeigt', 'link.apiKeyPh': 'Aus den Application Keys von OctoPrint',
   'link.sliceFill': 'Werkzeugköpfe aus dem Slicing befüllen',

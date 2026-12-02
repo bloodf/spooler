@@ -242,6 +242,9 @@ class SpoolerWindow(orca.script.ScriptPluginCapabilityBase):
             _plate_check.open_search(data.get("query"))
         elif msg_type == "printers":
             _printers.save_printers(data.get("printers"))
+        elif msg_type == "printer_remove":
+            _printers.remove_auto(data.get("ip"), data.get("restore") is not True)
+            self._post(_printers.live_message())
         elif msg_type == "live":
             self._post(_printers.live_message())
         elif msg_type == "rfid_skip":

@@ -202,7 +202,7 @@ export const pl: Record<MessageKey, string> = {
   'tray.linkedKobra': 'przypisana przez Kobra Control',
   'tray.linkedKobraTip': 'Szpula przypisana przez Kobra Control',
   'confirm.removeUnit': 'Usunąć {unit} i przypisania jego slotów z {printer}?',
-  'confirm.removePrinter': 'Usunąć {printer} i przypisania jej slotów ze Spoolera?',
+  'confirm.removePrinter': 'Usunąć {printer} i przypisania jej slotów ze Spoolera?', 'confirm.removeAuto': 'Usunąć {printer} ze Spoolera? Zostaje w Twoich profilach drukarek OrcaSlicer, a Dodaj drukarkę przywróci ją.', 'printer.addNew': 'Nowa drukarka', 'printer.addBack': 'Przywróć {printer}', 'link.badAddress': 'Spooler nie może użyć tego adresu. Wpisz adres IP lub nazwę hosta, np. 192.168.1.50.', 'link.addressTaken': 'Inna drukarka ma już ten adres.', 'printer.nameTaken': 'Inna drukarka nazywa się już {name}.',
 
   'link.type': 'Typ drukarki', 'link.typeBambu': 'Bambu Lab (tryb LAN)', 'link.address': 'Adres', 'link.user': 'Nazwa użytkownika',
   'link.password': 'Hasło', 'link.apiKey': 'Klucz API', 'link.passwordPh': 'Widoczne na drukarce w sekcji PrusaLink',

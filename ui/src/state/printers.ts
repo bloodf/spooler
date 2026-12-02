@@ -33,8 +33,19 @@ export const rename = (id: string, name: string) => update(id, p => {
 export const addUnitTo = (id: string, kind: UnitKind) => update(id, p => addUnit(p, kind));
 export const removeUnit = (id: string, ui_: number) => update(id, p => ({ ...p, units: p.units.filter((_, i) => i !== ui_) }));
 export function removePrinter(id: string): void {
-  savePrinters(m.cfg.filter(p => p.id !== id));
+  const gone = m.cfg.find(p => p.id === id);
+  if (gone?.auto) {
+    // Found from the presets: the plugin remembers it is removed, so the next preset read doesn't bring it back.
+    m.cfg = m.cfg.filter(p => p.id !== id);
+    m.removedPrinters = [...m.removedPrinters, { ip: gone.ip || '', name: gone.name }];
+    bridge.postMain({ type: 'printer_remove', ip: gone.ip });
+  } else savePrinters(m.cfg.filter(p => p.id !== id));
   if (Object.values(m.sliceMap).includes(id)) setPresets(id, []);
+}
+/** Bring back a printer found from the presets that was removed. */
+export function restorePrinter(ip: string): void {
+  m.removedPrinters = m.removedPrinters.filter(p => p.ip !== ip);
+  bridge.postMain({ type: 'printer_remove', ip, restore: true });
 }
 export const setSlot = (id: string, u: number, s: number, spool: string | null) => update(id, p => ({
   ...p, units: p.units.map((x, i) => (i === u ? { ...x, slots: x.slots.map((v, j) => (j === s ? spool : v)) } : x)) }));

@@ -181,7 +181,7 @@ export const es: Record<MessageKey, string> = {
   'tray.assigned': 'asignado por usted', 'tray.assignedTip': 'Carrete asignado a esta ranura en Spooler',
   'tray.linkedKobra': 'vinculado por Kobra Control',
   'tray.linkedKobraTip': 'Carrete vinculado por Kobra Control',
-  'confirm.removeUnit': '¿Eliminar {unit} y sus asignaciones de ranura de {printer}?', 'confirm.removePrinter': '¿Eliminar {printer} y sus asignaciones de ranura de Spooler?',
+  'confirm.removeUnit': '¿Eliminar {unit} y sus asignaciones de ranura de {printer}?', 'confirm.removePrinter': '¿Eliminar {printer} y sus asignaciones de ranura de Spooler?', 'confirm.removeAuto': '¿Eliminar {printer} de Spooler? Sigue en tus perfiles de impresora de OrcaSlicer, y Añadir impresora la recupera.', 'printer.addNew': 'Nueva impresora', 'printer.addBack': 'Recuperar {printer}', 'link.badAddress': 'Spooler no puede usar esa dirección. Escribe una IP o un nombre de host, como 192.168.1.50.', 'link.addressTaken': 'Otra impresora ya tiene esta dirección.', 'printer.nameTaken': 'Ya hay otra impresora llamada {name}.',
   'link.type': 'Tipo de impresora', 'link.typeBambu': 'Bambu Lab (modo LAN)', 'link.address': 'Dirección', 'link.user': 'Usuario',
   'link.password': 'Contraseña', 'link.apiKey': 'Clave API', 'link.passwordPh': 'Se muestra en la impresora, en PrusaLink', 'link.apiKeyPh': 'De las Application Keys de OctoPrint',
   'link.sliceFill': 'Rellenar los cabezales a partir del laminado',
