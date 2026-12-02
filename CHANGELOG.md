@@ -5,6 +5,8 @@ Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); 
 
 ## [Unreleased]
 
+## [0.39.2] - 2026-12-02
+
 ### Fixed
 - A printer removed while it was printing no longer leaves that print unbooked forever. The print waits in Recent bookings as Not booked, with its Book button, and when Spooler has no filament figures for it, an OrcaSlicer notification says so.
 - Two printers found on your presets whose addresses differ only after the first 24 characters or only in punctuation each get their own card, slots and booking. A printer that already had its id keeps it, so nothing saved is lost.
