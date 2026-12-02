@@ -262,7 +262,7 @@ test('stack: opening a stack shows its total and its spools; a spool opens with 
   const box = byTest('stack-detail');
   assert(box && vis(byTest('stack-total')).includes('958 g of 2,000 g · 48%'), 'total in the detail');
   eq(qa('[data-pick]', box).map(b => b.dataset.pick), ['31', '32'], 'both spools listed');
-  assert(vis(q('[data-pick="31"]')).includes('#31') && vis(q('[data-pick="31"]')).includes('0 g of 1,000 g') && vis(q('[data-pick="31"]')).includes('Empty'), 'the empty spool: ' + vis(q('[data-pick="31"]')));
+  assert(!vis(q('[data-pick="31"]')).includes('#31') && vis(q('[data-pick="31"]')).includes('0 g of 1,000 g') && vis(q('[data-pick="31"]')).includes('Empty'), 'the empty spool: ' + vis(q('[data-pick="31"]')));
   assert(vis(q('[data-pick="32"]')).includes('SV06') === false && vis(q('[data-pick="32"]')).includes('Shelf C'), 'its location');
   assert(!q('tr.sp-child'), 'the row stays closed');
   await click(q('[data-pick="31"]'));
@@ -870,7 +870,7 @@ test('slot card shows the spool details and says it was linked by U1 Control', `
   await tab('printer');
   await post({type: 'live', live: {...LIVE, links: {'auto-u1': 'live'}}});
   const c = q('.tc');
-  for (const s of ['Acme', 'PLA', '980 g of 1,000 g left', 'Spool #2', 'Shelf B', 'linked by U1 Control'])
+  for (const s of ['Acme', 'PLA', '980 g of 1,000 g left', 'Shelf B', 'linked by U1 Control'])
     assert(text(c).includes(s), 'slot card has ' + s + ': ' + text(c));
   assert(c.getAttribute('title').includes('OrcaSlicer preset: Acme PLA Black') && !/@U1|_local/.test(c.getAttribute('title') + text(c)), 'the preset by its name, without the printer part or the folder Spooler keeps it in');
   assert(!q('[data-test="slot-preset"]', c), 'the preset Spooler made of this very filament repeats it: no line of its own');
@@ -947,7 +947,7 @@ test('F12: age alone does not redraw a slot; going stale is shown', `
   await live(200, 1);
   assert(text(q('.pp')).includes('Not updated for 3 min'), 'stale shown');
   await live(206, 2);
-  assert(text(q('.tc')).includes('Spool #2'), 'a real change redraws');
+  assert(text(q('.tc')).includes('Shelf B') && !text(q('.tc')).includes('#2'), 'a real change redraws');
 `);
 test('single-extruder Klipper card: change spool, clear only with a spool, result on the card', `
   const sv = ext => ({id: 'auto-sv', link: 'auto-sv', name: 'SV06', heads: false, units: [], ext, spool_set: true, age: 0});
@@ -985,7 +985,7 @@ test('changing the active spool while printing asks again, naming the consequenc
   await post({type: 'moon_spool', id: 'auto-sv', spool: 8, ok: false, confirm: true, state: 'PAUSE', text: 'paused'});
   await until(() => dialogOpen(), 'asks again');
   assert(dialogText().includes('paused'), 'paused wording');
-  assert(btn('Change to spool #8 anyway'), 'answer names the spool');
+  assert(qa('button').map(text).some(x => /^Change to spool [^#0-9]+ anyway$/.test(x)), 'answer names the spool: ' + qa('button').map(text).join('|'));
   await yes();
   eq(lastOf('moon_spool'), {type: 'moon_spool', id: 'auto-sv', spool: 8, origin: 3, confirm: true}, 'confirmed resend');
   await post({type: 'moon_spool', id: 'auto-sv', spool: null, ok: false, confirm: true, state: 'RUNNING', text: 'x'});
@@ -1284,15 +1284,15 @@ test('a picked spool shows in its slot at once; a refused write puts the slot ba
   await three();
   const k = panelOf('Anycubic Kobra X');
   const slot2 = () => text(qa('.tc', k)[1]);
-  assert(!slot2().includes('#2'), 'the slot holds no spool: ' + slot2());
+  assert(!slot2().includes('Shelf B'), 'the slot holds no spool: ' + slot2());
   await click(qa('[data-act="bind"]', k)[1]); await pickId(2, k);
-  assert(slot2().includes('#2') && slot2().includes('Kobra Control'), 'shown before any answer: ' + slot2());
+  assert(slot2().includes('Shelf B') && !slot2().includes('#2') && slot2().includes('Kobra Control'), 'shown before any answer: ' + slot2());
   await post({type: 'action_result', ok: false, action: 'bind', text: 'refused'});
-  assert(!slot2().includes('#2'), 'put back when refused: ' + slot2());
+  assert(!slot2().includes('Shelf B'), 'put back when refused: ' + slot2());
   eq(lastOf('refresh'), {type: 'refresh'}, 'a refusal reads Spoolman as before');
   await click(qa('[data-act="bind"]', k)[1]); await pickId(2, k);
   await post({type: 'action_result', ok: true, patched: true, action: 'bind', text: 'linked'});
-  assert(slot2().includes('#2'), 'kept when it worked: ' + slot2());
+  assert(slot2().includes('Shelf B'), 'kept when it worked: ' + slot2());
   eq(lastOf('refresh'), {type: 'refresh', cached: true}, 'the list the plugin already changed comes first');
 `);
 test('the last list shows at once and the read that follows settles the status', `
@@ -1480,7 +1480,7 @@ test('booking: grams editable and required, chosen spool sent with origin; undo 
   await type(q('[data-run="a"] .us-g input'), '');
   assert(q('[data-run="a"] [data-usage="book"]').disabled && text(a).includes('needs grams'), 'blank grams never book');
   await type(q('[data-run="a"] .us-g input'), '15');
-  await pick(q('[data-run="a"] .us-sel'), 'Acme · Black · #1 · 400 g');
+  await pick(q('[data-run="a"] .us-sel'), 'Acme · Black · Shelf A · 400 g');
   await click(q('[data-run="a"] [data-usage="book"]'));
   eq(lastOf('usage_book'), {type: 'usage_book', run: 'a', rows: [{slot: 1, grams: 15, spool: '1'}], origin: 3}, 'booked as edited');
   assert(q('[data-run="b"] [data-usage="undo"]').disabled, 'no undo while a booking is in flight');
@@ -2339,8 +2339,9 @@ test('2000 spools: the slot picker draws one swatch per colour and a colour\'s d
   await until(() => qa('.p-select-overlay [role=option]').length, 'the usage list opens');
   assert(qa('.p-select-overlay [role=option]').length < 60, 'usage list: only the rows in view are drawn: ' + qa('.p-select-overlay [role=option]').length);
   assert(performance.now() - t0 < 750, 'the usage list opens at once');
-  await type(q('.p-select-overlay .p-select-filter'), '#1999'); await settle();
-  eq(qa('.p-select-overlay [role=option]').map(text), ['Acme · Spool 1999 · #1999 · 926 g'], 'every spool can be found, not only the first 300');
+  await type(q('.p-select-overlay .p-select-filter'), 'Spool 1999 '); await settle();
+  const found = qa('.p-select-overlay [role=option]').map(text);
+  assert(found.length === 1 && found[0].startsWith('Acme · Spool 1999 · ') && !found[0].includes('#'), 'every spool can be found, not only the first 300: ' + found);
   await press('Escape'); await settle();
 `);
 test('2000 spools: the inventory draws only the rows in view, a refresh redraws little, and every spool stays reachable', `

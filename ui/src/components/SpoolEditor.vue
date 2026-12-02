@@ -14,7 +14,7 @@ import { plus, rfid, x } from '@orca-plugins/ui-foundation/src/icons';
 import EditorNumber from './EditorNumber.vue';
 import EditorExtra from './EditorExtra.vue';
 import { boot } from '../core/boot';
-import { m, note } from '../state/main';
+import { m, note, spoolIn, spoolName } from '../state/main';
 import { editor, ofdSuggest, pickParent, submitEditor } from '../state/menu';
 import { ask } from '../core/dialog';
 import { t, tn, locale } from '../core/i18n';
@@ -123,7 +123,7 @@ const err = (key: string) => (tried.value || key === 'remaining_weight' || key =
 const tabOf = (key: string): Tab => (key === 'density' || key === 'diameter' || key.startsWith('filament.') ? 'filament' : 'spool');
 const badTab = (v: string) => tried.value && Object.keys(issues.value).some(k => tabOf(k) === v);
 const shared = computed(() => m.spools.filter(s => rawFil.value?.id != null && s.filament?.id === rawFil.value.id && s.id !== editor.id).length);
-const title = computed(() => (adding.value ? t('editor.addTitle') : t('editor.editTitle', { id: editor.id })));
+const title = computed(() => (adding.value ? t('editor.addTitle') : t('editor.editTitle', { name: spoolIn(editor.id) })));
 
 // ------------------------------------------------------------------ preview
 const pf = computed<Filament>(() => (adding.value && source.value === 'existing' ? picked.value ?? {} : previewFilament(ff.value)));
@@ -341,7 +341,7 @@ async function save() {
           <div class="se-card">
             <div class="se-well oui-well"><OuiSpool v-bind="spoolPaint(pf)" :direction="spoolDirection(pf)" :fraction="fraction" :size="120" /></div>
             <div class="se-id">
-              <p class="oui-meta">{{ adding ? t('editor.newSpool') : t('spool.numbered', { id: editor.id }) }}</p>
+              <p class="oui-meta">{{ adding ? t('editor.newSpool') : spoolName(m.spools.find(x => x.id === editor.id), editor.id ?? undefined) }}</p>
               <p class="se-name" data-test="preview-name">{{ pf.name || t('editor.unnamed') }}</p>
               <p v-if="sub" class="oui-meta se-sub"><OuiSwatch v-bind="spoolPaint(pf)" />{{ sub }}</p>
               <p class="oui-num se-w" data-test="preview-weight">{{ weightLine }}</p>

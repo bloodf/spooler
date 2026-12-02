@@ -2,7 +2,7 @@
 import { computed } from 'vue';
 import { OuiIcon, OuiLevel, OuiSlot, OuiStatus, presetDisplayName } from '@orca-plugins/ui-foundation/src/components';
 import { rfid } from '@orca-plugins/ui-foundation/src/icons';
-import { m } from '../state/main';
+import { m, spoolName } from '../state/main';
 import { t, locale } from '../core/i18n';
 import { LEVEL_KEY, formatWeight, levelTone, lowLevel, originalWeight, percentLeft, shown, spoolFraction } from '../logic/spools';
 import type { Tray } from '../logic/printers';
@@ -34,7 +34,7 @@ const by = computed(() => (tr.value.linked === 'u1control' ? ['tray.linkedU1', '
   : tr.value.linked === 'kobracontrol' ? ['tray.linkedKobra', 'tray.linkedKobraTip'] as const
   : tr.value.linked === 'spooler' ? ['tray.assigned', 'tray.assignedTip'] as const : null));
 const where = computed(() => (shown(d.value, 'head_spool') && spool.value
-  ? [t('spool.numbered', { id: spool.value.id }), spool.value.location || '', by.value ? t(by.value[0]) : ''].filter(Boolean).join(' · ') : ''));
+  ? [(spool.value.filament?.name || '') === (tr.value.name || '') ? '' : spoolName(spool.value), spool.value.location || '', by.value ? t(by.value[0]) : ''].filter(Boolean).join(' · ') : ''));
 const tip = computed(() => [profile.value ? t('tray.preset', { p: profile.value }) : '', by.value ? t(by.value[1]) : ''].filter(Boolean).join(' · '));
 const empty = computed(() => !!tr.value.empty);
 // The preset has a line of its own only when it says more than the slot already does: Spooler's preset of the loaded

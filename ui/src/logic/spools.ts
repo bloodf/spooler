@@ -310,3 +310,13 @@ export function pickSpools(spools: readonly Spool[], taken: ReadonlySet<string> 
       remaining: left, initial: originalWeight(s) ?? null, location: s.location || null, low: lowLevel(left, low) !== '' };
   });
 }
+
+/** A spool as the user knows it, for a sentence ("Spool {name} …"): maker and filament name, else maker, material and
+ *  colour (colour names the family, in the page's language); '' when it has none of them. */
+export function spoolWord(s: Spool | null | undefined, colour: (family: string) => string): string {
+  const f = s?.filament;
+  if (!f) return '';
+  const fam = colorFamily(f);
+  const what = f.name || [f.material, fam ? colour(fam) : ''].filter(Boolean).join(' ');
+  return [f.vendor?.name, what].filter(Boolean).join(' ');
+}

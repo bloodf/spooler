@@ -75,7 +75,7 @@ if (SCN === 'stats') { const s = [...__t.sent].reverse().find(m => m.type === 's
 if (SCN === 'menu') { document.querySelector('[data-stack] .st-head').click(); await settle(); document.querySelector('tr[data-spool="3"]').click(); await settle();
   document.querySelector('[data-detail] [data-focus-key="act:weight"]').click(); }
 if (SCN === 'toasts') { __t.handler({type: 'sent', ok: false, text: 'Spoolman refused the filament: 422 Unprocessable Entity'});
-  __t.handler({type: 'action_result', ok: true, text: 'Spool #3 moved to Dry box'}); __t.handler({type: 'calibration', asks: []}); }
+  __t.handler({type: 'action_result', ok: true, text: 'Spool Bambu Lab PETG HF - Cobalt Blue moved to Dry box.'}); __t.handler({type: 'calibration', asks: []}); }
 if (SCN === 'stale' || SCN === 'toasts') __t.handler({type: 'spools', ok: false, origin: 1, error: 'Spoolman isn’t answering at http://192.168.1.10:7912. Is it running?', error_code: 'read_failed'});
 if (SCN === 'tabsettings') { __t.handler({type: 'show_view', view: 'settings', ...${JSON.stringify(SETTINGS)}}); }
 await settle();

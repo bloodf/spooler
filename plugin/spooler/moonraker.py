@@ -553,7 +553,7 @@ def moon_set_spool(pid: object, spool_id: object, confirmed: bool = False) -> di
         moon_mark(str(pid), doc, heads)
     if spool_id is None:
         return {"ok": True, "text": _i18n.tr("{printer}: no active spool, Moonraker stopped booking usage.", printer=link["name"])}
-    return {"ok": True, "text": _i18n.tr("{printer} now books its usage to spool #{id}.", printer=link["name"], id=spool_id)}
+    return {"ok": True, "text": _i18n.tr("{printer} now books its usage to spool {spool}.", printer=link["name"], spool=_rfid.spool_word(spool_id))}
 
 
 def start_moon_spool(data: object, post) -> None:

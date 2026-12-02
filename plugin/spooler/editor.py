@@ -117,12 +117,12 @@ def slot_bind(sid: int, pid: object, slot: object, on: bool) -> dict:
         return no(_i18n.tr("That spool isn't in Spoolman, or it is archived."))
     if not on:
         if not _binds(spool.get("location"), letter, names, number, others):
-            return no(_i18n.tr("Spool #{id} isn't linked to {slot}.", id=sid, slot=location))
+            return no(_i18n.tr("Spool {spool} isn't linked to {slot}.", spool=_rfid.spool_word(sid), slot=location))
         _spoolman_sync.spoolman_call("PATCH", f"spool/{sid}", {"location": None})
         spool["location"] = None   # the page's next list is the cached one, already right
         _peers.links_changed()
         _elegoo.redraw(str(pid))
-        return {"ok": True, "patched": True, "text": _i18n.tr("Spool #{id} is no longer linked to {slot}.", id=sid, slot=location)}
+        return {"ok": True, "patched": True, "text": _i18n.tr("Spool {spool} is no longer linked to {slot}.", spool=_rfid.spool_word(sid), slot=location)}
     _spoolman_sync.spoolman_call("PATCH", f"spool/{sid}", {"location": location})
     spool["location"] = location
     for other in spools:
@@ -133,7 +133,15 @@ def slot_bind(sid: int, pid: object, slot: object, on: bool) -> dict:
             other["location"] = None
     _peers.links_changed()
     _elegoo.redraw(str(pid))
-    return {"ok": True, "patched": True, "text": _i18n.tr("Spool #{id} linked to {slot}.", id=sid, slot=location)}
+    return {"ok": True, "patched": True, "text": _i18n.tr("Spool {spool} linked to {slot}.", spool=_rfid.spool_word(sid), slot=location)}
+
+
+def _new_spool_word(sid: object, added: object, fid: object, typed: dict | None = None) -> str:
+    """How a spool just added is named: from Spoolman's answer, else its filament as cached or as typed."""
+    if isinstance(added, dict) and added.get("filament"):
+        return _rfid.spool_word(sid, added)
+    known = next((s for s in _core._spool_cache["spools"] or [] if (s.get("filament") or {}).get("id") == fid), None)
+    return _rfid.spool_word(sid, known or {"filament": {k: v for k, v in (typed or {}).items() if k in ("name", "material")}})
 
 
 def _spool_write(action: str, sid: int, data: dict) -> dict:
@@ -144,12 +152,12 @@ def _spool_write(action: str, sid: int, data: dict) -> dict:
             return no(_i18n.tr("Enter a weight between 0 and {max} g.", max=_i18n.fmt_num(MAX_GRAMS, group=True)))
         if action == "use":
             _rfid.spoolman_use(sid, grams)
-            return {"ok": True, "text": _i18n.tr("Used {grams} g of spool #{id}.", grams=_i18n.fmt_num(grams, 1, group=True), id=sid)}
+            return {"ok": True, "text": _i18n.tr("Used {grams} g of spool {spool}.", grams=_i18n.fmt_num(grams, 1, group=True), spool=_rfid.spool_word(sid))}
         _spoolman_sync.spoolman_call("PUT", f"spool/{sid}/measure", {"weight": round(grams, 1)})
-        return {"ok": True, "text": _i18n.tr("Spool #{id} set from a scale weight of {grams} g.", id=sid, grams=_i18n.fmt_num(grams, 1, group=True))}
+        return {"ok": True, "text": _i18n.tr("Spool {spool} set from a scale weight of {grams} g.", spool=_rfid.spool_word(sid), grams=_i18n.fmt_num(grams, 1, group=True))}
     if action in ("archive", "unarchive"):
         _spoolman_sync.spoolman_call("PATCH", f"spool/{sid}", {"archived": action == "archive"})
-        return {"ok": True, "text": _i18n.tr("Spool #{id} archived." if action == "archive" else "Spool #{id} unarchived.", id=sid)}
+        return {"ok": True, "text": _i18n.tr("Spool {spool} archived." if action == "archive" else "Spool {spool} unarchived.", spool=_rfid.spool_word(sid))}
     if action == "move":
         location = data.get("location")
         if not isinstance(location, str) or len(location.strip()) > LOCATION_MAX:
@@ -160,8 +168,8 @@ def _spool_write(action: str, sid: int, data: dict) -> dict:
         if held is not None:
             held["location"] = location or None   # the page's next list is the cached one, already right
         _peers.links_changed()   # a location typed here may link or unlink a slot of U1 Control or Kobra Control
-        return {"ok": True, "patched": True, "text": _i18n.tr("Spool #{id} moved to {location}.", id=sid, location=location) if location
-                else _i18n.tr("Spool #{id} has no location now.", id=sid)}
+        return {"ok": True, "patched": True, "text": _i18n.tr("Spool {spool} moved to {location}.", spool=_rfid.spool_word(sid), location=location) if location
+                else _i18n.tr("Spool {spool} has no location now.", spool=_rfid.spool_word(sid))}
     if action in ("bind", "unbind"):
         return slot_bind(sid, data.get("printer"), data.get("slot"), action == "bind")
     if action in ("dried", "clear_dried"):
@@ -171,21 +179,21 @@ def _spool_write(action: str, sid: int, data: dict) -> dict:
         if isinstance(extra, str):
             return no(extra)
         _spoolman_sync.spoolman_call("PATCH", f"spool/{sid}", {"extra": extra})
-        return {"ok": True, "text": _i18n.tr("Spool #{id} marked as dried today." if action == "dried"
-                                       else "Spool #{id} has no dried date now.", id=sid)}
+        return {"ok": True, "text": _i18n.tr("Spool {spool} marked as dried today." if action == "dried"
+                                       else "Spool {spool} has no dried date now.", spool=_rfid.spool_word(sid))}
     if action == "remaining":
         grams = _action_grams(data.get("grams"), zero=True)
         if grams is None:
             return no(_i18n.tr("Enter the grams left, from 0 to {max} g.", max=_i18n.fmt_num(MAX_GRAMS, group=True)))
         _spoolman_sync.spoolman_call("PATCH", f"spool/{sid}", {"remaining_weight": round(grams, 1)})
-        return {"ok": True, "text": _i18n.tr("Spool #{id} now has {grams} g left.", id=sid, grams=_i18n.fmt_num(grams, 1, group=True))}
+        return {"ok": True, "text": _i18n.tr("Spool {spool} now has {grams} g left.", spool=_rfid.spool_word(sid), grams=_i18n.fmt_num(grams, 1, group=True))}
     if action == "comment":
         text = data.get("comment")
         if not isinstance(text, str) or len(text.strip()) > COMMENT_MAX:
             return no(_i18n.tr("A note is text of at most {max} characters.", max=COMMENT_MAX))
         text = text.strip()
         _spoolman_sync.spoolman_call("PATCH", f"spool/{sid}", {"comment": text or None})
-        return {"ok": True, "text": _i18n.tr("Saved the note on spool #{id}." if text else "Spool #{id} has no note now.", id=sid)}
+        return {"ok": True, "text": _i18n.tr("Saved the note on spool {spool}." if text else "Spool {spool} has no note now.", spool=_rfid.spool_word(sid))}
     if action == "add":
         fid = _pos_int(data.get("filament"))
         if fid is None:
@@ -193,24 +201,26 @@ def _spool_write(action: str, sid: int, data: dict) -> dict:
         count = data.get("count", 1)
         if _pos_int(count) is None or count > ADD_MAX:
             return no(_i18n.tr("Add 1 to {max} spools at a time.", max=ADD_MAX))
-        made: list[str] = []
+        made: list = []
         for _ in range(count):
             try:
-                made.append(f"#{(_spoolman_sync.spoolman_call('POST', 'spool', {'filament_id': fid}) or {}).get('id', '?')}")
+                added = _spoolman_sync.spoolman_call("POST", "spool", {"filament_id": fid})
+                made.append(added if isinstance(added, dict) else {})
             except Exception as exc:
                 if not made:
                     raise
-                # Each POST is its own spool: say which ones exist, so none is added twice by a retry.
+                # Each POST is its own spool: say how many exist, so none is added twice by a retry.
                 _core.log.warning("Adding spool %d of %d failed: %s", len(made) + 1, count, exc)
-                return no(_i18n.tr("Added spool {spools}, then Spoolman refused the next one: {error}",
-                             spools=_plate_check._join(made), error=_rfid._spoolman_error(exc)))
+                return no(_i18n.tr("Added {added} of {count} spools of {name}, then Spoolman refused the next one: {error}",
+                                   added=len(made), count=count, name=_new_spool_word(made[0].get("id"), made[0], fid), error=_rfid._spoolman_error(exc)))
+        name = _new_spool_word(made[0].get("id"), made[0], fid)
         if count == 1:
-            return {"ok": True, "text": _i18n.tr("Added spool {spool} of the same filament.", spool=made[0])}
-        return {"ok": True, "text": _i18n.tr("Added {count} spools of the same filament: {spools}.", count=count, spools=_plate_check._join(made))}
+            return {"ok": True, "text": _i18n.tr("Added a spool of {name}.", name=name)}
+        return {"ok": True, "text": _i18n.tr("Added {count} spools of {name}.", count=count, name=name)}
     url = getattr(_spoolman_sync._op, "origin", None)[0] if getattr(_spoolman_sync._op, "origin", None) else _sources.clean_url(_core.get_settings().get("spoolman_url"))
     # Only a web address: a file:// or other scheme synced in as Spoolman's would launch whatever it names.
     if urllib.parse.urlsplit(url).scheme in ("http", "https") and _plate_check.open_url(f"{url}/spool/show/{sid}"):
-        return {"ok": True, "text": _i18n.tr("Opened spool #{id} in Spoolman.", id=sid)}
+        return {"ok": True, "text": _i18n.tr("Opened spool {spool} in Spoolman.", spool=_rfid.spool_word(sid))}
     return no(_i18n.tr("Could not open {url}.", url=f"{url}/spool/show/{sid}"))
 
 
@@ -543,15 +553,15 @@ def editor_save(sid: int, data: dict) -> dict:
             if not f_patch:
                 raise
             _core.log.warning("Saving spool #%s after its filament failed: %s", sid, exc)
-            return no(_i18n.tr("Saved the filament of spool #{id}, but Spoolman refused the spool: {error}", id=sid, error=_error_text(exc)))
+            return no(_i18n.tr("Saved the filament of spool {spool}, but Spoolman refused the spool: {error}", spool=_rfid.spool_word(sid), error=_error_text(exc)))
     names = {f.get("key"): f.get("name") or f.get("key") for f in fields["spool"] + fields["filament"]}
     notes = []
     if f_patch:
-        notes.append(_i18n.tr("Saved spool #{id} and its filament.", id=sid))
+        notes.append(_i18n.tr("Saved spool {spool} and its filament.", spool=_rfid.spool_word(sid)))
     elif s_patch:
-        notes.append(_i18n.tr("Saved spool #{id}.", id=sid))
+        notes.append(_i18n.tr("Saved spool {spool}.", spool=_rfid.spool_word(sid)))
     elif not kept:
-        notes.append(_i18n.tr("Spool #{id} had no changes to save.", id=sid))
+        notes.append(_i18n.tr("Spool {spool} had no changes to save.", spool=_rfid.spool_word(sid)))
     if kept:
         notes.append(_i18n.tr("Kept Spoolman's newer value for {fields}: it changed there while you were editing.",
                         fields=", ".join(str(names.get(key, key)) for key in kept)))
@@ -569,9 +579,9 @@ def _rfid_tag_extra(value: object, spool_fields: list) -> dict | str:
     # Archived spools too: one still carrying the tag would make two, and the tray would match neither.
     holder = next((s for s in _spoolman_sync.spoolman_call("GET", "spool?allow_archived=true") or [] if isinstance(s, dict) and tag in _netprinters.spool_tags(s)), None)
     if holder is not None and holder.get("archived"):
-        return _i18n.tr("Archived spool #{id} carries this RFID tag; unarchive it instead. Nothing was written.", id=holder.get("id", "?"))
+        return _i18n.tr("Archived spool {spool} carries this RFID tag; unarchive it instead. Nothing was written.", spool=_rfid.spool_word(holder.get("id"), holder))
     if holder is not None:
-        return _i18n.tr("Spool #{id} already carries this RFID tag; nothing was written.", id=holder.get("id", "?"))
+        return _i18n.tr("Spool {spool} already carries this RFID tag; nothing was written.", spool=_rfid.spool_word(holder.get("id"), holder))
     field = next((f for f in spool_fields if f.get("key") == _rfid.TAG_FIELD), None)
     if field is None:
         _spoolman_sync.spoolman_call("POST", f"field/spool/{_rfid.TAG_FIELD}", {"name": "RFID tag", "field_type": "text", "order": 101})
@@ -612,11 +622,12 @@ def editor_create(data: dict) -> dict:
             raise
         _core.log.warning("Adding a spool of new filament #%s failed: %s", made, exc)
         # The filament exists now: the page offers it as the existing filament, so a retry adds no second one.
-        return {**no(_i18n.tr("Created filament #{filament}, but Spoolman refused the spool: {error}",
-                        filament=made, error=_error_text(exc))), "filament": made}
+        return {**no(_i18n.tr("Created filament {filament}, but Spoolman refused the spool: {error}",
+                        filament=_rfid.spool_word(made, {"filament": new}), error=_error_text(exc))), "filament": made}
     sid = (added or {}).get("id", "?") if isinstance(added, dict) else "?"
-    text = (_i18n.tr("Added spool #{id} with the new filament #{filament}.", id=sid, filament=made) if made is not None
-            else _i18n.tr("Added spool #{id}.", id=sid))
+    word = _new_spool_word(sid, added, fid, new if made is not None else None)
+    text = (_i18n.tr("Added spool {spool} with the new filament.", spool=word) if made is not None
+            else _i18n.tr("Added spool {spool}.", spool=word))
     if isinstance(data.get("ofd"), str):   # Find a community preset: the preset picked there, for the filament on every printer it fits
         text += " " + _ofd_after_create(fid, data["ofd"])
     return {"ok": True, "text": text, "spool": sid}

@@ -654,10 +654,21 @@ def usage_event(kind: str, dev_id: str, data: dict) -> None:
         _filament_profiles.spawn(_missed, dev_id, data)
 
 
+def spool_word(sid: object, spool: dict | None = None) -> str:
+    """A spool as the user knows it, for "Spool {spool} ...": its maker and filament name, else maker and material,
+    looked up in the cached list when not given; its bare number only when it has none of them."""
+    if spool is None and sid is not None:
+        spool = _moonraker._spool_by_id(sid, _core._spool_cache["spools"] or [])
+    filament = (spool or {}).get("filament") or {}
+    vendor = (filament.get("vendor") or {}).get("name") or "" if isinstance(filament.get("vendor"), dict) else ""
+    what = filament.get("name") or filament.get("material") or ""
+    return " ".join(part for part in (vendor, what) if part) or str(sid if sid is not None else (spool or {}).get("id", "?"))
+
+
 def _spool_label(spool: dict) -> str:
-    filament = spool.get("filament") or {}
-    vendor = (filament.get("vendor") or {}).get("name") or ""
-    return " ".join(part for part in (vendor, filament.get("name") or _i18n.tr("Spool {id}", id=spool.get("id"))) if part)
+    """A spool named on its own (a notice, a booking row): spool_word, or "Spool 12" when it has no name."""
+    word = spool_word(spool.get("id"), spool)
+    return word if word != str(spool.get("id")) else _i18n.tr("Spool {id}", id=spool.get("id"))
 
 
 def usage_finish(run: dict, dev_id: str = "") -> None:

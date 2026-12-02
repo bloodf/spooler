@@ -4,7 +4,7 @@ import { boot } from '../core/boot';
 import { t } from '../core/i18n';
 import { autoRefresh, cleanEvery, userBusy } from '../core/autorefresh';
 import { useToast } from '@orca-plugins/ui-foundation/src/components';
-import { computeDupes, type Spool } from '../logic/spools';
+import { computeDupes, spoolWord, type Spool } from '../logic/spools';
 import { computeInUse, liveSig, type LivePrinter, type ManualPrinter, type SlicePick, type Words } from '../logic/printers';
 import type { RfidOffer } from '../logic/rfid';
 
@@ -89,6 +89,16 @@ const toast = useToast();
 const waits = reactive(new Map<string, number>());
 const TONE = { error: 'error', unknown: 'warn', success: 'success', info: 'info', pending: 'info' } as const;
 function stopWait(key: string): void { clearTimeout(waits.get(key)); waits.delete(key); }
+/** A spool named in a sentence ("Spool {name} …"): spoolWord, else its bare number. Looked up in the list by id when only
+ *  the id is known. */
+export function spoolIn(s: Spool | number | string | null | undefined): string {
+  const spool = typeof s === 'object' ? s : m.spools.find(x => String(x.id) === String(s));
+  return spoolWord(spool, fam => t(`colour.${fam}` as any)) || String(spool?.id ?? s ?? '');
+}
+/** A spool named on its own (a title, a slot): spoolWord, else "Spool 12". */
+export function spoolName(s: Spool | null | undefined, id?: number | string): string {
+  return spoolWord(s, fam => t(`colour.${fam}` as any)) || t('spool.numbered', { id: s?.id ?? id ?? '' });
+}
 export function note(kind: NoteKind, text: string, key?: string): void {
   if (key) stopWait(key);
   if (kind === 'pending' && key) waits.set(key, window.setTimeout(() => { waits.delete(key); note('unknown', t('status.noAnswer', { action: text }), key); }, PENDING_TIMEOUT_MS));

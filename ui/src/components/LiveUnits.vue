@@ -4,7 +4,7 @@ import Button from 'primevue/button';
 import { OuiHint, OuiStatus } from '@orca-plugins/ui-foundation/src/components';
 import TrayCard from './TrayCard.vue';
 import SpoolPicker from './SpoolPicker.vue';
-import { m, words } from '../state/main';
+import { m, spoolIn, words } from '../state/main';
 import { ui, moonSet, bindSlot } from '../state/printers';
 import { ask } from '../core/dialog';
 import { t } from '../core/i18n';
@@ -48,7 +48,7 @@ async function busyOk(): Promise<boolean> {
 }
 async function bindPick(slot: number, id: number) { ui.picking = null; if (await busyOk()) bindSlot(props.link, slot, id, true); }
 async function unbind(slot: number, tr: Tray) {
-  if (!await ask({ title: t('bind.clearTitle'), text: t('bind.clearText', { id: String(tr.spool) }), yes: t('bind.clear'), no: t('common.goBack') })) return;
+  if (!await ask({ title: t('bind.clearTitle'), text: t('bind.clearText', { name: spoolIn(tr.spool) }), yes: t('bind.clear'), no: t('common.goBack') })) return;
   if (await busyOk()) bindSlot(props.link, slot, Number(tr.spool), false);
 }
 

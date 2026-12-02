@@ -7,7 +7,7 @@ import InputNumber from 'primevue/inputnumber';
 import { longList, OuiDisclosure, OuiIcon, OuiPanel, OuiStatus, OuiSwatch } from '@orca-plugins/ui-foundation/src/components';
 import { clipboard, undo as undoIcon } from '@orca-plugins/ui-foundation/src/icons';
 import * as bridge from '../core/bridge';
-import { m, usageState, type UsagePrint } from '../state/main';
+import { m, spoolName, usageState, type UsagePrint } from '../state/main';
 import { t, tn, fmt, locale } from '../core/i18n';
 import { formatWeight, shown } from '../logic/spools';
 import { rememberOpener, restoreFocus } from '../core/dialog';
@@ -46,7 +46,7 @@ const gramsOf = (p: UsagePrint, r: { slot: number; grams: number }) => (edits[p.
 const byName = new Intl.Collator().compare;
 const named = computed(() => m.spools.filter(s => !s.archived).sort((x, y) => byName(x.filament?.name || '', y.filament?.name || ''))
   .map(s => ({ mat: String(s.filament?.material || '').toLowerCase(), value: s.id, label: [s.filament?.vendor?.name,
-    s.filament?.name || t('spool.numbered', { id: s.id }), '#' + s.id, formatWeight(s.remaining_weight, shown(m.disp, 'exact_weight'), locale.value)].filter(Boolean).join(' · ') })));
+    s.filament?.name || spoolName(s), s.location || '', formatWeight(s.remaining_weight, shown(m.disp, 'exact_weight'), locale.value)].filter(Boolean).join(' · ') })));
 const byMaterial = computed(() => { void named.value; return new Map<string, { value: number; label: string }[]>(); });
 const spoolOptions = (material?: string) => {
   const mat = String(material || '').toLowerCase();

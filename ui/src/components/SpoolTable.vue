@@ -6,7 +6,7 @@ import { OuiDisclosure, OuiIcon, OuiLevel, OuiSpool, OuiSwatch } from '@orca-plu
 import { chevronDown, chevronRight, edit, mapPin } from '@orca-plugins/ui-foundation/src/icons';
 import SpoolChips from './SpoolChips.vue';
 import { boot } from '../core/boot';
-import { m, dupes } from '../state/main';
+import { m, dupes, spoolIn, spoolName } from '../state/main';
 import { menu, pickSpool, pickStack, openEditor } from '../state/menu';
 import { t, tn, locale } from '../core/i18n';
 import { colorFamily, emptyCount, formatWeight, leftLabel, levelTone, lowLevel, noteText, originalWeight, percentLeft, shown, spoolDirection, spoolPaint, totals, type SortKey, type Spool, type Totals } from '../logic/spools';
@@ -25,7 +25,7 @@ const groupTo = (key: string, open: boolean) => { if (props.groups?.[key] && pro
 const ex = computed(() => shown(m.disp, 'exact_weight'));
 const first = (r: Row) => (r.kind === 'stack' ? r.items[0] : r.spool);
 const fil = (r: Row) => first(r).filament || {};
-const name = (r: Row) => fil(r).name || t('spool.numbered', { id: first(r).id });
+const name = (r: Row) => fil(r).name || spoolName(first(r));
 const sum = (r: Row): Totals => (r.kind === 'stack' ? totals(r.items)
   : { percent: percentLeft(r.spool), remaining: typeof r.spool.remaining_weight === 'number' ? r.spool.remaining_weight : null, original: originalWeight(r.spool) ?? null });
 const frac = (tt: Totals) => (tt.percent === null ? null : tt.percent / 100);
@@ -185,7 +185,7 @@ async function partKeys(e: KeyboardEvent, i: number) {
             <p class="sp-name" :title="name(r)"><span class="oui-truncate oui-strong">{{ name(r) }}</span>
               <button v-if="r.kind === 'stack'" type="button" class="oui-chip oui-num st-head" :aria-expanded="r.open" :aria-label="t('stack.toggle', { n: r.items.length, name: name(r) })" @click.stop="emit('stack', r.key)">
                 <span class="st-count">×{{ r.items.length }}</span><OuiIcon :icon="r.open ? chevronDown : chevronRight" :size="12" /></button>
-              <button v-else-if="m.source === 'spoolman'" type="button" class="sp-edit" :aria-label="t('editor.editTitle', { id: r.spool.id })" :title="t('editor.editTitle', { id: r.spool.id })"
+              <button v-else-if="m.source === 'spoolman'" type="button" class="sp-edit" :aria-label="t('editor.editTitle', { name: spoolIn(r.spool) })" :title="t('editor.editTitle', { name: spoolIn(r.spool) })"
                       :data-edit="r.spool.id" @click.stop="openEditor(r.spool.id)"><OuiIcon :icon="edit" :size="13" /></button></p>
             <p v-if="meta(r) || note(r)" class="oui-meta oui-truncate"><span class="sc-subtext">{{ meta(r) }}</span><span v-if="note(r)" class="sc-note" :title="note(r)">{{ meta(r) ? ' · ' : '' }}{{ note(r) }}</span></p>
             <span v-if="r.kind === 'spool'" class="sp-narrow"><span v-if="fil(r).material && shown(m.disp, 'material')" class="oui-chip">{{ fil(r).material }}</span><SpoolChips :spool="r.spool" /></span>

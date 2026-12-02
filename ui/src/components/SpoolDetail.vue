@@ -11,7 +11,7 @@ import { archive as archiveIcon, chevronDown, download, edit, external, scale, s
 import SpoolChips from './SpoolChips.vue';
 import { boot } from '../core/boot';
 import * as bridge from '../core/bridge';
-import { m, dupes, sourceOff, pending, sendEdits, syncPresets } from '../state/main';
+import { m, dupes, sourceOff, pending, sendEdits, spoolIn, spoolName, syncPresets } from '../state/main';
 import { menu, closeDetail, pickStack, setMode, sendAction, openEditor, type MenuMode } from '../state/menu';
 import { ask, prompt } from '../core/dialog';
 import { note } from '../state/main';
@@ -29,7 +29,7 @@ const f = computed(() => s.value.filament || {});
 const detail = computed<Detail | null>(() => menu.detail);
 const ex = computed(() => shown(m.disp, 'exact_weight'));
 const w = (g: unknown) => formatWeight(g, ex.value, locale.value);
-const name = computed(() => f.value.name || t('spool.numbered', { id: s.value.id }));
+const name = computed(() => f.value.name || spoolName(s.value));
 const pct = computed(() => percentLeft(s.value));
 const original = computed(() => originalWeight(s.value));
 const level = computed(() => lowLevel(s.value.remaining_weight, m.low));
@@ -79,7 +79,7 @@ const facts = computed<OuiFact[]>(() => ([
   ...(dupe.value ? [{ label: t('detail.sameFilament'), value: t('spool.together', { n: dupe.value.count, w: w(dupe.value.total) }) }] : []),
 ] as OuiFact[]).filter(x => x.value != null && x.value !== ''));
 // Low stock, with Settings > Reorder on: a web search for this filament.
-const cartQuery = computed(() => [f.value.vendor?.name, s.value.lot_nr || f.value.name || t('spool.numbered', { id: s.value.id })].filter(Boolean).join(' '));
+const cartQuery = computed(() => [f.value.vendor?.name, s.value.lot_nr || f.value.name || f.value.material].filter(Boolean).join(' '));
 const cart = computed(() => m.cart && typeof s.value.remaining_weight === 'number' && s.value.remaining_weight < m.low);
 const noteLine = computed(() => noteText(s.value, { ...m.disp, comment: true }, boot.own_fields, v => t('spool.lot', { lot: v })));
 // Send to Spoolman acts on the preset picked here: your own linked one, else Spooler's preset of this spool for each printer.
@@ -124,7 +124,7 @@ watch(() => menu.mode, async (mode, was) => {   // the keyboard goes to the form
 function cancel() { const from = menu.mode; setMode(''); void nextTick(() => (panel.value?.querySelector(`[data-focus-key="act:${actKey(from)}"]`) as HTMLElement | null)?.focus()); }
 
 async function archive() {
-  if (!await ask({ title: t('menu.archive'), text: t('confirm.archive', { name: name.value, id: s.value.id }), yes: t('menu.archive'), no: t('common.goBack') })) return;
+  if (!await ask({ title: t('menu.archive'), text: t('confirm.archive', { name: name.value }), yes: t('menu.archive'), no: t('common.goBack') })) return;
   sendAction('archive', { filament: f.value.id });
 }
 // One or several (a multi-pack): the count is asked in the same confirmation.
@@ -157,9 +157,9 @@ async function save() {
 </script>
 
 <template>
-  <OuiPanel :title="t('spool.numbered', { id: s.id })" :icon="spoolIcon" tone="magenta" :data-detail="s.id">
+  <OuiPanel :title="t('detail.title')" :icon="spoolIcon" tone="magenta" :data-detail="s.id">
     <template #actions>
-      <Button v-if="canAct" severity="secondary" text size="small" :label="t('detail.edit')" :aria-label="t('editor.editTitle', { id: s.id })" data-test="detail-edit" data-focus-key="edit" @click="openEditor(s.id)">
+      <Button v-if="canAct" severity="secondary" text size="small" :label="t('detail.edit')" :aria-label="t('editor.editTitle', { name: spoolIn(s) })" data-test="detail-edit" data-focus-key="edit" @click="openEditor(s.id)">
         <template #icon><OuiIcon :icon="edit" :size="14" /></template></Button>
       <Button v-if="canAct" severity="secondary" text size="small" :aria-label="t('menu.open')" :title="t('menu.open')" @click="sendAction('open')"><template #icon><OuiIcon :icon="external" :size="14" /></template></Button>
       <Button severity="secondary" text size="small" :aria-label="t('detail.close')" :title="t('detail.close')" data-test="detail-close" @click="closeDetail"><template #icon><OuiIcon :icon="x" :size="14" /></template></Button>
@@ -187,7 +187,7 @@ async function save() {
 
     <p v-if="emptyHint" class="sd-empty oui-row" data-test="empty-hint">{{ t('detail.emptyHint') }}
       <Button severity="danger" outlined size="small" :label="t('menu.archive')" :disabled="!!sourceOff" data-test="archive-empty" @click="archive"><template #icon><OuiIcon :icon="archiveIcon" :size="14" /></template></Button></p>
-    <div v-if="canAct" :id="`sc-panel-${s.id}`" ref="panel" class="sd-act" role="group" :aria-label="t('menu.label', { id: s.id })" @keydown.escape.prevent="menu.mode && cancel()">
+    <div v-if="canAct" :id="`sc-panel-${s.id}`" ref="panel" class="sd-act" role="group" :aria-label="t('menu.label', { name: spoolIn(s) })" @keydown.escape.prevent="menu.mode && cancel()">
       <form v-if="menu.mode" class="sd-form oui-well" @submit.prevent="save">
         <SelectButton v-if="isWeight" :model-value="menu.mode" :options="kinds" option-label="label" option-value="value" :allow-empty="false" size="small" class="sd-kind"
                       :aria-label="t('menu.kind')" data-test="weight-kind" @update:model-value="v => setMode(v)" />
