@@ -215,7 +215,7 @@ const setArchived = (on: boolean) => bridge.postMain({ type: 'spool_action', act
       <OuiPanel v-show="!instead" flush class="sp-list">
         <!-- The search, filters and views belong to a list: while there is none (loading, no address, read error, empty) only its state shows. -->
         <OuiToolbar v-if="m.spools.length" :label="t('filters.searchLabel')">
-          <InputText v-model="typed" type="search" size="small" :placeholder="t('filters.search')" :aria-label="t('filters.searchLabel')" data-test="search" />
+          <InputText v-model="typed" type="search" size="small" :placeholder="t('filters.search')" :aria-label="t('filters.searchLabel')" data-test="search" autocorrect="off" autocapitalize="off" spellcheck="false" />
           <Select v-model="material" size="small" :options="materials" option-label="label" option-value="value" show-clear :placeholder="t('filters.allMaterials')" :aria-label="t('filters.material')" data-test="material" />
           <Select v-model="colour" size="small" :options="colours" option-label="label" option-value="value" :aria-label="t('filters.colour')" data-test="colour">
             <template #value="{ value }"><span class="sv-copt"><OuiSwatch :color="colours.find(c => c.value === value)?.dot ?? ALL_COLOURS" />{{ colours.find(c => c.value === value)?.label ?? t('filters.allColours') }}</span></template>

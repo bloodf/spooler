@@ -5,6 +5,12 @@ Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); 
 
 ## [Unreleased]
 
+### Fixed
+- The spool search and the printer name, address, serial and username fields no longer autocorrect, capitalise or spell-check what you type. The search hint no longer mentions spool numbers; typing #12 still finds spool 12.
+
+### Changed
+- Shared Orca UI foundation 5.17.2.
+
 ## [0.39.4] - 2026-12-02
 
 ### Fixed
