@@ -136,7 +136,26 @@ def printers_cfg() -> list[dict]:
     saved = settings.get("printers")
     printers = parse_printers(saved.get(_sources.source())) if isinstance(saved, dict) else []
     moon = moon_saved(settings)
-    return printers + [moon_entry(p, moon.get(p["id"])) for p in _moonraker._auto_printers]
+    return unique_names(printers + [moon_entry(p, moon.get(p["id"])) for p in _moonraker._auto_printers])
+
+
+def unique_names(printers: list[dict]) -> list[dict]:
+    """The printers with distinct names, so History and Recent bookings can tell them apart: the first keeps its
+    name, a later one with the same name gets the first free number ("Prusa MK4 2")."""
+    taken = {p["name"].casefold() for p in printers}
+    seen: set = set()
+    out = []
+    for printer in printers:
+        key = printer["name"].casefold()
+        if key in seen:
+            n = 2
+            while f"{printer['name'][:36]} {n}".casefold() in taken:
+                n += 1
+            printer = dict(printer, name=f"{printer['name'][:36]} {n}")
+            taken.add(printer["name"].casefold())
+        seen.add(printer["name"].casefold())
+        out.append(printer)
+    return out
 
 
 def save_printers(value: object) -> None:

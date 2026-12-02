@@ -16,7 +16,12 @@ const update = (id: string, fn: (p: ManualPrinter) => ManualPrinter) => savePrin
 
 export function addPrinter(): string {
   const id = newPrinterId();
-  savePrinters([...m.cfg, { id, name: m.cfg.length ? t('printer.defaultNameN', { n: m.cfg.length + 1 }) : t('printer.defaultName'), units: [] }]);
+  // A name no other printer has, so History and Recent bookings can tell them apart.
+  const taken = new Set(m.cfg.map(p => p.name.toLocaleLowerCase()));
+  let n = m.cfg.length + 1;
+  let name = n === 1 ? t('printer.defaultName') : t('printer.defaultNameN', { n });
+  while (taken.has(name.toLocaleLowerCase())) name = t('printer.defaultNameN', { n: ++n });
+  savePrinters([...m.cfg, { id, name, units: [] }]);
   ui.renaming = id;
   return id;
 }

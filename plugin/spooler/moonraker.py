@@ -5,6 +5,7 @@
 
 """Moonraker printers (Klipper, Snapmaker U1)."""
 
+import hashlib
 import json
 import math
 import re
@@ -66,7 +67,21 @@ def auto_printers(snapshot: dict) -> list[dict]:
                                     "name": preset, "preset_name": preset, "units": [], "ip": host, "serial": "",
                                     "kind": "moonraker", "auto": True})
     names = printer_names()
-    return [_named(p, names) for p in found.values()]
+    return [_named(p, names) for p in _unique_ids(found)]
+
+
+def _unique_ids(found: dict) -> list[dict]:
+    """The printers with distinct ids. The first host keeps the id it always had (saved slots and runs stay
+    with it); a later host whose address slugs to the same id gets a short hash of its address added."""
+    taken: set = set()
+    out = []
+    for host, printer in found.items():
+        if printer["id"] in taken:
+            digest = hashlib.sha1(host.encode("utf-8")).hexdigest()[:6]
+            printer = dict(printer, id=f"{printer['id'][:22]}-{digest}")
+        taken.add(printer["id"])
+        out.append(printer)
+    return out
 
 
 def rename_auto(settings: dict) -> None:
