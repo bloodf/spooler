@@ -236,11 +236,14 @@ def redraw(pid: str) -> None:
         _apply(pid, *held)
 
 
-def _apply(pid: str, link: dict, canvas: dict, task: dict) -> None:
+def _apply(pid: str, link: dict, canvas: dict, task: dict, stop: threading.Event | None = None) -> None:
+    if stop is not None and stop.is_set():
+        return  # the printer was removed (or its link restarted) while this report was on its way
     _shown[pid] = (link, canvas, task)
     target = _peers.target_for_host(link["ip"])
-    # The names slot_bind writes a location with.
-    names = _peers.location_names(target) or (link["name"],)
+    # The names slot_bind writes a location with: this card's own name first, then the model's while no other
+    # card shares its preset (links written under the model name), never another card's name.
+    names = _peers.location_names(target, link["ip"], link["name"]) or (link["name"],)
     doc = report(canvas, task, _core._spool_cache["spools"] or [], target, names)
     # Not tracked: the printer reports no filament used per tray, so there is nothing to book.
     _live_updates.live_apply(pid, link["name"], doc, link=pid, full=True, track=False)
@@ -320,7 +323,7 @@ def _session(pid: str, link: dict, serial: str, code: str, stop: threading.Event
             raise ConnectionError("The printer stopped answering")
         if state["changed"] and state["canvas"] is not None and now - times["applied"] >= UPDATE_GAP:
             state["changed"], times["applied"] = False, now
-            _apply(pid, link, state["canvas"], job(state["status"]))
+            _apply(pid, link, state["canvas"], job(state["status"]), stop)
         if not state["registered"]:
             return register(now)
         out = []
@@ -402,7 +405,7 @@ def _cc_session(pid: str, link: dict, board: str, stop: threading.Event) -> None
                 sock.sendall(_live_updates._ws_frame(1, text.encode("utf-8")))
             if changed and status and now - applied >= UPDATE_GAP:
                 changed, applied = False, now
-                _apply(pid, link, canvas, cc_job(status))
+                _apply(pid, link, canvas, cc_job(status), stop)
             frame = _live_updates._ws_read(sock, "The printer")
             if frame is None:
                 continue
