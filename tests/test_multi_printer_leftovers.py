@@ -7,8 +7,8 @@ import threading
 import unittest
 from unittest import mock
 
-from test_net_printers import SPOOLS
 from test_multi_printer import sp
+from test_net_printers import SPOOLS
 
 PLAN = [{"n": 1, "grams": 12.5, "preset": "P", "material": "PLA", "colour": "FF0000"}]
 
