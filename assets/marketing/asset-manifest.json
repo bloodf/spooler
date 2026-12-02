@@ -169,8 +169,8 @@
       "operation": "scaled; page screenshot (left, dark, en, 681x655 at 2x) placed in the empty square, corners rounded 13.4 px",
       "width": 1600,
       "height": 900,
-      "bytes": 1294878,
-      "sha256": "c35ecf2d3a8a4c03496a6028557f90f0360f5e6d66962b9f79984a4577729b3f",
+      "bytes": 1293858,
+      "sha256": "bed71f27cecff94c45d38024acb32430552be29b4b60b31b262e9dce9667906a",
       "date": "2026-12-02"
     },
     {
@@ -195,8 +195,8 @@
       "operation": "scaled; page screenshot (left, dark, en, 677x668 at 2x) placed in the empty square, corners rounded 10.0 px",
       "width": 900,
       "height": 900,
-      "bytes": 846343,
-      "sha256": "21d479332c37c13fd92f69c39b3d2d61cf3771867de062d1410a6109705150dd",
+      "bytes": 845796,
+      "sha256": "2da29e08b0b154806faaec05cd157926ee43207a4d5bfd29bd2b9e0c87e56445",
       "date": "2026-12-02"
     },
     {
@@ -273,8 +273,8 @@
       "operation": "scaled; page screenshot (slots, dark, en, 681x654 at 2x) placed in the empty square, corners rounded 9.6 px",
       "width": 1600,
       "height": 900,
-      "bytes": 1323914,
-      "sha256": "94dac0c6a2f845f661bd739f17dd8ead10ff9d16fa86d7281c5111faf89b7bfe",
+      "bytes": 1322367,
+      "sha256": "df920055f8f084edd76b3292916447875c8fdc9bc3dbf387ee6e667f82ba1dc8",
       "date": "2026-12-02"
     },
     {
@@ -299,8 +299,8 @@
       "operation": "scaled; page screenshot (check, dark, en, 681x656 at 2x) placed in the empty square, corners rounded 13.4 px",
       "width": 1600,
       "height": 900,
-      "bytes": 1319271,
-      "sha256": "fabd7735c0aef556066755a8acac54df9f169e0b735029ddf8fc037c09856a1a",
+      "bytes": 1319756,
+      "sha256": "9d57657a8df3e4ac4555dd2517d15309d4b486b76c9e79d2ec65614cae5f0786",
       "date": "2026-12-02"
     },
     {
@@ -325,8 +325,8 @@
       "operation": "scaled; page screenshot (left, dark, en, 755x712 at 2x) placed in the empty square, corners rounded 7.2 px",
       "width": 1280,
       "height": 640,
-      "bytes": 823405,
-      "sha256": "246161751f5ac51d1fa8848348496f01a33a9f693396998617d8a6b965cec21c",
+      "bytes": 822844,
+      "sha256": "2e3f8d189b622d565fecd205f36979fe3d9dc51803cfb2aa888be929498da3bd",
       "date": "2026-12-02"
     },
     {
@@ -351,8 +351,8 @@
       "operation": "scaled; page screenshot (left, dark, en, 679x655 at 2x) placed in the empty square, corners rounded 13.4 px",
       "width": 1600,
       "height": 900,
-      "bytes": 1316101,
-      "sha256": "6df29fd26cf83ece52b4340559d5fd81b2f6c2a74906739da0e3e53f19556ec7",
+      "bytes": 1315130,
+      "sha256": "f6999609445c0138794e990d1ce9b4dcbd6f8b6234baccd24c72f6c112506675",
       "date": "2026-12-02"
     },
     {
@@ -377,8 +377,8 @@
       "operation": "scaled; page screenshot (left, light, en, 684x656 at 2x) placed in the empty square, corners rounded 13.4 px",
       "width": 1600,
       "height": 900,
-      "bytes": 1316437,
-      "sha256": "3bbcca2f06b2b71ee896002e5e93b6677e51cf3fd8faaa21b0e79aa852e4dfd7",
+      "bytes": 1315711,
+      "sha256": "d35836aebbcfd99346c6c519c8364ba05b9c3d6a69bb712911c7a19982b72469",
       "date": "2026-12-02"
     },
     {
@@ -403,8 +403,8 @@
       "operation": "scaled; page screenshot (left, dark, pt-BR, 681x655 at 2x) placed in the empty square, corners rounded 9.6 px",
       "width": 1600,
       "height": 900,
-      "bytes": 1293585,
-      "sha256": "9dd4ad9cc38da66d63c078b60bea245764e6daaa4c9c6a3b26868daf7e7eeccd",
+      "bytes": 1292616,
+      "sha256": "0f5692fde7198221ca5278bd90cf04647edc3d90dd6546b375fc118fd9e99eae",
       "date": "2026-12-02"
     },
     {
@@ -429,8 +429,8 @@
       "operation": "scaled; page screenshot (left, dark, pt-BR, 691x675 at 2x) placed in the empty square, corners rounded 7.2 px",
       "width": 900,
       "height": 900,
-      "bytes": 855101,
-      "sha256": "7c8f0ee62f755b7622e0524779c6a609a7de23c7ac6250b768382fc23b3a7e04",
+      "bytes": 854641,
+      "sha256": "6718872ac199693a92bd5e88780c86924e678ee6c1eb1fe979a4fc0158f4d8a2",
       "date": "2026-12-02"
     },
     {
@@ -507,8 +507,8 @@
       "operation": "scaled; page screenshot (slots, dark, pt-BR, 680x655 at 2x) placed in the empty square, corners rounded 9.6 px",
       "width": 1600,
       "height": 900,
-      "bytes": 1338534,
-      "sha256": "99a34b59d0b68471072abf24cbe41c067866c240390229654b802e3fd2ac9c4a",
+      "bytes": 1336101,
+      "sha256": "4ddfd56c1516800b61b4a010a72530929cac29154d2ad22cdd6c316230c692de",
       "date": "2026-12-02"
     },
     {
@@ -533,8 +533,8 @@
       "operation": "scaled; page screenshot (check, dark, pt-BR, 681x656 at 2x) placed in the empty square, corners rounded 13.4 px",
       "width": 1600,
       "height": 900,
-      "bytes": 1315477,
-      "sha256": "04b1b2e3b81127da1696d23aa04b1fa87e2ec52b554d6a8631a8d69725ac31fe",
+      "bytes": 1315926,
+      "sha256": "1178b680d7263e06d8b80dd13ceb6de20cdde542011a6519e216b793841eb57d",
       "date": "2026-12-02"
     },
     {
@@ -559,8 +559,8 @@
       "operation": "scaled; page screenshot (left, dark, pt-BR, 750x706 at 2x) placed in the empty square, corners rounded 7.2 px",
       "width": 1280,
       "height": 640,
-      "bytes": 803991,
-      "sha256": "30b7c434e97fbe8dd401cf45cf673f91087e2f06e36d62a6656d6418139d4bf2",
+      "bytes": 803411,
+      "sha256": "8059bcb332e0ee46780497e41c457af9aed4799018d04ccc2334199678788594",
       "date": "2026-12-02"
     },
     {
@@ -585,8 +585,8 @@
       "operation": "scaled; page screenshot (left, dark, pt-BR, 681x656 at 2x) placed in the empty square, corners rounded 13.4 px",
       "width": 1600,
       "height": 900,
-      "bytes": 1285805,
-      "sha256": "5f09bd178f90411e9c142192a9a90c496f28c71efc53dfc5ad192aa2a096d0a3",
+      "bytes": 1284900,
+      "sha256": "fd689ec356fdaa3e335734f6537bc9fdfb54e2274066a3be36faeaf1c8accdad",
       "date": "2026-12-02"
     },
     {
@@ -611,8 +611,8 @@
       "operation": "scaled; page screenshot (left, light, pt-BR, 684x658 at 2x) placed in the empty square, corners rounded 13.4 px",
       "width": 1600,
       "height": 900,
-      "bytes": 1320583,
-      "sha256": "a82e719e5537bd79fa02cf1be2b2e6cb66e70fc1485d498a36899f25ec37cb47",
+      "bytes": 1319603,
+      "sha256": "878388d152b530ae87b50e93b17ec28f184d0cc2fa9025b80253d206394a8742",
       "date": "2026-12-02"
     },
     {
@@ -624,8 +624,8 @@
       "operation": "page screenshot (wide, dark, en, 1280x720 at 2x)",
       "width": 2560,
       "height": 1440,
-      "bytes": 505991,
-      "sha256": "e14fefd80fc95b94cd30ba55d11b63de00b023eec2f6aa185d23941481e49365",
+      "bytes": 504829,
+      "sha256": "ce10dfe520c8fef22fca62c043a00ae6a20a97572bfa52e479fe92374d6ef0ee",
       "date": "2026-12-02"
     },
     {
@@ -650,8 +650,8 @@
       "operation": "page screenshot (wide, light, en, 1280x720 at 2x)",
       "width": 2560,
       "height": 1440,
-      "bytes": 485972,
-      "sha256": "72719400a2cd857803fa8843de53ec8ba05e2c256a6a9e8ac59eb1a54bb694b5",
+      "bytes": 484770,
+      "sha256": "33b1cdb2536e8c5e207d9f94e122ca6d9b318b7298c62e4cac8ecb78115580e4",
       "date": "2026-12-02"
     },
     {
@@ -676,8 +676,8 @@
       "operation": "page screenshot (wide, dark, pt-BR, 1280x720 at 2x)",
       "width": 2560,
       "height": 1440,
-      "bytes": 519985,
-      "sha256": "62d75c004c7dce5f6ea3dfae93b622551091f106ca95c76d9b8d3e215e6d6865",
+      "bytes": 519109,
+      "sha256": "37c325abe1e85cc2e5259b82415174010e7c3d8d5eb1b40147f2bf39ab0fe68d",
       "date": "2026-12-02"
     },
     {
@@ -702,8 +702,8 @@
       "operation": "page screenshot (wide, light, pt-BR, 1280x720 at 2x)",
       "width": 2560,
       "height": 1440,
-      "bytes": 500944,
-      "sha256": "bc2f1089fbb076a6dc1fca38125a9b92af20b394ef4c1e0020ba6607d674df34",
+      "bytes": 499834,
+      "sha256": "39d0ac7c0f8391710d20dd7fe70301f9c6664c65b9ac6cbb7a52a284d9bcf830",
       "date": "2026-12-02"
     },
     {

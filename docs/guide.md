@@ -237,6 +237,10 @@ A Centauri Carbon 2 serves only a few clients at a time. Spooler first listens t
 printer sends to OrcaSlicer or another app, and takes a connection of its own only for what nobody
 else asks. If the card says the printer has no free connection, close another app connected to it.
 
+A printer found in your presets that you don't want in Spooler can be removed with the bin button on
+its panel. It stays removed, also after a restart or a preset change, until you pick it under
+**Add printer > Add back**.
+
 ### Printers you add yourself
 
 Click **+ Add printer**, then add an AMS or an external spool to match your setup, and assign which

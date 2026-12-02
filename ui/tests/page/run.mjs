@@ -628,7 +628,7 @@ test('detail facts follow the Display switches', `
   assert(facts.toUpperCase().includes('PRICE'), 'price has no switch and stays');
   assert(!facts.toUpperCase().includes('USED SO FAR') && !facts.includes('—'), 'a fact with nothing to say is left out: ' + facts);
   await spools([{...SPOOLS[0], location: ''}], {display: {...DEFAULTS, group_same: false}});
-  assert(vis(q('.oui-kv', panel(1))).includes('Location —'), 'the location stays, also unset: ' + vis(q('.oui-kv', panel(1))));
+  assert(/Location ?—/.test(vis(q('.oui-kv', panel(1)))), 'the location stays, also unset: ' + vis(q('.oui-kv', panel(1))));
 `);
 test('narrow: no spool opens by itself; a pick opens its detail in place of the list, with a way back', `
   await spools(SPOOLS, {display: {...DEFAULTS, group_same: false}});
@@ -1264,7 +1264,7 @@ test('assign spool: a Kobra ACE slot and a U1 toolhead take a spool from a searc
   await until(() => qa('.oui-spick-list [data-spool]').length === 2, 'several spools of that colour: the dialog lists them');
   eq(qa('.oui-spick-list [data-spool]').map(b => b.dataset.spool), ['2', '1'], 'fullest first');
   const one = vis(q('.oui-spick-list [data-spool="1"]'));
-  assert(one.includes('Acme · PLA · #1 · Shelf A') && one.includes('400 g'), 'a row: manufacturer, material, id, location and weight: ' + one);
+  assert(one.includes('Acme · PLA · Shelf A') && one.includes('400 g') && !one.includes('#1'), 'a row: manufacturer, material, location and weight, no id: ' + one);
   eq(sentOf('spool_action').length, 0, 'nothing picked yet');
   await click(q('.oui-spick-list [data-spool="2"]'));
   await until(() => sentOf('spool_action').length, 'picked once the dialog closed');
