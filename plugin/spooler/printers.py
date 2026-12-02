@@ -172,6 +172,27 @@ def _save_printers(value: object) -> None:
     _live_updates._local_sync()
 
 
+def remove_auto(host: object, gone: bool = True) -> bool:
+    """Remove a printer found from the presets from the Printer tab (gone), or add it back. It stays removed,
+    across restarts and new preset snapshots, until added back. False when no such printer is found."""
+    with _printers_lock:
+        pool = _moonraker._auto_printers if gone else _moonraker._removed_printers
+        if not isinstance(host, str) or host not in {p["ip"] for p in pool}:
+            return False
+        _core.update_settings(lambda settings: {"printer_removed": sorted(
+            (_moonraker.removed_hosts(settings) | {host}) if gone else (_moonraker.removed_hosts(settings) - {host}))})
+        _moonraker.set_removed(host, gone)
+        _printers_rev["n"] += 1  # every open page takes the new list
+        _live_updates.prune_codes()
+        _live_updates._local_sync()  # a removed printer's connection stops; one added back starts
+        return True
+
+
+def removed_printers() -> list[dict]:
+    """The printers found from the presets that the user removed, to offer adding them back."""
+    return [{"ip": p["ip"], "name": p["name"]} for p in _moonraker._removed_printers]
+
+
 def _printer_changes(settings: dict, value: object) -> dict:
     """The printers and moon_slots keys after saving value over these settings."""
     saved = dict(settings["printers"]) if isinstance(settings.get("printers"), dict) else {}
@@ -226,7 +247,7 @@ def printer_state() -> dict:
     printers = [dict(p, has_code=p.get("kind") == "moonraker" or bool(codes.get(_live_updates._code_key(p["id"]))))
                 for p in printers_cfg()]
     live = any(p["ip"] and p["has_code"] for p in printers)
-    return {"printers": printers, "live_ok": live, "usage": _netprinters.usage_state(), "progress": _core.progress_settings(),
+    return {"printers": printers, "removed_printers": removed_printers(), "live_ok": live, "usage": _netprinters.usage_state(), "progress": _core.progress_settings(),
             "stats": _core.stats_settings(), "printers_rev": _printers_rev["n"], "slice_picks": list(_netprinters._slice_picks),
             "slice_map": _netprinters.slice_map(), "printer_presets": list(_filament_profiles._ui_snap.get("presets") or [])}
 
@@ -238,6 +259,7 @@ def live_message() -> dict:
            "slice_picks": list(_netprinters._slice_picks), "printer_presets": list(_filament_profiles._ui_snap.get("presets") or []), "rfid": _rfid.rfid_offers()}
     if _printers_rev["n"]:
         msg["printers"] = printer_state()["printers"]
+        msg["removed_printers"] = removed_printers()
     return msg
 
 

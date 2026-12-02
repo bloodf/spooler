@@ -48,6 +48,12 @@ const w = (g: number) => (g >= 1000 ? `${fmt.number(g / 1000, 2)} kg` : `${fmt.n
 const split = (text: string) => { const i = text.lastIndexOf(' '); return i < 0 ? { value: text, unit: '' } : { value: text.slice(0, i), unit: text.slice(i + 1) }; };
 const money = (v: unknown) => (typeof v === 'number' ? fmt.money(data.value?.sign ?? '', v) : '—');
 const col = (c?: string) => (c ? '#' + c : null);
+/** A week bar's segment: a near-black filament is mixed toward the text colour, or it vanishes into the dark theme's bar. */
+function segCol(c?: string): string {
+  if (!c || !/^[0-9a-f]{6}$/i.test(c)) return 'var(--oui-muted)';
+  const [r, g, b] = [0, 2, 4].map(i => parseInt(c.slice(i, i + 2), 16) / 255).map(v => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.03 ? `color-mix(in srgb, #${c} 80%, var(--oui-text))` : '#' + c;
+}
 // A most-used spool's fill from the stock list; gone from it (or never identified) draws the bare reel.
 const topFill = (id: unknown) => spoolFraction(m.spools.find(s => s.id === id));
 const date = (unix: number) => {
@@ -120,7 +126,7 @@ const soonLabel = (s: any) => {
                 <span class="oui-meta oui-num stv-wv">{{ sum(wk.parts) ? w(sum(wk.parts)) : '' }}</span>
                 <!-- One part per filament, in its own colour, inside a neutral frame (this week's frame in teal). -->
                 <span class="stv-bar" :class="{ now: wk.now }" :style="{ height: (sum(wk.parts) ? Math.max(3, sum(wk.parts) / weekMax * 100) : 0) + '%' }">
-                  <i v-for="(p, i) in wk.parts" :key="i" :style="{ flex: p.g, background: col(p.colour) ?? 'var(--oui-muted)' }" :title="`${p.label}: ${Math.round(p.g)} g`" /></span>
+                  <i v-for="(p, i) in wk.parts" :key="i" :style="{ flex: p.g, background: segCol(p.colour) }" :title="`${p.label}: ${Math.round(p.g)} g`" /></span>
                 <span class="oui-meta stv-wl">{{ wk.now ? t('stats.thisWeek') : weekDay(wk.start) }}</span>
               </div>
             </div>
@@ -204,6 +210,8 @@ const soonLabel = (s: any) => {
 /* A thin edge in the text colour keeps a near-black or near-white filament visible against the frame in either theme. */
 .stv-bar > i { min-height: 2px; border-radius: 2px; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--oui-text) 22%, transparent); }
 .stv-bar.now { box-shadow: inset 0 0 0 2px var(--oui-primary-mark); }
+/* Dark theme: a ring on every segment, so a near-black filament never reads as an empty bar. */
+.orca-dark .stv-bar > i { box-shadow: inset 0 0 0 1px var(--oui-control-border); }
 /* a composition: one segmented bar and a legend of squares */
 .stv-seg { display: flex; gap: 2px; height: 10px; margin-bottom: var(--oui-s3); }
 .stv-seg i { min-width: 3px; border-radius: 2px; background: var(--oui-tone); }

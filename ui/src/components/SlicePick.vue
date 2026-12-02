@@ -3,7 +3,7 @@ import { computed, watch } from 'vue';
 import Dialog from 'primevue/dialog';
 import Button from 'primevue/button';
 import { OuiSpool } from '@orca-plugins/ui-foundation/src/components';
-import { m, words } from '../state/main';
+import { m, spoolName, words } from '../state/main';
 import { answerPick } from '../state/printers';
 import { dialog } from '../core/dialog';
 import { t, locale } from '../core/i18n';
@@ -34,8 +34,8 @@ watch([pick, spools], () => { if (pick.value && m.spools.length && !spools.value
       <div class="pk-list" role="group" :aria-label="t('pick.label', { n: pick.n })">
         <button v-for="s in spools" :key="s.id" type="button" class="pk-item" :data-pick="s.id" @click="answer(s.id)">
           <OuiSpool v-bind="spoolPaint(s.filament || {})" :direction="spoolDirection(s.filament || {})" :fraction="spoolFraction(s)" :size="32" />
-          <span class="pk-t"><span class="oui-truncate">{{ s.filament?.name || t('spool.numbered', { id: s.id }) }}</span>
-            <small class="oui-meta oui-truncate">{{ [s.filament?.vendor?.name, '#' + s.id, s.location].filter(Boolean).join(' · ') }}</small></span>
+          <span class="pk-t"><span class="oui-truncate">{{ s.filament?.name || spoolName(s) }}</span>
+            <small class="oui-meta oui-truncate">{{ [s.filament?.vendor?.name, s.location, typeof s.remaining_weight === 'number' ? formatWeight(s.remaining_weight, shown(m.disp, 'exact_weight'), locale) : ''].filter(Boolean).join(' · ') }}</small></span>
           <span class="oui-num">{{ formatWeight(s.remaining_weight, shown(m.disp, 'exact_weight'), locale) }}</span>
         </button>
       </div>

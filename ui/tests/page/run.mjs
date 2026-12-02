@@ -262,7 +262,7 @@ test('stack: opening a stack shows its total and its spools; a spool opens with 
   const box = byTest('stack-detail');
   assert(box && vis(byTest('stack-total')).includes('958 g of 2,000 g · 48%'), 'total in the detail');
   eq(qa('[data-pick]', box).map(b => b.dataset.pick), ['31', '32'], 'both spools listed');
-  assert(vis(q('[data-pick="31"]')).includes('#31') && vis(q('[data-pick="31"]')).includes('0 g of 1,000 g') && vis(q('[data-pick="31"]')).includes('Empty'), 'the empty spool: ' + vis(q('[data-pick="31"]')));
+  assert(!vis(q('[data-pick="31"]')).includes('#31') && vis(q('[data-pick="31"]')).includes('0 g of 1,000 g') && vis(q('[data-pick="31"]')).includes('Empty'), 'the empty spool: ' + vis(q('[data-pick="31"]')));
   assert(vis(q('[data-pick="32"]')).includes('SV06') === false && vis(q('[data-pick="32"]')).includes('Shelf C'), 'its location');
   assert(!q('tr.sp-child'), 'the row stays closed');
   await click(q('[data-pick="31"]'));
@@ -628,7 +628,7 @@ test('detail facts follow the Display switches', `
   assert(facts.toUpperCase().includes('PRICE'), 'price has no switch and stays');
   assert(!facts.toUpperCase().includes('USED SO FAR') && !facts.includes('—'), 'a fact with nothing to say is left out: ' + facts);
   await spools([{...SPOOLS[0], location: ''}], {display: {...DEFAULTS, group_same: false}});
-  assert(vis(q('.oui-kv', panel(1))).includes('Location —'), 'the location stays, also unset: ' + vis(q('.oui-kv', panel(1))));
+  assert(/Location ?—/.test(vis(q('.oui-kv', panel(1)))), 'the location stays, also unset: ' + vis(q('.oui-kv', panel(1))));
 `);
 test('narrow: no spool opens by itself; a pick opens its detail in place of the list, with a way back', `
   await spools(SPOOLS, {display: {...DEFAULTS, group_same: false}});
@@ -870,7 +870,7 @@ test('slot card shows the spool details and says it was linked by U1 Control', `
   await tab('printer');
   await post({type: 'live', live: {...LIVE, links: {'auto-u1': 'live'}}});
   const c = q('.tc');
-  for (const s of ['Acme', 'PLA', '980 g of 1,000 g left', 'Spool #2', 'Shelf B', 'linked by U1 Control'])
+  for (const s of ['Acme', 'PLA', '980 g of 1,000 g left', 'Shelf B', 'linked by U1 Control'])
     assert(text(c).includes(s), 'slot card has ' + s + ': ' + text(c));
   assert(c.getAttribute('title').includes('OrcaSlicer preset: Acme PLA Black') && !/@U1|_local/.test(c.getAttribute('title') + text(c)), 'the preset by its name, without the printer part or the folder Spooler keeps it in');
   assert(!q('[data-test="slot-preset"]', c), 'the preset Spooler made of this very filament repeats it: no line of its own');
@@ -947,7 +947,7 @@ test('F12: age alone does not redraw a slot; going stale is shown', `
   await live(200, 1);
   assert(text(q('.pp')).includes('Not updated for 3 min'), 'stale shown');
   await live(206, 2);
-  assert(text(q('.tc')).includes('Spool #2'), 'a real change redraws');
+  assert(text(q('.tc')).includes('Shelf B') && !text(q('.tc')).includes('#2'), 'a real change redraws');
 `);
 test('single-extruder Klipper card: change spool, clear only with a spool, result on the card', `
   const sv = ext => ({id: 'auto-sv', link: 'auto-sv', name: 'SV06', heads: false, units: [], ext, spool_set: true, age: 0});
@@ -985,7 +985,7 @@ test('changing the active spool while printing asks again, naming the consequenc
   await post({type: 'moon_spool', id: 'auto-sv', spool: 8, ok: false, confirm: true, state: 'PAUSE', text: 'paused'});
   await until(() => dialogOpen(), 'asks again');
   assert(dialogText().includes('paused'), 'paused wording');
-  assert(btn('Change to spool #8 anyway'), 'answer names the spool');
+  assert(qa('button').map(text).some(x => /^Change to spool [^#0-9]+ anyway$/.test(x)), 'answer names the spool: ' + qa('button').map(text).join('|'));
   await yes();
   eq(lastOf('moon_spool'), {type: 'moon_spool', id: 'auto-sv', spool: 8, origin: 3, confirm: true}, 'confirmed resend');
   await post({type: 'moon_spool', id: 'auto-sv', spool: null, ok: false, confirm: true, state: 'RUNNING', text: 'x'});
@@ -1024,6 +1024,71 @@ test('manual printer editing: add, rename, units, remove with confirmation', `
   eq(lastOf('printers').printers.length, 1, 'declined');
   await layout('Remove printer'); await yes();
   eq(lastOf('printers').printers.length, 0, 'removed');
+`);
+test('a printer found from the presets can be removed, stays removed, and comes back from Add printer', `
+  const voron = {id: 'auto-v', name: 'Voron', auto: true, kind: 'moonraker', ip: 'http://10.0.0.9', units: []};
+  const trident = {id: 'auto-t', name: 'Trident', auto: true, kind: 'moonraker', ip: 'http://10.0.0.10', units: []};
+  await spools(SPOOLS, {printers: [voron, trident]});
+  await tab('printer');
+  const pcard = name => qa('.pp').find(x => text(x.querySelector('.pp-name')) === name);
+  assert(pcard('Voron') && q('[data-act="remove-printer"]', pcard('Voron')), 'a found printer has a Remove button');
+  assert(!q('[data-act="layout"]', pcard('Voron')), 'and no Edit layout: its units come from the printer');
+  await click(q('[data-act="remove-printer"]', pcard('Voron')));
+  assert(text(q('.oui-dialog, [role="dialog"]')).includes('OrcaSlicer printer presets'), 'the confirm says where it stays');
+  await no();
+  assert(pcard('Voron') && !lastOf('printer_remove'), 'declined: nothing sent');
+  await click(q('[data-act="remove-printer"]', pcard('Voron'))); await yes();
+  eq(lastOf('printer_remove'), {type: 'printer_remove', ip: 'http://10.0.0.9'}, 'the plugin is told which host');
+  assert(!pcard('Voron') && pcard('Trident'), 'gone from the tab at once');
+  // The plugin's answer: the list without it, and it among the removed ones.
+  post({type: 'live', live: {links: {}, printers: []}, printers_rev: 5, printers: [trident], removed_printers: [{ip: 'http://10.0.0.9', name: 'Voron'}]});
+  await settle();
+  assert(!pcard('Voron'), 'a poll does not bring it back');
+  await click(byTest('add-printer'));
+  await until(() => q('.oui-menu'), 'Add printer offers a menu');
+  eq(qa('.oui-menu-item').map(text), ['New printer', 'Add back Voron'], 'a new printer, or the removed one');
+  await click(qa('.oui-menu-item').find(x => text(x) === 'Add back Voron')); await settle();
+  eq(lastOf('printer_remove'), {type: 'printer_remove', ip: 'http://10.0.0.9', restore: true}, 'added back');
+  post({type: 'live', live: {links: {}, printers: []}, printers_rev: 6, printers: [voron, trident], removed_printers: []});
+  await settle();
+  assert(pcard('Voron'), 'listed again');
+  await click(byTest('add-printer')); await settle();
+  assert(!q('.oui-menu'), 'nothing removed: Add printer adds at once');
+  eq(lastOf('printers').printers.filter(p => !p.auto).length, 1, 'a new hand-added printer');
+`);
+test('printer names and addresses: another printer\'s name or address, and an address Spooler cannot use, are refused where typed', `
+  await spools(SPOOLS, {printers: [{id: 'p1', name: 'X1', ip: '10.0.0.5', units: []}, {id: 'auto-v', name: 'Voron', auto: true, kind: 'moonraker', ip: 'http://10.0.0.9', units: []}]});
+  await tab('printer');
+  await click(btn('Add printer'));
+  const id = lastOf('printers').printers[2].id;
+  await until(() => document.activeElement && document.activeElement.matches('input'), 'name field focused');
+  await type(document.activeElement, 'voron');
+  await press('Enter');
+  assert(text(byTest('name-error')).includes('already called voron'), 'a taken name is said where it is typed');
+  eq(lastOf('printers').printers[2].name, 'Printer 3', 'and not saved');
+  await type(document.activeElement, 'Bench');
+  await press('Enter');
+  assert(!byTest('name-error'), 'a free name clears it');
+  eq(lastOf('printers').printers[2].name, 'Bench', 'renamed');
+  const panelOf = () => qa('.pp').find(x => text(x.querySelector('.pp-name')) === 'Bench');
+  await click(q('[data-act="link"]', panelOf()));
+  await type(byTest('link-ip'), '10.0.0.5:80');
+  await click(btn('Save'));
+  assert(text(byTest('address-error')).includes('isn’t an address Spooler can use'), 'a port on a Bambu address is refused');
+  await type(byTest('link-ip'), '10.0.0.5');
+  assert(!byTest('address-error'), 'typing clears it');
+  await click(btn('Save'));
+  assert(text(byTest('address-error')).includes('Another printer already has this address'), 'the X1 has it');
+  await pick(q('[data-test="link-type"]'), 'PrusaLink');
+  await type(byTest('link-ip'), 'http://10.0.0.9');
+  await click(btn('Save'));
+  assert(text(byTest('address-error')).includes('Another printer already has this address'), 'a printer found from the presets has it');
+  const saves = sentOf('printers').length;
+  await type(byTest('link-ip'), '10.0.0.7');
+  await click(btn('Save'));
+  assert(!q('.pp-link'), 'saved and closed');
+  eq(sentOf('printers').length, saves + 1, 'only the good address was saved');
+  eq(lastOf('printers').printers.find(p => p.id === id).ip, '10.0.0.7', 'with its new address');
 `);
 test('a new printer never takes a name another printer has', `
   await spools(SPOOLS, {printers: [{id: 'p1', name: 'Printer 2', units: []}]});
@@ -1199,7 +1264,7 @@ test('assign spool: a Kobra ACE slot and a U1 toolhead take a spool from a searc
   await until(() => qa('.oui-spick-list [data-spool]').length === 2, 'several spools of that colour: the dialog lists them');
   eq(qa('.oui-spick-list [data-spool]').map(b => b.dataset.spool), ['2', '1'], 'fullest first');
   const one = vis(q('.oui-spick-list [data-spool="1"]'));
-  assert(one.includes('Acme · PLA · #1 · Shelf A') && one.includes('400 g'), 'a row: manufacturer, material, id, location and weight: ' + one);
+  assert(one.includes('Acme · PLA · Shelf A') && one.includes('400 g') && !one.includes('#1'), 'a row: manufacturer, material, location and weight, no id: ' + one);
   eq(sentOf('spool_action').length, 0, 'nothing picked yet');
   await click(q('.oui-spick-list [data-spool="2"]'));
   await until(() => sentOf('spool_action').length, 'picked once the dialog closed');
@@ -1219,15 +1284,15 @@ test('a picked spool shows in its slot at once; a refused write puts the slot ba
   await three();
   const k = panelOf('Anycubic Kobra X');
   const slot2 = () => text(qa('.tc', k)[1]);
-  assert(!slot2().includes('#2'), 'the slot holds no spool: ' + slot2());
+  assert(!slot2().includes('Shelf B'), 'the slot holds no spool: ' + slot2());
   await click(qa('[data-act="bind"]', k)[1]); await pickId(2, k);
-  assert(slot2().includes('#2') && slot2().includes('Kobra Control'), 'shown before any answer: ' + slot2());
+  assert(slot2().includes('Shelf B') && !slot2().includes('#2') && slot2().includes('Kobra Control'), 'shown before any answer: ' + slot2());
   await post({type: 'action_result', ok: false, action: 'bind', text: 'refused'});
-  assert(!slot2().includes('#2'), 'put back when refused: ' + slot2());
+  assert(!slot2().includes('Shelf B'), 'put back when refused: ' + slot2());
   eq(lastOf('refresh'), {type: 'refresh'}, 'a refusal reads Spoolman as before');
   await click(qa('[data-act="bind"]', k)[1]); await pickId(2, k);
   await post({type: 'action_result', ok: true, patched: true, action: 'bind', text: 'linked'});
-  assert(slot2().includes('#2'), 'kept when it worked: ' + slot2());
+  assert(slot2().includes('Shelf B'), 'kept when it worked: ' + slot2());
   eq(lastOf('refresh'), {type: 'refresh', cached: true}, 'the list the plugin already changed comes first');
 `);
 test('the last list shows at once and the read that follows settles the status', `
@@ -1355,11 +1420,11 @@ for (const width of [1280, 1900]) {
       if (above.length) gaps.push(Math.round(r.top - Math.max(...above.map(o => o.bottom))));
     }
     assert(gaps.every(g => g <= 40), 'gaps: ' + gaps.join(', '));
-    // What is happening now sits above them: panels of one row share its height, so the printers start right under it.
-    const now = qa('.pv-now > *').map(e => e.getBoundingClientRect()).filter(r => r.height);
+    // What is happening now sits above them, each panel at its own height (none stretched into an empty block), tops aligned.
+    const now = qa('.pv-now > *').map(e => ({ r: e.getBoundingClientRect(), own: e.scrollHeight })).filter(x => x.r.height);
     assert(now.length, 'the running print, the plate check or the prints to book');
-    for (const r of now) eq(now.filter(o => Math.abs(o.top - r.top) < 2).map(o => Math.round(o.height)).filter(h => h !== Math.round(r.height)), [], 'one height per row');
-    assert(Math.min(...items.map(r => r.top)) - Math.max(...now.map(r => r.bottom)) <= 40, 'no gap between the two regions');
+    for (const x of now) assert(Math.abs(x.r.height - x.own) < 2, 'a panel keeps its own height: ' + Math.round(x.r.height) + ' vs ' + x.own);
+    assert(Math.min(...items.map(r => r.top)) - Math.max(...now.map(x => x.r.bottom)) <= 40, 'no gap between the two regions');
   `, { width });
 }
 test('Happy Hare gates are shown read-only with their note', `
@@ -1415,7 +1480,7 @@ test('booking: grams editable and required, chosen spool sent with origin; undo 
   await type(q('[data-run="a"] .us-g input'), '');
   assert(q('[data-run="a"] [data-usage="book"]').disabled && text(a).includes('needs grams'), 'blank grams never book');
   await type(q('[data-run="a"] .us-g input'), '15');
-  await pick(q('[data-run="a"] .us-sel'), 'Acme · Black · #1 · 400 g');
+  await pick(q('[data-run="a"] .us-sel'), 'Acme · Black · Shelf A · 400 g');
   await click(q('[data-run="a"] [data-usage="book"]'));
   eq(lastOf('usage_book'), {type: 'usage_book', run: 'a', rows: [{slot: 1, grams: 15, spool: '1'}], origin: 3}, 'booked as edited');
   assert(q('[data-run="b"] [data-usage="undo"]').disabled, 'no undo while a booking is in flight');
@@ -1475,6 +1540,10 @@ test('weekly use is split by filament, each part named', `
   eq(parts.map(i => i.getAttribute('title')), ['PLA Red: 30 g', 'PETG Blue: 10 g'], 'one part per filament');
   eq(parts.map(i => getComputedStyle(i).backgroundColor), ['rgb(255, 0, 0)', 'rgb(0, 0, 255)'], 'in the filament colours');
   assert(q('.stv-weeks').getAttribute('aria-label').includes('PETG Blue: 10 g'), 'read out too');
+  await post({type: 'stats', stats: {period: lastOf('stats').period, since: now - 86400, sign: '', grams: 40, prints: 1, cost: null, low: 0, mats: [], top: [], soon: [],
+    weeks: [{start: now - 86400, now: true, parts: [{g: 30, colour: '1a1a1a', label: 'PLA Black'}]}], failed: {prints: 0, g: 0, cost: 0}, history: []}});
+  await settle();
+  assert(getComputedStyle(q('.stv-bar > i')).backgroundColor !== 'rgb(26, 26, 26)', 'a near-black filament is lifted so the part shows');
 `);
 test('stats tiles, shelf, waste, failed marker, history and export', `
   await spools(SPOOLS, {usage: {enabled: true, mode: 'ask', prints: []}, stats: {on: true, cur: 'spoolman'}});
@@ -2270,8 +2339,9 @@ test('2000 spools: the slot picker draws one swatch per colour and a colour\'s d
   await until(() => qa('.p-select-overlay [role=option]').length, 'the usage list opens');
   assert(qa('.p-select-overlay [role=option]').length < 60, 'usage list: only the rows in view are drawn: ' + qa('.p-select-overlay [role=option]').length);
   assert(performance.now() - t0 < 750, 'the usage list opens at once');
-  await type(q('.p-select-overlay .p-select-filter'), '#1999'); await settle();
-  eq(qa('.p-select-overlay [role=option]').map(text), ['Acme · Spool 1999 · #1999 · 926 g'], 'every spool can be found, not only the first 300');
+  await type(q('.p-select-overlay .p-select-filter'), 'Spool 1999 '); await settle();
+  const found = qa('.p-select-overlay [role=option]').map(text);
+  assert(found.length === 1 && found[0].startsWith('Acme · Spool 1999 · ') && !found[0].includes('#'), 'every spool can be found, not only the first 300: ' + found);
   await press('Escape'); await settle();
 `);
 test('2000 spools: the inventory draws only the rows in view, a refresh redraws little, and every spool stays reachable', `
@@ -2365,7 +2435,14 @@ try {
         + Object.entries(sc.storage || {}).map(([k, v]) => `localStorage.setItem(${JSON.stringify(k)}, ${JSON.stringify(v)});`).join('');
       const file = join(dir, `p${k}.html`);
       await writeFile(file, preparePage(page, boot));
-      const p = await bounded(browser.newPage(), 'open page / initialize DevTools');
+      // A busy machine can stall opening a page: try once more, and on a second stall report this scenario and go on.
+      let p;
+      try { p = await bounded(browser.newPage(), 'open page / initialize DevTools'); }
+      catch (first) {
+        if (first.code !== 'PAGE_TIMEOUT') throw first;
+        try { p = await bounded(browser.newPage(), 'open page / initialize DevTools (retry)'); }
+        catch (e) { failed++; results.push({ name: sc.name, ok: false, error: String(e.message || e) }); console.log(`FAIL ${sc.name}\n     ${e.message || e}`); continue; }
+      }
       const started = Date.now();
       try {
         await bounded(p.size(sc.width ?? 1280, 900), 'set viewport');
@@ -2391,10 +2468,9 @@ try {
               focus: document.hasFocus(), mounted: !!document.querySelector('#app > *'),
               messages: window.__t?.sent, errors: window.__t?.errors, rejections: window.__t?.rejections })`), 'timeout diagnostics', 2000));
           } catch (diagnostic) { console.log(String(diagnostic)); }
-          throw e;
         }
       } finally {
-        await bounded(p.close(), 'close page');
+        try { await bounded(p.close(), 'close page'); } catch (e) { console.log(String(e.message || e)); }   // one stuck page never ends the run
       }
     }
   }));

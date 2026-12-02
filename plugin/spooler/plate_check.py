@@ -326,8 +326,8 @@ def plate_notice(results: list[dict], cost: str = "") -> tuple[str, str] | None:
         swap = r.get("swap")
         if swap:
             grams, location = _i18n.fmt_num(swap["remaining_weight"]), swap.get("location")
-            text += (_i18n.tr(" Swap in spool #{id} ({location}, {grams} g).", id=swap["id"], location=location, grams=grams)
-                     if location else _i18n.tr(" Swap in spool #{id} ({grams} g).", id=swap["id"], grams=grams))
+            text += (_i18n.tr(" Swap in spool {spool} ({location}, {grams} g).", spool=_rfid.spool_word(swap["id"], swap), location=location, grams=grams)
+                     if location else _i18n.tr(" Swap in spool {spool} ({grams} g).", spool=_rfid.spool_word(swap["id"], swap), grams=grams))
         return text
 
     def mixed_part(r: dict, prefix: str = "") -> str:
@@ -590,6 +590,7 @@ from . import editor as _editor  # noqa: E402
 from . import i18n as _i18n  # noqa: E402
 from . import live_updates as _live_updates  # noqa: E402
 from . import printers as _printers  # noqa: E402
+from . import rfid as _rfid  # noqa: E402
 from . import sources as _sources  # noqa: E402
 from . import stats as _stats  # noqa: E402
 from . import tab as _tab  # noqa: E402

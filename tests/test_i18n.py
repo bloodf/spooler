@@ -212,8 +212,8 @@ class MessageTest(unittest.TestCase):
         with Language("pl"):
             row = sp.plate_rows([self.short()])[0]
             self.assertEqual(sp.stage_text(26), "Pauza: utracono AMS")
-            self.assertEqual(sp.tr("Spool #{id} moved to {location}.", id=4, location="Półka A"),
-                             "Przeniesiono szpulę #4 do: Półka A.")
+            self.assertEqual(sp.tr("Spool {spool} moved to {location}.", spool="Acme PLA", location="Półka A"),
+                             "Przeniesiono szpulę Acme PLA do: Półka A.")
         self.assertEqual((row["slots"], row["headline"]), ("Slot 2", "Za mało"))
         self.assertEqual(row["detail"], "Potrzeba 100,0 g · zostało 20,0 g")
 
@@ -235,7 +235,7 @@ class MessageTest(unittest.TestCase):
 
     def test_action_results_and_stages(self):
         with Language("zh-CN"):
-            self.assertEqual(sp.tr("Spool #{id} moved to {location}.", id=4, location="Shelf A"), "料盘 #4 已移至 Shelf A。")
+            self.assertEqual(sp.tr("Spool {spool} moved to {location}.", spool="Acme PLA", location="Shelf A"), "料盘 Acme PLA 已移至 Shelf A。")
             self.assertEqual(sp.stage_text(26), "暂停（AMS 断开）")
         with Language("es"):
             self.assertEqual(sp.stage_text(2), "Precalentamiento de la cama")

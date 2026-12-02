@@ -13,7 +13,7 @@ import PresetsBlock from './PresetsBlock.vue';
 import SetupWizard from './SetupWizard.vue';
 import * as bridge from '../core/bridge';
 import { boot } from '../core/boot';
-import { m, settingsPage } from '../state/main';
+import { m, settingsPage, spoolName } from '../state/main';
 import { REFRESH_DEFAULT_S } from '../core/autorefresh';
 import { t, tn, langPref, setLangPref, autoLocale, onLangPref } from '../core/i18n';
 import { LOCALES } from '../core/i18n-core';
@@ -46,7 +46,7 @@ const lowPreview = computed(() => {
   if (typeof g !== 'number' || !(g >= 0)) return { invalid: true, list: [] as { id: number; name: string; w: number }[], n: 0 };
   const list = m.spools.filter(s => typeof s.remaining_weight === 'number' && (s.remaining_weight as number) < g)
     .sort((a, b) => (a.remaining_weight as number) - (b.remaining_weight as number))
-    .map(s => ({ id: s.id, name: s.filament?.name || t('spool.numbered', { id: s.id }), w: s.remaining_weight as number }));
+    .map(s => ({ id: s.id, name: spoolName(s), w: s.remaining_weight as number }));
   return { invalid: false, list, n: list.length };
 });
 

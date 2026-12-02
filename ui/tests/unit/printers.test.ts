@@ -1,7 +1,7 @@
 // Klipper printers' hand-set gates, the printers a slice can fill, and the preset-to-printer choice.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fillable, linkSlot, liveUnitName, mapPresets, slotName, withGates, type LivePrinter, type ManualPrinter, type Words } from '../../src/logic/printers.ts';
+import { addressProblem, fillable, linkSlot, nameTaken, liveUnitName, mapPresets, slotName, withGates, type LivePrinter, type ManualPrinter, type Words } from '../../src/logic/printers.ts';
 
 const voron: ManualPrinter = { id: 'auto-v', name: 'Voron', auto: true, kind: 'moonraker', ip: 'http://v', units: [] };
 
@@ -51,4 +51,29 @@ test('presets: given to one printer, taken off another', () => {
   const map = { 'MK4 preset': 'mk4', 'Voron 0.4': 'auto-v' };
   assert.deepEqual(mapPresets(map, 'mk4', ['Voron 0.4']), { 'Voron 0.4': 'mk4' });
   assert.deepEqual(mapPresets(map, 'auto-v', []), { 'MK4 preset': 'mk4' });
+});
+
+test('addressProblem: a Bambu IP or host, a network host[:port] with http(s); typos and another printer\'s address refused', () => {
+  const cfg: ManualPrinter[] = [voron, { id: 'p1', name: 'X1', ip: '10.0.0.5', units: [] }, { id: 'p2', name: 'MK4', type: 'prusalink', ip: '10.0.0.6:8080', units: [] }];
+  assert.equal(addressProblem(cfg, 'p1', 'bambu', ''), '', 'empty unlinks');
+  assert.equal(addressProblem(cfg, 'p1', 'bambu', '10.0.0.5'), '', 'its own address');
+  assert.equal(addressProblem(cfg, 'p1', 'bambu', '10.0.0.9'), '');
+  assert.equal(addressProblem(cfg, 'p1', 'bambu', '10.0.0.9:80'), 'bad', 'no port for Bambu');
+  assert.equal(addressProblem(cfg, 'p1', 'bambu', 'http://10.0.0.9'), 'bad');
+  assert.equal(addressProblem(cfg, 'p1', 'bambu', '10.0 0.9'), 'bad');
+  assert.equal(addressProblem(cfg, 'p2', 'prusalink', 'https://mk4.lan:8080/'), '');
+  assert.equal(addressProblem(cfg, 'p2', 'octoprint', 'ftp://pi'), 'bad');
+  assert.equal(addressProblem(cfg, 'p2', 'octoprint', 'pi:999999'), 'bad');
+  assert.equal(addressProblem(cfg, 'p2', 'prusalink', 'http://10.0.0.5'), 'taken', 'the X1 has it');
+  assert.equal(addressProblem(cfg, 'p1', 'bambu', 'V'), 'taken', 'a printer found from the presets too, case ignored');
+  assert.equal(addressProblem(cfg, 'p1', 'prusalink', '10.0.0.6:8080'), 'taken');
+  assert.equal(addressProblem(cfg, 'p1', 'prusalink', '10.0.0.6:8081'), '', 'another port is another printer');
+});
+
+test('nameTaken: another printer\'s name, case ignored; its own and an empty name are free', () => {
+  const cfg: ManualPrinter[] = [voron, { id: 'p1', name: 'X1', units: [] }];
+  assert.equal(nameTaken(cfg, 'p1', ' voron '), true);
+  assert.equal(nameTaken(cfg, 'p1', 'X1'), false);
+  assert.equal(nameTaken(cfg, 'p1', ''), false);
+  assert.equal(nameTaken(cfg, 'p1', 'Bench'), false);
 });

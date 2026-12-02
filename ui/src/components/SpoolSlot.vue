@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { OuiLevel, OuiSlot, OuiStatus } from '@orca-plugins/ui-foundation/src/components';
-import { m } from '../state/main';
+import { m, spoolName } from '../state/main';
 import { t, locale } from '../core/i18n';
 import { LEVEL_KEY, formatWeight, leftLabel, levelTone, lowLevel, originalWeight, percentLeft, shown, spoolFraction, spoolPaint, type Spool } from '../logic/spools';
 
@@ -20,7 +20,7 @@ const meta = computed(() => [shown(m.disp, 'vendor') ? f.value.vendor?.name : ''
 </script>
 <template>
   <OuiSlot :label="label" :tool="tool" :empty-label="emptyLabel ?? t('tray.empty')" :data-spool="spool?.id"
-           :name="missing ? t('printer.notFound') : spool ? f.name || t('spool.numbered', { id: spool.id }) : null" :material="spool ? f.material : null"
+           :name="missing ? t('printer.notFound') : spool ? f.name || spoolName(spool) : null" :material="spool ? f.material : null"
            v-bind="spool ? spoolPaint(f) : {}" :remaining="fill" :initial="1">
     <template v-if="level" #state><OuiStatus :state="level === 'low' ? 'warn' : 'error'">{{ t(LEVEL_KEY[level]) }}</OuiStatus></template>
     <template #meta>{{ missing ? t('printer.notFoundHelp') : meta }}</template>

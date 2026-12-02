@@ -107,7 +107,7 @@ class PlateNoticeTest(unittest.TestCase):
         r = {"slot": self.SLOT, "slots": [1], "need": 300, "margin": 10, "pool": 1, "matches": 1, "status": "short",
              "ams": True, "have": 100, "swap": spool(12, 640, location="Shelf A"), "name": "Black"}
         kind, text = sp.plate_notice([r], "About €1.23 of filament.")
-        self.assertIn("Swap in spool #12 (Shelf A, 640 g).", text)
+        self.assertIn("Swap in spool Acme Black (Shelf A, 640 g).", text)
         self.assertTrue(text.endswith("About €1.23 of filament."))
         self.assertNotIn("About", sp.fit_text(text, len(text) - 5))
 

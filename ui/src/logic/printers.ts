@@ -120,3 +120,20 @@ export function addUnit(p: ManualPrinter, kind: UnitKind): ManualPrinter {
   const units = [...p.units, { kind, slots: new Array(KINDS[kind]).fill(null) }].sort((x, y) => RANK[x.kind] - RANK[y.kind]);
   return { ...p, units };
 }
+
+/** host[:port] with no scheme, in lower case: two printers with the same key are one printer typed twice. */
+export const hostKey = (ip?: string) => (ip || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/+$/, '');
+/** Why this address can't be saved for printer id ('bad': the plugin would drop it, see printers.clean_host;
+ *  'taken': another printer has it), or '' when it can. An empty address unlinks the printer. */
+export function addressProblem(cfg: ManualPrinter[], id: string, type: PrinterType, ip: string): '' | 'bad' | 'taken' {
+  const text = ip.trim();
+  if (!text) return '';
+  const net = type === 'prusalink' || type === 'octoprint';
+  const ok = net ? text.length <= 96 && /^[A-Za-z0-9.-]+(:\d{1,5})?$/.test(hostKey(text))
+    : text.length <= 64 && /^[A-Za-z0-9.-]+$/.test(text);
+  if (!ok) return 'bad';
+  return cfg.some(p => p.id !== id && hostKey(p.ip) === hostKey(text)) ? 'taken' : '';
+}
+/** Whether another printer already has this name (case ignored). */
+export const nameTaken = (cfg: ManualPrinter[], id: string, name: string) =>
+  !!name.trim() && cfg.some(p => p.id !== id && p.name.trim().toLocaleLowerCase() === name.trim().toLocaleLowerCase());

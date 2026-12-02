@@ -24,6 +24,8 @@ from . import printers as _printers
 MOON_POLL = 5.0  # seconds
 MOON_EXT = 254
 _auto_printers: list = []
+# Printers found from the presets that the user removed in the Printer tab: kept apart until added back.
+_removed_printers: list = []
 
 
 def moon_base(host: object) -> str:
@@ -56,9 +58,16 @@ def _named(printer: dict, names: dict) -> dict:
     return dict(printer, name=custom or preset, preset_name=preset, custom_name=custom)
 
 
-def auto_printers(snapshot: dict) -> list[dict]:
+def removed_hosts(settings: dict | None = None) -> set:
+    """Host addresses of printers found from the presets that the user removed in the Printer tab."""
+    value = (settings or _core.get_settings()).get("printer_removed")
+    return {v for v in value if isinstance(v, str)} if isinstance(value, list) else set()
+
+
+def auto_printers(snapshot: dict, removed: bool = False) -> list[dict]:
     """One Printer tab entry per host address found on your printer presets, named as you named it in the
-    Printer tab, else after your preset that holds the address, else after the printer model."""
+    Printer tab, else after your preset that holds the address, else after the printer model. Hosts the user
+    removed are left out (removed=True: only those)."""
     found: dict = {}
     for printer in snapshot.get("printers") or []:
         for host in printer["hosts"]:
@@ -66,8 +75,8 @@ def auto_printers(snapshot: dict) -> list[dict]:
             found.setdefault(host, {"id": "auto-" + _slug(urllib.parse.urlsplit(host).netloc),
                                     "name": preset, "preset_name": preset, "units": [], "ip": host, "serial": "",
                                     "kind": "moonraker", "auto": True})
-    names = printer_names()
-    return [_named(p, names) for p in _unique_ids(found)]
+    names, gone = printer_names(), removed_hosts()
+    return [_named(p, names) for p in _unique_ids(found) if (p["ip"] in gone) == removed]
 
 
 def _unique_ids(found: dict) -> list[dict]:
@@ -88,6 +97,14 @@ def rename_auto(settings: dict) -> None:
     """Apply the names saved in settings to the printers found from the presets."""
     names = printer_names(settings)
     _auto_printers[:] = [_named(p, names) for p in _auto_printers]
+    _removed_printers[:] = [_named(p, names) for p in _removed_printers]
+
+
+def set_removed(host: str, gone: bool) -> None:
+    """Move the printer found at host between the Printer tab and the removed ones."""
+    source, target = (_auto_printers, _removed_printers) if gone else (_removed_printers, _auto_printers)
+    target.extend(p for p in source if p["ip"] == host)
+    source[:] = [p for p in source if p["ip"] != host]
 
 
 def refresh_snapshot() -> dict | None:
@@ -95,6 +112,7 @@ def refresh_snapshot() -> dict | None:
     snapshot = _filament_profiles.profile_snapshot()
     if snapshot is not None:
         _auto_printers[:] = auto_printers(snapshot)
+        _removed_printers[:] = auto_printers(snapshot, removed=True)
         _capabilities.auto_keep_check()  # the first snapshot is what the automatic Keep Slots Synced waits for
     return snapshot
 
@@ -535,7 +553,7 @@ def moon_set_spool(pid: object, spool_id: object, confirmed: bool = False) -> di
         moon_mark(str(pid), doc, heads)
     if spool_id is None:
         return {"ok": True, "text": _i18n.tr("{printer}: no active spool, Moonraker stopped booking usage.", printer=link["name"])}
-    return {"ok": True, "text": _i18n.tr("{printer} now books its usage to spool #{id}.", printer=link["name"], id=spool_id)}
+    return {"ok": True, "text": _i18n.tr("{printer} now books its usage to spool {spool}.", printer=link["name"], spool=_rfid.spool_word(spool_id))}
 
 
 def start_moon_spool(data: object, post) -> None:

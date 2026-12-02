@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import Button from 'primevue/button';
-import { OuiIcon, OuiPanel, OuiStatus, OuiSwatch, type OuiState } from '@orca-plugins/ui-foundation/src/components';
+import { OuiIcon, OuiLevel, OuiPanel, OuiStatus, OuiSwatch, type OuiState } from '@orca-plugins/ui-foundation/src/components';
 import { plate, refresh } from '@orca-plugins/ui-foundation/src/icons';
 import * as bridge from '../core/bridge';
 import { m, plateAttention } from '../state/main';
@@ -11,6 +11,7 @@ import { t, tn } from '../core/i18n';
 const rows = computed(() => m.plate?.rows ?? []);
 const fine = computed(() => rows.value.some(r => r.status === 'ok'));
 const hex = (v: string) => (/^#?[0-9a-f]{6}/i.test(v || '') ? '#' + v.replace(/^#/, '').slice(0, 6) : null);
+const TONE: Record<string, 'normal' | 'low' | 'critical'> = { barely: 'low', mixed: 'low', short: 'critical' };
 const STATE: Record<string, OuiState> = { ok: 'ok', barely: 'warn', mixed: 'warn', short: 'error', unknown: 'idle' };
 function dismiss() { m.plate = null; bridge.postMain({ type: 'plate_dismiss' }); }
 </script>
@@ -25,8 +26,8 @@ function dismiss() { m.plate = null; bridge.postMain({ type: 'plate_dismiss' });
       <li v-for="(r, i) in rows" :key="i" class="pl-row" :data-status="r.status">
         <OuiSwatch :color="hex(r.colour)" :size="14" />
         <span class="pl-who"><strong>{{ r.slots }} · {{ r.name }}</strong><span class="oui-meta">{{ r.meta }}</span></span>
-        <span class="pl-bar" aria-hidden="true"><template v-if="r.status !== 'unknown'">
-          <i class="have" :style="{ width: Math.round(r.fill * 100) + '%' }" /><i class="need" :style="{ width: Math.round(r.need_pct * 100) + '%' }" /></template></span>
+        <span class="pl-bar" aria-hidden="true"><OuiLevel :fraction="r.status === 'unknown' ? null : r.fill" :tone="TONE[r.status] ?? 'normal'" /><i
+          v-if="r.status !== 'unknown'" class="pl-need" :style="{ width: Math.round(r.need_pct * 100) + '%' }" /></span>
         <span class="pl-res"><OuiStatus :state="STATE[r.status] ?? 'idle'" variant="plain">{{ r.headline }}</OuiStatus><span class="oui-meta">{{ r.detail }}</span></span>
       </li>
     </ul>
@@ -37,12 +38,10 @@ function dismiss() { m.plate = null; bridge.postMain({ type: 'plate_dismiss' });
 .pl-row { display: grid; grid-template-columns: 14px minmax(0, 1.4fr) minmax(64px, 1fr) minmax(0, 1.4fr); gap: var(--oui-s3); align-items: center; }
 .pl-who, .pl-res { display: grid; gap: 1px; min-width: 0; overflow-wrap: anywhere; }
 .pl-res > .oui-status { white-space: normal; }
-/* solid = what the spool has left, striped = what the plate needs */
-.pl-bar { position: relative; height: 8px; border-radius: 4px; background: var(--oui-border); overflow: hidden; }
-.pl-bar i { position: absolute; inset-block: 0; inset-inline-start: 0; }
-.pl-bar .have { background: var(--oui-success); }
-.pl-row:is([data-status='barely'], [data-status='mixed']) .have { background: var(--oui-warning); }
-.pl-row[data-status='short'] .have { background: var(--oui-danger); }
-.pl-bar .need { background: repeating-linear-gradient(45deg, var(--oui-text) 0 2px, transparent 2px 6px); opacity: .6; }
+/* The spool's level (OuiLevel: solid = what it has left), with what the plate needs striped over it. ponytail: plugin-side
+   until OuiLevel grows a `need` overlay. */
+.pl-bar { position: relative; display: block; }
+.pl-need { position: absolute; inset-block: 0; inset-inline-start: 0; max-width: 100%; border-radius: var(--oui-radius-sm);
+  background: repeating-linear-gradient(45deg, var(--oui-text) 0 2px, transparent 2px 6px); opacity: .6; }
 @container oui-page (max-width: 620px) { .pl-row { grid-template-columns: 14px minmax(0, 1fr); } .pl-bar, .pl-res { grid-column: 2; } }
 </style>

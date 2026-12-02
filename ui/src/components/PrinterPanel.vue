@@ -16,7 +16,7 @@ import { showSpool } from '../state/menu';
 import { ui, rename, addUnitTo, removeUnit, removePrinter, setSlot, saveLink, saveCode, setGates, setSliceFill, setPresets } from '../state/printers';
 import { ask } from '../core/dialog';
 import { t } from '../core/i18n';
-import { LIVE_STALE, MAX_GATES, MAX_UNITS, fillable, isKlipperManual, isNet, unitLabel, type ManualPrinter, type ManualUnit, type PrinterType } from '../logic/printers';
+import { LIVE_STALE, MAX_GATES, MAX_UNITS, addressProblem, fillable, nameTaken, isKlipperManual, isNet, unitLabel, type ManualPrinter, type ManualUnit, type PrinterType } from '../logic/printers';
 
 // A printer Spooler knows: found in OrcaSlicer's printer presets (auto) or added by hand with its AMS units and
 // slots. With Live Link, a Bambu printer itself is read (read-only); otherwise the slots are the user's assignment.
@@ -77,7 +77,12 @@ const chip = computed(() => {
 const nameInput = ref<{ $el: HTMLInputElement } | null>(null);
 const draftName = ref(p.value.name);
 watch(() => ui.renaming, async id => { if (id === p.value.id) { draftName.value = p.value.auto ? p.value.custom_name ?? '' : p.value.name; await nextTick(); nameInput.value?.$el.focus(); nameInput.value?.$el.select(); } }, { immediate: true });
-function commitName(keep: boolean) { if (ui.renaming !== p.value.id) return; ui.renaming = ''; if (keep) rename(p.value.id, draftName.value); }
+// A name another printer has is refused where it is typed: History and Recent bookings tell printers apart by name.
+const nameError = computed(() => (ui.renaming === p.value.id && nameTaken(m.cfg, p.value.id, draftName.value) ? t('printer.nameTaken', { name: draftName.value.trim() }) : ''));
+function commitName(keep: boolean) {
+  if (ui.renaming !== p.value.id || (keep && nameError.value)) return;
+  ui.renaming = ''; if (keep) rename(p.value.id, draftName.value);
+}
 
 const form = reactive({ type: 'bambu' as PrinterType, ip: '', serial: '', user: '', code: '', slice_fill: true });
 watch(() => ui.linkOpen, id => {
@@ -90,7 +95,17 @@ const codeHint = computed(() => (form.type === 'bambu' ? t('link.codePh') : form
 const keepsCode = computed(() => p.value.has_code && (p.value.type || 'bambu') === form.type);
 const linkHelp = computed(() => t(form.type === 'prusalink' ? 'link.helpPrusa' : form.type === 'octoprint' ? 'link.helpOcto' : 'link.help'));
 function toggleLink() { ui.linkOpen = ui.linkOpen === p.value.id ? '' : p.value.id; }
-function linkSave(remove: boolean) { saveLink(p.value.id, { ...form }, remove); ui.linkOpen = ''; }
+// The address is checked where it is typed: one the plugin can't use, or another printer's, is never saved.
+const tried = ref(false);
+const addrError = computed(() => {
+  const why = tried.value ? addressProblem(m.cfg, p.value.id, form.type, form.ip) : '';
+  return why === 'bad' ? t('link.badAddress') : why === 'taken' ? t('link.addressTaken') : '';
+});
+function linkSave(remove: boolean) {
+  tried.value = !remove;
+  if (addrError.value) return;
+  saveLink(p.value.id, { ...form }, remove); ui.linkOpen = ''; tried.value = false;
+}
 
 async function dropUnit(i: number) {
   const label = unitLabel(p.value, p.value.units[i], words.value);
@@ -99,7 +114,7 @@ async function dropUnit(i: number) {
   ui.picking = null; removeUnit(p.value.id, i);
 }
 async function dropPrinter() {
-  if (!await ask({ title: t('printer.remove'), text: t('confirm.removePrinter', { printer: p.value.name }), yes: t('printer.remove'), no: t('common.goBack'), danger: true })) return;
+  if (!await ask({ title: t('printer.remove'), text: t(p.value.auto ? 'confirm.removeAuto' : 'confirm.removePrinter', { printer: p.value.name }), yes: t('printer.remove'), no: t('common.goBack'), danger: true })) return;
   ui.picking = null; removePrinter(p.value.id);
 }
 // Edit layout: what the printer is made of, in one menu. Adding first, then each unit that can go, the printer itself last.
@@ -144,7 +159,8 @@ const toolOf = (u: ManualUnit) => { const n = u.kind === 'tool' ? p.value.units.
     <template #title>
       <InputText v-if="ui.renaming === p.id" ref="nameInput" v-model="draftName" size="small" maxlength="40" :aria-label="t('printer.nameLabel')"
                  :placeholder="p.auto ? p.preset_name : undefined" :title="p.auto && p.preset_name ? t('printer.nameFromPreset', { name: p.preset_name }) : undefined"
-                 @keydown.enter.prevent="commitName(true)" @keydown.escape.prevent="commitName(false)" @blur="commitName(true)" />
+                 @keydown.enter.prevent="commitName(true)" @keydown.escape.prevent="commitName(false)" @blur="commitName(!nameError)" :invalid="!!nameError" :aria-describedby="nameError ? `pp-name-err-${p.id}` : undefined" />
+      <span v-if="nameError" :id="`pp-name-err-${p.id}`" class="oui-formrow-error pp-name-err" role="alert" data-test="name-error">{{ nameError }}</span>
       <span v-else :id="`pp-${p.id}`" class="pp-name">{{ p.name }}</span>
     </template>
     <template #meta><OuiStatus v-if="status" :state="status.state" role="status" :title="status.text">{{ status.text }}</OuiStatus><span v-else class="pp-sub" role="status">{{ sub }}</span>
@@ -157,6 +173,8 @@ const toolOf = (u: ManualUnit) => { const n = u.kind === 'tool' ? p.value.units.
         <Button severity="secondary" text size="small" :label="t('printer.layout')" aria-haspopup="menu" data-act="layout" @click="e => layout?.open(e, layoutItems)"><template #icon><OuiIcon :icon="chevronDown" :size="14" /></template></Button>
         <OuiMenu ref="layout" />
       </template>
+      <Button v-else severity="secondary" text size="small" :aria-label="t('printer.remove')" :title="t('printer.remove')" data-act="remove-printer" @click="dropPrinter">
+        <template #icon><OuiIcon :icon="trash" :size="14" /></template></Button>
     </template>
 
     <div class="oui-stack">
@@ -164,7 +182,8 @@ const toolOf = (u: ManualUnit) => { const n = u.kind === 'tool' ? p.value.units.
         <div class="oui-field"><label :for="`type-${p.id}`">{{ t('link.type') }}</label>
           <Select v-model="form.type" :input-id="`type-${p.id}`" :options="types" option-label="label" option-value="value" data-test="link-type" /></div>
         <label class="oui-field"><span class="pp-lab">{{ form.type === 'bambu' ? t('link.ip') : t('link.address') }}</span>
-          <InputText v-model="form.ip" :placeholder="form.type === 'octoprint' ? '192.168.1.50:5000' : '192.168.1.50'" autocomplete="off" /></label>
+          <InputText v-model="form.ip" :placeholder="form.type === 'octoprint' ? '192.168.1.50:5000' : '192.168.1.50'" autocomplete="off" :invalid="!!addrError" data-test="link-ip" @input="tried = false" />
+          <span v-if="addrError" class="oui-formrow-error" role="alert" data-test="address-error">{{ addrError }}</span></label>
         <label v-if="form.type === 'bambu'" class="oui-field"><span class="pp-lab">{{ t('link.serialLabel') }}</span><InputText v-model="form.serial" :placeholder="t('link.serialPh')" autocomplete="off" /></label>
         <label v-if="form.type === 'prusalink'" class="oui-field"><span class="pp-lab">{{ t('link.user') }}</span><InputText v-model="form.user" placeholder="maker" maxlength="64" autocomplete="off" data-test="link-user" /></label>
         <div class="oui-field"><label :for="`code-${p.id}`">{{ codeLabel }}</label>
@@ -228,6 +247,7 @@ const toolOf = (u: ManualUnit) => { const n = u.kind === 'tool' ? p.value.units.
 </template>
 <style>
 .pp-name { overflow-wrap: anywhere; }
+.pp-name-err { font-size: var(--oui-text-sm); font-weight: 400; margin-inline-start: var(--oui-s2); }
 .pp-link { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--oui-s3); padding: var(--oui-s3); }
 .pp-lab { font-size: var(--oui-text-sm); font-weight: 600; color: var(--oui-muted); }
 .pp-full { grid-column: 1 / -1; }

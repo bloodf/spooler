@@ -1,7 +1,7 @@
 // Card input rules shared by the spool menu, checked against the limits the plugin enforces (MAX_GRAMS).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { emptyCount, gramsValid, levelTone, lowLevel, pickSpools, spoolFraction, spoolMatches, stackLead } from '../../src/logic/spools.ts';
+import { emptyCount, gramsValid, levelTone, lowLevel, pickSpools, spoolFraction, spoolMatches, spoolWord, stackLead, type Spool } from '../../src/logic/spools.ts';
 
 test('drawn spool fill: Spoolman weight, else printer percent, else unknown', () => {
   assert.equal(spoolFraction({ id: 1, remaining_weight: 250, initial_weight: 1000 }, 90), 0.25);
@@ -85,4 +85,12 @@ test('slot picker spools: archived and taken left out; colour, weights and low a
   assert.deepEqual([out[1].colours, out[1].initial, out[1].low], [['#ff0000', '#00ff00'], 750, true]);
   assert.deepEqual([out[2].name, out[2].colour, out[2].remaining, out[2].initial, out[2].low], [null, null, null, null, false]);
   assert.deepEqual(pickSpools(spools).map(s => s.id), [1, 2, 4, 5], 'nothing taken: every spool not archived');
+});
+
+test('spoolWord: maker and name, else maker, material and colour; empty when nothing names it (never #id)', () => {
+  const colour = (fam: string) => `<${fam}>`;
+  assert.equal(spoolWord({ id: 57, filament: { name: 'Galaxy Black', vendor: { name: 'Acme' } } } as Spool, colour), 'Acme Galaxy Black');
+  assert.match(spoolWord({ id: 57, filament: { material: 'PETG', color_hex: 'ff0000' } } as Spool, colour), /^PETG <\w+>$/);
+  assert.equal(spoolWord({ id: 57, filament: {} } as Spool, colour), '');
+  assert.equal(spoolWord(null, colour), '');
 });

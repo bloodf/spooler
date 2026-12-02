@@ -59,9 +59,10 @@ class ActionTest(Settings):
         call.assert_called_once_with("PATCH", "spool/3", {"location": None})
 
     def test_add_spool_of_the_filament(self):
-        result, call = self.act({"action": "add", "id": 3, "filament": 9}, answer={"id": 44})
+        answer = {"id": 44, "filament": {"id": 9, "name": "Galaxy Black", "vendor": {"name": "Acme"}}}
+        result, call = self.act({"action": "add", "id": 3, "filament": 9}, answer=answer)
         self.assertTrue(result["ok"])
-        self.assertIn("#44", result["text"])
+        self.assertEqual(result["text"], "Added a spool of Acme Galaxy Black.")
         call.assert_called_once_with("POST", "spool", {"filament_id": 9})
 
     def test_locations_lists_spoolmans_locations(self):
@@ -117,16 +118,16 @@ class ActionTest(Settings):
         call.assert_called_once_with("PATCH", "spool/7", {"remaining_weight": 0.0})
 
     def test_add_several_spools(self):
-        made = iter([{"id": 50}, {"id": 51}, {"id": 52}])
+        made = iter([{"id": n, "filament": {"id": 9, "material": "PETG"}} for n in (50, 51, 52)])
         with mock.patch.object(sp, "spoolman_call", side_effect=lambda *a: next(made)) as call:
             result = sp.spool_action({"action": "add", "id": 3, "filament": 9, "count": 3})
         self.assertTrue(result["ok"], result)
-        self.assertIn("#50, #51 and #52", result["text"])
+        self.assertEqual(result["text"], "Added 3 spools of PETG.")
         self.assertEqual(call.call_args_list, [mock.call("POST", "spool", {"filament_id": 9})] * 3)
 
     def test_add_stops_at_the_first_failure_and_says_what_was_added(self):
         error = sp.urllib.error.HTTPError("u", 500, "busy", {}, None)
-        answers = iter([{"id": 60}, error])
+        answers = iter([{"id": 60, "filament": {"id": 9, "material": "PETG"}}, error])
 
         def call(*a):
             answer = next(answers)
@@ -136,7 +137,8 @@ class ActionTest(Settings):
         with mock.patch.object(sp, "spoolman_call", side_effect=call) as spy:
             result = sp.spool_action({"action": "add", "id": 3, "filament": 9, "count": 4})
         self.assertFalse(result["ok"])
-        self.assertIn("#60", result["text"])
+        self.assertIn("Added 1 of 4 spools of PETG", result["text"])
+        self.assertNotIn("#", result["text"])
         self.assertIn("HTTP 500", result["text"])
         self.assertEqual(spy.call_count, 2)
 

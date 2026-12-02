@@ -4,7 +4,7 @@ import Button from 'primevue/button';
 import { OuiIcon, OuiLevel, OuiPanel, OuiSpool, OuiSwatch } from '@orca-plugins/ui-foundation/src/components';
 import { layers, mapPin, x } from '@orca-plugins/ui-foundation/src/icons';
 import SpoolChips from './SpoolChips.vue';
-import { m } from '../state/main';
+import { m, spoolName } from '../state/main';
 import { closeDetail, pickSpool } from '../state/menu';
 import { t, tn, locale } from '../core/i18n';
 import { emptyCount, formatWeight, leftLabel, levelTone, lowLevel, originalWeight, percentLeft, shown, spoolDirection, spoolPaint, totals, type Spool } from '../logic/spools';
@@ -22,7 +22,7 @@ const frac = (p: number | null) => (p === null ? null : p / 100);
 </script>
 
 <template>
-  <OuiPanel :title="f.name || t('spool.numbered', { id: spools[0]?.id })" :icon="layers" tone="magenta" :meta="count" data-test="stack-detail">
+  <OuiPanel :title="f.name || spoolName(spools[0])" :icon="layers" tone="magenta" :meta="count" data-test="stack-detail">
     <template #actions>
       <Button severity="secondary" text size="small" :aria-label="t('detail.close')" :title="t('detail.close')" data-test="detail-close" @click="closeDetail"><template #icon><OuiIcon :icon="x" :size="14" /></template></Button>
     </template>
@@ -36,10 +36,10 @@ const frac = (p: number | null) => (p === null ? null : p / 100);
     </div>
     <ul class="sk-list" :aria-label="count">
       <li v-for="s in spools" :key="s.id">
-        <button type="button" class="sk-spool" :data-pick="s.id" aria-controls="sp-detail" @click="pickSpool(s.id, true)">
+        <button type="button" class="sp-pick sk-spool" :data-pick="s.id" aria-controls="sp-detail" @click="pickSpool(s.id, true)">
           <OuiSpool v-bind="spoolPaint(s.filament || {})" :direction="spoolDirection(s.filament || {})" :fraction="frac(percentLeft(s))" :size="44" />
           <span class="sk-body">
-            <span class="oui-num"><strong>#{{ s.id }}</strong> · {{ left(typeof s.remaining_weight === 'number' ? s.remaining_weight : null, percentLeft(s)) }}<span class="oui-muted">{{ of(originalWeight(s)) }}</span></span>
+            <span class="oui-num"><strong>{{ left(typeof s.remaining_weight === 'number' ? s.remaining_weight : null, percentLeft(s)) }}</strong><span class="oui-muted">{{ of(originalWeight(s)) }}</span></span>
             <OuiLevel :fraction="frac(percentLeft(s))" :tone="levelTone(lowLevel(s.remaining_weight, m.low))" />
             <span v-if="s.location" class="sp-loc oui-meta"><OuiIcon :icon="mapPin" :size="13" /><span class="oui-truncate">{{ s.location }}</span></span>
             <SpoolChips :spool="s" band />
@@ -54,9 +54,6 @@ const frac = (p: number | null) => (p === null ? null : p / 100);
 .sk-head { display: flex; align-items: center; gap: var(--oui-s4); padding: var(--oui-s3); border-radius: var(--oui-radius); background: var(--oui-inset); }
 .sk-sum { display: grid; gap: var(--oui-s1); flex: 1; min-width: 0; font-size: var(--oui-text-lg); }
 .sk-list { display: grid; gap: var(--oui-s2); margin: var(--oui-s3) 0 0; padding: 0; list-style: none; }
-.orca-ui .sk-spool { display: flex; align-items: center; gap: var(--oui-s3); width: 100%; padding: var(--oui-s2) var(--oui-s3); border: 0; border-radius: var(--oui-radius-lg);
-  background: var(--oui-raised); box-shadow: inset 0 0 0 1px var(--oui-border); color: var(--oui-text); font: inherit; text-align: start; cursor: pointer; }
-.orca-ui .sk-spool:hover { box-shadow: inset 0 0 0 1px var(--oui-control-border); }
-.orca-ui .sk-spool:focus-visible { outline: 2px solid var(--oui-primary-mark); outline-offset: 1px; }
+.orca-ui .sk-spool { align-items: center; width: 100%; padding: var(--oui-s2) var(--oui-s3); }
 .sk-body { display: grid; gap: 4px; flex: 1; min-width: 0; }
 </style>

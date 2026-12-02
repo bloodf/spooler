@@ -268,13 +268,15 @@ class CreateTest(Settings):
     def test_a_tag_on_another_spool_stops_the_add(self):
         result, server = self.create({"filament_id": 9, "tag": BASIC, "spool": {}}, Spoolman(spools=[LINKED]))
         self.assertFalse(result["ok"])
-        self.assertIn("#3", result["text"])
+        self.assertIn("Bambu Lab PLA Basic White", result["text"])
+        self.assertNotIn("#", result["text"])
         self.assertEqual(server.writes, [])
 
     def test_an_archived_spool_with_the_tag_stops_the_add(self):
         result, server = self.create({"filament_id": 9, "tag": BASIC, "spool": {}}, Spoolman(spools=[{**LINKED, "archived": True}]))
         self.assertFalse(result["ok"])
-        self.assertIn("#3", result["text"])
+        self.assertIn("Bambu Lab PLA Basic White", result["text"])
+        self.assertNotIn("#", result["text"])
         self.assertIn("unarchive", result["text"])
         self.assertEqual(server.writes, [])
 

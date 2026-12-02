@@ -4,7 +4,7 @@ import { boot } from '../core/boot';
 import { t } from '../core/i18n';
 import { autoRefresh, cleanEvery, userBusy } from '../core/autorefresh';
 import { useToast } from '@orca-plugins/ui-foundation/src/components';
-import { computeDupes, type Spool } from '../logic/spools';
+import { computeDupes, spoolWord, type Spool } from '../logic/spools';
 import { computeInUse, liveSig, type LivePrinter, type ManualPrinter, type SlicePick, type Words } from '../logic/printers';
 import type { RfidOffer } from '../logic/rfid';
 
@@ -45,6 +45,7 @@ export const m = reactive({
   slicePicks: [] as SlicePick[],
   sliceMap: {} as Record<string, string>,
   printerPresets: [] as string[],
+  removedPrinters: [] as { ip: string; name: string }[],   // found from the presets, removed by the user
   showPrinterTab: true,
   liveOn: false,
   live: { status: 'off', printers: [] as LivePrinter[], links: {} as Record<string, string> },
@@ -88,6 +89,16 @@ const toast = useToast();
 const waits = reactive(new Map<string, number>());
 const TONE = { error: 'error', unknown: 'warn', success: 'success', info: 'info', pending: 'info' } as const;
 function stopWait(key: string): void { clearTimeout(waits.get(key)); waits.delete(key); }
+/** A spool named in a sentence ("Spool {name} …"): spoolWord, else its bare number. Looked up in the list by id when only
+ *  the id is known. */
+export function spoolIn(s: Spool | number | string | null | undefined): string {
+  const spool = typeof s === 'object' ? s : m.spools.find(x => String(x.id) === String(s));
+  return spoolWord(spool, fam => t(`colour.${fam}` as any)) || String(spool?.id ?? s ?? '');
+}
+/** A spool named on its own (a title, a slot): spoolWord, else "Spool 12". */
+export function spoolName(s: Spool | null | undefined, id?: number | string): string {
+  return spoolWord(s, fam => t(`colour.${fam}` as any)) || t('spool.numbered', { id: s?.id ?? id ?? '' });
+}
 export function note(kind: NoteKind, text: string, key?: string): void {
   if (key) stopWait(key);
   if (kind === 'pending' && key) waits.set(key, window.setTimeout(() => { waits.delete(key); note('unknown', t('status.noAnswer', { action: text }), key); }, PENDING_TIMEOUT_MS));
@@ -198,6 +209,7 @@ function render(p: any): void {
   if (Array.isArray(p.slice_picks)) m.slicePicks = p.slice_picks;
   if (p.slice_map && typeof p.slice_map === 'object') m.sliceMap = p.slice_map;
   if (Array.isArray(p.printer_presets)) m.printerPresets = p.printer_presets;
+  if (Array.isArray(p.removed_printers)) m.removedPrinters = p.removed_printers;
   if (typeof p.show_printer_tab === 'boolean') m.showPrinterTab = p.show_printer_tab;
   m.liveOn = p.live_ok === true;
   if (p.usage) setUsage(p.usage, false);
@@ -247,7 +259,7 @@ function onMessage(d: any): void {
     case 'sent': settle('send', !!d.ok, d.text || ''); if (d.ok) listeners.actionOk.forEach(h => h()); break;  // the detail asks again what is left to send
     case 'live': {
       // Spooler changed the saved printers itself (a slice filled the toolheads): take them, or the next edit saves over it.
-      if (typeof d.printers_rev === 'number' && d.printers_rev !== m.printersRev) { m.printersRev = d.printers_rev; if (Array.isArray(d.printers)) m.cfg = d.printers; }
+      if (typeof d.printers_rev === 'number' && d.printers_rev !== m.printersRev) { m.printersRev = d.printers_rev; if (Array.isArray(d.printers)) m.cfg = d.printers; if (Array.isArray(d.removed_printers)) m.removedPrinters = d.removed_printers; }
       if (Array.isArray(d.slice_picks)) m.slicePicks = d.slice_picks;
       if (Array.isArray(d.printer_presets)) m.printerPresets = d.printer_presets;
       const key = liveSig(d.live);

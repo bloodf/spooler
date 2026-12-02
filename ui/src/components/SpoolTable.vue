@@ -6,7 +6,7 @@ import { OuiDisclosure, OuiIcon, OuiLevel, OuiSpool, OuiSwatch } from '@orca-plu
 import { chevronDown, chevronRight, edit, mapPin } from '@orca-plugins/ui-foundation/src/icons';
 import SpoolChips from './SpoolChips.vue';
 import { boot } from '../core/boot';
-import { m, dupes } from '../state/main';
+import { m, dupes, spoolIn, spoolName } from '../state/main';
 import { menu, pickSpool, pickStack, openEditor } from '../state/menu';
 import { t, tn, locale } from '../core/i18n';
 import { colorFamily, emptyCount, formatWeight, leftLabel, levelTone, lowLevel, noteText, originalWeight, percentLeft, shown, spoolDirection, spoolPaint, totals, type SortKey, type Spool, type Totals } from '../logic/spools';
@@ -25,7 +25,7 @@ const groupTo = (key: string, open: boolean) => { if (props.groups?.[key] && pro
 const ex = computed(() => shown(m.disp, 'exact_weight'));
 const first = (r: Row) => (r.kind === 'stack' ? r.items[0] : r.spool);
 const fil = (r: Row) => first(r).filament || {};
-const name = (r: Row) => fil(r).name || t('spool.numbered', { id: first(r).id });
+const name = (r: Row) => fil(r).name || spoolName(first(r));
 const sum = (r: Row): Totals => (r.kind === 'stack' ? totals(r.items)
   : { percent: percentLeft(r.spool), remaining: typeof r.spool.remaining_weight === 'number' ? r.spool.remaining_weight : null, original: originalWeight(r.spool) ?? null });
 const frac = (tt: Totals) => (tt.percent === null ? null : tt.percent / 100);
@@ -77,6 +77,10 @@ function box(el: unknown, i: number) {
   if (old) { seen?.unobserve(old); sizes?.unobserve(old); boxes.delete(i); }
   if (!(el instanceof HTMLElement)) return;
   boxes.set(i, el);
+  // The list scrolls inside its panel beside the detail (wide), else the page scrolls it: watch whichever scrolls.
+  const list = el.closest('.sp-scroll');
+  const root = list && /(auto|scroll)/.test(getComputedStyle(list).overflowY) ? list : null;
+  if (seen && seen.root !== root) { seen.disconnect(); seen = undefined; }
   if (typeof IntersectionObserver !== 'undefined' && !seen) {
     seen = new IntersectionObserver(entries => {
       const next = new Set(near.value);
@@ -84,7 +88,8 @@ function box(el: unknown, i: number) {
       for (const e of entries) { const k = Number((e.target as HTMLElement).dataset.part);
         if (e.isIntersecting) next.add(k); else if (e.boundingClientRect.height > 0) next.delete(k); }
       near.value = next;
-    }, { root: el.closest('.sp-scroll'), rootMargin: '600px 0px' });
+    }, { root, rootMargin: '600px 0px' });
+    for (const other of boxes.values()) seen.observe(other);
   }
   if (typeof ResizeObserver !== 'undefined' && !sizes) {
     sizes = new ResizeObserver(entries => {
@@ -142,7 +147,7 @@ async function partKeys(e: KeyboardEvent, i: number) {
         <template #title><span class="sv-gname">{{ groups[r.group!].label }}</span> <span class="oui-meta">{{ tn('group.count', groups[r.group!].count) }}</span></template>
         <template #meta><span class="sv-gbar"><span class="oui-meta oui-num">{{ left(groups[r.group!].totals) }} {{ leftOf(groups[r.group!].totals) }}</span><OuiLevel :fraction="frac(groups[r.group!].totals)" /></span></template>
       </OuiDisclosure>
-      <button v-if="!r.hidden" type="button" class="sc-card" :class="[rowClass(r), { 'sc-sel': isSel(r) }]" v-bind="rowAttrs(r)"
+      <button v-if="!r.hidden" type="button" class="sp-pick sc-card" :class="[rowClass(r), { 'sc-sel': isSel(r) }]" v-bind="rowAttrs(r)"
  :aria-current="isSel(r) || undefined" @click="onRow(r)">
         <OuiSpool v-bind="spoolPaint(fil(r))" :direction="spoolDirection(fil(r))" :fraction="frac(sum(r))" :size="r.kind === 'spool' && r.child ? 48 : 64" />
         <span class="sc-body">
@@ -180,7 +185,7 @@ async function partKeys(e: KeyboardEvent, i: number) {
             <p class="sp-name" :title="name(r)"><span class="oui-truncate oui-strong">{{ name(r) }}</span>
               <button v-if="r.kind === 'stack'" type="button" class="oui-chip oui-num st-head" :aria-expanded="r.open" :aria-label="t('stack.toggle', { n: r.items.length, name: name(r) })" @click.stop="emit('stack', r.key)">
                 <span class="st-count">×{{ r.items.length }}</span><OuiIcon :icon="r.open ? chevronDown : chevronRight" :size="12" /></button>
-              <button v-else-if="m.source === 'spoolman'" type="button" class="sp-edit" :aria-label="t('editor.editTitle', { id: r.spool.id })" :title="t('editor.editTitle', { id: r.spool.id })"
+              <button v-else-if="m.source === 'spoolman'" type="button" class="sp-edit" :aria-label="t('editor.editTitle', { name: spoolIn(r.spool) })" :title="t('editor.editTitle', { name: spoolIn(r.spool) })"
                       :data-edit="r.spool.id" @click.stop="openEditor(r.spool.id)"><OuiIcon :icon="edit" :size="13" /></button></p>
             <p v-if="meta(r) || note(r)" class="oui-meta oui-truncate"><span class="sc-subtext">{{ meta(r) }}</span><span v-if="note(r)" class="sc-note" :title="note(r)">{{ meta(r) ? ' · ' : '' }}{{ note(r) }}</span></p>
             <span v-if="r.kind === 'spool'" class="sp-narrow"><span v-if="fil(r).material && shown(m.disp, 'material')" class="oui-chip">{{ fil(r).material }}</span><SpoolChips :spool="r.spool" /></span>
@@ -228,10 +233,12 @@ async function partKeys(e: KeyboardEvent, i: number) {
    and names wrap rather than cut. The open one has the teal frame. */
 .sc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(248px, 100%), 1fr)); gap: var(--oui-s2); padding: var(--oui-s3); }
 .orca-ui .sc-ghead { grid-column: 1 / -1; border-bottom: 1px solid var(--oui-border); }
-.orca-ui .sc-card { display: flex; gap: var(--oui-s3); align-items: flex-start; min-width: 0; padding: var(--oui-s3); border: 0; border-radius: var(--oui-radius-lg);
+/* A spool to pick, drawn as a card (the list's cards, a stack's spools): one look for both. */
+.orca-ui .sp-pick { display: flex; gap: var(--oui-s3); min-width: 0; border: 0; border-radius: var(--oui-radius-lg);
   background: var(--oui-raised); box-shadow: inset 0 0 0 1px var(--oui-border); color: var(--oui-text); font: inherit; text-align: start; cursor: pointer; }
-.orca-ui .sc-card:hover { box-shadow: inset 0 0 0 1px var(--oui-control-border); }
-.orca-ui .sc-card:focus-visible { outline: 2px solid var(--oui-primary-mark); outline-offset: 1px; }
+.orca-ui .sp-pick:hover { box-shadow: inset 0 0 0 1px var(--oui-control-border); }
+.orca-ui .sp-pick:focus-visible { outline: 2px solid var(--oui-primary-mark); outline-offset: 1px; }
+.orca-ui .sc-card { align-items: flex-start; padding: var(--oui-s3); }
 .orca-ui .sc-card.sc-sel { box-shadow: inset 0 0 0 2px var(--oui-primary-mark); }
 .sc-card.sp-child { margin-inline-start: var(--oui-s4); }
 .sc-card.sp-archived > * { opacity: .72; }
