@@ -5,6 +5,8 @@ Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); 
 
 ## [Unreleased]
 
+## [0.39.3] - 2026-12-02
+
 ### Changed
 - Shared Orca UI foundation 5.16.1. Recent bookings, Print history and the spool list's group headers use its shared open/close header, so all three look and work alike. The foundation's own Close, Details and Back labels now come in your language.
 
