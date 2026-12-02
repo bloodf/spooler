@@ -5,6 +5,8 @@ Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); 
 
 ## [Unreleased]
 
+## [0.39.4] - 2026-12-02
+
 ### Fixed
 - A printer found in your OrcaSlicer printer presets can now be removed from the Printer tab, and it stays removed after a restart or a preset change. Add printer offers it back.
 - Printer names and addresses are checked where you type them: a name or address another printer already has, or an address Spooler can't use, is refused with a message instead of being dropped.
