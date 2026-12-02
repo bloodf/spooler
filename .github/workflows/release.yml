@@ -12,6 +12,10 @@ on:
 
 permissions:
   contents: write
+  # Build provenance for the wheel (actions/attest).
+  id-token: write
+  attestations: write
+  artifact-metadata: write
 
 jobs:
   draft-release:
@@ -51,6 +55,12 @@ jobs:
 
       - name: Build the plugin wheel (spooler_any.whl)
         run: python scripts/build.py
+
+      # Users check a downloaded wheel with: gh attestation verify spooler_any.whl -R bloodf/spooler
+      - name: Attest the wheel's build provenance
+        uses: actions/attest@v4
+        with:
+          subject-path: dist/spooler_any.whl
 
       - name: Take the release notes from CHANGELOG.md
         run: |
