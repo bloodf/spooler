@@ -285,7 +285,7 @@ def usage_track(dev_id: str, state: dict, has_state: bool) -> list[tuple]:
             state["idle_seen"] = True
         elif gcode in ("PREPARE", "RUNNING") and (state.get("idle_seen") or pct <= 2 or fresh):
             new = state.get("idle_seen") or pct <= 2
-            plan = _netprinters._usage["plan"]["slots"] if new and _netprinters._usage["plan"] else None
+            plan = _netprinters.take_plan(dev_id) if new else None
             state["run"] = {"id": f"{dev_id}-{int(time.time())}", "plan": plan, "file": None, "job": ident,
                             "name": str(job.get("subtask_name") or job.get("gcode_file") or "Print")[:80],
                             "trays": _loaded(state), "pct": pct, "late": not new,
@@ -754,8 +754,11 @@ def u1_bound(location: object) -> bool:
     found = re.search(r"\st(\d+)\s*$", str(location or ""), re.I)
     if not found:
         return False
-    names = tuple(n for p in _filament_profiles._ui_snap.get("printers") or [] for n in _peers.location_names(p["target"]))
-    return _moonraker._bound_here(location, names, int(found.group(1))) > 0
+    # Every U1 name Spooler knows (its presets' and the ones U1 Control publishes) binds; a name another plugin
+    # publishes for its printer (Kobra Control's) never does, even when it ends in "U1".
+    u1 = tuple(n for _, n in _peers._peer["locations"].get(_peers.U1CONTROL) or [])
+    names = tuple(n for p in _filament_profiles._ui_snap.get("printers") or [] for n in _peers.location_names(p["target"])) + u1
+    return _moonraker._bound_here(location, names, int(found.group(1)), _peers.location_others("")) > 0
 
 
 # Modules used only when a function runs, imported last: they may import this one in turn.

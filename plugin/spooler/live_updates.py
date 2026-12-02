@@ -644,6 +644,8 @@ def _local_session(pid: str, link: dict, stop: threading.Event) -> None:
             asked: set[str] = set()
 
             def on_report(dev_id: str, doc: object):
+                if stop.is_set():
+                    return None  # the printer was removed (or its link restarted) while this report was on its way
                 _live["links"][pid] = "live"
                 live_apply(pid, link["name"], doc, link=pid)
                 if not serial and dev_id and dev_id not in asked:
@@ -702,6 +704,13 @@ def _local_sync() -> bool:
         return _local_sync_locked()
 
 
+def same_link(a: dict | None, b: dict | None) -> bool:
+    """Whether two link settings differ at most in the printer's name."""
+    def bare(link):
+        return {k: v for k, v in link.items() if k != "name"} if isinstance(link, dict) else None
+    return a is not None and bare(a) == bare(b)
+
+
 def _local_sync_locked() -> bool:
     codes = read_codes()
     wanted = {}
@@ -722,6 +731,12 @@ def _local_sync_locked() -> bool:
                                      "name": printer["name"]}
     for pid in list(_local):
         entry = _local[pid]
+        if same_link(wanted.get(pid), entry["link"]) and wanted[pid]["name"] != entry["link"]["name"]:
+            # Renamed only: keep the link (a restart would lose a running print's booking state), new name.
+            entry["link"]["name"] = wanted[pid]["name"]
+            with _live_lock:
+                if pid in _live["printers"]:
+                    _live["printers"][pid]["name"] = wanted[pid]["name"]
         if wanted.get(pid) != entry["link"]:
             entry["stop"].set()
             del _local[pid]
