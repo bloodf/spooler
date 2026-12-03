@@ -352,7 +352,8 @@ def _kx_socket(host: str, bundle: dict, files: tuple[Path, Path]):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.unlink(missing_ok=True)  # O_CREAT's mode only applies to a new file
             # Created private: the key is never readable by others, even before a chmod.
-            with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as fh:
+            # By path (an "open" by descriptor reaches OrcaSlicer's audit hook with no path to show).
+            with open(path, "w", encoding="utf-8", opener=lambda p, flags: os.open(p, flags, 0o600)) as fh:
                 fh.write(text if text.endswith("\n") else text + "\n")
         context.load_cert_chain(str(files[0]), str(files[1]))
     finally:
