@@ -44,6 +44,21 @@ class ActionTest(Settings):
         self.assertTrue(result["ok"], result)
         call.assert_called_once_with("PUT", "spool/7/use", {"use_weight": 12.5})
 
+    def test_grams_used_count_in_stats_and_the_spools_history(self):
+        # Orca Cloud report: Update weight > Grams used changed Spoolman but not Stats.
+        spool = {"id": 7, "remaining_weight": 800, "initial_weight": 1000, "price": 20,
+                 "filament": {"name": "Black", "material": "PLA+", "color_hex": "111111", "vendor": {"name": "Sunlu"}}}
+        with mock.patch.object(sp, "HISTORY_FILE", Path(self.tmp.name) / "history.json"), \
+                mock.patch.dict(sp._spool_cache, {"spools": [spool]}), \
+                mock.patch.object(sp, "plate_spools", return_value=[spool]):
+            result, _ = self.act({"action": "use", "id": 7, "grams": 126.3})
+            self.assertEqual(result["text"], "Used 126.3 g of spool Sunlu Black.")
+            stats = sp.stats_data("30")
+            self.assertEqual((stats["grams"], stats["prints"]), (126.3, 1))
+            self.assertEqual(stats["mats"], [{"name": "PLA+", "g": 126.3}])
+            self.assertEqual(stats["cost"], 2.53)
+            self.assertEqual(sp.spool_detail(7)["grams"], 126.3)
+
     def test_archive_and_unarchive(self):
         result, call = self.act({"action": "archive", "id": 3})
         self.assertTrue(result["ok"])
