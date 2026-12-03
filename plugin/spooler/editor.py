@@ -9,8 +9,10 @@ import datetime
 import json
 import math
 import re
+import time
 import urllib.error
 import urllib.parse
+import uuid
 
 from . import core as _core
 from . import filament_profiles as _filament_profiles
@@ -152,7 +154,8 @@ def _spool_write(action: str, sid: int, data: dict) -> dict:
             return no(_i18n.tr("Enter a weight between 0 and {max} g.", max=_i18n.fmt_num(MAX_GRAMS, group=True)))
         if action == "use":
             _rfid.spoolman_use(sid, grams)
-            return {"ok": True, "text": _i18n.tr("Used {grams} g of spool {spool}.", grams=_i18n.fmt_num(grams, 1, group=True), spool=_rfid.spool_word(sid))}
+            text = _i18n.tr("Used {grams} g of spool {spool}.", grams=_i18n.fmt_num(grams, 1, group=True), spool=_rfid.spool_word(sid))
+            return {"ok": True, "text": " ".join(filter(None, [text, _note_use(sid, grams)]))}
         _spoolman_sync.spoolman_call("PUT", f"spool/{sid}/measure", {"weight": round(grams, 1)})
         return {"ok": True, "text": _i18n.tr("Spool {spool} set from a scale weight of {grams} g.", spool=_rfid.spool_word(sid), grams=_i18n.fmt_num(grams, 1, group=True))}
     if action in ("archive", "unarchive"):
@@ -801,6 +804,18 @@ def usage_book(entry_id: str, chosen: list | None) -> str:
             entry["state"] = _book_state(entry, "booked", "pending")
             _netprinters.usage_save(data)
             return _hist_after(entry, by_id)
+
+
+def _note_use(sid: int, grams: float) -> str:
+    """Grams used typed on a spool count in Stats and the spool's history like a booked print with no file name.
+    Returns a notice when the history file can't be written ("" otherwise); Spoolman already has the use."""
+    origin = getattr(_spoolman_sync._op, "origin", None)
+    url = origin[0] if origin else _sources.clean_url(_core.get_settings().get("spoolman_url"))
+    spool = _moonraker._spool_by_id(sid, _core._spool_cache["spools"] or [])
+    entry = {"id": "use-" + uuid.uuid4().hex, "time": time.time(), "name": "", "printer": "", "result": "",
+             "rows": [{"spool": sid, "grams": round(grams, 1), "state": "booked"}], **({"origin": url} if url else {})}
+    with _netprinters._usage_lock:
+        return _hist_after(entry, {sid: spool} if spool else {})
 
 
 def _hist_after(entry: dict, by_id: dict) -> str:
