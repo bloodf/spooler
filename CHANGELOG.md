@@ -5,6 +5,8 @@ Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); 
 
 ## [Unreleased]
 
+## [0.39.6] - 2026-12-03
+
 ### Fixed
 - **Grams used counts in Stats.** Update weight > Grams used took the grams off the spool in Spoolman but left Stats and the spool's "Last prints" unchanged. It now counts there like a booked print (filament used, materials, cost, used per week, most used). Reported on Orca Cloud.
 
