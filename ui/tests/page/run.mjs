@@ -7,7 +7,7 @@ import { readFile, writeFile, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { launch, MOCK_HOST, HELPERS, preparePage } from './cdp.mjs';
+import { launch, workers as workerCount, MOCK_HOST, HELPERS, preparePage } from './cdp.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const PAGE = process.env.PAGE || resolve(here, '../../../plugin/spooler/app.html');
@@ -2418,8 +2418,7 @@ test('a page that never starts and reports nothing says so after the wait', `
 `, { unmounted: true, host: "window.__spoolerStartMs = 300; const append = Element.prototype.append; "
   + "Element.prototype.append = function (...nodes) { return append.apply(this, nodes.filter(n => !(n.tagName === 'SCRIPT' && n.type === 'module'))); };" });
 
-const workers = Number(process.env.WORKERS ?? 4);
-if (!Number.isSafeInteger(workers) || workers < 1) throw new Error('WORKERS must be a positive integer');
+const workers = workerCount();   // WORKERS, default 2, at most 4: pages of the one browser
 const filter = process.argv[2];
 const chosen = scenarios.filter(s => !filter || s.name.includes(filter));
 const page = await readFile(PAGE, 'utf8');
