@@ -5,6 +5,9 @@ Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); 
 
 ## [Unreleased]
 
+### Fixed
+- **No "open" permission prompt on activation.** OrcaSlicer 2.5.3 asked 'Plugin "Spooler" is requesting permission for the Python audit event "open"' with no file named, right after the declared permissions. Spooler wrote its settings, presence and preset files through a file descriptor, which the audit hook can't name; it now opens them by path in its own folder, which needs no prompt. Answering No to the old prompt stopped Spooler saving its settings. The printer key file and a printing job's download from a Snapmaker printer open by path too.
+
 ## [0.39.7] - 2026-12-03
 
 ### Changed

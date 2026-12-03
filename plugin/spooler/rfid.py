@@ -6,11 +6,12 @@
 """New RFID spools: Bambu tags no Spoolman spool carries yet, and sending to the printer."""
 
 import ftplib
+import io
 import math
 import re
 import socket
 import ssl
-import tempfile
+import threading
 import time
 import urllib.error
 import xml.etree.ElementTree as ET
@@ -374,7 +375,7 @@ def _find_job(ftp: _Ftps, job: dict) -> str | None:
     if not wanted:
         return None
     for folder in JOB_DIRS:
-        out = tempfile.SpooledTemporaryFile()
+        out = io.BytesIO()  # a folder listing, capped at 4 MB below
         try:
             ftp.pull(f"NLST {folder}", out, 4 * 1024 * 1024)
         except (ftplib.Error, OSError, ValueError):
@@ -517,16 +518,23 @@ def fetch_job(link: dict, job: dict) -> list[dict] | None:
                      ", ".join(job_names(job)) or "nothing", ", ".join(JOB_DIRS))
             return None
         _core.log.info("Found the job file at %s", path)
-        with tempfile.TemporaryFile() as out:
-            ftp.pull(f"RETR {path}", out, JOB_MAX)
-            out.seek(0)
-            with zipfile.ZipFile(out) as box:
-                info = box.getinfo("Metadata/slice_info.config")
-                if info.file_size > 4 * 1024 * 1024:
-                    return None
-                items = parse_slice(box.read(info), job.get("file") or "")
-                if items:
-                    add_waste(items, box, job.get("file") or "")
+        # A named file in Spooler's own folder, not tempfile.TemporaryFile(): that opens by descriptor, which
+        # OrcaSlicer's audit hook asks about with no path to show.
+        scratch = _core.DATA_DIR / f".job-{threading.get_ident()}.tmp"
+        scratch.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            with open(scratch, "w+b") as out:
+                ftp.pull(f"RETR {path}", out, JOB_MAX)
+                out.seek(0)
+                with zipfile.ZipFile(out) as box:
+                    info = box.getinfo("Metadata/slice_info.config")
+                    if info.file_size > 4 * 1024 * 1024:
+                        return None
+                    items = parse_slice(box.read(info), job.get("file") or "")
+                    if items:
+                        add_waste(items, box, job.get("file") or "")
+        finally:
+            scratch.unlink(missing_ok=True)
     finally:
         try:
             ftp.quit()

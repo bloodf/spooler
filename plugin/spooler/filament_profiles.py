@@ -1132,8 +1132,9 @@ def _write_json(path: Path, value: object, mode: int | None = None, indent: int 
     tmp = path.with_name(f".{path.name}.{threading.get_ident()}.tmp")
     try:
         # Created with its mode, not chmod-ed after the write: a token is never readable by others, even briefly.
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o666 if mode is None else mode)
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        # By path with an opener, never os.fdopen(fd): OrcaSlicer's audit hook shows an "open" by descriptor as a
+        # permission prompt with no target.
+        with open(tmp, "w", encoding="utf-8", opener=lambda p, flags: os.open(p, flags, 0o666 if mode is None else mode)) as handle:
             handle.write(json.dumps(value, indent=indent, ensure_ascii=False, **({} if indent else {"separators": (",", ":")})))
         if mode is not None:
             os.chmod(tmp, mode)  # a leftover temp file from a crash keeps its old mode through O_CREAT
