@@ -5,6 +5,11 @@ Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); 
 
 ## [Unreleased]
 
+## [0.39.7] - 2026-12-03
+
+### Changed
+- Vue 3.5.47 (no visible change).
+
 ## [0.39.6] - 2026-12-03
 
 ### Fixed
