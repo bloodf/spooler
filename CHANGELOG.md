@@ -5,6 +5,12 @@ Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); 
 
 ## [Unreleased]
 
+### Fixed
+- **Better parent presets for PET, PE and PC spools.** A PET or PET-CF spool no longer gets the PE preset, a PE spool no longer matches PETG, and a PC spool no longer matches PCTG. A PET-CF spool keeps a carbon-filled preset rather than plain PETG.
+
+### Changed
+- Shared Orca UI foundation 5.19.8.
+
 ## [0.39.13] - 2026-12-04
 
 ### Fixed

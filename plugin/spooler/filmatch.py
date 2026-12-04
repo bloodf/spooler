@@ -127,13 +127,33 @@ def _name_words(text):
     return {w for w in re.split(r"[^a-z0-9+]+", str(text or "").lower()) if w}
 
 
+_FILLER_RE = re.compile(r"(?<![A-Z])(CF|GF)(?![A-Z])")
+
+
+def fillers(text):
+    """The fibre fillers a material names ("PA6-CF" -> {"CF"}, "PETG GF" -> {"GF"}, "PLA" -> set())."""
+    return set(_FILLER_RE.findall(str(text or "").upper()))
+
+
 def type_score(candidate, material):
-    """How well a preset's filament_type fits a material: 6 same, 1 a variant, -1 another material."""
-    want = {material_key(material), material_key(MATERIAL_ALIASES.get(material_key(material), material))}
+    """How well a preset's filament_type fits a material: 6 same, 1 a variant (the same polymer, 'PLA-CF' for 'PLA', or
+    the same OrcaFilamentLibrary family, 'PET' for 'PETG'), -1 another material. A shared prefix is not enough: 'PE' is
+    not 'PETG', 'PC' not 'PCTG', 'PP' not 'PPA-CF', and plain 'PETG' is not 'PET-CF'. Nothing is the same as an empty
+    type."""
+    alias = MATERIAL_ALIASES.get(material_key(material), material)
+    want = {material_key(material), material_key(alias)} - {""}
     have = material_key(candidate)
+    if not have or not want:
+        return -1
     if have in want:
         return 6
-    return 1 if have and any(w.startswith(have) or have.startswith(w) for w in want if w) else -1
+
+    def kin(text):
+        return {k for k in (material_base(text), generic_family(text)) if k}
+    # A variant extends the name ('PLA' -> 'PLA-CF', 'PET' -> 'PETG') and is the same polymer or family. The name alone
+    # took 'PE' for 'PETG'; the family alone took plain 'PETG' for 'PET-CF' (its family is PETG) over PET-CF presets.
+    named = any(w.startswith(have) or have.startswith(w) for w in want)
+    return 1 if named and kin(candidate) & (kin(material) | kin(alias)) else -1
 
 
 # A reason is [code, value], for the page to word in its own language. Codes: "material" (the same material),
@@ -142,6 +162,7 @@ def type_score(candidate, material):
 # "other_printer" (made for another one), "nozzle" (a 0.4 nozzle preset).
 PARENT_MARGIN = 3     # points the best parent needs over the next one to count as a confident pick
 PRESET_MARGIN = 10    # the same for a toolhead's filament preset
+FILLER_MISSING = 50   # points off a preset without the toolhead's filler (CF, GF): more than vendor and printer give
 
 
 def parent_reasons(candidate, filament, target):
@@ -237,16 +258,21 @@ def _preset_scorer(head, tag, printer_hint):
     """score(name) -> (points, reasons), or (None, []) for a preset of another material, for one toolhead."""
     ftype = (tag.get("type") or head.get("type") or "").upper()
     family = material_base(ftype)
+    filled = fillers(ftype)
     vendor = (tag.get("vendor") or tag.get("manufacturer") or head.get("vendor") or "").lower()
-    sub = _words(tag.get("sub_type") or head.get("sub_type")) - {"basic"}
+    # The subtype words of the type itself ("PLA Matte") count as the filament's subtype.
+    sub = (_words(tag.get("sub_type") or head.get("sub_type")) | (_words(ftype) & SUB_TYPE_WORDS)) - {"basic"}
     on_printer = re.compile(r"@\s*(snapmaker\s*)?%s\b" % re.escape(printer_hint), re.I)
 
     def score(name):
         n, up = name.lower(), name.upper()
-        if not family or not re.search(r"\b%s" % re.escape(family), up):
+        # The whole polymer: "PLA" in "PLA-CF", "PLA+" and "PA" in "PA12", not "PE" in "PETG" or "PA" in "PASTEL".
+        if not family or not re.search(r"(?<![A-Z0-9])%s(?![A-Z])" % re.escape(family), up):
             return None, []
-        exact = re.search(r"(?<![A-Z0-9])%s(?![A-Z0-9+])" % re.escape(ftype), up.replace(" ", "-"))
+        exact = re.search(r"(?<![A-Z0-9])%s(?![A-Z0-9+])" % re.escape(ftype.replace(" ", "-")), up.replace(" ", "-"))
         s, reasons = (20, [["material", ftype]]) if exact else (5, [["variant", family]])
+        if filled - fillers(up):   # a filled filament (PA-CF) takes a plain preset (PA) only when nothing filled fits
+            s -= FILLER_MISSING
         if vendor and vendor in n:
             s += 30
             reasons.append(["vendor", tag.get("vendor") or tag.get("manufacturer") or head.get("vendor")])
