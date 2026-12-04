@@ -153,13 +153,17 @@ def type_score(candidate, material):
     # A variant extends the name ('PLA' -> 'PLA-CF', 'PET' -> 'PETG') and is the same polymer or family. The name alone
     # took 'PE' for 'PETG'; the family alone took plain 'PETG' for 'PET-CF' (its family is PETG) over PET-CF presets.
     named = any(w.startswith(have) or have.startswith(w) for w in want)
-    return 1 if named and kin(candidate) & (kin(material) | kin(alias)) else -1
+    # The same polymer with the same filler is a variant too, whatever the grade between ('PA-CF' for 'PA6-CF').
+    filled = bool(fillers(candidate)) and fillers(candidate) == fillers(material) \
+        and material_base(candidate) == material_base(material)
+    return 1 if (named or filled) and kin(candidate) & (kin(material) | kin(alias)) else -1
 
 
 # A reason is [code, value], for the page to word in its own language. Codes: "material" (the same material),
 # "variant" (a variant of it), "vendor" (the same vendor), "generic" (a Generic preset), "other_vendor", "word" (a
 # word of the preset's name the filament has too), "extra_word" (one it lacks), "printer" (made for this printer),
-# "other_printer" (made for another one), "nozzle" (a 0.4 nozzle preset).
+# "other_printer" (made for another one), "nozzle" (a 0.4 nozzle preset), "no_filler" (the filler, CF or GF, the filament
+# has and the preset lacks).
 PARENT_MARGIN = 3     # points the best parent needs over the next one to count as a confident pick
 PRESET_MARGIN = 10    # the same for a toolhead's filament preset
 FILLER_MISSING = 50   # points off a preset without the toolhead's filler (CF, GF): more than vendor and printer give
@@ -197,6 +201,11 @@ def parent_reasons(candidate, filament, target):
     if specific:
         score += 3
         reasons.append(["printer", ""])
+    # PA for a PA-CF spool, only when nothing filled fits. The preset's name counts: OrcaSlicer's own "Snapmaker PA-CF" and
+    # "Elegoo PLA-CF" have the plain polymer as their filament_type.
+    for filler in sorted(fillers(material) - fillers(candidate["type"]) - fillers(base)):
+        score -= FILLER_MISSING
+        reasons.append(["no_filler", filler])
     return score, reasons
 
 
