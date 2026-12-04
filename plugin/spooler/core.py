@@ -231,7 +231,7 @@ def get_settings() -> dict:
         if path in _denied_reads:
             continue
         try:
-            saved = json.loads(path.read_text(encoding="utf-8"))
+            saved = json.loads(path.read_text(encoding="utf-8-sig"))  # -sig: a Windows editor may add a BOM
         except PermissionError:
             # OrcaSlicer's sandbox refused it: not asked again on every refresh (each refusal is a log line and,
             # off the UI thread, may queue a permission prompt). Read again after a restart.
@@ -253,7 +253,7 @@ def get_settings() -> dict:
 def parse_low(value: object) -> float:
     try:
         grams = float(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):  # OverflowError: an int too large for a float
         return LOW_DEFAULT
     if not math.isfinite(grams) or grams < 0:  # "nan", "inf", "1e999" would crash int()
         return LOW_DEFAULT
@@ -383,10 +383,10 @@ def parse_drying(value: object) -> dict:
         if not name or isinstance(days, bool):
             continue
         try:
-            number = int(float(days))
+            number = int(min(max(float(days), 0), DRYING_MAX_DAYS))  # clamped first: int() of an infinity overflows
         except (TypeError, ValueError):
             number = 0
-        table[name] = min(max(number, 0), DRYING_MAX_DAYS)
+        table[name] = number
     return table
 
 

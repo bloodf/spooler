@@ -369,7 +369,9 @@ def moon_progress(status: dict) -> dict:
            "mc_percent": round(frac * 100) if frac is not None else 0}
     took = stats.get("print_duration")
     if state in ("RUNNING", "PAUSE") and frac and frac > 0.01 and isinstance(took, (int, float)) and took > 0:
-        out["mc_remaining_time"] = round(took * (1 - frac) / frac / 60)
+        left = took * (1 - frac) / frac / 60
+        if math.isfinite(left):  # an infinite or huge duration: no time left to show, not a failed poll
+            out["mc_remaining_time"] = round(left)
     return out
 
 

@@ -608,6 +608,12 @@ def _calib_mark(changes: dict) -> dict:
     return {key: new for key, (new, _old) in changes.items()}
 
 
+def _skipped(settings: dict) -> dict:
+    """{preset name: skipped values}; {} when the settings file holds anything else there."""
+    saved = settings.get("calibration_skipped")
+    return saved if isinstance(saved, dict) else {}
+
+
 def _post_asks() -> None:
     _plate_check.send_plate_message({"type": "calibration", "asks": calibration_asks()})
 
@@ -617,7 +623,7 @@ def offer_calibration(target: str, changes: dict) -> None:
     waiting as it is."""
     with _calib_lock:
         # Skipped values aren't asked about again until they change.
-        if (_core.get_settings().get("calibration_skipped") or {}).get(target) == _calib_mark(changes):
+        if _skipped(_core.get_settings()).get(target) == _calib_mark(changes):
             return
         asks = _asks()
         if asks.get(target) == changes:
@@ -665,7 +671,7 @@ def answer_calibration(data: dict, post) -> None:
             _save_asks(asks)
             if skip:
                 _core.update_settings(lambda now: {"calibration_skipped": {
-                    **(now.get("calibration_skipped") or {}), name: _calib_mark(changes)}})
+                    **_skipped(now), name: _calib_mark(changes)}})
     if changes is None or skip:
         post({"type": "calibration", "asks": calibration_asks()})
         return
@@ -677,9 +683,9 @@ def answer_calibration(data: dict, post) -> None:
                 asks = _asks()
                 if name not in asks:  # not written: still waiting, unless a newer set replaced it
                     _save_asks({**asks, name: changes})
-            elif name in (_core.get_settings().get("calibration_skipped") or {}):
+            elif name in _skipped(_core.get_settings()):
                 _core.update_settings(lambda now: {"calibration_skipped": {
-                    k: v for k, v in (now.get("calibration_skipped") or {}).items() if k != name}})
+                    k: v for k, v in _skipped(now).items() if k != name}})
         post(result)
         post({"type": "calibration", "asks": calibration_asks()})
 

@@ -6,6 +6,7 @@
 """New RFID spools: Bambu tags no Spoolman spool carries yet, and sending to the printer."""
 
 import ftplib
+import http.client
 import io
 import math
 import re
@@ -16,6 +17,7 @@ import time
 import urllib.error
 import xml.etree.ElementTree as ET
 import zipfile
+import zlib
 
 # --- New RFID spools -------------------------------------------------------------------------------
 # A Bambu RFID spool in an AMS slot or the external holder whose tag no Spoolman spool carries is
@@ -499,7 +501,7 @@ def add_waste(items: list[dict], box: zipfile.ZipFile, file: str) -> None:
     try:
         with box.open(name) as fh:
             waste = parse_waste(fh)
-    except (OSError, ValueError, zipfile.BadZipFile) as exc:
+    except (OSError, ValueError, EOFError, zipfile.BadZipFile, zlib.error) as exc:
         _core.log.info("Could not read waste from the job G-code: %s", exc)
         return
     for item in items:
@@ -559,7 +561,10 @@ def _try_fetch(dev_id: str, job: dict) -> list[dict] | None:
         if link.get("kind") == "moonraker":
             return _netprinters.moon_fetch_job(link, job)
         return fetch_job(link, job)
-    except (ftplib.Error, OSError, ValueError, KeyError, zipfile.BadZipFile, ET.ParseError) as exc:
+    # A job file damaged in transfer raises zlib.error or EOFError, not BadZipFile; a cut-off download
+    # IncompleteRead; a key changed mid-print NetAuthError.
+    except (ftplib.Error, OSError, ValueError, KeyError, EOFError, zipfile.BadZipFile, zlib.error, ET.ParseError,
+            http.client.HTTPException, _netprinters.NetAuthError) as exc:
         _core.log.warning("Could not read the job file from a printer: %s", exc)
         return None
 

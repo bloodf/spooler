@@ -173,8 +173,10 @@ def kx_decrypt_bundle(reply: dict, token: str) -> dict:
     if not isinstance(data, dict) or not data.get("info") or not data.get("token"):
         raise ValueError("The printer refused the LAN credentials request")
     plain = aes128_cbc_decrypt(token[16:32].encode("utf-8"), str(data["token"]).encode("utf-8"),
-                               base64.b64decode(data["info"]))
+                               base64.b64decode(str(data["info"])))
     bundle = json.loads(plain.decode("utf-8"))
+    if not isinstance(bundle, dict):
+        raise ValueError("The printer's credentials aren't an object")
     for key in ("deviceId", "username", "password", "devicecrt", "devicepk"):
         if not bundle.get(key):
             raise ValueError(f"The printer's credentials have no {key}")
@@ -292,7 +294,9 @@ def _kx_place(slots: list, size: int) -> list:
 def kx_merge_boxes(old: object, new: object) -> list:
     """The boxes after a report: one naming only some boxes updates those by id and keeps the rest, whatever
     its action (a partial getInfo too); only an empty list, the printer saying it has none, clears them."""
-    new = [b for b in new if isinstance(b, dict)] if isinstance(new, list) else []
+    if not isinstance(new, list):  # null or garbled: says nothing about the boxes
+        return old if isinstance(old, list) else []
+    new = [b for b in new if isinstance(b, dict)]
     if not new or not isinstance(old, list):
         return new
     keyed = {_kx_box_id(b): b for b in old if isinstance(b, dict)}
@@ -493,7 +497,7 @@ def _moon_run(pid: str, link: dict, stop: threading.Event) -> None:
     """Read a printer found from a preset's host address: Moonraker, Anycubic LAN mode or a Centauri Carbon."""
     fails = 0
     kind = None
-    checked = 0.0
+    checked = float("-inf")  # the first idle poll checks the booking rule: monotonic() may be under 60 s after boot
     while _live_updates._live_active() and not stop.is_set():
         busy = False
         try:

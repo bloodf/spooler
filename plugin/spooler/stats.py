@@ -85,7 +85,10 @@ def _hist_entry(e: object) -> dict | None:
     # The waste split is a pair of numbers or nothing: support without purge broke the tab too.
     rows = [r if all(isinstance(r.get(k), (int, float)) for k in ("ws", "wp"))
             else {k: v for k, v in r.items() if k not in ("ws", "wp")} for r in rows]
-    return {**e, "rows": rows}
+    # A time that isn't a plausible unix time (text, a bool, past what Windows' localtime takes) counts as unknown, 0.
+    t = e.get("time", 0)
+    ok = isinstance(t, (int, float)) and not isinstance(t, bool) and 0 <= t < 32e9
+    return {**e, "rows": rows, **({} if ok else {"time": 0})}
 
 
 def hist_here(hist: list[dict]) -> list[dict]:
@@ -353,7 +356,7 @@ def stats_data(period: object) -> dict:
                 ws["mcost"] += r["cost"] * (1 - r["ws"] - r["wp"])
                 c += r["cost"] * (r["ws"] + r["wp"])
         if g > 0:
-            worst.append({"name": e["name"], "g": round(g, 1), "cost": round(c, 2), "kind": "support" if sg >= pg else "purge"})
+            worst.append({"name": e.get("name") or "", "g": round(g, 1), "cost": round(c, 2), "kind": "support" if sg >= pg else "purge"})
     ws["cost"] = ws["scost"] + ws["pcost"]
     lost = [e for e in sel if e.get("result") in ("cancelled", "failed")]
     lost_costs = [r["cost"] for e in lost for r in e["rows"] if isinstance(r.get("cost"), (int, float))]
@@ -363,13 +366,14 @@ def stats_data(period: object) -> dict:
                  "mats": sorted(({"name": k, "g": round(v["g"], 1), "value": round(v["value"], 2)} for k, v in shelf["mats"].items()),
                                 key=lambda x: -x["g"])} if shelf["mats"] else None
     ws = {k: round(v, 2) if isinstance(v, float) else v for k, v in ws.items()}
-    return {"period": str(period), "since": hist[0]["time"] if hist else None, "code": code,
+    return {"period": str(period), "since": hist[0].get("time") if hist else None, "code": code,
             "sign": CUR_SIGNS.get(code, code + " "), "grams": round(total, 1), "prints": len(sel),
             "cost": round(sum(costs), 2) if costs else None, "low": nlow,
             "mats": sorted(({"name": k, "g": round(v, 1)} for k, v in mats.items()), key=lambda x: -x["g"]),
             "top": sorted(top.values(), key=lambda x: -x["g"])[:5], "weeks": weeks, "soon": out[:5],
             "waste": ws if ws["prints"] else None, "failed": failed, "shelf": shelf_out, "worst": sorted(worst, key=lambda x: -x["g"])[:3],
-            "history": [{"time": e["time"], "name": e["name"], "printer": e["printer"], "result": e["result"],
+            "history": [{"time": e.get("time"), "name": e.get("name") or "", "printer": e.get("printer") or "",
+                         "result": e.get("result") or "",
                          "pct": e.get("pct"), "rows": e["rows"], "cal": is_calibration(e.get("name"))} for e in reversed(sel)]}
 
 
