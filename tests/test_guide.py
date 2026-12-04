@@ -161,7 +161,28 @@ class Actions(GuideCase):
         w.mesh = sp._mesh.Mesh("spooler", "Spooler", sp.PLUGIN_VERSION, str(self.dir))
         w._companions("printers")
         rows = {r["id"]: r["state"] for r in self.windows[-1].posted[-1]["wizard"]["rows"]}
-        self.assertEqual(rows, {"u1control": "running", "kobracontrol": "missing"})
+        self.assertEqual(rows, {"u1control": "running", "kobracontrol": "absent"})
+
+    def test_the_printers_step_never_reads_orcaslicers_install_state(self):
+        """OrcaSlicer refuses plugins .install_state.json (and shows the plugin as blocked); the mesh of foundation
+        5.20 read it, so every companion showed as not installed. A companion not loaded is "absent" now."""
+        plugin = self.dir / "orca_plugins" / "kobracontrol"
+        plugin.mkdir(parents=True)
+        (plugin / ".install_state.json").write_text('{"plugin_name": "Kobra Control", "installed_version": "1.0", "enabled": true}')
+        opened = []
+        import sys
+        hook_on = [True]
+        sys.addaudithook(lambda event, args: opened.append(str(args[0])) if hook_on[0] and event == "open" and args else None)
+        self.addCleanup(hook_on.__setitem__, 0, False)
+        self.activate()
+        w = guide._guide["wizard"]
+        w.mesh = sp._mesh.Mesh("spooler", "Spooler", sp.PLUGIN_VERSION, str(self.dir))
+        w._companions("printers")
+        hook_on[0] = False
+        self.assertEqual([p for p in opened if ".install_state" in p], [])
+        self.assertEqual(w.mesh.installed(), {})
+        rows = {r["id"]: r["state"] for r in self.windows[-1].posted[-1]["wizard"]["rows"]}
+        self.assertEqual(rows["kobracontrol"], "absent")
 
 
 class OldGuideRemoved(unittest.TestCase):

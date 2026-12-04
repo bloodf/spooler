@@ -25,6 +25,16 @@ class FilmatchParityTest(unittest.TestCase):
                                              target, parents)) != want]
         self.assertEqual(changed, [])
 
+    def test_vendored_mesh_and_wizard_are_the_foundations(self):
+        """mesh.py and wizard.py are byte copies of the foundation's (5.21.3 or later: no .install_state.json reads)."""
+        for name in ("mesh.py", "wizard.py"):
+            with self.subTest(name):
+                shared = SHARED.parent / name
+                self.assertTrue(shared.exists(), "run npm ci in ui/")
+                self.assertEqual((PACKAGE / name).read_bytes(), shared.read_bytes().replace(b"\r\n", b"\n"),
+                                 f"plugin/spooler/{name} differs from ui-foundation's; run `npm run build` in ui/")
+        self.assertNotIn(b"install_state.json\")", (PACKAGE / "mesh.py").read_bytes())
+
     def test_committed_copy_is_the_foundations(self):
         self.assertTrue(SHARED.exists(), "run npm ci in ui/")
         self.assertEqual((PACKAGE / "filmatch.py").read_bytes(), SHARED.read_bytes().replace(b"\r\n", b"\n"),
