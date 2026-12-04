@@ -5,6 +5,15 @@ Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); 
 
 ## [Unreleased]
 
+### Fixed
+- **The log starts on a fresh install.** Before OrcaSlicer grants Spooler its folder it refuses every write, so the first session after installing ran without `spooler.log`. Spooler now starts the log once its permissions are declared.
+- **Load Filaments and Keep Slots with an AMS still starting.** A unit that reported no trays yet made the action fail; it now counts as empty.
+- **A wrong access code no longer leaves a connection open** to a Bambu printer while Spooler reads the print's job file.
+- **A Test pressed just as the previous one finishes always runs.** It could be lost, leaving Settings on "Testing…".
+- **Restocking an RFID spool finds its filament** when Spoolman stores the colour with a `#` or an alpha (`FF0000FF`).
+- **Elegoo CANVAS trays show** when the printer sends the tray number as text.
+- **Signing out of Bambu Cloud always answers.** If Windows wouldn't let Spooler remove the saved sign-in, Settings stayed on "Signing out…"; it now says so.
+
 ## [0.39.9] - 2026-12-04
 
 ### Fixed
