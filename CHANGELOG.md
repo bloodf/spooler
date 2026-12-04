@@ -5,6 +5,8 @@ Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); 
 
 ## [Unreleased]
 
+## [0.39.9] - 2026-12-04
+
 ### Fixed
 - **Printer tab actions in the native tab.** Removing or restoring an auto-found printer, answering a slice pick and saving the slice map did nothing in the Spooler tab; they worked only in the separate window.
 - **A failed connection test no longer blocks the next one.** If the test itself broke, Settings stayed on "Testing…" and every later Test waited until a restart.
