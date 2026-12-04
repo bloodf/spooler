@@ -66,7 +66,7 @@ class OpenTargets(unittest.TestCase):
         import io
         import zipfile
         rfid = _module("rfid")
-        core = _module("core")
+        core = sys.modules[rfid.__name__.rpartition(".")[0] + ".core"]   # the same package as rfid: the wheel test loads a second copy
         buf = io.BytesIO()
         with zipfile.ZipFile(buf, "w") as box:
             box.writestr("Metadata/slice_info.config", '<config><plate><metadata key="index" value="1"/>'
