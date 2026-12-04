@@ -39,3 +39,13 @@ test('tuning: a non-finite number clears; bases skip presets without a type unle
   assert.deepEqual(basesFor(parents, 'PLA Silk').map(p => p.name), ['Generic PLA']);
   assert.deepEqual(basesFor(parents, 'TPU').map(p => p.name), ['Generic', 'Generic PLA']);
 });
+
+test('match: an 8-digit RRGGBBAA or #-prefixed colour on either side matches the same 6-digit colour', () => {
+  const base = { name: 'PLA Basic Red', material: 'PLA', vendor: { name: 'Bambu Lab' } };
+  assert.equal(matchFilament([{ ...base, id: 4, color_hex: 'FF0000FF' }], OFFER), 4);
+  assert.equal(matchFilament([{ ...base, id: 5, color_hex: '#ff0000' }], OFFER), 5);
+  assert.equal(matchFilament([{ ...base, id: 6, color_hex: 'ff0000' }], { ...OFFER, colours: ['#FF0000FF'] }), 6);
+  assert.equal(matchFilament([{ ...base, id: 7, multi_color_hexes: '#FF0000FF,00FF00' }], { ...OFFER, colours: ['FF0000', '00ff00ff'] }), 7);
+  assert.equal(matchFilament([{ ...base, id: 8, color_hex: 'FF000080' }], OFFER), 8, 'alpha is not part of the colour');
+  assert.equal(matchFilament([{ ...base, id: 9, color_hex: 'FF0001' }], OFFER), null);
+});
