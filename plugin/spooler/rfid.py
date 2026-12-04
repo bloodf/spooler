@@ -573,13 +573,15 @@ def _try_fetch(dev_id: str, job: dict) -> list[dict] | None:
 
 
 def _store(change) -> None:
-    with _netprinters._usage_lock:
-        data = _netprinters.usage_load()
-        change(data)
-        try:
+    try:
+        with _netprinters._usage_lock:
+            data = _netprinters.usage_load()
+            change(data)
             _netprinters.usage_save(data)
-        except OSError:
-            _core.log.exception("Could not write %s", _netprinters.USAGE_FILE)
+    except _core.LockBusy as exc:   # another window is booking: never out of the live loop
+        _core.log.warning("Could not update %s: %s", _netprinters.USAGE_FILE.name, exc)
+    except OSError:
+        _core.log.exception("Could not write %s", _netprinters.USAGE_FILE)
 
 
 def _job_fetch(dev_id: str, run_id: str) -> None:
@@ -609,7 +611,7 @@ def _job_fetch(dev_id: str, run_id: str) -> None:
 def _missed(dev_id: str, info: dict) -> None:
     ident = info["job"]
     run_id = f"{dev_id}-" + re.sub(r"[^A-Za-z0-9]", "", "-".join(ident.values()))[:60]
-    with _netprinters._usage_lock:
+    with _netprinters._usage_lock.thread:   # a read: usage.json is replaced in one step
         if run_id in _netprinters.usage_load()["done"]:
             return
     items = _try_fetch(dev_id, ident)
@@ -626,7 +628,8 @@ def _missed(dev_id: str, info: dict) -> None:
 
 def _end(dev_id: str, run: dict) -> None:
     # Finish first: if Orca closes in between, the saved run is picked up and finished again.
-    usage_finish(run, dev_id)
+    if usage_finish(run, dev_id) is False:
+        return   # not saved (another window held usage.json): the run stays saved, to finish again later
 
     def drop(d):
         if (d["active"].get(dev_id) or {}).get("id") == run["id"]:
@@ -646,7 +649,8 @@ def usage_orphan(dev_id: str, name: str, record: bool) -> None:
     if not record and not (run.get("file") or run.get("plan")):
         _plate_check.push_notice("warning", _i18n.tr(ORPHAN_TEXT, name=name))
     # No dev_id: the printer is gone, so its job file is not fetched.
-    usage_finish({**_ended(run, name, "unknown", run["pct"], dev_id), "record": record})
+    if usage_finish({**_ended(run, name, "unknown", run["pct"], dev_id), "record": record}) is False:
+        return
 
     def drop(d):
         if (d["active"].get(dev_id) or {}).get("id") == run["id"]:
@@ -687,9 +691,10 @@ def _spool_label(spool: dict) -> str:
     return word if word != str(spool.get("id")) else _i18n.tr("Spool {id}", id=spool.get("id"))
 
 
-def usage_finish(run: dict, dev_id: str = "") -> None:
-    """Work out each slot's spool and grams, then ask or book. Each run is booked once."""
-    with _netprinters._usage_lock:
+def usage_finish(run: dict, dev_id: str = "") -> bool | None:
+    """Work out each slot's spool and grams, then ask or book. Each run is booked once. False when another
+    OrcaSlicer window held usage.json and nothing was saved: the caller keeps the run to finish again."""
+    with _netprinters._usage_lock.thread:   # a read: usage.json is replaced in one step
         if run["id"] in _netprinters.usage_load()["done"]:
             return
     items = run.get("file") or (_try_fetch(dev_id, run["job"]) if dev_id and run.get("job") else None)
@@ -719,47 +724,56 @@ def usage_finish(run: dict, dev_id: str = "") -> None:
              "pct": run["pct"], "time": time.time(), "rows": rows, "late": late, "src": src, "state": "pending",
              "origin": url}  # the Spoolman these spool ids belong to; it is only booked there
     if run.get("record"):
-        _record(run, entry, by_id)
-        return
-    with _netprinters._usage_lock:
-        data = _netprinters.usage_load()
-        if run["id"] in data["done"]:
-            return
-        data["done"] = [run["id"]] + data["done"][:USAGE_DONE - 1]
-        if rows:
-            data["prints"] = ([entry] + [e for e in data["prints"] if e.get("id") != entry["id"]])[:_netprinters.USAGE_PRINTS]
-        try:
+        return _record(run, entry, by_id)
+    try:
+        with _netprinters._usage_lock:
+            data = _netprinters.usage_load()
+            if run["id"] in data["done"]:
+                return
+            data["done"] = [run["id"]] + data["done"][:USAGE_DONE - 1]
+            if rows:
+                data["prints"] = ([entry] + [e for e in data["prints"] if e.get("id") != entry["id"]])[:_netprinters.USAGE_PRINTS]
             _netprinters.usage_save(data)
-        except OSError:
-            _core.log.exception("Could not write %s; the print is not booked", _netprinters.USAGE_FILE)
-            return
+    except _core.LockBusy as exc:
+        _core.log.warning("A print ended but %s; it is kept to finish later", exc)
+        return False
+    except OSError:
+        _core.log.exception("Could not write %s; the print is not booked", _netprinters.USAGE_FILE)
+        return
     if not rows:
         return
     _core.log.info("A print ended (%s, %d%%, grams from the %s): %d slots to book", run["result"], run["pct"],
              "job file" if src == "file" else "last slice", len(rows))
     ask_only = bool(run.get("ask")) or (bool(dev_id) and _link_kind(dev_id) in _printers.ASK_ONLY)
     if _netprinters.usage_mode() == "auto" and run["result"] == "finished" and not late and not ask_only:
-        notice = _editor.usage_book(entry["id"], None)
+        try:
+            notice = _editor.usage_book(entry["id"], None)
+        except _core.LockBusy as exc:   # saved above: it waits in Recent bookings for the user to book
+            _core.log.warning("Did not book %s automatically: %s", entry["id"], exc)
+            return
         if notice:
             _core.log.warning("Booking %s: %s", entry["id"], notice)
 
 
-def _record(run: dict, entry: dict, by_id: dict) -> None:
+def _record(run: dict, entry: dict, by_id: dict) -> bool | None:
     """Note a print that u1control, Kobra Control or Moonraker books in Spoolman in Spooler's history
     only, so the Stats tab shows it; nothing is sent to Spoolman. A print that ended unseen is skipped."""
     rows = [dict(r, state="booked") for r in entry["rows"] if r["spool"] is not None]
-    with _netprinters._usage_lock:
-        data = _netprinters.usage_load()
-        if run["id"] in data["done"]:
-            return
-        data["done"] = [run["id"]] + data["done"][:USAGE_DONE - 1]
-        try:
+    try:
+        with _netprinters._usage_lock:
+            data = _netprinters.usage_load()
+            if run["id"] in data["done"]:
+                return
+            data["done"] = [run["id"]] + data["done"][:USAGE_DONE - 1]
             _netprinters.usage_save(data)
             if rows and run["result"] != "unknown":
                 _stats.hist_note({**entry, "rows": rows}, by_id)
-        except OSError:
-            _core.log.exception("Could not note a print in Spooler's history")
-            return
+    except _core.LockBusy as exc:
+        _core.log.warning("A print ended but %s; it is kept to note later", exc)
+        return False
+    except OSError:
+        _core.log.exception("Could not note a print in Spooler's history")
+        return
     _core.log.info("A print ended (%s, %d%%), booked by another tool: %d slots noted in the history",
                    run["result"], run["pct"], len(rows))
 

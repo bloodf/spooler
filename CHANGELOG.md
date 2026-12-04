@@ -5,6 +5,10 @@ Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); 
 
 ## [Unreleased]
 
+### Fixed
+- **A print is no longer lost or left half-tracked while another OrcaSlicer window books.** When the other window held the booking file, saving a print's progress, ending a print, noting it in the history or Kobra Control's prints could stop the printer's live connection for that poll, and a print ending at that moment was dropped. Each now logs and tries again later; a print that ended stays saved until it can be finished, and an automatic booking waits in Recent bookings.
+- The "open this address yourself" message, and the log, no longer show a user name and password kept in the Spoolman address.
+
 ## [0.39.14] - 2026-12-04
 
 ### Fixed

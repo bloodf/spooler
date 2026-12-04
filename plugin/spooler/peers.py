@@ -393,21 +393,25 @@ def note_kobra_prints() -> None:
     spools = _core._spool_cache["spools"] if own and _core._spool_cache["url"] == own else None
     by_id = {sp.get("id"): sp for sp in spools or []}
     done = True
-    with _netprinters._usage_lock:
-        seen = {e.get("id") for e in _stats.hist_load()}
-        for entry in filter(None, map(kobra_entry, doc["prints"])):
-            if entry["id"] in seen:
-                continue
-            here = bool(own) and public_url(own).lower() == entry["origin"].lower()
-            if here and spools is None:
-                done = False   # labels and costs come from Spooler's spool list: try again once it is read
-                continue
-            try:
-                # Spooler's own address (it may carry a password Kobra Control left out) so the Stats tab shows it.
-                _stats.hist_note({**entry, "origin": own if here else entry["origin"]}, by_id if here else {})
-            except OSError:
-                _core.log.exception("Could not note a Kobra Control print in Spooler's history")
-                done = False
+    try:
+        with _netprinters._usage_lock:
+            seen = {e.get("id") for e in _stats.hist_load()}
+            for entry in filter(None, map(kobra_entry, doc["prints"])):
+                if entry["id"] in seen:
+                    continue
+                here = bool(own) and public_url(own).lower() == entry["origin"].lower()
+                if here and spools is None:
+                    done = False   # labels and costs come from Spooler's spool list: try again once it is read
+                    continue
+                try:
+                    # Spooler's own address (it may carry a password Kobra Control left out) so the Stats tab shows it.
+                    _stats.hist_note({**entry, "origin": own if here else entry["origin"]}, by_id if here else {})
+                except OSError:
+                    _core.log.exception("Could not note a Kobra Control print in Spooler's history")
+                    done = False
+    except _core.LockBusy as exc:   # another window is booking: the next heartbeat tries again
+        _core.log.warning("Kobra Control prints not noted yet: %s", exc)
+        done = False
     if done:
         _peer["prints"] = stamp
 
