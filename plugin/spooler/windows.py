@@ -318,12 +318,11 @@ class SpoolerWindow(orca.script.ScriptPluginCapabilityBase):
             })
             return
         if self._refreshing:
-            self._again = self._again or fast   # the read under way began before the write: read once more after it
+            self._again = True   # the read under way began before this request (a save, Refresh): read once more after it
             return
         snapshot = _moonraker.refresh_snapshot()
         _live_updates._local_sync()
         panel = self._panel
-        low_stock_grams = _core.parse_low(_core.get_settings().get("low_stock_grams"))
 
         snapshot = snapshot if _sources.source() == "spoolman" else None
 
@@ -342,7 +341,7 @@ class SpoolerWindow(orca.script.ScriptPluginCapabilityBase):
             finally:
                 self._refreshing = False
             if panel.is_open():
-                panel.post({"type": "spools", "low_stock_grams": low_stock_grams,
+                panel.post({"type": "spools", "low_stock_grams": _core.parse_low(_core.get_settings().get("low_stock_grams")),
                             "weight_display": _core.weight_mode(), "show_cart": _core.cart_on(), "display": _core.display_settings(),
                             "spool_columns": _core.spool_columns(), "spool_view": _core.spool_view(), "source": _sources.source(), **_printers.printer_state(),
                             "calibration": _spoolman_sync.calibration_asks(),
@@ -552,11 +551,10 @@ if _core._PAGES:
                 })
                 return
             if self._refreshing:
-                self._again = self._again or fast
+                self._again = True   # the read under way began before this request: read once more after it
                 return
             snapshot = _moonraker.refresh_snapshot()
             _live_updates._local_sync()
-            low_stock_grams = _core.parse_low(_core.get_settings().get("low_stock_grams"))
 
             snapshot = snapshot if _sources.source() == "spoolman" else None
 
@@ -574,7 +572,7 @@ if _core._PAGES:
                     result = _sources.unread(exc)
                 finally:
                     self._refreshing = False
-                self.post_message({"type": "spools", "low_stock_grams": low_stock_grams,
+                self.post_message({"type": "spools", "low_stock_grams": _core.parse_low(_core.get_settings().get("low_stock_grams")),
                                    "weight_display": _core.weight_mode(), "show_cart": _core.cart_on(), "display": _core.display_settings(),
                                    "spool_columns": _core.spool_columns(), "spool_view": _core.spool_view(), "source": _sources.source(), **_printers.printer_state(),
                             "calibration": _spoolman_sync.calibration_asks(),

@@ -5,6 +5,17 @@ Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); 
 
 ## [Unreleased]
 
+### Fixed
+- **Two OrcaSlicer windows can no longer both book the same print.** When the other window held the booking lock for more than 10 seconds (it holds it while Spoolman answers), Spooler went ahead without it. It now waits, then says another window is booking and changes nothing. Settings and access codes likewise aren't saved without the lock, and Stats and the print tracker never wait for it.
+- **No write before Spooler's permissions are declared.** The log used to be opened while the plugin loaded, before OrcaSlicer was told about Spooler's folder; it now starts right after.
+- A printer access code saved in one window is no longer dropped when the other window tidies the codes.
+- **Saving Settings during an automatic refresh** reads the spool list again, so the new low-stock limit shows at once.
+- **Reopening Settings keeps the refresh interval** saved earlier in the session; saving another setting no longer puts the old interval back.
+- A user name and password kept in the Spoolman address no longer appear in error messages or the source chip's tooltip.
+- An Anycubic printer's credentials are only requested from the printer itself, never from an address another device on the network hands back.
+- A Spoolman address behind a reverse proxy with a non-ASCII path now gets live updates.
+- A booking that rounds to 0 g (0.04 g) is no longer sent to Spoolman.
+
 ## [0.39.12] - 2026-12-04
 
 ### Fixed

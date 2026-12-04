@@ -193,7 +193,8 @@ def _ws_handshake(sock, url: str, who: str = "Spoolman") -> None:
     parts = urllib.parse.urlsplit(url)
     key = base64.b64encode(os.urandom(16)).decode("ascii")
     auth = "".join(f"{k}: {v}\r\n" for k, v in _core.split_auth(url)[1].items())
-    sock.sendall((f"GET {parts.path or '/'} HTTP/1.1\r\nHost: {parts.netloc.rpartition('@')[2].encode('idna').decode('ascii')}\r\n"
+    path = urllib.parse.quote(parts.path or "/", safe="/%:@!$&'()*+,;=~-._")   # a non-ASCII path, percent-encoded
+    sock.sendall((f"GET {path} HTTP/1.1\r\nHost: {parts.netloc.rpartition('@')[2].encode('idna').decode('ascii')}\r\n"
                   f"{auth}Upgrade: websocket\r\nConnection: Upgrade\r\n"
                   f"Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n"
                   f"User-Agent: {_core.PLUGIN_NAME}/{_core.PLUGIN_VERSION}\r\n\r\n").encode("ascii"))
@@ -534,8 +535,11 @@ def save_printer_code(pid: object, code: object) -> None:
     pid = str(pid or "")[:32]
     if pid not in {p["id"] for p in _printers.printers_cfg()}:
         return
-    with _codes_lock:   # another OrcaSlicer window may save a code at the same time
-        _save_code(pid, code)
+    try:
+        with _codes_lock:   # another OrcaSlicer window may save a code at the same time
+            _save_code(pid, code)
+    except _core.LockBusy:
+        _core.log.warning("Printer access code not saved: another OrcaSlicer window was saving codes")
 
 
 def _save_code(pid: str, code: object) -> None:
@@ -551,6 +555,14 @@ def _save_code(pid: str, code: object) -> None:
 
 
 def prune_codes() -> None:
+    try:
+        with _codes_lock:   # a code another window saves meanwhile must not be written back out
+            _prune_codes()
+    except _core.LockBusy:
+        _core.log.info("Printer codes not pruned: another OrcaSlicer window was saving codes")
+
+
+def _prune_codes() -> None:
     mine = {_code_key(p["id"]) for p in _printers.printers_cfg() if p.get("ip")}
     codes = read_codes()
     source = f"{_sources.source()}:"

@@ -105,7 +105,7 @@ def ping(spoolman_url: str) -> dict:
     except ValueError:
         # Not JSON, or not an object: a web page or another service at that address. Raising here
         # would leave the page's Test Connection waiting, and every later test ignored.
-        error = _i18n.tr("{url} answered, but not like Spoolman does", url=spoolman_url)
+        error = _i18n.tr("{url} answered, but not like Spoolman does", url=_core.split_auth(spoolman_url)[0])
         _core.log.warning("Connection test failed: %s", error)
         return {"ok": False, "error": error}
     except Exception as exc:

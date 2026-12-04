@@ -12,6 +12,7 @@ import os
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -180,21 +181,85 @@ class SharedLocks(Folder):
         with lock, lock:
             pass
 
-    def test_a_lock_held_too_long_is_given_up_not_waited_on_for_ever(self):
+    def test_a_lock_held_too_long_fails_and_never_enters_without_it(self):
+        """After LOCK_WAIT the lock used to be entered without the file lock, so both windows could read and
+        replace the same file (two windows booking one print). It must fail, and let go of the thread lock."""
         lock = core.SharedLock(self.dir / "x.json")
         other = hold(self.dir / ".x.json.lock")
+        entered = []
         try:
-            with mock.patch.object(core, "LOCK_WAIT", 0.2), self.assertLogs(core.log, "WARNING"):
-                with lock:
-                    pass
+            with mock.patch.object(core, "LOCK_WAIT", 0.2):
+                with self.assertRaises(core.LockBusy):
+                    with lock:
+                        entered.append(True)
+                self.assertFalse(lock.acquire(blocking=False))
         finally:
             free(other)
+        self.assertEqual(entered, [])
+        got = []
+        worker = threading.Thread(target=lambda: got.append(lock._rlock.acquire(timeout=1) and lock._rlock.release() is None))
+        worker.start()
+        worker.join(2)
+        self.assertEqual(got, [True], "the thread lock was left held after the failure")
+        with lock:   # free now: taken normally
+            self.assertIsNotNone(lock._fh)
 
-    def test_lock_file_that_cant_be_opened_does_not_stop_the_write(self):
+    def test_lock_file_that_cant_be_opened_fails_the_write(self):
         lock = core.SharedLock(self.dir / "missing" / "deeper" / "x.json")
         with mock.patch("builtins.open", side_effect=PermissionError(13, "denied")):
-            with lock:
-                pass
+            with self.assertRaises(core.LockBusy):
+                with lock:
+                    self.fail("entered without the file lock")
+            self.assertFalse(lock.acquire(blocking=False))
+        self.assertEqual(lock._depth, 0)
+
+    def test_settings_save_while_the_other_window_holds_it_reports_failure(self):
+        path = self.dir / "settings.json"
+        with mock.patch.object(core, "SETTINGS_FILE", path), mock.patch.object(core, "OLD_SETTINGS", self.dir / "old.json"), \
+                mock.patch.object(core, "DATA_DIR", self.dir), mock.patch.object(core, "LOCK_WAIT", 0.2):
+            other = hold(self.dir / ".settings.json.lock")
+            try:
+                self.assertFalse(core.update_settings({"a": 1}))
+            finally:
+                free(other)
+            self.assertNotIn("a", core.get_settings())
+            self.assertTrue(core.update_settings({"a": 1}))
+
+    def test_a_booking_never_sends_while_the_other_window_books(self):
+        """The other window holds the usage lock across its Spoolman requests: this one must not send too."""
+        url = "http://spoolman.invalid"
+        entry = {"id": "r1", "state": "pending", "origin": url, "rows": [
+            {"slot": 1, "spool": 7, "grams": 10.0, "state": "open", "error": ""}]}
+        with mock.patch.object(sp._netprinters, "USAGE_FILE", self.dir / "usage.json"), mock.patch.object(core, "DATA_DIR", self.dir), \
+                mock.patch.object(sp._stats, "HISTORY_FILE", self.dir / "history.json"), mock.patch.object(core, "LOCK_WAIT", 0.2), \
+                mock.patch.object(sp, "source", return_value="spoolman"), \
+                mock.patch.object(sp._spoolman_sync, "current_origin", return_value=(url, 1)), \
+                mock.patch.object(sp, "plate_spools", return_value=[]), mock.patch.object(sp, "spoolman_use") as use:
+            sp._store(lambda d: d["prints"].append(entry))
+            other = hold(self.dir / ".usage.json.lock")
+            try:
+                out = sp.usage_action({"type": "usage_book", "run": "r1", "rows": []})
+            finally:
+                free(other)
+            use.assert_not_called()
+            self.assertIn("Another OrcaSlicer window", out["notice"])
+            self.assertEqual(sp.usage_load()["prints"][0]["rows"][0]["state"], "open")
+
+    def test_reads_never_wait_for_the_other_window(self):
+        """Stats and the print tracker only read; usage.json and history.json are replaced in one step, so a read
+        needs no lock another window holds (the poll thread would otherwise wait, then fail)."""
+        with mock.patch.object(sp._netprinters, "USAGE_FILE", self.dir / "usage.json"), mock.patch.object(core, "DATA_DIR", self.dir), \
+                mock.patch.object(sp._stats, "HISTORY_FILE", self.dir / "history.json"), mock.patch.object(core, "LOCK_WAIT", 5):
+            other = hold(self.dir / ".usage.json.lock")
+            try:
+                started = time.monotonic()
+                sp.stats_data("30")
+                sp.spool_detail(1)
+                sp.usage_plan([{"n": 1, "grams": 2.0, "preset": "", "colour": "", "material": ""}])
+                sp.take_plan("p1")
+                self.assertLess(time.monotonic() - started, 2)
+            finally:
+                free(other)
 
 
 class DamagedFileKeepsData(Folder):

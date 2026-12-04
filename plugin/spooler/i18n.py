@@ -325,6 +325,13 @@ _TEXT_ROWS: dict[str, tuple[str, str, str, str, str]] = {
         "您的 Bambu 登录已过期",
         "Twoje logowanie do Bambu wygasło",
     ),
+    "Another OrcaSlicer window is booking right now. Try again in a moment.": (
+        "Outra janela do OrcaSlicer está registrando agora. Tente de novo em instantes.",
+        "Otra ventana de OrcaSlicer está registrando ahora. Vuelve a intentarlo en un momento.",
+        "Ein anderes OrcaSlicer-Fenster bucht gerade. Versuchen Sie es gleich noch einmal.",
+        "另一个 OrcaSlicer 窗口正在记录用量。请稍后再试。",
+        "Inne okno OrcaSlicera właśnie księguje. Spróbuj ponownie za chwilę.",
+    ),
     "Spooler couldn't remove your saved Bambu sign-in.": (
         "O Spooler não conseguiu remover seu login salvo da Bambu.",
         "Spooler no pudo eliminar tu sesión de Bambu guardada.",

@@ -577,7 +577,7 @@ def usage_plan(slots: list[dict], host: str = "", preset: str = "") -> None:
         return
     used = [{key: slot[key] for key in ("n", "grams", "preset", "colour", "material")}
             for slot in slots if slot["grams"] > 0]
-    with _usage_lock:
+    with _usage_lock.thread:   # memory only: no file, so not the other windows' lock
         _usage["plan"] = {"slots": used, "time": time.time(), "printer": slice_map().get(preset, "") if preset else "",
                           "host": _peers._hostname(host)} if used else None
     _live_updates._local_sync()
@@ -588,7 +588,7 @@ def take_plan(dev_id: str) -> list | None:
     slice still has it. Scoped to the printer it was sliced for (chosen for its preset, else at its print host)
     when that is one of the linked printers; a slice naming no linked printer, or a single linked printer, takes
     any print, as before."""
-    with _usage_lock:
+    with _usage_lock.thread:
         plan = _usage["plan"]
     if not plan:
         return None

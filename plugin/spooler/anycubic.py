@@ -193,6 +193,8 @@ def kx_credentials(base: str) -> dict:
     url = str(info["ctrlInfoUrl"])
     if urllib.parse.urlsplit(url).scheme not in ("http", "https"):
         raise ValueError("The printer's LAN credentials address isn't http")
+    if (urllib.parse.urlsplit(url).hostname or "").lower() != _host(base).lower():
+        raise ValueError("The printer's LAN credentials address isn't the printer")   # never sent anywhere else
     url += ("&" if "?" in url else "?") + urllib.parse.urlencode(params)
     return kx_decrypt_bundle(_kx_http(url, post=True), info["token"])
 

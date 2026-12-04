@@ -1640,6 +1640,19 @@ test('settings: one switch per Display option, drying table, save waits for a pa
   eq([s.view, s.display.diameter, s.drying['NYLON CF'], s.drying.HIPS, s.url, s.auto_keep_slots, s.save_calibration, s.spool_view],
     ['settings', true, 0, 9, 'http://spoolman:7912', true, 'auto', 'cards'], 'saved');
 `);
+test('settings: reopened, the refresh interval saved this session is what a save sends back', `
+  await until(() => byTest('settings-btn'));
+  await click(byTest('settings-btn'));
+  await post({type: 'show_view', view: 'settings', url: 'http://spoolman:7912', source: 'spoolman', low_stock: 100, display: DEFAULTS, drying: {}, progress: {}, stats: {}, refresh_s: 120});
+  await post({type: 'test_result', source: 'spoolman', ok: true, url: 'http://spoolman:7912', version: '0.22', view: 'settings'});
+  await click(q('#show-cart'));
+  await click(byTest('save'));
+  eq(lastOf('save').refresh_s, 120, 'the interval from show_view, not the one the page booted with');
+`, { settings: { refresh_s: 30, verified_url: 'http://spoolman:7912' } });
+test('the source chip never shows a user name or password kept in the Spoolman address', `
+  await spools(SPOOLS);
+  eq(byTest('source-chip').title, 'spoolman:7912', 'credentials dropped from the tooltip');
+`, { settings: { url: 'http://alice:s3cret@spoolman:7912/' } });
 test('settings: a saved address not checked yet this session says it is being checked, never an empty confirmation', `
   await until(() => byTest('settings-btn'));
   await click(byTest('settings-btn'));
