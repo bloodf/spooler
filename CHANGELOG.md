@@ -5,6 +5,8 @@ Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); 
 
 ## [Unreleased]
 
+## [0.39.16] - 2026-12-04
+
 ### Fixed
 - **A carbon- or glass-filled spool gets a filled parent preset.** A PLA-CF, PETG-CF or PA6-CF spool used to fall back to a plain preset of its brand (Polymaker PLA Pro, eSUN PLA-Basic, Generic PA); it now gets the filled one (Generic PLA-CF, PETG-CF, PA-CF).
 
