@@ -508,7 +508,7 @@ USAGE_FILE = _core.DATA_DIR / "usage.json"
 USAGE_MODES = ("ask", "auto", "off")
 USAGE_PRINTS = 5
 _usage: dict = {"plan": None}
-_usage_lock = threading.RLock()
+_usage_lock = _core.SharedLock(lambda: USAGE_FILE)   # also the history: every writer of either holds it
 
 
 def usage_mode() -> str:
@@ -518,11 +518,10 @@ def usage_mode() -> str:
 
 def usage_load() -> dict:
     try:
-        data = json.loads(USAGE_FILE.read_text(encoding="utf-8"))
+        data = _filament_profiles.read_json_kept(USAGE_FILE)
     except FileNotFoundError:
         data = {}
     except ValueError:
-        _filament_profiles._keep_unreadable(USAGE_FILE)
         data = {}
     except OSError:
         _core.log.exception("Could not read %s", USAGE_FILE)
@@ -552,7 +551,7 @@ UNKNOWN_TEXT = "Spooler can't tell whether Spoolman applied this. Check the spoo
 def usage_save(data: dict) -> None:
     """Write usage.json in one step (a crash leaves the old or the new file, never half of one).
     Raises OSError: a booking must not go on when its state can't be kept."""
-    _filament_profiles._write_json(USAGE_FILE, data)
+    _filament_profiles._write_json(USAGE_FILE, data, keep=True)
 
 
 _usage_seen: dict = {"prints": []}

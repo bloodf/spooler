@@ -377,7 +377,9 @@ def _kx_session(pid: str, link: dict, stop: threading.Event) -> None:
     model = str(bundle.get("modelId") or bundle.get("modeId"))
     device = str(bundle["deviceId"])
     # Not named after the key material: OrcaSlicer blocks plugin paths containing "cert".
-    files = (_core.DATA_DIR / f".kx-{_moonraker._slug(pid)}-1.pem", _core.DATA_DIR / f".kx-{_moonraker._slug(pid)}-2.pem")
+    # This window's own (pid): another OrcaSlicer window reading the same printer deletes its pair when done.
+    own = f"{_moonraker._slug(pid)}-{os.getpid()}"
+    files = (_core.DATA_DIR / f".kx-{own}-1.pem", _core.DATA_DIR / f".kx-{own}-2.pem")
     state = {"boxes": None, "external": None}
     command = f"{KX_TOPIC}/web/printer/{model}/{device}"
     capture, seen = _core.get_settings().get("kx_capture") is True, set()

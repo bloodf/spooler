@@ -308,12 +308,12 @@ class UsageTest(unittest.TestCase):
         self.ledger, self.saves, self.failing = [], 0, set()
         real = sp._write_json
 
-        def flaky(path, value):
+        def flaky(path, value, **kw):
             if path == sp.USAGE_FILE:
                 self.saves += 1
                 if self.saves in self.failing:
                     raise OSError("synthetic disk full")
-            return real(path, value)
+            return real(path, value, **kw)
 
         self.patches = [mock.patch.object(sp, "USAGE_FILE", root / "usage.json"),
                         mock.patch.object(sp, "HISTORY_FILE", root / "history.json"),

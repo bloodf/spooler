@@ -7,6 +7,7 @@
 
 import base64
 import json
+import os
 import pkgutil
 import re
 
@@ -89,7 +90,12 @@ def icon_path() -> str:
         png = base64.b64decode(TAB_ICON_PNG)
         if not TAB_ICON_FILE.exists() or TAB_ICON_FILE.read_bytes() != png:
             TAB_ICON_FILE.parent.mkdir(parents=True, exist_ok=True)
-            TAB_ICON_FILE.write_bytes(png)
+            tmp = _core.tmp_name(TAB_ICON_FILE)   # in one step: another window may be reading it
+            try:
+                tmp.write_bytes(png)
+                os.replace(tmp, TAB_ICON_FILE)
+            finally:
+                tmp.unlink(missing_ok=True)
     except OSError:
         _core.log.exception("Could not write the tab icon to %s", TAB_ICON_FILE)
         return ""

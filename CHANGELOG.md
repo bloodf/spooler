@@ -5,6 +5,13 @@ Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); 
 
 ## [Unreleased]
 
+### Fixed
+- **Two OrcaSlicer windows at once no longer lose each other's changes.** Settings, print bookings and history, and printer access codes are each read and written under a lock both windows honour; before, a save in one window could undo a save made a moment earlier in the other. Installing the Spoolman filament presets also waits for the other window, so one can't delete the presets the other just wrote.
+- **A save while the other window reads the file goes through** on Windows, where it could fail and be lost.
+- **A damaged settings, booking, history or access-code file no longer resets it.** Each keeps a last good copy (`<name>.bak`) that Spooler reads back instead of starting empty.
+- Two windows reading the same Anycubic printer no longer delete each other's connection key files, and temporary files are now unique to each window, not only to each thread.
+- `spooler.log` keeps logging on Windows while another window has it open; once full, both windows used to stop logging.
+
 ## [0.39.10] - 2026-12-04
 
 ### Fixed

@@ -502,6 +502,7 @@ def live_snapshot() -> dict:
 
 
 CODES_FILE = _core.DATA_DIR / "printer_codes.json"
+_codes_lock = _core.SharedLock(lambda: CODES_FILE)
 
 
 def _code_key(pid: str) -> str:
@@ -510,11 +511,10 @@ def _code_key(pid: str) -> str:
 
 def read_codes() -> dict:
     try:
-        data = json.loads(CODES_FILE.read_text(encoding="utf-8"))
+        data = _filament_profiles.read_json_kept(CODES_FILE, mode=0o600)
     except FileNotFoundError:
         return {}
     except ValueError:
-        _filament_profiles._keep_unreadable(CODES_FILE)
         return {}
     except OSError:
         _core.log.exception("Could not read %s", CODES_FILE)
@@ -524,7 +524,7 @@ def read_codes() -> dict:
 
 def write_codes(codes: dict) -> None:
     try:
-        _filament_profiles._write_json(CODES_FILE, codes, mode=0o600)
+        _filament_profiles._write_json(CODES_FILE, codes, mode=0o600, keep=True)
     except OSError:
         _core.log.exception("Could not write %s", CODES_FILE)
 
@@ -534,6 +534,11 @@ def save_printer_code(pid: object, code: object) -> None:
     pid = str(pid or "")[:32]
     if pid not in {p["id"] for p in _printers.printers_cfg()}:
         return
+    with _codes_lock:   # another OrcaSlicer window may save a code at the same time
+        _save_code(pid, code)
+
+
+def _save_code(pid: str, code: object) -> None:
     codes = read_codes()
     kind = next((p.get("type") for p in _printers.printers_cfg() if p["id"] == pid), "bambu")
     # A Bambu access code is 8 characters; a PrusaLink password or an OctoPrint API key is longer.
