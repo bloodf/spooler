@@ -10,9 +10,11 @@ export interface RfidPrefill { tag: string; filament: Raw; spool: Raw }
 
 export const BAMBU = 'Bambu Lab';
 const norm = (v: unknown) => String(v ?? '').trim().toLowerCase();
+/** A colour as RRGGBB: '#' and an RRGGBBAA alpha (Bambu trays report one) dropped. */
+const hex = (v: unknown) => norm(v).replace(/^#/, '').replace(/^([0-9a-f]{6})[0-9a-f]{2}$/, '$1');
 const cols = (f: Raw): string[] => {
-  const multi = String(f.multi_color_hexes || '').split(',').map(norm).filter(Boolean);
-  return multi.length > 1 ? multi : [norm(f.color_hex) || multi[0] || ''];
+  const multi = String(f.multi_color_hexes || '').split(',').map(hex).filter(Boolean);
+  return multi.length > 1 ? multi : [hex(f.color_hex) || multi[0] || ''];
 };
 
 /** Grams left: the printer's percentage of the spool's weight, to the gram. */
@@ -30,7 +32,7 @@ export function rfidPrefill(o: RfidOffer): RfidPrefill {
 /** The Spoolman filament this spool restocks: Bambu Lab, the same material and the same colours, and only when that is one filament,
  * or one of them is named like the tray. Bambu lines share colours (Basic and Matte black), so several unnamed fits pick none. */
 export function matchFilament(filaments: Raw[] | undefined, o: RfidOffer): number | null {
-  const want = o.colours.map(norm).join(',');
+  const want = o.colours.map(hex).join(',');
   const fits = (filaments ?? []).filter(f => typeof f.id === 'number' && norm(f.vendor?.name) === norm(BAMBU)
     && norm(f.material) === norm(o.type) && want !== '' && cols(f).join(',') === want);
   const named = fits.filter(f => norm(f.name).includes(norm(o.name)));

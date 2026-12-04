@@ -17,7 +17,9 @@ def printer_trays(base: str) -> list[dict]:
     """The printer's slots in slicer order, each with its matched profile."""
     report = _moonraker.moon_poll(base)[0]["print"]
     units = (report.get("ams") or {}).get("ams")
-    return [tray for unit in units for tray in unit["tray"]] if units else [report["vt_tray"]]
+    if units:   # a unit may report no tray list yet (an AMS still starting)
+        return [t for u in units if isinstance(u, dict) for t in (u.get("tray") or []) if isinstance(t, dict)]
+    return [report["vt_tray"]] if isinstance(report.get("vt_tray"), dict) else []
 
 
 def slot_plan(trays: list[dict], slots: int, names: set[str]) -> tuple[list, list]:
@@ -372,6 +374,7 @@ def request_permissions() -> None:
 class SpoolerPlugin(orca.base):
     def register_capabilities(self):
         request_permissions()
+        _core.setup_log()   # on a fresh install the import-time attempt was refused: no data folder, no permission yet
         if _core._PAGES:
             orca.register_capability(_windows.SpoolerPage)
         else:

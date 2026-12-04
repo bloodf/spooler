@@ -359,9 +359,13 @@ def _ftp_open(link: dict) -> _Ftps:
     context.check_hostname = False
     context.verify_mode = ssl.CERT_NONE
     ftp = _Ftps(context=context, timeout=15)
-    ftp.connect(link["ip"], FTP_PORT, 15)
-    ftp.login("bblp", link["code"])
-    ftp.prot_p()
+    try:
+        ftp.connect(link["ip"], FTP_PORT, 15)
+        ftp.login("bblp", link["code"])
+        ftp.prot_p()
+    except BaseException:
+        ftp.close()   # a wrong access code or a TLS failure: don't leave the socket to garbage collection
+        raise
     return ftp
 
 

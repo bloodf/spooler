@@ -14,6 +14,8 @@ import orca
 
 from . import core as _core
 
+_test_lock = threading.Lock()   # guards each bridge's _testing and _queued_test
+
 
 def _never_raises(handler):
     """A host window's message callback: what a handler raises is logged, as SpoolerPage.on_message does,
@@ -96,11 +98,12 @@ class SpoolerWindow(orca.script.ScriptPluginCapabilityBase):
         )
 
     def _check_connection(self, url, window, src=None):
-        if self._testing:
-            # A Test pressed while another check runs goes next, not nowhere: dropped, the page stayed on "Testing…".
-            self._queued_test = (url, window, src)
-            return
-        self._testing = True
+        with _test_lock:   # the check-and-queue and the worker's clear-and-take can't interleave
+            if self._testing:
+                # A Test pressed while another check runs goes next, not nowhere: dropped, the page stayed on "Testing…".
+                self._queued_test = (url, window, src)
+                return
+            self._testing = True
         src = _sources.parse_source(src or _sources.source())
 
         def worker():
@@ -111,14 +114,15 @@ class SpoolerWindow(orca.script.ScriptPluginCapabilityBase):
                 info = _sources.unread(exc)
             _sources.heard(_sources.BAMBU_KEY if src == "bambu" else url, info.get("ok"),
                   (info.get("account") or info.get("version")) if info.get("ok") else info.get("error"), sure=True)
-            self._testing = False
             if src == "bambu":
                 self._verified_bambu = bool(info.get("ok"))
             elif info.get("ok"):
                 self._verified_url = _sources.clean_url(url)
             if window.is_open():
                 window.post({"type": "test_result", "source": src, "url": url, **info, "requirements": _sources.requirements()})
-            queued, self._queued_test = self._queued_test, None
+            with _test_lock:
+                queued, self._queued_test = self._queued_test, None
+                self._testing = False
             if queued:
                 self._check_connection(*queued)
 
@@ -628,11 +632,12 @@ if _core._PAGES:
             self._check_connection(saved_url, self._settings_window)
 
         def _check_connection(self, url, window, src=None):
-            if self._testing:
-                # A Test pressed while another check runs goes next, not nowhere: dropped, the page stayed on "Testing…".
-                self._queued_test = (url, window, src)
-                return
-            self._testing = True
+            with _test_lock:   # the check-and-queue and the worker's clear-and-take can't interleave
+                if self._testing:
+                    # A Test pressed while another check runs goes next, not nowhere: dropped, the page stayed on "Testing…".
+                    self._queued_test = (url, window, src)
+                    return
+                self._testing = True
             src = _sources.parse_source(src or _sources.source())
 
             def worker():
@@ -643,14 +648,15 @@ if _core._PAGES:
                     info = _sources.unread(exc)
                 _sources.heard(_sources.BAMBU_KEY if src == "bambu" else url, info.get("ok"),
                       (info.get("account") or info.get("version")) if info.get("ok") else info.get("error"), sure=True)
-                self._testing = False
                 if src == "bambu":
                     self._verified_bambu = bool(info.get("ok"))
                 elif info.get("ok"):
                     self._verified_url = _sources.clean_url(url)
                 if window.is_open():
                     window.post({"type": "test_result", "source": src, "url": url, **info, "requirements": _sources.requirements()})
-                queued, self._queued_test = self._queued_test, None
+                with _test_lock:
+                    queued, self._queued_test = self._queued_test, None
+                    self._testing = False
                 if queued:
                     self._check_connection(*queued)
 

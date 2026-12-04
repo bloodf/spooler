@@ -334,6 +334,17 @@ class FtpsTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.pull([b"ab", b"cde"], 4)
 
+    def test_failed_login_or_prot_p_closes_the_socket(self):
+        """A wrong access code (login) or a TLS failure (prot_p) must close the connection, not leave the
+        socket open until garbage collection."""
+        for step in ("login", "prot_p"):
+            with self.subTest(step), mock.patch.object(sp._Ftps, "connect"), mock.patch.object(sp._Ftps, "login"), \
+                 mock.patch.object(sp._Ftps, "prot_p"), mock.patch.object(sp._Ftps, "close") as close, \
+                 mock.patch.object(sp._Ftps, step, side_effect=sp.ftplib.error_perm("530 Login incorrect")):
+                with self.assertRaises(sp.ftplib.error_perm):
+                    sp._ftp_open({"ip": "10.0.0.2", "code": "bad"})
+                close.assert_called_once()
+
     def test_open_logs_in(self):
         with mock.patch.object(sp._Ftps, "connect") as connect, mock.patch.object(sp._Ftps, "login") as login, \
              mock.patch.object(sp._Ftps, "prot_p") as prot:

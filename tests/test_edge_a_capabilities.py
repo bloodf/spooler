@@ -39,6 +39,15 @@ class Plans(unittest.TestCase):
             with mock.patch.object(sp, "moon_poll", return_value=({"print": report}, True)):
                 self.assertEqual(sp.printer_trays("h"), [{"v": 1}])
 
+    def test_printer_trays_odd_units(self):
+        """A unit with no tray list (an AMS still starting) or a non-dict entry must not raise KeyError:
+        Load Filaments reported that as a failure."""
+        report = {"print": {"ams": {"ams": [{"id": 0}, {"tray": None}, "x", {"tray": [{"a": 1}, "y"]}]}}}
+        with mock.patch.object(sp, "moon_poll", return_value=(report, True)):
+            self.assertEqual(sp.printer_trays("h"), [{"a": 1}])
+        with mock.patch.object(sp, "moon_poll", return_value=({"print": {}}, True)):
+            self.assertEqual(sp.printer_trays("h"), [])
+
     def test_slot_plan(self):
         names = {"A", P + "B"}
         plan, missing = sp.slot_plan(trays("A", P + "B", "C", None, "", "ü 中"), 10, names)
