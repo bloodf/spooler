@@ -5,6 +5,12 @@ Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); 
 
 ## [Unreleased]
 
+### Fixed
+- **Remembered filament matches survive two OrcaSlicer windows.** The shared filament matcher now locks `matches.json` and the Open Filament Database install, so one window no longer overwrites a match the other just saved.
+
+### Changed
+- Shared Orca UI foundation 5.19.5.
+
 ## [0.39.11] - 2026-12-04
 
 ### Fixed

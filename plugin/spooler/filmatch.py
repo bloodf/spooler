@@ -10,6 +10,7 @@ choice of a filament preset for a toolhead, each also as a ranked list with the 
 remembered matches (matches.json) the user confirmed, and proposals from the Open Filament Database (OFD).
 """
 
+import contextlib
 import hashlib
 import json
 import os
@@ -19,6 +20,12 @@ import time
 import unicodedata
 import urllib.error
 import urllib.request
+
+try:
+    import fcntl
+except ImportError:   # Windows
+    fcntl = None
+    import msvcrt
 
 # --- Colours -------------------------------------------------------------------------------------
 
@@ -298,6 +305,47 @@ def pick_filament_preset(names, head, tag=None, overrides=None, printer_hint="U1
     return ranked[0]["name"] if ranked else ""
 
 
+# --- Shared files ---------------------------------------------------------------------------------
+# Two OrcaSlicer windows are two processes, and Spooler's matches.json is read and written by three plugins: a temporary
+# file is named for its process and thread, and a read-modify-write holds a lock file next to its file.
+LOCK_WAIT = 10.0   # s a writer waits for the lock before giving up (TimeoutError, an OSError)
+
+
+def _tmp_name(path):
+    return os.path.join(os.path.dirname(path), ".%s.%d.%d.tmp" % (os.path.basename(path), os.getpid(), threading.get_ident()))
+
+
+@contextlib.contextmanager
+def _file_lock(path, wait=LOCK_WAIT):
+    """Hold the lock of path (the file ".<name>.lock" next to it, opened by path) against other threads and processes.
+    The system lets go of it when its process ends, so a crash leaves no lock behind."""
+    folder = os.path.dirname(path)
+    if folder:
+        os.makedirs(folder, exist_ok=True)
+    deadline = time.monotonic() + wait
+    with open(os.path.join(folder, ".%s.lock" % os.path.basename(path)), "a+b") as f:
+        while True:
+            try:
+                if fcntl:
+                    fcntl.flock(f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                else:
+                    f.seek(0)
+                    msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+                break
+            except OSError:
+                if time.monotonic() >= deadline:
+                    raise TimeoutError("%s is busy in another window" % os.path.basename(path))
+                time.sleep(0.02)
+        try:
+            yield
+        finally:
+            if fcntl:
+                fcntl.flock(f.fileno(), fcntl.LOCK_UN)
+            else:
+                f.seek(0)
+                msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+
+
 # --- Remembered matches (matches.json) -----------------------------------------------------------
 # The preset the user confirmed for a spool, tag or kind of filament, kept so the next match starts from it:
 #   {"version": 1, "entries": {"<key>": {"default": "<preset>", "printers": {"<printer>": "<preset>"},
@@ -376,7 +424,12 @@ def recall(stores, keys, printer=""):
 
 def remember(path, choices, printer="", now=None):
     """Store choices ({key: preset name}, "" forgets) for printer, or as the default when printer is "", in path
-    (read again first, written in one step). Returns the store as written."""
+    (read again first, under its lock, and written in one step). Returns the store as written."""
+    with _file_lock(path):
+        return _remember(path, choices, printer, now)
+
+
+def _remember(path, choices, printer, now):
     store = load_matches(path)
     entries = store["entries"]
     for key, name in choices.items():
@@ -393,10 +446,7 @@ def remember(path, choices, printer="", now=None):
             entries[key] = entry
         else:
             entries.pop(key, None)
-    folder = os.path.dirname(path)
-    if folder:
-        os.makedirs(folder, exist_ok=True)
-    tmp = os.path.join(folder, ".%s.%d.tmp" % (os.path.basename(path), threading.get_ident()))
+    tmp = _tmp_name(path)
     try:
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(store, f, indent=1, sort_keys=True, ensure_ascii=False)
@@ -485,7 +535,7 @@ def _ofd_get(url, headers=None):
 def _write_bytes(path, data):
     folder = os.path.dirname(path)
     os.makedirs(folder, exist_ok=True)
-    tmp = os.path.join(folder, ".%s.%d.tmp" % (os.path.basename(path), threading.get_ident()))
+    tmp = _tmp_name(path)
     try:
         with open(tmp, "wb") as f:
             f.write(data)
@@ -508,28 +558,42 @@ def ofd_index(folder, force=False, now=None, get=None, offline=False):
         profiles, meta = _ofd_read(folder)
         fetched = meta.get("fetched") if isinstance(meta.get("fetched"), (int, float)) else 0
         error = ""
-        if not offline and (force or not profiles or now - fetched >= OFD_TTL):
-            headers = {k: v for k, v in (("If-None-Match", meta.get("etag")), ("If-Modified-Since", meta.get("last_modified")))
-                       if profiles and isinstance(v, str) and v}
+        # A fetch time ahead of now (a clock that ran fast) counts as old, not as fresh until that time.
+        old = not 0 <= now - fetched < OFD_TTL
+        if not offline and (force or not profiles or old):
             try:
-                status, body, answer = get(OFD_BASE + OFD_INDEX, headers)
-                if status == 304:
-                    meta = {**meta, "fetched": now}
-                else:
-                    doc = json.loads(body.decode("utf-8"))
-                    fresh = ofd_profiles(doc)
-                    if not fresh:
-                        raise ValueError("the index has no presets this version can read")
-                    _write_bytes(os.path.join(folder, OFD_INDEX), body)
-                    meta = {"fetched": now, "version": str(doc.get("version") or ""), "etag": answer.get("ETag") or answer.get("etag") or "",
-                            "last_modified": answer.get("Last-Modified") or answer.get("last-modified") or "", "count": len(fresh)}
-                _write_bytes(os.path.join(folder, OFD_META), json.dumps(meta).encode("utf-8"))
-                profiles, meta = _ofd_read(folder)
-                fetched = meta.get("fetched") or now
+                with _file_lock(os.path.join(folder, OFD_INDEX), wait=3 * OFD_TIMEOUT):
+                    profiles, meta, fetched = _ofd_fetch(folder, force, now, get)
+                old = False
             except Exception as e:   # offline, refused, or not an index: the kept one stays in use
                 error = str(e) or e.__class__.__name__
         return {"profiles": profiles, "version": str(meta.get("version") or ""), "fetched": fetched,
-                "stale": bool(profiles) and now - fetched >= OFD_TTL, "error": error}
+                "stale": bool(profiles) and old, "error": error}
+
+
+def _ofd_fetch(folder, force, now, get):
+    """ofd_index's fetch, under the index's lock: (profiles, meta, fetched). Another window may have fetched the index
+    while this one waited for the lock: it is read again first, and kept unless forced."""
+    profiles, meta = _ofd_read(folder)
+    fetched = meta.get("fetched") if isinstance(meta.get("fetched"), (int, float)) else 0
+    if not force and profiles and 0 <= now - fetched < OFD_TTL:
+        return profiles, meta, fetched
+    headers = {k: v for k, v in (("If-None-Match", meta.get("etag")), ("If-Modified-Since", meta.get("last_modified")))
+               if profiles and isinstance(v, str) and v}
+    status, body, answer = get(OFD_BASE + OFD_INDEX, headers)
+    if status == 304:
+        meta = {**meta, "fetched": now}
+    else:
+        doc = json.loads(body.decode("utf-8"))
+        fresh = ofd_profiles(doc)
+        if not fresh:
+            raise ValueError("the index has no presets this version can read")
+        _write_bytes(os.path.join(folder, OFD_INDEX), body)
+        meta = {"fetched": now, "version": str(doc.get("version") or ""), "etag": answer.get("ETag") or answer.get("etag") or "",
+                "last_modified": answer.get("Last-Modified") or answer.get("last-modified") or "", "count": len(fresh)}
+    _write_bytes(os.path.join(folder, OFD_META), json.dumps(meta).encode("utf-8"))
+    profiles, meta = _ofd_read(folder)
+    return profiles, meta, meta.get("fetched") or now
 
 
 def rank_ofd(profiles, vendor="", material="", name="", limit=5):
@@ -702,7 +766,10 @@ def user_folders(root, preset_files=()):
     every one there but "default", then "default"."""
     user = os.path.join(root, "user")
     for path in preset_files:
-        rel = os.path.relpath(os.path.abspath(path), user) if path else ".."
+        try:
+            rel = os.path.relpath(os.path.abspath(path), user) if path else ".."
+        except ValueError:   # Windows: a path on another drive than root
+            continue
         parts = os.path.normpath(rel).split(os.sep)
         if not rel.startswith("..") and len(parts) > 1:
             return [parts[0]]
@@ -718,36 +785,47 @@ def install_bundle(root, folders, bundle_id, bundle_name, version, presets, relo
     <bundle_id>/filament/), next to the presets it already holds, and reload it (reload(bundle_id); OrcaSlicer raises
     RuntimeError "... does not exist" for a folder that isn't the signed-in account's, and the next one is tried). Each
     file replaced is kept first and put back, with the bundle's metadata, when OrcaSlicer refuses the bundle or a write
-    fails. Returns the folder that took it; raises the last error when none did."""
+    fails. Returns the folder that took it; raises the last error when none did.
+    Another window installing into the same bundle waits (the lock root/user/<folder>/.<bundle_id>.install.lock,
+    outside _local, which OrcaSlicer reads as bundles): a rollback can't remove a preset the other one just wrote."""
     last = None
     for folder in folders:
-        target = os.path.join(root, "user", folder, "_local", bundle_id)
-        files = {os.path.join(target, "filament", name): json.dumps(preset, indent=2, ensure_ascii=False).encode("utf-8")
-                 for name, preset in presets.items()}
-        files[os.path.join(target, "bundle_metadata.json")] = json.dumps(
-            {"id": bundle_id, "name": bundle_name, "version": version}).encode("utf-8")
-        saved = {}
-        for path in files:
-            try:
-                with open(path, "rb") as f:
-                    saved[path] = f.read()
-            except OSError:
-                saved[path] = None
         try:
-            for path, data in files.items():
-                _write_bytes(path, data)
-            reload(bundle_id)
-            return folder
-        except Exception as e:
-            for path, data in saved.items():
-                try:
-                    if data is None:
-                        os.remove(path)
-                    else:
-                        _write_bytes(path, data)
-                except OSError:
-                    pass
-            if not isinstance(e, RuntimeError) or "does not exist" not in str(e):
+            with _file_lock(os.path.join(root, "user", folder, bundle_id + ".install")):
+                return _install_into(root, folder, bundle_id, bundle_name, version, presets, reload)
+        except RuntimeError as e:
+            if "does not exist" not in str(e):
                 raise
             last = e
     raise last or RuntimeError("no OrcaSlicer user folder took the presets")
+
+
+def _install_into(root, folder, bundle_id, bundle_name, version, presets, reload):
+    """install_bundle in one folder, under its lock: the folder, or the error after putting every file back."""
+    target = os.path.join(root, "user", folder, "_local", bundle_id)
+    files = {os.path.join(target, "filament", name): json.dumps(preset, indent=2, ensure_ascii=False).encode("utf-8")
+             for name, preset in presets.items()}
+    files[os.path.join(target, "bundle_metadata.json")] = json.dumps(
+        {"id": bundle_id, "name": bundle_name, "version": version}).encode("utf-8")
+    saved = {}
+    for path in files:
+        try:
+            with open(path, "rb") as f:
+                saved[path] = f.read()
+        except OSError:
+            saved[path] = None
+    try:
+        for path, data in files.items():
+            _write_bytes(path, data)
+        reload(bundle_id)
+        return folder
+    except Exception:
+        for path, data in saved.items():
+            try:
+                if data is None:
+                    os.remove(path)
+                else:
+                    _write_bytes(path, data)
+            except OSError:
+                pass
+        raise
