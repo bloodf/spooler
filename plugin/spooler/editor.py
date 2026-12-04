@@ -35,7 +35,7 @@ def _action_grams(value: object, zero: bool = False) -> float | None:
         return None
     try:
         grams = float(value.strip().replace(",", ".") if isinstance(value, str) else value)
-    except ValueError:
+    except (ValueError, OverflowError):  # OverflowError: an int too large for a float
         return None
     if not math.isfinite(grams):
         return None
@@ -276,7 +276,7 @@ def _form_value(spec: tuple, value: object) -> object:
         return _BAD
     try:
         number = float(value.strip().replace(",", ".") if isinstance(value, str) else value)
-    except ValueError:
+    except (ValueError, OverflowError):  # OverflowError: an int too large for a float
         return _BAD
     low_ok = number > spec[1] if kind in ("pos", "need") else number >= spec[1]
     if not (math.isfinite(number) and low_ok and number <= spec[2]) or (kind == "int" and number != int(number)):
@@ -290,8 +290,9 @@ def _extra_value(field: dict, value: object) -> object:
     if value is None or value == "" or value == []:
         return None
     whole = kind in ("integer", "integer_range")
-    number = lambda x: (not isinstance(x, bool) and isinstance(x, (int, float)) and math.isfinite(x)  # noqa: E731
-                        and (not whole or x == int(x)))
+    # An int is checked by size: math.isfinite overflows on one too large for a float (Spoolman keeps int64).
+    number = lambda x: (not isinstance(x, bool) and isinstance(x, (int, float))  # noqa: E731
+                        and (abs(x) < 2 ** 63 if isinstance(x, int) else math.isfinite(x)) and (not whole or x == int(x)))
     as_int = lambda x: int(x) if whole and x is not None else x  # noqa: E731  Spoolman wants 3, not 3.0
     if kind == "boolean":
         ok = isinstance(value, bool)

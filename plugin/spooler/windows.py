@@ -15,6 +15,17 @@ import orca
 from . import core as _core
 
 
+def _never_raises(handler):
+    """A host window's message callback: what a handler raises is logged, as SpoolerPage.on_message does,
+    never thrown back into OrcaSlicer's window code."""
+    def guarded(self, data):
+        try:
+            handler(self, data)
+        except Exception:
+            _core.log.exception("%s() raised (%s)", handler.__name__, _core.message_summary(data))
+    return guarded
+
+
 class SpoolerWindow(orca.script.ScriptPluginCapabilityBase):
     def __init__(self):
         super().__init__()
@@ -93,7 +104,11 @@ class SpoolerWindow(orca.script.ScriptPluginCapabilityBase):
         src = _sources.parse_source(src or _sources.source())
 
         def worker():
-            info = _sources.bambu_ping() if src == "bambu" else _sources.ping(url)
+            try:
+                info = _sources.bambu_ping() if src == "bambu" else _sources.ping(url)
+            except Exception as exc:  # never leave _testing set: every later Test would wait behind it
+                _core.log.exception("Connection test failed")
+                info = _sources.unread(exc)
             _sources.heard(_sources.BAMBU_KEY if src == "bambu" else url, info.get("ok"),
                   (info.get("account") or info.get("version")) if info.get("ok") else info.get("error"), sure=True)
             self._testing = False
@@ -120,6 +135,7 @@ class SpoolerWindow(orca.script.ScriptPluginCapabilityBase):
 
         _filament_profiles.spawn(worker)
 
+    @_never_raises
     def _on_settings(self, data):
         msg_type = data.get("type") if isinstance(data, dict) else None
         if msg_type == "page_error":
@@ -229,6 +245,7 @@ class SpoolerWindow(orca.script.ScriptPluginCapabilityBase):
         except Exception as exc:  # closed between the check and the post
             _core.log.debug("Could not post to the closed window: %s", exc)
 
+    @_never_raises
     def on_message(self, data):
         msg_type = data.get("type") if isinstance(data, dict) else None
         if msg_type == "page_error":
@@ -470,11 +487,19 @@ if _core._PAGES:
                     _plate_check.open_search(data.get("query"))
                 elif msg_type == "printers":
                     _printers.save_printers(data.get("printers"))
+                elif msg_type == "printer_remove":
+                    _printers.remove_auto(data.get("ip"), data.get("restore") is not True)
+                    self.post_message(_printers.live_message())
                 elif msg_type == "live":
                     self.post_message(_printers.live_message())
                 elif msg_type == "rfid_skip":
                     _rfid.rfid_skip(data.get("printer"), data.get("tag"))
                     self.post_message(_printers.live_message())
+                elif msg_type == "slice_pick":
+                    pick = _netprinters.take_pick(data)
+                    _filament_profiles.spawn(lambda: (_netprinters.apply_pick(pick, data), self.post_message(_printers.live_message())), name="spooler-slice-pick")
+                elif msg_type == "slice_map":
+                    _netprinters.save_slice_map(data.get("map"))
                 elif msg_type == "printer_code":
                     _live_updates.save_printer_code(data.get("id"), data.get("code"))
                 elif msg_type in ("usage_mode", "usage_book", "usage_undo", "usage_resolve"):
@@ -611,7 +636,11 @@ if _core._PAGES:
             src = _sources.parse_source(src or _sources.source())
 
             def worker():
-                info = _sources.bambu_ping() if src == "bambu" else _sources.ping(url)
+                try:
+                    info = _sources.bambu_ping() if src == "bambu" else _sources.ping(url)
+                except Exception as exc:  # never leave _testing set: every later Test would wait behind it
+                    _core.log.exception("Connection test failed")
+                    info = _sources.unread(exc)
                 _sources.heard(_sources.BAMBU_KEY if src == "bambu" else url, info.get("ok"),
                       (info.get("account") or info.get("version")) if info.get("ok") else info.get("error"), sure=True)
                 self._testing = False

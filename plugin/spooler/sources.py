@@ -7,6 +7,7 @@
 
 import base64
 import hashlib
+import http.client
 import json
 import math
 import re
@@ -225,6 +226,8 @@ def read_auth() -> dict:
     try:
         data = json.loads(AUTH_FILE.read_text(encoding="utf-8"))
         token = data["access_token"]
+        if not isinstance(token, str):
+            raise TypeError("access_token is not text")
     except FileNotFoundError:
         return {"ok": False, "account": _i18n.tr("Signed out"), "signin": True, "error": _i18n.tr("Signed out")}
     except (OSError, ValueError, KeyError, TypeError):
@@ -267,7 +270,7 @@ def _bambu_post(region: str, path: str, body: dict, host: str = "") -> tuple[dic
         raw = exc.read(2000).decode("utf-8", "replace")
         _core.log.warning("Bambu Cloud %s answered HTTP %s: %s", path, exc.code, raw[:200])
         raise BambuError(_bambu_message(exc.code, raw)) from None
-    except urllib.error.URLError as exc:
+    except (OSError, http.client.HTTPException) as exc:  # URLError, or an answer that broke off (timeout, reset)
         raise BambuError(no_answer(exc, "Bambu Cloud")) from None
     try:
         data = json.loads(raw) if raw.strip() else {}

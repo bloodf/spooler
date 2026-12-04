@@ -141,7 +141,11 @@ _ws: dict = {"url": "", "stop": None, "post": None}
 
 def ws_url(spoolman_url: object) -> str:
     """ws(s)://host[:port][/prefix]/api/v1/spool for a Spoolman address, or '' when unusable."""
-    parts = urllib.parse.urlsplit(_sources.clean_url(str(spoolman_url or "")))
+    try:
+        parts = urllib.parse.urlsplit(_sources.clean_url(str(spoolman_url or "")))
+        parts.port  # noqa: B018 - raises ValueError for a port that isn't a number
+    except ValueError:  # "http://[::1": an address typed half way
+        return ""
     if parts.scheme not in ("http", "https") or not parts.hostname:
         return ""
     scheme = "wss" if parts.scheme == "https" else "ws"

@@ -46,7 +46,7 @@ export function mapPresets(map: Record<string, string>, id: string, presets: str
 }
 
 export const KINDS: Record<string, number> = { tool: 1, ams: 4, ht: 1, ext: 1 };
-export const RANK: Record<string, number> = { tool: 0, ams: 1, ht: 2, ext: 3 };
+export const RANK: Record<string, number> = { tool: 0, ams: 1, ht: 2, ext: 3, gate: 4 };  // MMU gates last (withGates puts them there)
 export const LIVE_STALE = 180;
 /** How long a live printer may take to report its first slots before the page says it may not. */
 export const WAIT_SLOTS_MS = 45_000;

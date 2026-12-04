@@ -192,8 +192,7 @@ export function sortValue(s: Spool, key: SortKey, plateOrder: Map<number, number
     case 'location': return (s.location || '').toLowerCase() || null;
     case 'remaining': return typeof s.remaining_weight === 'number' ? s.remaining_weight : null;
     case 'used': return typeof s.used_weight === 'number' ? s.used_weight : null;
-    case 'first_used': return s.first_used ? Date.parse(s.first_used) : null;
-    case 'last_used': return s.last_used ? Date.parse(s.last_used) : null;
+    case 'first_used': case 'last_used': { const t = Date.parse(s[key] || ''); return Number.isNaN(t) ? null : t; }  // unreadable = missing
     case 'plate': return plateOrder.has(s.id) ? (plateOrder.get(s.id) as number) : null;
     default: return null;
   }
