@@ -98,7 +98,8 @@ function onMessage(d: any): void {
       stats: { on: true, cur: 'spoolman', ...(d.stats || {}) }, ...(d.display ? { display: d.display } : {}), ...(d.drying ? { drying: d.drying } : {}),
       ...(d.cur_code ? { cur_code: d.cur_code } : {}), wizard: !!d.wizard, auto_keep_slots: d.auto_keep_slots === true,
       ...(d.presets ? { presets: d.presets } : {}), ...(Array.isArray(d.parents) ? { parents: d.parents } : {}),
-      save_calibration: ['auto', 'never'].includes(d.save_calibration) ? d.save_calibration : 'ask' });
+      save_calibration: ['auto', 'never'].includes(d.save_calibration) ? d.save_calibration : 'ask',
+      ...(typeof d.refresh_s === 'number' ? { refresh_s: d.refresh_s } : {}) });
     if (d.wizard) openWizard();
     return;
   }

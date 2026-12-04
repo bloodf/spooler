@@ -374,7 +374,7 @@ def request_permissions() -> None:
 class SpoolerPlugin(orca.base):
     def register_capabilities(self):
         request_permissions()
-        _core.setup_log()   # on a fresh install the import-time attempt was refused: no data folder, no permission yet
+        _core.start_log()   # only now: a write before the permissions are declared is refused or asked about
         if _core._PAGES:
             orca.register_capability(_windows.SpoolerPage)
         else:

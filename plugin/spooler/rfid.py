@@ -264,7 +264,7 @@ def usage_track(dev_id: str, state: dict, has_state: bool) -> list[tuple]:
     if not state.get("loaded"):
         state["loaded"] = True
         state["fresh"] = True
-        with _netprinters._usage_lock:
+        with _netprinters._usage_lock.thread:   # a read, on the poll thread: never waits for another window
             store = _netprinters.usage_load()
         state["run"] = store["active"].get(dev_id)
         state["last"] = store["last"].get(dev_id)
@@ -639,7 +639,7 @@ def _end(dev_id: str, run: dict) -> None:
 def usage_orphan(dev_id: str, name: str, record: bool) -> None:
     """Finish the saved run of a printer removed mid-print as "unknown": it is never booked by itself, it waits
     in Recent bookings as Not booked for the user to book or dismiss. Says so when its filament use is unknown."""
-    with _netprinters._usage_lock:
+    with _netprinters._usage_lock.thread:
         run = _netprinters.usage_load()["active"].get(dev_id)
     if not run:
         return

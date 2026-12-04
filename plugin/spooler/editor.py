@@ -224,7 +224,7 @@ def _spool_write(action: str, sid: int, data: dict) -> dict:
     # Only a web address: a file:// or other scheme synced in as Spoolman's would launch whatever it names.
     if urllib.parse.urlsplit(url).scheme in ("http", "https") and _plate_check.open_url(f"{url}/spool/show/{sid}"):
         return {"ok": True, "text": _i18n.tr("Opened spool {spool} in Spoolman.", spool=_rfid.spool_word(sid))}
-    return no(_i18n.tr("Could not open {url}.", url=f"{url}/spool/show/{sid}"))
+    return no(_i18n.tr("Could not open {url}.", url=f"{_core.split_auth(url)[0]}/spool/show/{sid}"))   # never the password
 
 
 # --- Spool editor: Add Spool and Edit Spool ----------------------------------------------------
@@ -788,6 +788,7 @@ def usage_book(entry_id: str, chosen: list | None) -> str:
                     continue  # An unreadable weight books nothing; 0 would mark the row booked.
                 if not (math.isfinite(grams) and 0 <= grams <= 5000):
                     continue
+                grams = round(grams, 1)   # as Spoolman is sent it: 0.04 g is 0, so nothing is sent
                 if grams == 0:
                     # Set to 0 g on the page: nothing was used from this slot, so nothing is sent.
                     row.update(grams=0.0, state="booked", error="")
@@ -815,8 +816,11 @@ def _note_use(sid: int, grams: float) -> str:
     spool = _moonraker._spool_by_id(sid, _core._spool_cache["spools"] or [])
     entry = {"id": "use-" + uuid.uuid4().hex, "time": time.time(), "name": "", "printer": "", "result": "",
              "rows": [{"spool": sid, "grams": round(grams, 1), "state": "booked"}], **({"origin": url} if url else {})}
-    with _netprinters._usage_lock:
-        return _hist_after(entry, {sid: spool} if spool else {})
+    try:
+        with _netprinters._usage_lock:
+            return _hist_after(entry, {sid: spool} if spool else {})
+    except _core.LockBusy:
+        return _i18n.tr("Spoolman has the change, but Spooler could not update its history file.")
 
 
 def _hist_after(entry: dict, by_id: dict) -> str:
@@ -831,7 +835,7 @@ def _hist_after(entry: dict, by_id: dict) -> str:
 def usage_undo(entry_id: str) -> str:
     """Add a booked print's grams back to its spools. Returns a notice, "" when there is none."""
     with _spoolman_sync.pinned_origin() as origin:
-        with _netprinters._usage_lock:
+        with _netprinters._usage_lock.thread:   # a first look; the undo itself re-reads under the full lock
             entry = next((e for e in _netprinters.usage_load()["prints"] if e.get("id") == entry_id), None)
         if entry is None or entry.get("state") != "booked":
             return ""

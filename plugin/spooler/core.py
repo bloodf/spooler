@@ -184,15 +184,14 @@ def setup_log(path: Path | None = None) -> None:
     log.addHandler(handler)
 
 
-# Started at import so anything that goes wrong while the plugin loads is captured.
-setup_log()
-log.info(
-    "%s %s (%s build) imported; orca.pages %s",
-    PLUGIN_NAME,
-    PLUGIN_VERSION,
-    BUILD_TARGET,
-    "available" if _PAGES else "not available",
-)
+def start_log() -> None:
+    """Open spooler.log once Spooler's permissions are declared (register_capabilities): before that OrcaSlicer
+    refuses or asks about any write, the log folder's mkdir and the log's open included."""
+    if any(isinstance(h, RotatingFileHandler) for h in log.handlers):
+        return
+    setup_log()
+    log.info("%s %s (%s build) loaded; orca.pages %s", PLUGIN_NAME, PLUGIN_VERSION, BUILD_TARGET,
+             "available" if _PAGES else "not available")
 
 
 def log_page_error(data: dict) -> None:
@@ -480,7 +479,12 @@ else:
         fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
 
 
-LOCK_WAIT = 10.0   # seconds another window may hold a shared file before this one goes ahead anyway
+LOCK_WAIT = 10.0   # seconds to wait for another window's lock on a shared file before giving up
+
+
+class LockBusy(OSError):
+    """Another OrcaSlicer window holds a shared file's lock (or its lock file can't be opened): the
+    read-modify-write did not run. An OSError, so a caller reporting a failed save reports this too."""
 
 
 def tmp_name(path: Path) -> Path:
@@ -491,11 +495,14 @@ def tmp_name(path: Path) -> Path:
 class SharedLock:
     """A read-modify-write lock that every thread and every other OrcaSlicer window honours: a re-entrant
     thread lock, and while it is held, an exclusive lock on the sidecar file .<name>.lock next to the file
-    it guards (opened by path). path is the guarded file, or a function returning it (read at each lock)."""
+    it guards (opened by path). path is the guarded file, or a function returning it (read at each lock).
+    Never entered without the file lock: past LOCK_WAIT it raises LockBusy, holding nothing. .thread is
+    the thread lock alone, for a read of a file only ever replaced in one step."""
 
     def __init__(self, path):
         self._path = path if callable(path) else (lambda: path)
         self._rlock = threading.RLock()
+        self.thread = self._rlock
         self._depth = 0
         self._fh = None
 
@@ -505,9 +512,11 @@ class SharedLock:
             return False
         if self._depth == 0:
             fh = self._lock_file(LOCK_WAIT if blocking else 0.0)
-            if fh is None and not blocking:
+            if fh is None:
                 self._rlock.release()
-                return False
+                if not blocking:
+                    return False
+                raise LockBusy(f"another OrcaSlicer window holds {self._path().name}")
             self._fh = fh
         self._depth += 1
         return True
@@ -536,7 +545,7 @@ class SharedLock:
         try:
             lock.parent.mkdir(parents=True, exist_ok=True)
             fh = open(lock, "a+b")
-        except OSError as exc:   # no lock is better than no write
+        except OSError as exc:
             log.warning("Could not open %s: %s", lock.name, exc)
             return None
         deadline = time.monotonic() + wait
@@ -547,7 +556,7 @@ class SharedLock:
             except OSError:
                 if time.monotonic() >= deadline:
                     if wait:
-                        log.warning("Another OrcaSlicer window held %s for %.0f s; going ahead", lock.name, wait)
+                        log.warning("Another OrcaSlicer window held %s for %.0f s; not changing it", lock.name, wait)
                     fh.close()
                     return None
                 time.sleep(0.05)
@@ -576,9 +585,13 @@ def update_settings(changes) -> bool:
     (a Settings save and a worker thread, say) never drop each other's change. changes is a dict,
     or a function of the settings as saved now returning one (for a value built on the current
     one); every key it doesn't name stays as saved."""
-    with _settings_lock:
-        current = get_settings()
-        return save_settings({**current, **(changes(current) if callable(changes) else changes)})
+    try:
+        with _settings_lock:
+            current = get_settings()
+            return save_settings({**current, **(changes(current) if callable(changes) else changes)})
+    except LockBusy:
+        log.warning("Settings not saved: another OrcaSlicer window was saving them")
+        return False
 
 
 def save_settings(settings: dict) -> bool:

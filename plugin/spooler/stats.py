@@ -46,6 +46,8 @@ def usage_action(data: dict) -> dict:
             notice = _editor.usage_undo(str(data.get("run") or ""))
         elif kind == "usage_resolve":
             notice = usage_resolve(str(data.get("run") or ""), data.get("slot"), data.get("outcome"))
+    except _core.LockBusy:
+        notice = _i18n.tr("Another OrcaSlicer window is booking right now. Try again in a moment.")
     except OSError:
         _core.log.exception("Could not write %s", _netprinters.USAGE_FILE)
         notice = _i18n.tr("Spooler could not save its booking state ({file}), so it stopped. Rows it "
@@ -199,7 +201,7 @@ def spool_detail(spool_id: object, send: set | None = None) -> dict:
         return {"id": spool_id, "prints": [], "grams": 0.0, "cost": None, "rate": None, "weeks": None, "code": "", "sign": ""}
     url = _sources.clean_url(_core.get_settings().get("spoolman_url"))
     code = stats_currency()
-    with _netprinters._usage_lock:
+    with _netprinters._usage_lock.thread:   # a read: history.json is replaced in one step
         hist = hist_here(hist_load())
     prints = []
     for e in reversed(hist):
@@ -226,7 +228,7 @@ def export_history(period: object) -> dict:
     """Write the period's print history to DATA_DIR/exports and open that folder."""
     now = time.time()
     start = period_start(period, now)
-    with _netprinters._usage_lock:
+    with _netprinters._usage_lock.thread:
         hist = [e for e in hist_here(hist_load()) if (e.get("time") or 0) >= start]
     folder = _core.DATA_DIR / "exports"
     path = folder / time.strftime("history-%Y%m%d-%H%M.csv", time.localtime(now))
@@ -271,7 +273,7 @@ def is_calibration(name: object) -> bool:
 def stats_data(period: object) -> dict:
     url = _sources.clean_url(_core.get_settings().get("spoolman_url"))
     code = stats_currency()
-    with _netprinters._usage_lock:
+    with _netprinters._usage_lock.thread:
         hist = hist_here(hist_load())
     now = time.time()
     lt = time.localtime(now)
