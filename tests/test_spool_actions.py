@@ -219,7 +219,7 @@ class OpenerTest(Settings):
         def urlopen(request, timeout):
             seen.append(request)
             return Response(body)
-        with mock.patch.object(sp.urllib.request, "urlopen", urlopen):
+        with mock.patch.object(sp, "lan_urlopen", urlopen):
             result = sp.get_spools("http://spoolman:7912/")
         return result, seen
 
@@ -242,7 +242,7 @@ class OpenerTest(Settings):
         def urlopen(request, timeout):
             seen.append(request)
             return Response({"id": 3})
-        with mock.patch.object(sp.urllib.request, "urlopen", urlopen):
+        with mock.patch.object(sp, "lan_urlopen", urlopen):
             self.assertEqual(sp.spoolman_call("PATCH", "spool/3", {"archived": True}), {"id": 3})
         self.assertEqual((seen[0].get_method(), seen[0].full_url), ("PATCH", "http://spoolman:7912/api/v1/spool/3"))
         self.assertEqual(json.loads(seen[0].data), {"archived": True})

@@ -124,14 +124,14 @@ def _moon_result(data: object) -> dict:
 
 
 def _moon_get(base: str, path: str) -> dict:
-    with urllib.request.urlopen(base + path, timeout=_core.TIMEOUT) as resp:
+    with _core.lan_urlopen(base + path, timeout=_core.TIMEOUT) as resp:
         return _moon_result(json.loads(resp.read().decode("utf-8")))
 
 
 def _moon_post(base: str, path: str, body: dict) -> dict:
     req = urllib.request.Request(base + path, data=json.dumps(body).encode("utf-8"), method="POST",
                                  headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=_core.TIMEOUT) as resp:
+    with _core.lan_urlopen(req, timeout=_core.TIMEOUT) as resp:
         return _moon_result(json.loads(resp.read().decode("utf-8")))
 
 

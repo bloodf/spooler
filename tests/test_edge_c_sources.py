@@ -62,27 +62,27 @@ def opener(*answers):
 
 class SpoolmanOpenTest(unittest.TestCase):
     def test_non_http_schemes_refused_before_any_request(self):
-        with mock.patch.object(sp.urllib.request, "urlopen", side_effect=AssertionError("opened")):
+        with mock.patch.object(sp, "lan_urlopen", side_effect=AssertionError("opened")):
             for base in ("file:///etc", "ftp://host", "javascript:alert(1)", ""):
                 with self.assertRaises(sp.BadAddress, msg=base):
                     sp._spoolman_open(base, "info")
 
     def test_empty_body_is_none_and_write_marks_own_write(self):
         sp._core._own_write["at"] = 0.0
-        with mock.patch.object(sp.urllib.request, "urlopen", return_value=Resp(b"")):
+        with mock.patch.object(sp, "lan_urlopen", return_value=Resp(b"")):
             self.assertIsNone(sp._spoolman_open("http://h:7912", "spool/1", "DELETE"))
         self.assertGreater(sp._core._own_write["at"], 0.0)
 
     def test_failed_write_still_marks_own_write(self):
         sp._core._own_write["at"] = 0.0
-        with mock.patch.object(sp.urllib.request, "urlopen", side_effect=urllib.error.URLError("x")):
+        with mock.patch.object(sp, "lan_urlopen", side_effect=urllib.error.URLError("x")):
             with self.assertRaises(urllib.error.URLError):
                 sp._spoolman_open("http://h:7912", "spool", "POST", {"a": "ü"})
         self.assertGreater(sp._core._own_write["at"], 0.0)
 
     def test_unicode_body_sent_as_utf8_json(self):
         seen = opener(Resp(b'{"ok": true}'))
-        with mock.patch.object(sp.urllib.request, "urlopen", seen):
+        with mock.patch.object(sp, "lan_urlopen", seen):
             sp._spoolman_open("http://h/", "spool", "PATCH", {"comment": "Bobina 日本 ✓"})
         self.assertEqual(json.loads(seen.calls[0].data.decode("utf-8")), {"comment": "Bobina 日本 ✓"})
         self.assertEqual(seen.calls[0].full_url, "http://h/api/v1/spool")
@@ -91,7 +91,7 @@ class SpoolmanOpenTest(unittest.TestCase):
 class PingTest(unittest.TestCase):
     def ping(self, answer):
         side = {"side_effect": answer} if isinstance(answer, BaseException) else {"return_value": answer}
-        with mock.patch.object(sp.urllib.request, "urlopen", **side):
+        with mock.patch.object(sp, "lan_urlopen", **side):
             return sp.ping("http://spoolman:7912")
 
     def test_empty_url(self):
@@ -132,7 +132,7 @@ class PingTest(unittest.TestCase):
         self.assertTrue(out["detail"])
 
     def test_password_never_in_the_sentence(self):
-        with mock.patch.object(sp.urllib.request, "urlopen", side_effect=urllib.error.URLError(ConnectionRefusedError())):
+        with mock.patch.object(sp, "lan_urlopen", side_effect=urllib.error.URLError(ConnectionRefusedError())):
             out = sp.ping("http://user:secret@spoolman:7912")
         self.assertNotIn("secret", out["error"])
 

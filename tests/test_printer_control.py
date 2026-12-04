@@ -35,7 +35,7 @@ class MoonPostTest(unittest.TestCase):
         def urlopen(req, timeout):
             seen.append((req, timeout))
             return Reply(b'{"result": {"spool_id": 7}}')
-        with mock.patch.object(sp.urllib.request, "urlopen", urlopen):
+        with mock.patch.object(sp, "lan_urlopen", urlopen):
             self.assertEqual(sp._moon_post(BASE, "/server/spoolman/spool_id", {"spool_id": 7}), {"spool_id": 7})
         req, timeout = seen[0]
         self.assertEqual(req.get_method(), "POST")
@@ -47,7 +47,7 @@ class MoonPostTest(unittest.TestCase):
     def test_errors_raise(self):
         def refused(req, timeout):
             raise urllib.error.HTTPError(req.full_url, 404, "Not Found", {}, None)
-        with mock.patch.object(sp.urllib.request, "urlopen", refused):
+        with mock.patch.object(sp, "lan_urlopen", refused):
             with self.assertRaises(urllib.error.HTTPError) as caught:
                 sp._moon_post(BASE, "/server/spoolman/spool_id", {"spool_id": 7})
         caught.exception.close()
