@@ -1,0 +1,491 @@
+"""The start wizard shared by the Orca plugins: a short setup guide in a window of its own, opened once right after a
+plugin is installed (on activation) and again from Plugins > Run or the plugin's Settings.
+
+Standard library only, no `orca` import: the plugin passes OrcaSlicer's `orca.host.ui`, its steps and its actions. It
+ships in @orca-plugins/ui-foundation as python/wizard.py; each plugin's build copies it (with mesh.py when the guide has
+a companions step). The page is plain HTML, CSS and JavaScript (no Vue, no PrimeVue, no font file): it costs the
+plugin's page nothing.
+
+A guide is a JSON-able spec:
+  {"id": "u1control", "version": 1, "title": "Set up U1 Control", "steps": [step, ...]}
+Each step has an "id", a "kind" and a "title" (in the page's language: the plugin words everything itself), "body"
+(text or a list of paragraphs), and by kind:
+  info        nothing else
+  form        "fields": [{"key", "label", "kind": text | number | select | switch, "value"?, "options"?: [{"value",
+              "label"}], "required"?, "placeholder"?, "help"?}], "load"?: action giving {"values"}, "save": action
+              called with {"values"} on Next
+  scan        "action": gives {"items": [{"id", "label", "detail"?}]}, "save": action called with {"item"} or
+              {"typed"} on Next, "manual"?: {"label", "placeholder"} (an address typed in instead)
+  check       "action": gives {"rows": [{"label", "ok", "detail"?}]}, "optional"?: true (continue without passing)
+  permission  "action": asks for the permission (OrcaSlicer's own prompt), "button"?: its label
+  companions  "ids"?: companion ids (default: the catalog's), "needs"?: {id: {capability: version}}
+  done        nothing else; the last step's Finish marks the guide done
+An action is a function of the plugin, named in the spec and given in `actions`; it runs on a thread the wizard starts
+(the plugin's own thread, never another plugin's) and returns {"ok": bool, "text": str, "data": {...}} or raises.
+
+When it shows: once per guide version. Finishing writes {"done": true, "version"}; Skip or closing the window writes
+{"skipped": true, "version"}; either way it opens by itself again only when the spec's version goes up. The state is
+the file `state_path` (in the plugin's storage folder), written by path, and never before ready().
+"""
+
+import json
+import os
+import re
+import threading
+import time
+
+KINDS = ("info", "form", "scan", "check", "permission", "companions", "done")
+FIELD_KINDS = ("text", "number", "select", "switch")
+ACTION_KEYS = ("load", "save", "action")
+STEP_ID = re.compile(r"[a-z][a-z0-9_]{0,31}")
+TEXT_MAX = 2000
+READY_WAIT = 300.0              # s activate() waits for ready() before giving up
+OPEN_DELAY = 1.0                # s after ready() before the window opens: OrcaSlicer finishes loading the plugin first
+LISTING = "https://cloud.orcaslicer.com/p/"
+
+# The guide's own words, in the plugins' languages (the steps come worded from the plugin).
+LANGUAGES = {"en": "en", "pt": "pt-BR", "es": "es", "de": "de", "zh": "zh-CN", "pl": "pl", "cs": "cs"}
+TEXT = {
+    "en": {"back": "Back", "next": "Next", "skip": "Skip setup", "finish": "Finish", "step": "Step {n} of {m}",
+           "again": "Check again", "anyway": "Continue without checking", "allow": "Allow", "allowed": "Allowed",
+           "open": "Open", "get": "Get", "sent": "Asked {name} to open.", "tab": "Open the {name} tab.",
+           "working": "Working…", "none": "Nothing found. Type it in instead.", "required": "Fill this in.",
+           "running": "Running", "stale": "Not answering", "other_process": "In another window",
+           "update": "Update needed", "newer": "Newer", "off": "Turned off", "not_loaded": "Not loaded",
+           "missing": "Not installed", "on": "On"},
+    "pt-BR": {"back": "Voltar", "next": "Avançar", "skip": "Pular configuração", "finish": "Concluir",
+              "step": "Etapa {n} de {m}", "again": "Verificar de novo", "anyway": "Continuar sem verificar",
+              "allow": "Permitir", "allowed": "Permitido", "open": "Abrir", "get": "Obter",
+              "sent": "{name} foi chamado para abrir.", "tab": "Abra a aba {name}.", "working": "Trabalhando…",
+              "none": "Nada encontrado. Digite em vez disso.", "required": "Preencha este campo.",
+              "running": "Em execução", "stale": "Sem resposta", "other_process": "Em outra janela",
+              "update": "Precisa atualizar", "newer": "Mais novo", "off": "Desativado", "not_loaded": "Não carregado",
+              "missing": "Não instalado", "on": "Ligado"},
+    "es": {"back": "Atrás", "next": "Siguiente", "skip": "Omitir configuración", "finish": "Terminar",
+           "step": "Paso {n} de {m}", "again": "Comprobar de nuevo", "anyway": "Continuar sin comprobar",
+           "allow": "Permitir", "allowed": "Permitido", "open": "Abrir", "get": "Obtener",
+           "sent": "Se pidió a {name} que se abra.", "tab": "Abre la pestaña {name}.", "working": "Trabajando…",
+           "none": "No se encontró nada. Escríbelo.", "required": "Rellena este campo.", "running": "En marcha",
+           "stale": "No responde", "other_process": "En otra ventana", "update": "Hay que actualizar",
+           "newer": "Más reciente", "off": "Desactivado", "not_loaded": "No cargado", "missing": "No instalado",
+           "on": "Activado"},
+    "de": {"back": "Zurück", "next": "Weiter", "skip": "Einrichtung überspringen", "finish": "Fertig",
+           "step": "Schritt {n} von {m}", "again": "Erneut prüfen", "anyway": "Ohne Prüfung fortfahren",
+           "allow": "Erlauben", "allowed": "Erlaubt", "open": "Öffnen", "get": "Holen",
+           "sent": "{name} wurde gebeten, sich zu öffnen.", "tab": "Öffne den Tab {name}.", "working": "Läuft…",
+           "none": "Nichts gefunden. Gib es stattdessen ein.", "required": "Bitte ausfüllen.", "running": "Läuft",
+           "stale": "Antwortet nicht", "other_process": "In einem anderen Fenster", "update": "Update nötig",
+           "newer": "Neuer", "off": "Ausgeschaltet", "not_loaded": "Nicht geladen", "missing": "Nicht installiert",
+           "on": "An"},
+    "zh-CN": {"back": "上一步", "next": "下一步", "skip": "跳过设置", "finish": "完成", "step": "第 {n} 步，共 {m} 步",
+              "again": "重新检查", "anyway": "不检查直接继续", "allow": "允许", "allowed": "已允许", "open": "打开",
+              "get": "获取", "sent": "已请求 {name} 打开。", "tab": "请打开 {name} 标签页。", "working": "处理中…",
+              "none": "未找到。请直接输入。", "required": "请填写此项。", "running": "运行中", "stale": "无响应",
+              "other_process": "在另一个窗口中", "update": "需要更新", "newer": "版本较新", "off": "已关闭",
+              "not_loaded": "未加载", "missing": "未安装", "on": "开"},
+    "pl": {"back": "Wstecz", "next": "Dalej", "skip": "Pomiń konfigurację", "finish": "Zakończ",
+           "step": "Krok {n} z {m}", "again": "Sprawdź ponownie", "anyway": "Kontynuuj bez sprawdzania",
+           "allow": "Zezwól", "allowed": "Dozwolone", "open": "Otwórz", "get": "Pobierz",
+           "sent": "Poproszono {name} o otwarcie.", "tab": "Otwórz kartę {name}.", "working": "Trwa…",
+           "none": "Nic nie znaleziono. Wpisz ręcznie.", "required": "Uzupełnij to pole.", "running": "Działa",
+           "stale": "Nie odpowiada", "other_process": "W innym oknie", "update": "Wymaga aktualizacji",
+           "newer": "Nowsza", "off": "Wyłączona", "not_loaded": "Niezaładowana", "missing": "Niezainstalowana",
+           "on": "Wł."},
+    "cs": {"back": "Zpět", "next": "Další", "skip": "Přeskočit nastavení", "finish": "Dokončit",
+           "step": "Krok {n} z {m}", "again": "Zkontrolovat znovu", "anyway": "Pokračovat bez kontroly",
+           "allow": "Povolit", "allowed": "Povoleno", "open": "Otevřít", "get": "Získat",
+           "sent": "{name} byl požádán o otevření.", "tab": "Otevřete kartu {name}.", "working": "Pracuji…",
+           "none": "Nic nenalezeno. Zadejte to ručně.", "required": "Vyplňte toto pole.", "running": "Běží",
+           "stale": "Neodpovídá", "other_process": "V jiném okně", "update": "Nutná aktualizace", "newer": "Novější",
+           "off": "Vypnuto", "not_loaded": "Nenačteno", "missing": "Nenainstalováno", "on": "Zap."},
+}
+
+
+class SpecError(ValueError):
+    """A guide spec the wizard can't show; the message names the step and the problem."""
+
+
+def language(tag):
+    """The family language a tag names ('pt_BR' -> 'pt-BR', 'de-AT' -> 'de'), else 'en'."""
+    return LANGUAGES.get(str(tag or "").strip().lower().replace("_", "-").split("-")[0], "en")
+
+
+def _text(value, where):
+    if isinstance(value, list) and all(isinstance(v, str) for v in value):
+        value = "\n\n".join(value)
+    if not isinstance(value, str) or len(value) > TEXT_MAX:
+        raise SpecError("%s: text of at most %d characters" % (where, TEXT_MAX))
+    return value
+
+
+def validate(spec, actions=None):
+    """The spec as the page reads it (bodies joined into text); raises SpecError naming the first problem. With
+    `actions`, every action the spec names must be one of them."""
+    if not isinstance(spec, dict) or not isinstance(spec.get("steps"), list) or not spec["steps"]:
+        raise SpecError("a guide is {\"id\", \"version\", \"title\", \"steps\": [...]}")
+    if not isinstance(spec.get("version"), int) or isinstance(spec["version"], bool) or spec["version"] < 1:
+        raise SpecError("version: a whole number from 1")
+    out = {"id": str(spec.get("id") or ""), "version": spec["version"], "title": _text(spec.get("title", ""), "title"),
+           "steps": []}
+    seen = set()
+    for i, step in enumerate(spec["steps"]):
+        where = "step %d" % (i + 1)
+        if not isinstance(step, dict) or not isinstance(step.get("id"), str) or not STEP_ID.fullmatch(step["id"]):
+            raise SpecError("%s: an id of lower case letters, digits and _" % where)
+        where = "step %s" % step["id"]
+        if step["id"] in seen:
+            raise SpecError("%s: the id is used twice" % where)
+        seen.add(step["id"])
+        kind = step.get("kind")
+        if kind not in KINDS:
+            raise SpecError("%s: kind is one of %s" % (where, ", ".join(KINDS)))
+        clean = {"id": step["id"], "kind": kind, "title": _text(step.get("title", ""), where + " title"),
+                 "body": _text(step.get("body", ""), where + " body")}
+        needed = {"form": ("save",), "scan": ("action", "save"), "check": ("action",), "permission": ("action",)}
+        for key in ACTION_KEYS:
+            name = step.get(key)
+            if name is None:
+                if key in needed.get(kind, ()):
+                    raise SpecError("%s: needs \"%s\"" % (where, key))
+                continue
+            if not isinstance(name, str) or (actions is not None and name not in actions):
+                raise SpecError("%s: %s names no action of the plugin: %r" % (where, key, name))
+            clean[key] = name
+        if kind == "form":
+            clean["fields"] = _fields(step.get("fields"), where)
+        if kind == "scan" and step.get("manual") is not None:
+            manual = step["manual"]
+            if not isinstance(manual, dict):
+                raise SpecError("%s: manual is {\"label\", \"placeholder\"}" % where)
+            clean["manual"] = {"label": _text(manual.get("label", ""), where + " manual"),
+                               "placeholder": _text(manual.get("placeholder", ""), where + " manual")}
+        if kind == "check":
+            clean["optional"] = step.get("optional") is True
+        if kind == "permission":
+            clean["button"] = _text(step.get("button", ""), where + " button")
+        if kind == "companions":
+            ids, needs = step.get("ids"), step.get("needs", {})
+            if ids is not None and (not isinstance(ids, list) or not all(isinstance(x, str) for x in ids)):
+                raise SpecError("%s: ids is a list of plugin ids" % where)
+            if not isinstance(needs, dict):
+                raise SpecError("%s: needs is {id: {capability: version}}" % where)
+            clean["ids"], clean["needs"] = ids, needs
+        out["steps"].append(clean)
+    return out
+
+
+def _fields(fields, where):
+    if not isinstance(fields, list) or not fields:
+        raise SpecError("%s: a form needs fields" % where)
+    out, keys = [], set()
+    for f in fields:
+        if not isinstance(f, dict) or not isinstance(f.get("key"), str) or not f["key"] or f["key"] in keys:
+            raise SpecError("%s: every field has its own key" % where)
+        keys.add(f["key"])
+        if f.get("kind", "text") not in FIELD_KINDS:
+            raise SpecError("%s field %s: kind is one of %s" % (where, f["key"], ", ".join(FIELD_KINDS)))
+        field = {"key": f["key"], "kind": f.get("kind", "text"), "label": _text(f.get("label", ""), where),
+                 "placeholder": _text(f.get("placeholder", ""), where), "help": _text(f.get("help", ""), where),
+                 "required": f.get("required") is True, "value": f.get("value")}
+        if field["kind"] == "select":
+            options = f.get("options")
+            if not isinstance(options, list) or not options or not all(
+                    isinstance(o, dict) and isinstance(o.get("value"), str) for o in options):
+                raise SpecError("%s field %s: a select needs options [{\"value\", \"label\"}]" % (where, f["key"]))
+            field["options"] = [{"value": o["value"], "label": _text(o.get("label", o["value"]), where)} for o in options]
+        out.append(field)
+    return out
+
+
+def html_for(spec, lang="en", theme="light"):
+    """The guide page with its spec and words inside (any '<' in them escaped, so text can't end the script)."""
+    boot = {"spec": spec, "text": TEXT[language(lang)], "listing": LISTING}
+    data = json.dumps(boot, ensure_ascii=False).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
+    return PAGE.replace("__THEME__", "dark" if theme == "dark" else "light").replace("__BOOT__", data)
+
+
+class Wizard:
+    """One plugin's guide. ui: orca.host.ui (create_window); state_path: a file in the plugin's storage folder;
+    actions: {name: function(args) -> {"ok", "text", "data"}}; mesh: the plugin's mesh.Mesh, for the companions step
+    and to publish wizard {"done", "version"}."""
+
+    def __init__(self, spec, ui, state_path, actions=None, mesh=None, lang="en", theme="light", title="",
+                 log=None, width=640, height=560):
+        self.actions = dict(actions or {})
+        self.spec = validate(spec, self.actions)
+        self.ui, self.state_path, self.mesh = ui, state_path, mesh
+        self.lang, self.theme, self.title = lang, theme, title or self.spec["title"]
+        self.log = log or (lambda text: None)
+        self.size = (width, height)
+        self.window = None
+        self._ready = threading.Event()
+        self._lock = threading.Lock()
+        self._ended = False
+        self._named = {s[k] for s in self.spec["steps"] for k in ACTION_KEYS if k in s}
+
+    # State
+
+    def ready(self):
+        """The plugin finished loading and asked for its permissions: the guide may write its state and open."""
+        self._ready.set()
+
+    def state(self):
+        """{"done", "skipped", "version"} as stored ({} before the first run or when unreadable)."""
+        try:
+            with open(self.state_path, encoding="utf-8") as f:
+                data = json.load(f)
+        except (OSError, ValueError, TypeError):
+            return {}
+        return data if isinstance(data, dict) else {}
+
+    def should_show(self):
+        """True until this version of the guide was finished or skipped."""
+        seen = self.state().get("version")
+        return not (isinstance(seen, int) and seen >= self.spec["version"])
+
+    def _record(self, **flags):
+        if not self._ready.is_set() or not self.state_path:
+            self.log("wizard: state not saved (before ready)")
+            return False
+        state = {"done": False, "skipped": False, **flags, "version": self.spec["version"], "at": int(time.time())}
+        folder = os.path.dirname(self.state_path)
+        tmp = os.path.join(folder, ".%s.%d.%d.tmp" % (os.path.basename(self.state_path), os.getpid(),
+                                                       threading.get_ident()))
+        try:
+            os.makedirs(folder or ".", exist_ok=True)
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(state, f)
+            os.replace(tmp, self.state_path)
+        except OSError as e:
+            self.log("wizard: state not saved (%s)" % e)
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+            return False
+        if self.mesh is not None:
+            try:
+                self.mesh.update(wizard={"done": state["done"], "version": state["version"]})
+            except (RuntimeError, TypeError, ValueError) as e:   # not joined: nothing to publish
+                self.log("wizard: mesh not told (%s)" % e)
+        return True
+
+    # Opening
+
+    def activate(self, needs_setup=None, wait=READY_WAIT, delay=OPEN_DELAY):
+        """Right after install: on a thread of its own, wait for ready(), then open the guide when this version
+        wasn't finished or skipped and needs_setup() (the plugin's own test, e.g. no printer saved yet) is true.
+        Returns the thread. Call it at activation (register_capabilities or on_load)."""
+        def run():
+            if not self._ready.wait(wait):
+                self.log("wizard: not opened (the plugin never became ready)")
+                return
+            time.sleep(delay)
+            try:
+                if self.should_show() and (needs_setup is None or needs_setup()):
+                    self.open()
+            except Exception as e:
+                self.log("wizard: not opened (%r)" % (e,))
+        thread = threading.Thread(target=run, name="%s-wizard" % (self.spec["id"] or "plugin"), daemon=True)
+        thread.start()
+        return thread
+
+    def open(self):
+        """Show the guide (Plugins > Run, Settings, activate()). False when it is already open."""
+        with self._lock:
+            if self.window is not None and _is_open(self.window):
+                return False
+            self._ended = False
+            style = getattr(self.ui, "WINDOW_MODELESS", None)
+            kwargs = {"title": self.title, "width": self.size[0], "height": self.size[1],
+                      "on_message": self._on_message, "on_close": self._on_close}
+            if style is not None:
+                kwargs["style"] = style
+            self.window = self.ui.create_window(html_for(self.spec, self.lang, self.theme), **kwargs)
+            return True
+
+    def close(self):
+        window = self.window
+        if window is not None:
+            try:
+                window.close()
+            except Exception as e:
+                self.log("wizard: close failed (%r)" % (e,))
+
+    # The page's messages (on OrcaSlicer's UI thread: nothing slow here)
+
+    def _post(self, message):
+        window = self.window
+        if window is not None:
+            try:
+                window.post({"wizard": message})
+            except Exception as e:
+                self.log("wizard: post failed (%r)" % (e,))
+
+    def _on_close(self, *args):
+        if not self._ended:   # closed with the window's own button: skipped
+            self._ended = True
+            self._record(skipped=True)
+
+    def _on_message(self, msg):
+        msg = msg.get("wizard") if isinstance(msg, dict) else None
+        if not isinstance(msg, dict):
+            return
+        op = msg.get("op")
+        if op == "run" and msg.get("name") in self._named:
+            threading.Thread(target=self._run, args=(msg.get("name"), msg.get("args"), msg.get("id")),
+                             name="wizard-action", daemon=True).start()
+        elif op in ("finish", "skip"):
+            self._ended = True
+            self._record(**({"done": True} if op == "finish" else {"skipped": True}))
+            self.close()
+        elif op == "companions":
+            threading.Thread(target=self._companions, args=(msg.get("step"),), name="wizard-companions",
+                             daemon=True).start()
+        elif op == "open_companion" and self.mesh is not None and isinstance(msg.get("id"), str):
+            sent = False
+            try:
+                sent = self.mesh.send(msg["id"], "open_window")
+            except ValueError as e:
+                self.log("wizard: %s" % e)
+            self._post({"op": "opened", "id": msg["id"], "ok": bool(sent)})
+
+    def _run(self, name, args, rid):
+        try:
+            result = self.actions[name](args if isinstance(args, dict) else {})
+            result = result if isinstance(result, dict) else {"ok": bool(result)}
+            out = {"ok": result.get("ok") is not False, "text": str(result.get("text") or "")[:TEXT_MAX],
+                   "data": result.get("data") if isinstance(result.get("data"), dict) else {}}
+            json.dumps(out)
+        except Exception as e:   # the plugin's action failed, or answered with something the page can't read
+            self.log("wizard: action %s failed (%r)" % (name, e))
+            out = {"ok": False, "text": str(e)[:TEXT_MAX] or e.__class__.__name__, "data": {}}
+        self._post({"op": "result", "id": rid, **out})
+
+    def _companions(self, step_id):
+        step = next((s for s in self.spec["steps"] if s["id"] == step_id and s["kind"] == "companions"), None)
+        rows = []
+        if step is not None and self.mesh is not None:
+            try:
+                rows = self.mesh.companions(step.get("ids"), step.get("needs"))
+            except Exception as e:
+                self.log("wizard: companions not read (%r)" % (e,))
+        self._post({"op": "companions", "step": step_id,
+                    "rows": [{k: r.get(k) for k in ("id", "name", "state", "version", "url", "open", "page_url")}
+                             for r in rows]})
+
+
+def _is_open(window):
+    try:
+        return bool(window.is_open())
+    except Exception:
+        return False
+
+
+PAGE = """<!doctype html><html lang="en" class="__THEME__"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Setup</title><style>
+:root{--bg:#f0f0f0;--sf:#fff;--in:#eee;--tx:#262e30;--mu:#5c5f61;--pr:#008172;--ph:#00675b;--op:#fff;--bd:#7c8282;
+--ct:#dfdfdf;--ch:#d4d4d4;--ok:#0b6b3a;--okb:#d9f2e3;--er:#b42318;--erb:#fde4e1;--wa:#7a4f00;--wab:#fdefc4;--ps:#bfe1de}
+.dark{--bg:#242428;--sf:#2d2d31;--in:#27272a;--tx:#efeff0;--mu:#b2b3b5;--pr:#00675b;--ph:#008172;--bd:#818183;
+--ct:#3e3e45;--ch:#4d4d54;--ok:#7fdbab;--okb:#17392a;--er:#ffaaa4;--erb:#4a2320;--wa:#f3cc70;--wab:#40321a;--ps:#223c3c}
+*{box-sizing:border-box}html,body{margin:0;height:100%}body{background:var(--bg);color:var(--tx);
+font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Noto Sans","PingFang SC","Microsoft YaHei",sans-serif;
+display:flex;flex-direction:column}header{padding:16px 20px 8px}header small{color:var(--mu)}
+h1{font-size:18px;margin:2px 0 0}main{flex:1;overflow:auto;padding:8px 20px 16px}main p{margin:0 0 10px;white-space:pre-line}
+footer{display:flex;gap:8px;align-items:center;padding:12px 20px;background:var(--sf);border-top:1px solid var(--ct)}
+footer .sp{flex:1}button{font:inherit;padding:6px 14px;border-radius:6px;border:1px solid var(--bd);background:var(--ct);
+color:var(--tx);cursor:pointer}button:hover{background:var(--ch)}button.pr{background:var(--pr);border-color:var(--pr);
+color:var(--op)}button.pr:hover{background:var(--ph)}button.ln{border:0;background:none;color:var(--mu);padding:6px 4px}
+button:disabled{opacity:.5;cursor:default}button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{
+outline:2px solid var(--pr);outline-offset:2px}label.f{display:block;margin:0 0 12px}label.f>span{display:block;margin-bottom:4px}
+input[type=text],input[type=number],select{font:inherit;width:100%;padding:6px 8px;border-radius:6px;border:1px solid var(--bd);
+background:var(--sf);color:var(--tx)}label.sw{display:flex;gap:8px;align-items:center;margin:0 0 12px}
+.hint{color:var(--mu);font-size:12px;margin-top:3px}.list{border:1px solid var(--ct);border-radius:8px;background:var(--sf);
+margin:0 0 12px}.row{display:flex;gap:10px;align-items:center;padding:8px 12px;border-top:1px solid var(--ct)}
+.row:first-child{border-top:0}.row .g{flex:1;min-width:0}.row small{display:block;color:var(--mu)}
+.chip{font-size:12px;padding:1px 8px;border-radius:10px;background:var(--in);color:var(--mu);white-space:nowrap}
+.chip.ok{background:var(--okb);color:var(--ok)}.chip.er{background:var(--erb);color:var(--er)}
+.chip.wa{background:var(--wab);color:var(--wa)}.msg{padding:8px 12px;border-radius:6px;margin:0 0 12px}
+.msg.er{background:var(--erb);color:var(--er)}.msg.ok{background:var(--okb);color:var(--ok)}.mu{color:var(--mu)}
+a{color:var(--pr)}.dark a{color:#5eead4}
+</style></head><body><header><small id="n"></small><h1 id="t"></h1></header><main id="m" aria-live="polite"></main>
+<footer><button class="ln" id="skip"></button><span class="sp"></span><button id="back"></button>
+<button class="pr" id="next"></button></footer><script>
+(function(){
+var B=__BOOT__,S=B.spec.steps,T=B.text,i=0,busy=false,ok={},vals={},pick={},seq=0,wait={},cmp={};
+var $=function(id){return document.getElementById(id)},m=$("m");
+function post(o){try{window.orca.postMessage({wizard:o})}catch(e){}}
+function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
+function fmt(s,o){return s.replace(/\\{(\\w+)\\}/g,function(_,k){return o[k]})}
+function run(name,args,cb){var id=++seq;wait[id]=cb;busy=true;paint();post({op:"run",name:name,args:args||{},id:id})}
+function msg(cls,text){if(text)m.appendChild(el("div","msg "+cls,text))}
+function body(s){if(s.body)m.appendChild(el("p",null,s.body))}
+function step(){return S[i]}
+function next(){var s=step();if(busy)return;
+ if(s.kind==="form"){var miss=s.fields.filter(function(f){return f.required&&(vals[s.id][f.key]===""||vals[s.id][f.key]==null)});
+  if(miss.length){ok[s.id]={err:T.required};return show()}
+  return run(s.save,{values:vals[s.id]},function(r){if(r.ok){go(1)}else{ok[s.id]={err:r.text};show()}})}
+ if(s.kind==="scan"){var p=pick[s.id]||{};var a=p.item?{item:p.item}:{typed:p.typed||""};
+  return run(s.save,a,function(r){if(r.ok){go(1)}else{ok[s.id]={err:r.text,items:(ok[s.id]||{}).items};show()}})}
+ if(i===S.length-1){post({op:"finish"});return}
+ go(1)}
+function go(d){i=Math.max(0,Math.min(S.length-1,i+d));show()}
+function can(){var s=step(),o=ok[s.id]||{};if(busy)return false;
+ if(s.kind==="check")return !!(o.pass||o.anyway);if(s.kind==="permission")return !!o.pass;
+ if(s.kind==="scan")return !!((pick[s.id]||{}).item||((pick[s.id]||{}).typed||"").trim());return true}
+function paint(){$("back").disabled=i===0||busy;$("next").disabled=!can();
+ $("next").textContent=i===S.length-1?T.finish:T.next}
+function field(s,f){var v=vals[s.id],w;
+ if(f.kind==="switch"){w=el("label","sw");var c=el("input");c.type="checkbox";c.checked=!!v[f.key];
+  c.onchange=function(){v[f.key]=c.checked};w.appendChild(c);w.appendChild(el("span",null,f.label));}
+ else{w=el("label","f");w.appendChild(el("span",null,f.label));var c;
+  if(f.kind==="select"){c=el("select");f.options.forEach(function(o){var op=el("option",null,o.label);op.value=o.value;c.appendChild(op)})}
+  else{c=el("input");c.type=f.kind==="number"?"number":"text";c.placeholder=f.placeholder||""}
+  c.value=v[f.key]==null?"":v[f.key];c.oninput=c.onchange=function(){v[f.key]=f.kind==="number"&&c.value!==""?Number(c.value):c.value};
+  w.appendChild(c)}
+ if(f.help)w.appendChild(el("div","hint",f.help));return w}
+function rows(list,mk){var l=el("div","list");list.forEach(function(r){l.appendChild(mk(r))});m.appendChild(l)}
+function show(){var s=step(),o=ok[s.id]||{};m.textContent="";$("t").textContent=s.title||B.spec.title;
+ $("n").textContent=fmt(T.step,{n:i+1,m:S.length});body(s);
+ if(s.kind==="form"){if(!vals[s.id]){vals[s.id]={};s.fields.forEach(function(f){vals[s.id][f.key]=f.value==null?(f.kind==="switch"?false:""):f.value});
+   if(s.load){return run(s.load,{},function(r){var x=(r.data||{}).values||{};Object.keys(x).forEach(function(k){if(k in vals[s.id])vals[s.id][k]=x[k]});show()})}}
+  s.fields.forEach(function(f){m.appendChild(field(s,f))});msg("er",o.err)}
+ if(s.kind==="scan"){if(!o.items&&!o.asked){o.asked=true;ok[s.id]=o;return run(s.action,{},function(r){o.items=(r.data||{}).items||[];o.err=r.ok?"":r.text;show()})}
+  var p=pick[s.id]=pick[s.id]||{};if(o.items&&!o.items.length)m.appendChild(el("p","mu",T.none));
+  if(o.items&&o.items.length)rows(o.items,function(it){var r=el("label","row"),c=el("input"),g=el("span","g",it.label);
+   c.type="radio";c.name="pick";c.checked=p.item&&p.item.id===it.id;c.onchange=function(){p.item=it;paint()};
+   if(it.detail)g.appendChild(el("small",null,it.detail));r.appendChild(c);r.appendChild(g);return r});
+  if(s.manual){var w=el("label","f"),c=el("input");w.appendChild(el("span",null,s.manual.label));c.type="text";
+   c.placeholder=s.manual.placeholder;c.value=p.typed||"";c.oninput=function(){p.typed=c.value;if(c.value)p.item=null;paint()};
+   w.appendChild(c);m.appendChild(w)}msg("er",o.err)}
+ if(s.kind==="check"){if(!o.rows&&!o.asked){o.asked=true;ok[s.id]=o;return check(s)}
+  if(o.rows)rows(o.rows,function(x){var r=el("div","row"),g=el("span","g",x.label);if(x.detail)g.appendChild(el("small",null,x.detail));
+   r.appendChild(g);r.appendChild(el("span","chip "+(x.ok?"ok":"er"),x.ok?"✓":"✕"));return r});
+  msg("er",o.err);var a=el("button",null,T.again);a.onclick=function(){check(s)};m.appendChild(a);
+  if(s.optional&&!o.pass){var w=el("label","sw"),c=el("input");c.type="checkbox";c.checked=!!o.anyway;
+   c.onchange=function(){o.anyway=c.checked;paint()};w.appendChild(c);w.appendChild(el("span",null,T.anyway));m.appendChild(w)}}
+ if(s.kind==="permission"){var b=el("button",o.pass?null:"pr",o.pass?T.allowed:(s.button||T.allow));b.disabled=!!o.pass;
+  b.onclick=function(){run(s.action,{},function(r){o.pass=r.ok;o.err=r.ok?"":r.text;ok[s.id]=o;show()})};m.appendChild(b);msg("er",o.err)}
+ if(s.kind==="companions"){if(!cmp[s.id]){cmp[s.id]={rows:null};post({op:"companions",step:s.id})}
+  var c=cmp[s.id];if(c.rows)rows(c.rows,companion);if(c.note)msg("ok",c.note)}
+ paint()}
+function companion(x){var r=el("div","row"),g=el("span","g",x.name),st=x.state;
+ if(x.version)g.appendChild(el("small",null,x.version));r.appendChild(g);
+ r.appendChild(el("span","chip "+(st==="running"?"ok":st==="missing"?"":"wa"),T[st]||st));
+ if(x.open==="window"){var b=el("button",null,T.open);b.onclick=function(){post({op:"open_companion",id:x.id})};r.appendChild(b)}
+ else if(x.open==="url"&&/^http:\\/\\/(127\\.0\\.0\\.1|localhost)(:\\d+)?\\//.test(x.page_url)){var a=el("a",null,T.open);a.href=x.page_url;a.target="_blank";r.appendChild(a)}
+ else if(x.open==="tab")r.appendChild(el("span","mu",fmt(T.tab,{name:x.name})));
+ else if(st==="missing"&&x.url&&x.url.indexOf(B.listing)===0){var a=el("a",null,T.get);a.href=x.url;a.target="_blank";a.rel="noopener";r.appendChild(a)}
+ return r}
+function check(s){var o=ok[s.id]=ok[s.id]||{};run(s.action,{},function(r){o.rows=(r.data||{}).rows||[];
+ o.pass=r.ok&&o.rows.every(function(x){return x.ok});o.err=r.ok?"":r.text;show()})}
+window.orca&&window.orca.onMessage(function(d){var x=d&&d.wizard;if(!x)return;
+ if(x.op==="result"&&wait[x.id]){var cb=wait[x.id];delete wait[x.id];busy=false;cb(x)}
+ else if(x.op==="companions"&&cmp[x.step]){cmp[x.step].rows=x.rows||[];if(step().id===x.step)show()}
+ else if(x.op==="opened"){var s=step();if(cmp[s.id]){var n=(cmp[s.id].rows||[]).filter(function(r){return r.id===x.id})[0];
+  cmp[s.id].note=x.ok&&n?fmt(T.sent,{name:n.name}):"";show()}}});
+$("skip").textContent=T.skip;$("back").textContent=T.back;$("skip").onclick=function(){post({op:"skip"})};
+$("back").onclick=function(){go(-1)};$("next").onclick=next;document.title=B.spec.title;show();post({op:"shown"});
+})();
+</script></body></html>"""

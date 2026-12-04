@@ -1,7 +1,7 @@
 // Behaviour tests of the built Spooler page (ui/dist/spooler-ui.html, served as plugin/spooler/app.html), in an
 // owned headless Chrome under a host-like CSP with a scripted OrcaSlicer bridge. Ported from the former page-script
 // tests (tests/test_display.py, test_drying, test_notices, test_review_fixes F10-F12, test_printer_control,
-// test_detail_export, test_stats, test_send, test_wizard, test_u1control) and extended for S01-S05, B-20..B-24, X01/X04/X05.
+// test_detail_export, test_stats, test_send, test_u1control) and extended for S01-S05, B-20..B-24, X01/X04/X05.
 //   node tests/page/run.mjs [name-filter]        PAGE=<page> optional (default plugin/spooler/app.html, the page as served)
 import { readFile, writeFile, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -16,7 +16,7 @@ const DISPLAY_DEFAULTS = { group_same: true, in_use: true, vendor: true, materia
   low_notice: true, head_vendor: true, head_material: true, head_colour_code: false, head_weight: true, head_bar: true, head_spool: true, head_preset: true, head_rfid: true };
 const SETTINGS = { url: 'http://spoolman:7912', verified_url: '', default_url: 'http://localhost:7912', source: 'spoolman', low_stock: 100, plate_check: true,
   plate_margin: 10, weight_display: 'both', show_cart: false, spool_columns: 1, progress: { on: true, finish: true, slot: true, idle: 'line' },
-  stats: { on: true, cur: 'spoolman' }, display: DISPLAY_DEFAULTS, drying: { PETG: 30, PLA: 0 }, cur_code: 'GBP', wizard: false, log_path: '/tmp/spooler.log' };
+  stats: { on: true, cur: 'spoolman' }, display: DISPLAY_DEFAULTS, drying: { PETG: 30, PLA: 0 }, cur_code: 'GBP', log_path: '/tmp/spooler.log' };
 
 const PRELUDE = `
 const SPOOLS = [
@@ -1571,7 +1571,7 @@ test('stats tiles, shelf, waste, failed marker, history and export', `
   assert(toasts().includes('Saved to ~/x.csv'), 'result shown as a toast: ' + toasts());
 `);
 
-// ------------------------------------------------------------------ settings and wizard (test_wizard, test_display, test_drying)
+// ------------------------------------------------------------------ settings (test_display, test_drying)
 test('calibrated values from a saved copy wait for Save or Skip', `
   const ASK = {name: 'Acme PLA Black @U1', changes: [{key: 'filament_flow_ratio', old: '0.98', new: '0.95'}, {key: 'filament_ironing_flow', old: '', new: '15%'},
     {key: 'filament_max_volumetric_speed', old: '18', new: '21.5', unit: 'mm³/s'}]};
@@ -1614,7 +1614,7 @@ test('settings: one switch per Display option, drying table, save waits for a pa
   await click(byTest('settings-btn'));
   eq(lastOf('settings').type, 'settings', 'asked the plugin');
   await post({type: 'show_view', view: 'settings', url: 'http://spoolman:7912', source: 'spoolman', low_stock: 100, plate_check: true, plate_margin: 10,
-    weight_display: 'both', show_cart: false, spool_columns: 1, display: DEFAULTS, drying: {HIPS: 9}, progress: {on: true}, stats: {on: true, cur: 'spoolman'}, cur_code: 'GBP', wizard: false});
+    weight_display: 'both', show_cart: false, spool_columns: 1, display: DEFAULTS, drying: {HIPS: 9}, progress: {on: true}, stats: {on: true, cur: 'spoolman'}, cur_code: 'GBP'});
   eq(qa('[data-disp]').map(e => e.dataset.disp).sort(), Object.keys(DEFAULTS).filter(k => k !== 'archived').sort(), 'one checkbox per Display option; archived spools are shown from the Filters of the list');
   eq(qa('#s-display .set-pad > .oui-label').map(text), ['Shown on each spool', 'Badges', 'Behaviour', 'Printer tab: each slot'], 'in groups');
   eq(qa('.set-checks', q('#s-display'))[2].querySelectorAll('[data-disp]').length, 2, 'what is not about display has its own group');
@@ -1672,40 +1672,14 @@ test('settings: leaving with unsaved edits asks; going back keeps them', `
   await click(byTest('cancel')); await yes();
   eq(lastOf('cancel').view, 'settings', 'cancel sent');
 `);
-test('wizard: open, next, blocked until tested, back, skip posts done once', `
+test('settings: Open the setup guide asks the plugin for its guide window; the page has no guide of its own', `
   await until(() => byTest('open-guide'));
+  assert(!byTest('wizard') && !dialogOpen(), 'no in-page guide, not even on a first run');
+  assert(q('#url'), 'the source controls stay in Settings');
   await click(byTest('open-guide'));
-  await until(dialogOpen, 'guide open');
-  assert(text(byTest('wiz-count')).includes('Step 1 of 6'), 'step 1');
-  await click(byTest('wiz-next'));
-  assert(text(byTest('wiz-count')).includes('Step 2 of 6') && byTest('wiz-next').disabled, 'blocked until tested');
-  assert(q('.p-dialog #url'), 'the real source controls are in the guide');
-  // Before Save & finish, the guide says which extra fields Spooler adds to Spoolman (filament_profiles.ensure_fields).
-  const fields = text(q('.p-dialog [data-test="src-fields"]'));
-  for (const f of ['Flow ratio', 'Pressure advance', 'Max volumetric speed', 'Dried']) assert(fields.includes(f), 'names ' + f + ': ' + fields);
-  await post({type: 'test_result', source: 'spoolman', ok: true, url: 'http://spoolman:7912', version: '0.9'});
-  assert(!byTest('wiz-next').disabled, 'unlocked');
-  await click(byTest('wiz-next'));
-  assert(text(byTest('wiz-count')).includes('Step 3'), 'step 3');
-  await click(byTest('wiz-back'));
-  assert(text(byTest('wiz-count')).includes('Step 2'), 'back');
-  await click(byTest('wiz-skip'));
-  await until(() => !dialogOpen(), 'closed');
-  eq(sentOf('wizard').length, 1, 'done posted once');
-  await until(() => document.activeElement === byTest('open-guide'), 'focus back on the opener');
+  eq(sentOf('open_guide').length, 1, 'asked once');
+  assert(!dialogOpen(), 'the guide opens in a window of its own');
 `, { mode: 'settings' });
-test('wizard: back stops at the first step; opens by itself; finish saves and marks done', `
-  await until(dialogOpen, 'opened by itself');
-  await click(byTest('wiz-back'));
-  assert(text(byTest('wiz-count')).includes('Step 1'), 'stays at step 1');
-  await click(byTest('wiz-next'));
-  await post({type: 'test_result', source: 'spoolman', ok: true, url: 'http://spoolman:7912', version: '0.9'});
-  for (let i = 0; i < 4; i++) await click(byTest('wiz-next'));
-  eq(text(byTest('wiz-next')), 'Save & finish', 'last step');
-  await click(byTest('wiz-next'));
-  await until(() => !dialogOpen());
-  eq([sentOf('wizard').length, !!lastOf('save')], [1, true], 'saved and done');
-`, { mode: 'settings', wizard: true });
 test('low-stock preview lists the spools under the typed weight', `
   await spools([{...SPOOLS[0], remaining_weight: 50}, SPOOLS[1]]);
   await post({type: 'show_view', view: 'settings', url: 'x', source: 'spoolman', low_stock: 100, display: DEFAULTS, drying: {}, progress: {}, stats: {}});
@@ -2038,7 +2012,7 @@ test('rfid: Skip remembers the spool for that printer; Settings asks again', RFI
   await click(byTest('settings-btn'));
   await post({type: 'show_view', view: 'settings', url: 'http://spoolman:7912', source: 'spoolman', low_stock: 100, plate_check: true, plate_margin: 10,
     weight_display: 'both', show_cart: false, spool_columns: 1, display: DEFAULTS, drying: {}, progress: {on: true}, stats: {on: true, cur: 'spoolman'}, cur_code: 'GBP',
-    wizard: false, rfid_skipped: 1});
+    rfid_skipped: 1});
   await until(() => byTest('rfid-skipped'), 'the skipped row');
   eq(text(byTest('rfid-skipped')), '1 spool skipped', 'the count');
   await click(byTest('rfid-unskip'));
@@ -2447,7 +2421,7 @@ try {
       const mode = sc.mode || 'tab';
       const boot = { mode, view: mode === 'settings' ? 'settings' : 'main', version: 'test', lang: sc.lang ?? 'en', pref: sc.pref ?? 'auto',
         low_stock_default: 100, refresh_ms: 600000, display_defaults: DISPLAY_DEFAULTS, own_fields: ['tag', 'orca_settings', 'dried', 'orca_flow_ratio'],
-        settings: { ...SETTINGS, wizard: !!sc.wizard, ...(sc.settings || {}) }, ...(sc.page ? { page: sc.page } : {}) };
+        settings: { ...SETTINGS, ...(sc.settings || {}) }, ...(sc.page ? { page: sc.page } : {}) };
       // seed: the settings page remembered from an earlier visit (OuiSettings' own key: page path and its page ids)
       const seed = (sc.lastPage ? `localStorage.setItem('oui-settings:' + location.pathname + ':' + ${JSON.stringify(PAGES.join(','))}, ${JSON.stringify(sc.lastPage)});` : '')
         + Object.entries(sc.storage || {}).map(([k, v]) => `localStorage.setItem(${JSON.stringify(k)}, ${JSON.stringify(v)});`).join('');

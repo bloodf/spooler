@@ -59,6 +59,139 @@ _TEXT_ROWS: dict[str, tuple[str, str, str, str, str]] = {
         "Spooler 无法打开页面。",
         "Spooler nie mógł otworzyć swojej strony.",
     ),
+    "Set up Spooler": (
+        "Configurar o Spooler",
+        "Configurar Spooler",
+        "Spooler einrichten",
+        "设置 Spooler",
+        "Skonfiguruj Spooler",
+    ),
+    "Connect Spoolman": (
+        "Conectar o Spoolman",
+        "Conectar Spoolman",
+        "Spoolman verbinden",
+        "连接 Spoolman",
+        "Połącz Spoolmana",
+    ),
+    "Spooler reads your spools from Spoolman, a small inventory server on your network. Type the address you open it at.": (
+        "O Spooler lê seus carretéis do Spoolman, um pequeno servidor de estoque na sua rede. Digite o endereço em que você o abre.",
+        "Spooler lee tus bobinas de Spoolman, un pequeño servidor de inventario en tu red. Escribe la dirección en la que lo abres.",
+        "Spooler liest deine Spulen aus Spoolman, einem kleinen Bestandsserver in deinem Netzwerk. Gib die Adresse ein, unter der du ihn öffnest.",
+        "Spooler 从 Spoolman 读取你的料盘，它是你网络中的一个小型库存服务器。请输入你打开它所用的地址。",
+        "Spooler odczytuje szpule ze Spoolmana, małego serwera magazynowego w Twojej sieci. Wpisz adres, pod którym go otwierasz.",
+    ),
+    "Spoolman address": (
+        "Endereço do Spoolman",
+        "Dirección de Spoolman",
+        "Spoolman-Adresse",
+        "Spoolman 地址",
+        "Adres Spoolmana",
+    ),
+    "Spooler checks it in the next step.": (
+        "O Spooler o verifica na próxima etapa.",
+        "Spooler la comprueba en el siguiente paso.",
+        "Spooler prüft sie im nächsten Schritt.",
+        "Spooler 会在下一步检查它。",
+        "Spooler sprawdzi go w następnym kroku.",
+    ),
+    "Check Spoolman": (
+        "Verificar o Spoolman",
+        "Comprobar Spoolman",
+        "Spoolman prüfen",
+        "检查 Spoolman",
+        "Sprawdź Spoolmana",
+    ),
+    "Spooler asks Spoolman for its version. Nothing is changed in Spoolman.": (
+        "O Spooler pede ao Spoolman a versão dele. Nada é alterado no Spoolman.",
+        "Spooler pide a Spoolman su versión. No se cambia nada en Spoolman.",
+        "Spooler fragt Spoolman nach seiner Version. In Spoolman wird nichts geändert.",
+        "Spooler 会向 Spoolman 询问其版本。不会更改 Spoolman 中的任何内容。",
+        "Spooler pyta Spoolmana o jego wersję. W Spoolmanie nic się nie zmienia.",
+    ),
+    "Spoolman answers at {url}": (
+        "O Spoolman responde em {url}",
+        "Spoolman responde en {url}",
+        "Spoolman antwortet unter {url}",
+        "Spoolman 在 {url} 应答",
+        "Spoolman odpowiada pod {url}",
+    ),
+    "Spoolman version {version}": (
+        "Spoolman versão {version}",
+        "Spoolman versión {version}",
+        "Spoolman Version {version}",
+        "Spoolman 版本 {version}",
+        "Spoolman w wersji {version}",
+    ),
+    "Printers": (
+        "Impressoras",
+        "Impresoras",
+        "Drucker",
+        "打印机",
+        "Drukarki",
+    ),
+    "U1 Control and Kobra Control run the Snapmaker U1 and the Anycubic Kobra from OrcaSlicer. With one of them, Spooler shows its printer's slots and spool links, and that plugin shows Spooler's stock.": (
+        "O U1 Control e o Kobra Control operam a Snapmaker U1 e a Anycubic Kobra pelo OrcaSlicer. Com um deles, o Spooler mostra os slots e os vínculos de carretel da impressora, e esse plugin mostra o estoque do Spooler.",
+        "U1 Control y Kobra Control manejan la Snapmaker U1 y la Anycubic Kobra desde OrcaSlicer. Con uno de ellos, Spooler muestra las ranuras y los enlaces de bobina de su impresora, y ese plugin muestra el inventario de Spooler.",
+        "U1 Control und Kobra Control steuern den Snapmaker U1 und den Anycubic Kobra aus OrcaSlicer. Mit einem davon zeigt Spooler die Slots und Spulenverknüpfungen seines Druckers, und dieses Plugin zeigt Spoolers Bestand.",
+        "U1 Control 和 Kobra Control 在 OrcaSlicer 中控制 Snapmaker U1 和 Anycubic Kobra。配合其中之一，Spooler 会显示该打印机的槽位和料盘关联，而该插件会显示 Spooler 的库存。",
+        "U1 Control i Kobra Control obsługują Snapmakera U1 i Anycubic Kobra z OrcaSlicera. Z jednym z nich Spooler pokazuje sloty i powiązania szpul drukarki, a ta wtyczka pokazuje zapasy Spoolera.",
+    ),
+    "Other printers": (
+        "Outras impressoras",
+        "Otras impresoras",
+        "Andere Drucker",
+        "其他打印机",
+        "Inne drukarki",
+    ),
+    "Spooler also reads printers on your network from your printer presets' addresses: Klipper (Moonraker), Elegoo CANVAS, Anycubic in LAN mode, PrusaLink and OctoPrint. Check them, or add one, in Spooler's Printer tab.": (
+        "O Spooler também lê impressoras da sua rede pelos endereços dos seus perfis de impressora: Klipper (Moonraker), Elegoo CANVAS, Anycubic no modo LAN, PrusaLink e OctoPrint. Confira ou adicione uma na aba Impressora do Spooler.",
+        "Spooler también lee impresoras de tu red a partir de las direcciones de tus perfiles de impresora: Klipper (Moonraker), Elegoo CANVAS, Anycubic en modo LAN, PrusaLink y OctoPrint. Revísalas o añade una en la pestaña Impresora de Spooler.",
+        "Spooler liest auch Drucker in deinem Netzwerk über die Adressen deiner Druckerprofile: Klipper (Moonraker), Elegoo CANVAS, Anycubic im LAN-Modus, PrusaLink und OctoPrint. Prüfe sie oder füge einen im Drucker-Tab von Spooler hinzu.",
+        "Spooler 还会根据你打印机预设中的地址读取网络中的打印机：Klipper（Moonraker）、Elegoo CANVAS、局域网模式的 Anycubic、PrusaLink 和 OctoPrint。可在 Spooler 的打印机标签页中查看或添加。",
+        "Spooler odczytuje też drukarki w Twojej sieci z adresów profili drukarek: Klipper (Moonraker), Elegoo CANVAS, Anycubic w trybie LAN, PrusaLink i OctoPrint. Sprawdź je lub dodaj drukarkę w karcie Drukarka Spoolera.",
+    ),
+    "All set": (
+        "Tudo pronto",
+        "Todo listo",
+        "Alles bereit",
+        "全部就绪",
+        "Gotowe",
+    ),
+    "Your spools show in the Spooler tab. Change any of this later in Settings, or run this guide again from Plugins > Run.": (
+        "Seus carretéis aparecem na aba Spooler. Mude qualquer coisa depois em Ajustes ou rode este guia de novo em Plugins > Executar.",
+        "Tus bobinas aparecen en la pestaña Spooler. Cambia lo que quieras más tarde en Ajustes o vuelve a abrir esta guía desde Plugins > Ejecutar.",
+        "Deine Spulen erscheinen im Spooler-Tab. Ändere das später in den Einstellungen oder starte diese Anleitung erneut über Plugins > Ausführen.",
+        "你的料盘会显示在 Spooler 标签页中。之后可在设置中更改，或通过 插件 > 运行 再次打开本指南。",
+        "Twoje szpule pojawiają się w karcie Spooler. Zmień to później w Ustawieniach lub uruchom ten przewodnik ponownie z Wtyczki > Uruchom.",
+    ),
+    "Type Spoolman's address, like http://192.0.2.10:7912.": (
+        "Digite o endereço do Spoolman, como http://192.0.2.10:7912.",
+        "Escribe la dirección de Spoolman, como http://192.0.2.10:7912.",
+        "Gib die Adresse von Spoolman ein, etwa http://192.0.2.10:7912.",
+        "请输入 Spoolman 的地址，例如 http://192.0.2.10:7912。",
+        "Wpisz adres Spoolmana, np. http://192.0.2.10:7912.",
+    ),
+    "Could not save the settings.": (
+        "Não foi possível salvar os ajustes.",
+        "No se pudieron guardar los ajustes.",
+        "Die Einstellungen konnten nicht gespeichert werden.",
+        "无法保存设置。",
+        "Nie udało się zapisać ustawień.",
+    ),
+    "Opened Spooler's setup guide.": (
+        "O guia de configuração do Spooler foi aberto.",
+        "Se abrió la guía de configuración de Spooler.",
+        "Die Einrichtungsanleitung von Spooler wurde geöffnet.",
+        "已打开 Spooler 设置指南。",
+        "Otwarto przewodnik konfiguracji Spoolera.",
+    ),
+    "Spooler's setup guide is already open.": (
+        "O guia de configuração do Spooler já está aberto.",
+        "La guía de configuración de Spooler ya está abierta.",
+        "Die Einrichtungsanleitung von Spooler ist schon geöffnet.",
+        "Spooler 设置指南已经打开。",
+        "Przewodnik konfiguracji Spoolera jest już otwarty.",
+    ),
     "Copy diagnostics": (
         "Copiar diagnóstico",
         "Copiar diagnóstico",
@@ -1837,7 +1970,7 @@ _TEXTS = {lang: {en: row[i] for en, row in _TEXT_ROWS.items()} for i, lang in en
 def settings_boot(current_url: str, low_stock_grams: float, plate_check: bool = True,
                   plate_margin: int = _core.DEFAULT_MARGIN, weight: str = "both", cart: bool = False,
                   source: str = "spoolman", progress: dict | None = None, columns: int = 1,
-                  stats: dict | None = None, wizard: bool = False, verified_url: str = "") -> dict:
+                  stats: dict | None = None, verified_url: str = "") -> dict:
     return {
         "url": current_url or "", "verified_url": verified_url, "default_url": _core.DEFAULT_SPOOLMAN_URL,
         "source": _sources.parse_source(source), "low_stock": low_stock_grams, "plate_check": bool(plate_check),
@@ -1845,7 +1978,7 @@ def settings_boot(current_url: str, low_stock_grams: float, plate_check: bool = 
         "spool_columns": _core.parse_columns(columns), "spool_view": _core.spool_view(), "progress": _core.parse_progress(progress), "stats": _core.parse_stats(stats),
         "display": _core.display_settings(), "drying": _core.drying_settings(), "presets": _filament_profiles.presets_settings(),
         "parents": _filament_profiles.parent_bases(_filament_profiles._ui_snap.get("parents") or []), "cur_code": _stats._cur["code"] or "EUR",
-        "wizard": bool(wizard), "log_path": str(_core.LOG_FILE), "auto_keep_slots": _capabilities.auto_keep_on(), "refresh_s": _capabilities.refresh_secs(),
+        "log_path": str(_core.LOG_FILE), "auto_keep_slots": _capabilities.auto_keep_on(), "refresh_s": _capabilities.refresh_secs(),
         "rfid_skipped": _rfid.rfid_skipped_count(),
         "save_calibration": _spoolman_sync.calibration_mode(),
     }
@@ -1938,22 +2071,21 @@ def settings_html(current_url: str, spoolman_info: dict, low_stock_grams: float,
                   plate_check: bool = True, plate_margin: int = _core.DEFAULT_MARGIN,
                   weight: str = "both", cart: bool = False, source: str = "spoolman",
                   progress: dict | None = None, columns: int = 1, stats: dict | None = None,
-                  wizard: bool = False, page: str = "") -> str:
+                  page: str = "") -> str:
     """``spoolman_info`` describes the saved URL, not whatever is typed in the field."""
     verified_url = _sources.clean_url(current_url) if spoolman_info.get("ok") else ""
     return page_html("settings", "settings", settings_boot(
         current_url, low_stock_grams, plate_check, plate_margin, weight, cart, source, progress, columns, stats,
-        wizard, verified_url), page)
+        verified_url), page)
 
 
 def tab_html(initial_view: str, current_url: str, low_stock_grams: float,
              plate_check: bool = True, plate_margin: int = _core.DEFAULT_MARGIN,
              weight: str = "both", cart: bool = False, source: str = "spoolman",
-             progress: dict | None = None, columns: int = 1, stats: dict | None = None,
-             wizard: bool = False) -> str:
+             progress: dict | None = None, columns: int = 1, stats: dict | None = None) -> str:
     """The spool views and Settings as two views of one page (the native tab)."""
     return page_html("tab", "main" if initial_view == "main" else "settings", settings_boot(
-        current_url, low_stock_grams, plate_check, plate_margin, weight, cart, source, progress, columns, stats, wizard))
+        current_url, low_stock_grams, plate_check, plate_margin, weight, cart, source, progress, columns, stats))
 
 
 # Modules used only when a function runs, imported last: they may import this one in turn.

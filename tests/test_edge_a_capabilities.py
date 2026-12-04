@@ -473,13 +473,13 @@ class Permissions(unittest.TestCase):
     def test_register(self):
         registered = []
         with mock.patch.object(orca, "register_capability", registered.append), \
-                mock.patch.object(sp, "request_permissions"):
+                mock.patch.object(sp, "request_permissions"), mock.patch.object(sp._guide, "activate"):
             sp.SpoolerPlugin().register_capabilities()
             with mock.patch.object(sp, "_PAGES", False), mock.patch.object(sp, "_SLICING", False):
                 sp.SpoolerPlugin().register_capabilities()
         self.assertEqual(registered, [sp.SpoolerPage, sp.SpoolerFilamentCheck, sp.SpoolerLoadFilaments,
-                                      sp.SpoolerKeepSlots, sp.SpoolerWindow, sp.SpoolerLoadFilaments,
-                                      sp.SpoolerKeepSlots])
+                                      sp.SpoolerKeepSlots, sp.SpoolerSetupGuide, sp.SpoolerWindow,
+                                      sp.SpoolerLoadFilaments, sp.SpoolerKeepSlots, sp.SpoolerSetupGuide])
 
 
 if __name__ == "__main__":

@@ -370,11 +370,24 @@ def request_permissions() -> None:
         _core.log.exception("Could not declare permissions")
 
 
+class SpoolerSetupGuide(orca.script.ScriptPluginCapabilityBase):
+    """Plugins > Run: Spooler's setup guide again (it opens by itself only once, right after install)."""
+
+    def get_name(self):
+        return f"{_core.PLUGIN_NAME}: Setup guide"
+
+    async def execute(self):
+        if _guide.open_guide():
+            return orca.ExecutionResult.success(_i18n.tr("Opened Spooler's setup guide."))
+        return orca.ExecutionResult.success(_i18n.tr("Spooler's setup guide is already open."))
+
+
 @orca.plugin
 class SpoolerPlugin(orca.base):
     def register_capabilities(self):
         request_permissions()
         _core.start_log()   # only now: a write before the permissions are declared is refused or asked about
+        _guide.activate()   # the setup guide, once, right after install while nothing is set up
         if _core._PAGES:
             orca.register_capability(_windows.SpoolerPage)
         else:
@@ -383,11 +396,13 @@ class SpoolerPlugin(orca.base):
             orca.register_capability(_windows.SpoolerFilamentCheck)
         orca.register_capability(SpoolerLoadFilaments)
         orca.register_capability(SpoolerKeepSlots)
+        orca.register_capability(SpoolerSetupGuide)
 
 
 # Modules used only when a function runs, imported last: they may import this one in turn.
 from . import core as _core  # noqa: E402
 from . import filament_profiles as _filament_profiles  # noqa: E402
+from . import guide as _guide  # noqa: E402
 from . import i18n as _i18n  # noqa: E402
 from . import moonraker as _moonraker  # noqa: E402
 from . import peers as _peers  # noqa: E402

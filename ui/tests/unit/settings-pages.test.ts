@@ -26,9 +26,9 @@ test('every link into Settings opens a page that exists', () => {
   for (const l of links) assert.ok(pages.some(p => p.id === l.id), l.f + ' opens ' + l.id + ', which is not a page');
 });
 
-test('page names, Back and the error label are translated in every language', () => {
+test('page names and the error label are translated in every language', () => {
   assert.ok(locales.length >= 5, 'locale files: ' + locales.length);
-  const keys = [...new Set([...pages.map(p => p.label), 'wiz.back', 'set.hasError'])];
+  const keys = [...new Set([...pages.map(p => p.label), 'set.hasError'])];
   for (const f of locales) {
     const text = readFileSync(f, 'utf8');
     for (const k of keys) {

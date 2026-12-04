@@ -99,12 +99,13 @@ class Plugin:
     defines it (or every module that imported it, for a shared import), so a patch reaches every caller."""
 
     def __init__(self, package):
-        # Not the vendored plugin mesh: its private names (_write_json, _read_json) are its own, and a test patching
-        # Spooler's must never reach into it. Tests reach it as sp._mesh.
+        # Not the vendored foundation modules mesh and wizard: their names (_write_json, language, validate) are their
+        # own, and a test patching Spooler's must never reach into them. Tests reach them as sp._mesh and sp._wizard.
+        vendored = {package.__name__ + ".mesh", package.__name__ + ".wizard"}
         modules = [package] + [getattr(package, n) for n in sorted(vars(package))
                                if isinstance(getattr(package, n), types.ModuleType)
                                and getattr(package, n).__name__.startswith(package.__name__ + ".")
-                               and getattr(package, n).__name__ != package.__name__ + ".mesh"]
+                               and getattr(package, n).__name__ not in vendored]
         object.__setattr__(self, "_package", package)
         object.__setattr__(self, "_modules", modules[1:])
         object.__setattr__(self, "_deleted", {})   # name -> its modules, so mock.patch can put it back after a delete
