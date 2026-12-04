@@ -155,7 +155,7 @@ class Heartbeat(unittest.TestCase):
         sp._peer.update(session="", users=0, thread=None, stop=None)
 
     def test_two_loads_one_thread_stops_with_the_last(self):
-        with mock.patch.object(sp, "publish_presence") as publish, mock.patch.object(sp, "PEER_BEAT", 60.0):
+        with mock.patch.object(sp, "publish_presence"), mock.patch.object(sp, "PEER_BEAT", 60.0):
             sp.start_presence()
             thread = sp._peer["thread"]
             sp.start_presence()
@@ -167,7 +167,7 @@ class Heartbeat(unittest.TestCase):
             self.assertFalse(thread.is_alive())
             sp.stop_presence()   # one more unload than loads: nothing below zero
         self.assertEqual(sp._peer["users"], 0)
-        self.assertEqual(publish.call_args.args, ("stopped",))
+        self.assertIsNone(sp._peer["mesh"], "the last unload leaves the mesh (and marks its presence stopped)")
 
     def test_stop_from_the_heartbeat_thread_does_not_join_itself(self):
         stop = threading.Event()

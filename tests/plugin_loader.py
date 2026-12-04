@@ -99,9 +99,12 @@ class Plugin:
     defines it (or every module that imported it, for a shared import), so a patch reaches every caller."""
 
     def __init__(self, package):
+        # Not the vendored plugin mesh: its private names (_write_json, _read_json) are its own, and a test patching
+        # Spooler's must never reach into it. Tests reach it as sp._mesh.
         modules = [package] + [getattr(package, n) for n in sorted(vars(package))
                                if isinstance(getattr(package, n), types.ModuleType)
-                               and getattr(package, n).__name__.startswith(package.__name__ + ".")]
+                               and getattr(package, n).__name__.startswith(package.__name__ + ".")
+                               and getattr(package, n).__name__ != package.__name__ + ".mesh"]
         object.__setattr__(self, "_package", package)
         object.__setattr__(self, "_modules", modules[1:])
         object.__setattr__(self, "_deleted", {})   # name -> its modules, so mock.patch can put it back after a delete
@@ -129,3 +132,18 @@ class Plugin:
         object.__getattribute__(self, "_deleted")[name] = owners
         for module in owners:
             delattr(module, name)
+
+
+def join_mesh(sp, root, session: str = "sess1"):
+    """Spooler's presence started on the plugin mesh, as start_presence does, without its heartbeat thread: a joined,
+    ready Mesh for `root` (a data folder) with this session. Returns a function that leaves it again."""
+    m = sp._mesh.Mesh("spooler", "Spooler", sp.PLUGIN_VERSION, str(root))
+    m.ready()
+    m.session = session
+    m.join(caps={"stock": {"v": 1}})
+    sp._peer.update(session=session, mesh=m, leader=False, caps={})
+
+    def leave():
+        m.leave()
+        sp._peer.update(session="", mesh=None, leader=False, caps={})
+    return leave

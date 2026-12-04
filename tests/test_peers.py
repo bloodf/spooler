@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from plugin_loader import load
+from plugin_loader import join_mesh, load
 
 sp, orca = load()
 
@@ -42,8 +42,9 @@ class PeerCase(unittest.TestCase):
         patch = mock.patch.object(sp, "_spoolman_open", spoolman)
         patch.start()
         self.addCleanup(patch.stop)
-        sp._peer.update(session="sess1", started=time.time(), seq=0, stock_at=0.0, served=None)
+        sp._peer.update(started=time.time(), seq=0, stock_at=0.0, served=None)
         self.addCleanup(sp._peer.update, session="", users=0, thread=None, stop=None)
+        self.addCleanup(join_mesh(sp, self.root))
 
     def u1control(self, ts=None, state="active", pid=None, until=None, request=0):
         now = time.time()
@@ -76,7 +77,8 @@ class PresenceTest(PeerCase):
         self.assertEqual(sp.public_url("http://box"), "http://box")
 
     def test_start_and_stop_count_capabilities_and_say_stopped(self):
-        sp._peer.update(session="", users=0)
+        sp._peer["mesh"].leave()
+        sp._peer.update(session="", users=0, mesh=None)
         with mock.patch.object(sp, "PEER_BEAT", 0.05):
             sp.start_presence()
             sp.start_presence()
@@ -253,7 +255,7 @@ class KobraControlStockTest(PeerCase):
         self.u1control(state="stopped")                                           # still served for kobracontrol
         sp.peer_tick()
         self.assertEqual((len(self.requests), self.stock()["request"]), (3, 6))
-        self.assertEqual(sorted(p.name for p in (self.root / "spooler").iterdir()), ["presence.json", "stock.json"])
+        self.assertEqual(sorted(p.name for p in (self.root / "spooler").iterdir() if not p.name.startswith(".")), ["presence.json", "stock.json"])
 
     def test_kobra_slot_location_is_not_a_u1_binding(self):
         self.assertFalse(sp.u1_bound("Anycubic Kobra X S1"))

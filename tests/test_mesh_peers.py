@@ -1,0 +1,224 @@
+"""Spooler on the foundation's plugin mesh (mesh.py): it joins with spool_source and stock, reads U1 Control, Kobra
+Control and any other companion from their mesh entries, still serves older ones through the presence and stock
+files, and two OrcaSlicer windows no longer take turns over presence.json."""
+
+import json
+import os
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from plugin_loader import load
+
+sp, orca = load()
+URL = "http://alice:s3cret@Box:7912/"
+SPOOLS = [
+    {"id": 7, "archived": False, "remaining_weight": 500.0, "initial_weight": 1000.0, "location": "Shelf",
+     "filament": {"id": 70, "name": "Matte Black", "material": "PLA", "color_hex": "111111", "vendor": {"name": "Acme"}}},
+]
+
+
+def registry():
+    return sp._mesh._registry()
+
+
+def entry(pid, printers=(), caps=None, ts=None):
+    """A companion's mesh entry, as a newer U1 Control or Kobra Control publishes it."""
+    return {"mesh": 1, "id": pid, "name": pid, "version": "9.9.9", "session": pid + "-s", "started": 0,
+            "ts": time.time() if ts is None else ts, "pid": os.getpid(), "state": "ready", "caps": caps or {},
+            "printers": list(printers), "page": {"kind": "tab"}, "wizard": {}}
+
+
+class MeshCase(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        settings = {"spool_source": "spoolman", "spoolman_url": URL, "low_stock_grams": 100}
+        for patch in (mock.patch.object(sp, "_orca_data_dir", lambda: self.root),
+                      mock.patch.object(sp, "get_settings", lambda: settings),
+                      mock.patch.object(sp, "PEER_BEAT", 60.0)):
+            patch.start()
+            self.addCleanup(patch.stop)
+        reg = registry()
+        self.addCleanup(lambda: setattr(reg, "entries", {}))
+        self.addCleanup(lambda: setattr(reg, "inbox", {}))
+        reg.entries, reg.inbox = {}, {}
+        sp._peer.update(locations={}, seen={}, kobra=None, links=0, served=None, stock_at=0.0)
+
+    def start(self):
+        sp.start_presence()
+        self.addCleanup(lambda: sp.stop_presence() if sp._peer["users"] else None)
+
+    def put(self, plugin, name, doc):
+        folder = self.root / plugin
+        folder.mkdir(exist_ok=True)
+        (folder / name).write_text(json.dumps(doc), encoding="utf-8")
+
+    def legacy(self, plugin, pid=None, ts=None, wants=True, **more):
+        now = time.time()
+        doc = {"schema": "orca-plugin-presence", "version": 1, "plugin": plugin, "session": plugin + "-file",
+               "pid": os.getpid() if pid is None else pid, "ts": now if ts is None else ts, "state": "active", **more}
+        if wants:
+            doc["wants"] = {"stock_until": now + 30, "stock_request": 3}
+        self.put(plugin, "presence.json", doc)
+
+    def read(self, plugin, name):
+        path = self.root / plugin / name
+        return json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
+
+
+class JoinsTheMesh(MeshCase):
+    def test_spooler_joins_with_its_capabilities_and_leaves(self):
+        self.start()
+        mine = registry().entries["spooler"]
+        self.assertEqual((mine["mesh"], mine["version"], mine["page"]["kind"]), (1, sp.PLUGIN_VERSION, "tab"))
+        self.assertEqual(mine["caps"]["stock"], {"v": 1})
+        self.assertEqual(mine["foundation"], sp._ui_build.UI_FOUNDATION)
+        sp.stop_presence()
+        self.assertNotIn("spooler", registry().entries)
+
+    def test_a_spoolman_read_is_published_as_spool_source_without_credentials(self):
+        self.start()
+        with mock.patch.object(sp._spoolman_sync, "current_origin", return_value=(sp.clean_url(URL), 4)):
+            sp.publish_stock(URL, SPOOLS)
+        cap = registry().entries["spooler"]["caps"]["spool_source"]
+        self.assertEqual((cap["v"], cap["source"], cap["origin"], cap["gen"], cap["count"], cap["low_stock_grams"]),
+                         (1, "spoolman", "http://box:7912", 4, 1, 100.0))
+        self.assertEqual((cap["rows"][0]["id"], cap["rows"][0]["name"]), (7, "Matte Black"))
+        self.assertNotIn("s3cret", json.dumps(registry().entries["spooler"]))
+        self.assertIsNone(self.read("spooler", "stock.json"), "no older peer asked: no file")
+
+    def test_a_beat_keeps_the_rows_of_the_same_read(self):
+        self.start()
+        with mock.patch.object(sp._spoolman_sync, "current_origin", return_value=(sp.clean_url(URL), 4)):
+            sp.publish_stock(URL, SPOOLS)
+            sp.peer_tick()
+        self.assertEqual(registry().entries["spooler"]["caps"]["spool_source"]["count"], 1)
+        with mock.patch.object(sp._spoolman_sync, "current_origin", return_value=(sp.clean_url(URL), 5)):
+            sp.peer_tick()   # the source changed: those rows are no longer of it
+        cap = registry().entries["spooler"]["caps"]["spool_source"]
+        self.assertEqual((cap["gen"], cap["count"], cap["rows"]), (5, 0, []))
+
+
+class ReadsCompanionsFromTheMesh(MeshCase):
+    """Newer U1 Control and Kobra Control publish their printers on the mesh, and write no presence file."""
+
+    def setUp(self):
+        super().setUp()
+        reg = registry()
+        reg.entries = {
+            "u1control": entry("u1control", [{"host": "http://10.0.0.7", "name": "U1", "link_name": "Workshop U1",
+                                              "family": "u1", "connected": True}],
+                               caps={"slot_links": {"v": 1, "links": 1000}}),
+            "kobracontrol": entry("kobracontrol", [{"host": "10.0.0.5", "name": "Kobra S1", "family": "kobra-lan",
+                                                    "connected": True, "device": "dev1", "boxes": [{"id": 0}]}]),
+        }
+
+    def test_u1_runs_and_kobra_holds_its_printer(self):
+        self.assertEqual(sp.peer_context(), {"peers": {"u1control": True}})
+        self.assertEqual(sp.kobra_holds("http://10.0.0.5:18910"), {"connected": True, "device": "dev1", "boxes": [{"id": 0}]})
+        self.assertIsNone(sp.kobra_holds("10.0.0.7"), "a U1 is not a printer whose MQTT client a plugin holds")
+
+    def test_link_names_and_moves_come_from_the_entries(self):
+        with mock.patch.object(sp, "_ws_notify") as notify:
+            sp.watch_peer_links()
+            self.assertEqual(sp._peer["locations"]["u1control"], [("10.0.0.7", "Workshop U1")])
+            self.assertEqual(sp._peer["locations"]["kobracontrol"], [("10.0.0.5", "Kobra S1")])
+            notify.assert_not_called()
+            reg = registry()
+            reg.entries = {**reg.entries, "u1control": entry("u1control", caps={"slot_links": {"v": 1, "links": 2000}})}
+            sp.watch_peer_links()
+            notify.assert_called_once()
+
+    def test_any_companion_with_printers_is_read_not_only_u1_and_kobra(self):
+        reg = registry()
+        reg.entries = {"acme_printers": entry("acme_printers", [{"host": "10.0.0.9", "name": "Acme", "family": "kobra-lan",
+                                                                  "connected": True, "boxes": []}])}
+        self.assertIn("acme_printers", sp.companion_ids())
+        self.assertEqual(sp.kobra_holds("10.0.0.9")["connected"], True)
+
+    def test_a_companion_that_stopped_answering_is_not_running(self):
+        reg = registry()
+        reg.entries = {"u1control": entry("u1control", ts=time.time() - 120)}
+        self.assertEqual(sp.peer_context(), {"peers": {"u1control": False}})
+
+    def test_mailbox_refresh_reads_spoolman_again(self):
+        self.start()
+        other = sp._mesh.Mesh("u1control", "U1 Control", "9.9.9")
+        other.join()
+        self.addCleanup(other.leave)
+        self.assertTrue(other.send("spooler", "refresh"))
+        sp._core._spool_cache["time"] = 99.0
+        with mock.patch.object(sp, "_ws_notify") as notify:
+            sp.peer_tick()
+        self.assertEqual(sp._core._spool_cache["time"], 0.0)
+        notify.assert_called_once()
+
+
+class OlderCompanionsThroughFiles(MeshCase):
+    def test_an_older_u1_that_asks_gets_stock_json(self):
+        self.start()
+        self.legacy("u1control")
+        self.assertEqual(sp.peer_context(), {"peers": {"u1control": True}})
+        with mock.patch.object(sp._spoolman_sync, "current_origin", return_value=(sp.clean_url(URL), 2)):
+            self.assertTrue(sp.publish_stock(URL, SPOOLS))
+        stock, presence = self.read("spooler", "stock.json"), self.read("spooler", "presence.json")
+        self.assertEqual((stock["session"], stock["request"], stock["spools"][0]["id"]), (presence["session"], 3, 7))
+        self.assertEqual((presence["provides"], presence["state"], presence["plugin"]), ({"stock": 1}, "active", "spooler"))
+
+    def test_an_older_kobra_printer_is_still_held(self):
+        self.legacy("kobracontrol", wants=False, printers=[{"host": "10.0.0.5", "connected": True, "boxes": [1]}])
+        self.assertEqual(sp.kobra_holds("10.0.0.5")["boxes"], [1])
+
+
+class TwoWindows(MeshCase):
+    """A second OrcaSlicer window is another process on the same data folder."""
+
+    def other_window(self, ts=None, state="active"):
+        self.put("spooler", "presence.json", {"schema": "orca-plugin-presence", "version": 1, "plugin": "spooler",
+                                              "session": "other", "pid": os.getpid() + 1, "started": 0,
+                                              "ts": time.time() if ts is None else ts, "state": state,
+                                              "provides": {"stock": 1}})
+
+    def test_the_follower_never_overwrites_the_leaders_presence(self):
+        """Before, each window rewrote presence.json every beat, so older readers saw it alternate between them."""
+        self.other_window()
+        self.start()
+        for _ in range(3):
+            sp.peer_tick()
+        doc = self.read("spooler", "presence.json")
+        self.assertEqual((doc["pid"], doc["session"]), (os.getpid() + 1, "other"))
+
+    def test_the_follower_writes_no_stock_for_the_leaders_readers(self):
+        self.other_window()
+        self.start()
+        self.legacy("u1control")
+        with mock.patch.object(sp._spoolman_sync, "current_origin", return_value=(sp.clean_url(URL), 2)):
+            self.assertFalse(sp.publish_stock(URL, SPOOLS))
+        self.assertIsNone(self.read("spooler", "stock.json"))
+
+    def test_the_follower_takes_over_once_the_leader_is_gone(self):
+        self.other_window(ts=time.time() - 60)
+        self.start()
+        sp.peer_tick()
+        self.assertEqual(self.read("spooler", "presence.json")["pid"], os.getpid())
+
+    def test_closing_a_window_never_marks_the_others_presence_stopped(self):
+        self.start()
+        self.other_window()
+        sp.stop_presence()
+        doc = self.read("spooler", "presence.json")
+        self.assertEqual((doc["pid"], doc["state"]), (os.getpid() + 1, "active"))
+
+    def test_closing_the_leader_marks_its_own_presence_stopped(self):
+        self.start()
+        sp.stop_presence()
+        doc = self.read("spooler", "presence.json")
+        self.assertEqual((doc["pid"], doc["state"]), (os.getpid(), "stopped"))
+
+
+if __name__ == "__main__":
+    unittest.main()

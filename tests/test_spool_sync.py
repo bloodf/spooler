@@ -10,6 +10,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from plugin_loader import join_mesh
 from test_slot_bind import KOBRA, Base, sp, spool  # the same loaded plugin module as Base patches
 
 
@@ -86,8 +87,7 @@ class LinksSignalTest(PeerFiles):
             notify.assert_not_called()
 
     def test_spoolers_own_links_are_published(self):
-        sp._peer["session"] = "s1"
-        self.addCleanup(lambda: sp._peer.update(session=""))
+        self.addCleanup(join_mesh(sp, self.root, "s1"))
         self.assertEqual(sp.presence_doc()["links"], 0)
         sp.links_changed()
         self.assertGreater(sp._peer["links"], 0)

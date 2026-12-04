@@ -34,8 +34,9 @@ SERVED = ROOT / "plugin" / "spooler" / "app.html"
 PAGE = ROOT / "ui" / "dist" / "spooler-ui.html"
 LICENSES = ROOT / "ui" / "node_modules" / "@orca-plugins" / "ui-foundation" / "licenses"
 LOADER = ROOT / "scripts" / "page_loader.js"
-FILMATCH = ROOT / "ui" / "node_modules" / "@orca-plugins" / "ui-foundation" / "python" / "filmatch.py"
-FILMATCH_COPY = ROOT / "plugin" / "spooler" / "filmatch.py"
+FOUNDATION = ROOT / "ui" / "node_modules" / "@orca-plugins" / "ui-foundation"
+# The foundation's Python modules Spooler ships: the filament matcher and the plugin mesh.
+VENDORED = ("filmatch.py", "mesh.py")
 BUILD_INFO = ROOT / "ui" / "build.json"
 WEBVIEW_PAGE_LIMIT = 1_572_864   # bytes of UTF-8: WebView2's 2 MiB of base64
 PAGE_BUDGET = WEBVIEW_PAGE_LIMIT * 9 // 10
@@ -54,9 +55,13 @@ def licenses() -> str:
     return f"# Third-party licences of the embedded page (Vue, PrimeVue, PrimeUIX, Lucide icons, Manrope font).\nUI_LICENSES = (\n{lines})\n"
 
 
-def filmatch() -> bytes:
-    """The foundation's filmatch.py with LF line ends (a git checkout on Windows may give CRLF)."""
-    return FILMATCH.read_bytes().replace(b"\r\n", b"\n")
+def vendored(name: str) -> bytes:
+    """A foundation Python module with LF line ends (a git checkout on Windows may give CRLF)."""
+    return (FOUNDATION / "python" / name).read_bytes().replace(b"\r\n", b"\n")
+
+
+def foundation_version() -> str:
+    return json.loads((FOUNDATION / "package.json").read_text(encoding="utf-8"))["version"]
 
 
 def served(html: str) -> str:
@@ -90,7 +95,7 @@ def build_info(html: str) -> str:
 def block(html: str) -> str:
     data = html.encode("utf-8")
     return (BEGIN + f'UI_PAGE_SHA256 = "{hashlib.sha256(data).hexdigest()}"\n'
-            + f"UI_PAGE_BYTES = {len(data)}\n" + licenses() + END)
+            + f"UI_PAGE_BYTES = {len(data)}\n" + f'UI_FOUNDATION = "{foundation_version()}"\n' + licenses() + END)
 
 
 def current(text: str) -> str | None:
@@ -117,18 +122,21 @@ def main() -> int:
             print("error: plugin/spooler/app.html or the UI block in ui_build.py doesn't match ui/dist/spooler-ui.html; "
                   "run scripts/embed_ui.py", file=sys.stderr)
             return 1
-        if not FILMATCH_COPY.exists() or FILMATCH_COPY.read_bytes() != filmatch():
-            print("error: plugin/spooler/filmatch.py differs from the shared foundation's; run scripts/embed_ui.py",
-                  file=sys.stderr)
-            return 1
-        print("UI block and filmatch.py match the built page and the foundation")
+        for name in VENDORED:
+            copy = SERVED.parent / name
+            if not copy.exists() or copy.read_bytes() != vendored(name):
+                print(f"error: plugin/spooler/{name} differs from the shared foundation's; run scripts/embed_ui.py",
+                      file=sys.stderr)
+                return 1
+        print("UI block, filmatch.py and mesh.py match the built page and the foundation")
         return 0
     if have is None:
         sys.exit("error: no UI block markers in plugin/spooler/ui_build.py")
     PLUGIN.write_text(text.replace(have, want), encoding="utf-8", newline="\n")
     SERVED.write_bytes(page.encode("utf-8"))
     BUILD_INFO.write_text(build_info(page), encoding="utf-8", newline="\n")
-    FILMATCH_COPY.write_bytes(filmatch())
+    for name in VENDORED:
+        (SERVED.parent / name).write_bytes(vendored(name))
     print(f"wrote {SERVED.relative_to(ROOT)} from {PAGE.relative_to(ROOT)} ({PAGE.stat().st_size} bytes, served as {len(page.encode('utf-8'))})")
     return 0
 
