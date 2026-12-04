@@ -208,6 +208,17 @@ def _tray(slot: int, item: dict, spools: list[dict], target: str, names: tuple =
                                 spools, target, sub=sub)
 
 
+def _tray_id(value: object) -> int | None:
+    """A tray number as an int, also when firmware sends it as text ("0") or a float; None when it isn't one."""
+    if isinstance(value, bool):
+        return None
+    try:
+        number = float(str(value).strip()) if isinstance(value, str) else value
+        return int(number) if isinstance(number, (int, float)) and number == int(number) else None
+    except (ValueError, OverflowError):
+        return None
+
+
 def report(canvas: dict, task: dict, spools: list[dict], target: str = "", names: tuple = ()) -> dict:
     """A Bambu-shaped report from a CANVAS reply and the job fields: one unit of four trays for each
     connected CANVAS, the tray feeding the printer marked active, and the running print."""
@@ -219,7 +230,7 @@ def report(canvas: dict, task: dict, spools: list[dict], target: str = "", names
         if not isinstance(number, int) or not 0 <= number < CC2_UNITS or not unit.get("connected", 1):
             continue
         items = unit.get("tray_list")
-        by_id = {t.get("tray_id"): t for t in (items if isinstance(items, list) else []) if isinstance(t, dict)}
+        by_id = {_tray_id(t.get("tray_id")): t for t in (items if isinstance(items, list) else []) if isinstance(t, dict)}
         trays = [_tray(i, by_id.get(i, {}), spools, target, names, number * CC2_TRAYS + i + 1)
                  for i in range(CC2_TRAYS)]
         units[number] = {"id": str(number), "tray": trays}

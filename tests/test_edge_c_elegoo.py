@@ -108,6 +108,16 @@ class JobShapeTest(unittest.TestCase):
         self.assertEqual(out["print"]["ams"]["tray_now"], "255")
         self.assertEqual(el.report({"canvas_list": None}, {"gcode_state": "IDLE"}, [])["print"]["gcode_state"], "IDLE")
 
+    def test_report_tray_id_as_text(self):
+        """Firmware that sends tray_id as text ("0") or a float showed every tray empty."""
+        trays = [{"tray_id": "0", "status": 1, "filament_type": "PLA", "filament_color": "#FF0000"},
+                 {"tray_id": 1.0, "status": 2, "filament_type": "PETG", "filament_color": "#00FF00"},
+                 {"tray_id": "x", "status": 1, "filament_type": "ABS"}, {"tray_id": True, "status": 1, "filament_type": "TPU"}]
+        out = el.report({"canvas_list": [{"canvas_id": 0, "tray_list": trays}]}, {}, [])
+        got = out["print"]["ams"]["ams"][0]["tray"]
+        self.assertEqual([t.get("tray_type") for t in got], ["PLA", "PETG", None, None])
+        self.assertEqual(out["print"]["ams"]["tray_now"], "1")
+
     def test_cc_message(self):
         self.assertEqual(el._cc_message(b'12{"a": 1}'), {"a": 1})
         self.assertEqual(el._cc_message(b"pong"), {})
