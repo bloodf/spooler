@@ -62,7 +62,8 @@ def get_release() -> dict:
 
 
 def open_url(url: str) -> bool:
-    _core.log.info("Opening %s", url)
+    shown = _core.split_auth(url)[0]   # the address as logged and shown: never its user name and password
+    _core.log.info("Opening %s", shown)
     try:
         if sys.platform == "win32":
             # What OrcaSlicer itself does (ShellExecute): inside its Python, webbrowser.open can
@@ -71,13 +72,13 @@ def open_url(url: str) -> bool:
                 os.startfile(url)
                 return True
             except OSError:
-                _core.log.warning("os.startfile could not open %s, trying webbrowser", url)
+                _core.log.warning("os.startfile could not open %s, trying webbrowser", shown)
         if webbrowser.open(url):
             return True
         # webbrowser reports "no browser available" (common on Linux) by returning
         # False rather than raising.
-        _core.log.warning("No web browser could be launched for %s", url)
-        message = _i18n.tr("No web browser could be launched. Open this address yourself:\n{url}", url=url)
+        _core.log.warning("No web browser could be launched for %s", shown)
+        message = _i18n.tr("No web browser could be launched. Open this address yourself:\n{url}", url=shown)
     except Exception as exc:
         _core.log.exception("Could not open the browser")
         message = _i18n.tr("Could not open the browser: {error}", error=exc)
