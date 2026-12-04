@@ -1,10 +1,10 @@
-"""The plugin mesh: which companion plugins are installed, loaded or turned off in this OrcaSlicer, what they offer,
+"""The plugin mesh: which companion plugins run in this OrcaSlicer, what they offer,
 and a mailbox to ask them for something. Shared by every Orca plugin of the family.
 
 Standard library only, no `orca` import, like filmatch.py. It ships in @orca-plugins/ui-foundation as python/mesh.py;
 each plugin's build copies it into its own package. Edit it here, release a tag, then bump the plugins.
 
-Three layers, one Peer object (docs: PLUGIN-MESH-DESIGN, section 2):
+Two layers, one Peer object (docs: PLUGIN-MESH-DESIGN, section 2):
 A  The registry: OrcaSlicer runs every plugin in one Python interpreter, so a module in sys.modules
    ("orca_plugin_mesh", REGISTRY) is shared by all of them. It holds plain data only (dicts, lists, text, numbers):
    never a function, class or object of a plugin. OrcaSlicer's audit hook judges every file and network event by the
@@ -13,8 +13,10 @@ A  The registry: OrcaSlicer runs every plugin in one Python interpreter, so a mo
 B  Legacy files: <data folder>/<id>/presence.json, the format older plugin versions read and write. Only one
    OrcaSlicer window (the leader: the process whose pid the file holds, or the first when it is absent, stopped or
    stale) writes it, so two windows no longer alternate it.
-C  Installed: OrcaSlicer's .install_state.json beside each installed plugin (read only, best effort): installed
-   version and whether the plugin is turned on, also for plugins that are not loaded.
+Not used: OrcaSlicer's .install_state.json beside each installed plugin would say which plugins are installed or turned
+off, but OrcaSlicer 2.5 refuses plugins every file of that name (PluginAuditManager default_denied_filenames) and tells
+the user it blocked the plugin. So mesh never opens one: a companion that is not loaded reads as "absent" (not running
+in this OrcaSlicer), never as "not installed", and its row keeps the Orca Cloud listing for Get.
 
 File access (OrcaSlicer's audit hook): nothing here writes before ready() (call it after request_permissions), and
 every file is opened by path inside the data folder: no os.fdopen, no tempfile, no subprocess. Layer A touches no
@@ -37,7 +39,6 @@ ACTIONS = ("open_window", "refresh", "wizard")   # what one plugin may ask anoth
 INBOX_MAX = 50                  # requests kept per plugin; the oldest go first
 ARG_TEXT_MAX = 200
 STALE = 60.0                    # s without a beat before a loaded plugin reads as not answering
-INSTALLED_TTL = 60.0            # s the .install_state.json scan is kept
 
 # Layer B: the legacy presence contract (u1control docs/spooler-contract.md), unchanged for older readers.
 LEGACY_SCHEMA = "orca-plugin-presence"
@@ -50,7 +51,7 @@ LOCK_WAIT = 2.0                 # s a legacy write waits for the other window's 
 ID_RE = re.compile(r"[a-z][a-z0-9_]{1,31}")
 UNSAFE_PART = re.compile(r"(?i)conf|secret|cert")
 
-# The family. "plugin_name" is the name OrcaSlicer writes in .install_state.json; "url" the Orca Cloud listing.
+# The family. "plugin_name" is the plugin's name in OrcaSlicer's Plugins dialog; "url" the Orca Cloud listing.
 CATALOG = {
     "spooler": {"name": "Spooler", "plugin_name": "Spooler", "url": "https://cloud.orcaslicer.com/p/50c35dcbd6f3",
                 "relevant": ["u1control", "kobracontrol", "print_calculator"]},
@@ -76,9 +77,6 @@ STATE_TEXT = {
     "incompatible": "This version of %s can't share its data.",
     "newer": "%s is newer than this plugin understands: update this plugin.",
     "update": "Update %s to use it here.",
-    "off": "%s is installed but turned off: turn it on in Plugins.",
-    "not_loaded": "%s is installed but not loaded: restart OrcaSlicer or check the Plugins dialog.",
-    "missing": "%s isn't installed.",
     "absent": "%s isn't running in this OrcaSlicer.",
 }
 
@@ -196,7 +194,6 @@ class Mesh:
         self._writes = False
         self._joined = False
         self._fields = {}
-        self._installed = (None, 0.0)
         self._beat = None
         self._stop = threading.Event()
 
@@ -388,45 +385,34 @@ class Mesh:
             return False
         return True
 
-    # Layer C: installed plugins
-
     def installed(self, force=False):
-        """{id: {"version", "enabled"}} of the family's plugins installed in this OrcaSlicer, from its
-        .install_state.json files (read only); {} when there is no data folder. Kept INSTALLED_TTL s."""
-        cached, at = self._installed
-        if cached is not None and not force and self.clock() - at < INSTALLED_TTL:
-            return dict(cached)
-        found = scan_installed(self.root)
-        self._installed = (found, self.clock())
-        return dict(found)
+        """{} always: OrcaSlicer 2.5 denies plugins its .install_state.json files, so which plugins are installed but not
+        loaded can't be known (kept for plugins written for 5.20 and 5.21)."""
+        return {}
 
     def companions(self, ids=None, needs=None):
         """One row per companion (default: this plugin's catalog "relevant" list): {"id", "name", "state", "text",
         "version", "url" (Orca Cloud listing), "open" ("window" | "url" | "tab" | None), "page_url", "wizard_done"}.
-        needs: {id: {capability: version}} that make a running companion read "update" when it lacks them."""
+        needs: {id: {capability: version}} that make a running companion read "update" when it lacks them. A companion
+        that is not loaded is "absent": installed and turned off, or not installed, can't be told apart (see above)."""
         ids = CATALOG.get(self.id, {}).get("relevant", []) if ids is None else ids
         needs = needs or {}
-        installed = self.installed()
         rows = []
         for pid in ids:
             info = CATALOG.get(pid, {"name": pid})
             peer = self.peer(pid)
-            have = installed.get(pid)
             version = ""
             if peer is not None and peer.source == "memory":
                 state, version = peer.state, peer.version
                 for cap, v in (needs.get(pid) or {}).items():
                     if state == "running" and peer.cap_state(cap, v) != "ok":
                         state = "newer" if peer.cap_state(cap, v) == "newer" else "update"
-            elif peer is not None and peer.state in ("running", "other_process", "stale"):
+            elif peer is not None and peer.state in ("running", "other_process"):   # an old or stopped file: gone
                 state, version = peer.state, peer.version
                 if (needs.get(pid) or {}) and state == "running":
                     state = "update"   # an older version, from its file only: it has none of the capabilities
-            elif have is not None:
-                state = "not_loaded" if have["enabled"] else "off"
-                version = have["version"]
             else:
-                state = "missing"
+                state = "absent"
             page = peer.page if peer is not None else {}
             opener = "window" if state == "running" and page.get("window") else \
                 "url" if state == "running" and page.get("url") else "tab" if state == "running" else None
@@ -438,56 +424,21 @@ class Mesh:
 
 
 def legacy_state(doc, plugin, now, pid):
-    """The state of a legacy presence file for this process: running, other_process, stopped, stale, incompatible."""
+    """The state of a legacy presence file for this process: running, other_process (fresh and active, another
+    process), stopped, stale, incompatible."""
     if doc.get("schema") != LEGACY_SCHEMA or doc.get("plugin") != plugin or doc.get("version") != LEGACY_VERSION:
         return "incompatible"
     ts, session = _num(doc.get("ts")), doc.get("session")
     if ts is None or not isinstance(session, str) or not session:
         return "incompatible"
-    if doc.get("pid") != pid:
-        return "other_process"
     if doc.get("state") == "stopped":
         return "stopped"
     if doc.get("state") != "active":
         return "incompatible"
     if ts > now + FUTURE_SLACK or now - ts > FRESH:
         return "stale"
-    return "running"
-
-
-def scan_installed(root):
-    """{id: {"version", "enabled"}} from <root>/orca_plugins/*/.install_state.json and
-    <root>/orca_plugins/_subscribed/*/*/.install_state.json. Unreadable files and unknown plugins are skipped."""
-    base = os.path.join(root, "orca_plugins") if root else ""
-    by_name = {v["plugin_name"]: k for k, v in CATALOG.items()}
-    found = {}
-    for folder in _install_folders(base):
-        doc = _read_json(os.path.join(folder, ".install_state.json"))
-        if not isinstance(doc, dict) or doc.get("plugin_name") not in by_name:
-            continue
-        version = doc.get("installed_version")
-        found[by_name[doc["plugin_name"]]] = {"version": version if isinstance(version, str) else "",
-                                              "enabled": doc.get("enabled") is not False}
-    return found
-
-
-def _install_folders(base):
-    out = []
-    for name in _listdir(base):
-        path = os.path.join(base, name)
-        if name == "_subscribed":
-            for user in _listdir(path):
-                out += [os.path.join(path, user, n) for n in _listdir(os.path.join(path, user))]
-        elif not name.startswith(".") and name != "plugin_data":
-            out.append(path)
-    return out
-
-
-def _listdir(path):
-    try:
-        return sorted(n for n in os.listdir(path) if not UNSAFE_PART.search(n) and os.path.isdir(os.path.join(path, n)))
-    except OSError:
-        return []
+    # Only a fresh, active file of another pid is another window: an old or stopped one is a run that is gone.
+    return "running" if doc.get("pid") == pid else "other_process"
 
 
 # --- Files (by path) -------------------------------------------------------------------------------

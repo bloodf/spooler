@@ -5,6 +5,13 @@ Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); 
 
 ## [Unreleased]
 
+### Fixed
+- **No blocked-plugin warning, and the setup guide's Printers step shows U1 Control and Kobra Control correctly.** Spooler 0.39.17 and 0.39.18 tried to read OrcaSlicer's own install records, which OrcaSlicer refuses to plugins: every companion read "not installed". A companion that isn't running now reads "isn't running in this OrcaSlicer", with Get linking its Orca Cloud listing.
+- An old presence file left by an earlier OrcaSlicer session no longer makes U1 Control or Kobra Control look like they run in another window.
+
+### Changed
+- Shared Orca UI foundation 5.21.3.
+
 ## [0.39.18] - 2026-12-04
 
 ### Changed
