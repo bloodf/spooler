@@ -1,6 +1,7 @@
 """Edge cases of the page bridge (windows.py): every message type, with missing, wrong-typed, unicode and huge
 fields, handlers that raise, and the flags the worker threads must always clear."""
 
+import threading
 import types
 import unittest
 from unittest import mock
@@ -126,6 +127,48 @@ class ConnectionTestAlwaysEnds(Base):
 
     def test_page(self):
         self.check(sp.SpoolerPage())
+
+
+class TestPressedAsACheckEnds(Base):
+    """A Test pressed while the running check finishes: the press read _testing as still set, the worker then
+    cleared it and found no queued test, and only then did the press queue its test. Nothing ran it, and the
+    page stayed on "Testing…". Reproduced by running the worker in between the press's read and its write."""
+
+    def race(self, cls):
+        class Racy(cls):
+            race = None
+
+            @property
+            def _testing(self):
+                value = self.__dict__.get("_t", False)
+                race, self.race = self.race, None
+                if race:
+                    race()
+                return value
+
+            @_testing.setter
+            def _testing(self, value):
+                self.__dict__["_t"] = value
+
+        workers = []
+        owner, window = Racy(), FakeWindow()
+        owner.post_message = lambda data: None
+        with mock.patch.object(sp, "spawn", side_effect=lambda fn, *a, name="": workers.append(fn)), \
+                mock.patch.object(sp, "ping", return_value={"ok": True, "version": "1"}), \
+                mock.patch.object(sp, "requirements", return_value=[]):
+            owner._check_connection("http://a.invalid", window)
+            first = threading.Thread(target=workers[0])
+            owner.race = lambda: (first.start(), first.join(0.5))
+            owner._check_connection("http://b.invalid", window)   # the press, as the first check ends
+            first.join(5)
+        self.assertEqual(len(workers), 2, "the Test pressed as the check ended never ran")
+        self.assertIsNone(owner._queued_test)
+
+    def test_window(self):
+        self.race(sp.SpoolerWindow)
+
+    def test_page(self):
+        self.race(sp.SpoolerPage)
 
 
 class QueuedAndSignIn(Base):
