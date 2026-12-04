@@ -32,6 +32,7 @@ from . import (  # noqa: F401
     filmatch,
     i18n,
     live_updates,
+    mesh,
     moonraker,
     netprinters,
     peers,

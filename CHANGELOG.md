@@ -5,6 +5,15 @@ Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); 
 
 ## [Unreleased]
 
+### Added
+- **Spooler joins the plugin mesh** (shared Orca UI foundation 5.20.0). Plugins loaded in the same OrcaSlicer now find each other in memory instead of through files: Spooler publishes its spool source and stock there, and reads the printers U1 Control, Kobra Control or any other companion publishes. Older U1 Control and Kobra Control versions keep working through the presence and stock files as before.
+
+### Fixed
+- **Two OrcaSlicer windows no longer take turns over Spooler's presence.** Older U1 Control and Kobra Control saw Spooler flip between "running" and "running in another window" every few seconds, and their stock list flicker. Only one window writes the file now, and closing a window no longer marks Spooler stopped in the other.
+
+### Changed
+- Shared Orca UI foundation 5.20.0.
+
 ## [0.39.16] - 2026-12-04
 
 ### Fixed

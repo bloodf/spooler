@@ -13,6 +13,8 @@ import time
 import urllib.parse
 from pathlib import Path
 
+from . import mesh as _mesh  # noqa: I001 - the foundation's plugin mesh (python/mesh.py, copied by embed_ui.py)
+
 # --- Files shared with u1control --------------------------------------------------------
 # u1control (github.com/bloodf/u1control) runs the Snapmaker U1 from OrcaSlicer and reads these
 # from <OrcaSlicer data folder>/spooler/, so both plugins pick the same preset for a spool and
@@ -95,29 +97,35 @@ def label_for_target(target: str) -> str:
     return next((p["label"] for p in _filament_profiles._ui_snap.get("printers") or [] if p["target"] == target), "")
 
 
-# --- Presence and stock for u1control -------------------------------------------------------
-# OrcaSlicer's plugin API can't list the loaded plugins, pass messages between them or hide a tab;
-# its data folder is shared and writable by every plugin. So each plugin writes
-# <data folder>/<plugin>/presence.json every PEER_BEAT seconds while it is loaded:
+# --- Presence and stock for u1control, Kobra Control and the other companions --------------------------
+# OrcaSlicer runs every plugin in one Python interpreter, so they meet in the foundation's plugin mesh (mesh.py): an
+# in-memory registry of what each loaded plugin offers. Spooler joins as "spooler" with two capabilities:
+#   "spool_source": {"v": 1, "source", "origin" (no user name or password), "gen", "count", "ts" (when read),
+#                    "low_stock_grams", "rows": [stock rows, as stock.json's], "error"}, refreshed on every read;
+#   "stock": {"v": 1}: it also writes stock.json for an older U1 Control or Kobra Control that asks through its file.
+# A companion on the mesh is read from its entry: its "printers" ({"host", "name", "family", "connected", "link_name",
+# and for "kobra-lan" "device" and "boxes"}) and its "slot_links" capability ({"v": 1, "links": <unix ms>}).
+# An older one is read from <data folder>/<plugin>/presence.json, as before:
 #   {"schema": "orca-plugin-presence", "version": 1, "plugin": "spooler", "plugin_version": ...,
 #    "session": <random per load>, "pid": <process>, "started", "ts": <unix s>, "state": "active"|"stopped", ...}
-# A peer counts as running only when its file is "active", fresh (PEER_FRESH s) and of this process.
-# While u1control or kobracontrol runs and its tab shows the stock (its presence "wants" it), Spooler
-# writes <data folder>/spooler/stock.json from its Spoolman reads; one file serves both. Nothing is
-# written to Spoolman or a printer for it. Each links spools with its own commands and keeps its filament use.
+# which counts only when it is "active", fresh and of this process. Spooler still writes its own presence.json for
+# those readers, but only from the leader window: two OrcaSlicer windows no longer take turns overwriting it, and
+# one closing doesn't mark the other's stopped. While an older peer's tab shows the stock (its presence "wants" it),
+# the leader writes <data folder>/spooler/stock.json from its Spoolman reads. Nothing is written to Spoolman or a
+# printer for any of this.
 PEER_SCHEMA = "orca-plugin-presence"
 PEER_VERSION = 1
 STOCK_SCHEMA = "spooler-stock"
 STOCK_VERSION = 1
 PEER_BEAT = 5.0
-PEER_FRESH = 20.0
 STOCK_EVERY = 30.0      # seconds between stock re-reads while a peer shows the stock
 STOCK_ROWS = 2000
 PEER_FILE = "presence.json"
 STOCK_FILE = "stock.json"
 U1CONTROL = "u1control"
 KOBRACONTROL = "kobracontrol"
-STOCK_PEERS = (U1CONTROL, KOBRACONTROL)   # plugins that show Spooler's stock; u1control first
+MESH_ID = "spooler"
+KOBRA_FAMILY = "kobra-lan"   # a printer whose one MQTT client its plugin holds (Spooler never connects to it)
 # Each plugin's presence carries "links": the time (unix ms) it last linked or unlinked a spool. Seeing a peer's
 # move, the open page re-reads Spoolman at once; Spooler's own moves when its Printer tab assigns. Kobra Control's
 # presence also names its printer ({"host", "name"}): its slot links use that name, which the user may have changed.
@@ -127,7 +135,8 @@ STOCK_PEERS = (U1CONTROL, KOBRACONTROL)   # plugins that show Spooler's stock; u
 # another published printer (location_names, location_others).
 PEER_LOCATIONS = 32     # printers read from one peer's "locations"
 _peer: dict = {"session": "", "started": 0.0, "users": 0, "stop": None, "thread": None, "locations": {},
-               "seq": 0, "stock_at": 0.0, "served": None, "links": 0, "seen": {}, "kobra": None, "prints": None}
+               "seq": 0, "stock_at": 0.0, "served": None, "links": 0, "seen": {}, "kobra": None, "prints": None,
+               "mesh": None, "leader": False, "caps": {}}
 _peer_lock = threading.Lock()
 
 
@@ -148,51 +157,94 @@ def public_url(url: str) -> str:
 
 
 def peer_alive(doc: object, plugin: str, now: float | None = None) -> bool:
-    """Whether a presence file is of `plugin`, running now in this OrcaSlicer process."""
+    """Whether a presence file is of `plugin`, running now in this OrcaSlicer process (the mesh's rule for files)."""
     now = time.time() if now is None else now
-    if not isinstance(doc, dict) or doc.get("schema") != PEER_SCHEMA or doc.get("version") != PEER_VERSION:
-        return False
-    ts = doc.get("ts")
-    return (doc.get("plugin") == plugin and doc.get("state") == "active" and doc.get("pid") == os.getpid()
-            and isinstance(doc.get("session"), str) and bool(doc["session"])
-            and isinstance(ts, (int, float)) and not isinstance(ts, bool) and -5 <= now - ts <= PEER_FRESH)
+    return isinstance(doc, dict) and _mesh.legacy_state(doc, plugin, now, os.getpid()) == "running"
+
+
+def _root() -> str:
+    root = _filament_profiles._orca_data_dir()
+    return str(root) if root else ""
+
+
+def _handle() -> "_mesh.Mesh | None":
+    """Spooler's handle on the mesh while its presence runs (start_presence to stop_presence), else None."""
+    m = _peer["mesh"]
+    if m is not None:
+        m.root = _root()
+    return m
+
+
+def _view() -> "_mesh.Mesh":
+    """A handle to read the mesh with: Spooler's own, or a reader's that never joins nor writes."""
+    return _handle() or _mesh.Mesh(MESH_ID, _core.PLUGIN_NAME, _core.PLUGIN_VERSION, _root())
+
+
+def _entry_doc(peer: "_mesh.Peer") -> dict:
+    """A companion on the mesh, in the shape an older one's presence file has: "printers" (the ones whose MQTT
+    client it holds), "locations" (the name each printer's slot links use) and "links" (its last link change)."""
+    printers = [p for p in peer.printers if isinstance(p, dict)]
+    held = [{"host": p.get("host"), "device": p.get("device"), "connected": p.get("connected"), "boxes": p.get("boxes")}
+            for p in printers if p.get("family") == KOBRA_FAMILY]
+    links = peer.cap("slot_links", 1) or {}
+    return {"printers": held, "locations": [{"host": p.get("host"), "name": p.get("link_name") or p.get("name")}
+                                            for p in printers], "links": links.get("links")}
 
 
 def _read_peer(plugin: str) -> dict | None:
-    root = _filament_profiles._orca_data_dir()
-    if root is None:
-        return None
+    """What `plugin` publishes while it runs in this OrcaSlicer: its mesh entry (as _entry_doc), else, for an older
+    version, its presence file when that is active, fresh and of this process. None otherwise. Never raises."""
     try:
-        data = json.loads((root / plugin / PEER_FILE).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        peer = _view().peer(plugin)
+    except Exception:  # noqa: BLE001 - a companion's odd data must never stop Spooler
+        _core.log.exception("Could not read %s on the plugin mesh", plugin)
         return None
-    return data if isinstance(data, dict) else None
+    if peer is None or not peer.running:
+        return None
+    return _entry_doc(peer) if peer.source == "memory" else peer.legacy
+
+
+def companion_ids() -> list[str]:
+    """The companions Spooler reads: its catalog list (u1control first, then kobracontrol), then any other plugin
+    on the mesh that publishes printers. Nothing hard-coded beyond the foundation's catalog."""
+    ids = list(_mesh.CATALOG.get(MESH_ID, {}).get("relevant", []))
+    try:
+        ids += [p.id for p in _view().peers() if p.printers and p.id not in ids]
+    except Exception:  # noqa: BLE001
+        _core.log.exception("Could not list the plugin mesh")
+    return ids
 
 
 def presence_doc(state: str = "active") -> dict:
+    """The fields of Spooler's legacy presence.json besides the mesh's envelope (schema, version, plugin, session,
+    pid, started, ts, state), which older U1 Control and Kobra Control versions read."""
     settings = _core.get_settings()
     src = _sources.parse_source(settings.get("spool_source"))
-    return {"schema": PEER_SCHEMA, "version": PEER_VERSION, "plugin": _filament_profiles.PROFILE_BUNDLE, "plugin_version": _core.PLUGIN_VERSION,
-            "session": _peer["session"], "pid": os.getpid(), "started": int(_peer["started"]), "ts": time.time(),
-            "state": state, "provides": {"stock": STOCK_VERSION}, "links": _peer["links"],
+    return {"provides": {"stock": STOCK_VERSION}, "links": _peer["links"],
             "spoolman": {"source": src, "origin": public_url(settings.get("spoolman_url")) if src == "spoolman" else ""}}
 
 
 def publish_presence(state: str = "active") -> bool:
-    if _filament_profiles._orca_data_dir() is None or not _peer["session"]:
+    """Write presence.json for older readers when this window is the leader (mesh.sync_legacy); "stopped" only marks
+    it so when it still names this window. True when written. Never raises."""
+    m = _handle()
+    if m is None or not m.root:
         return False
     try:
-        _filament_profiles._write_json(bridge_dir() / PEER_FILE, presence_doc(state))
-        return True
+        if state == "stopped":
+            return m.stop_legacy()
+        _peer["leader"] = m.sync_legacy(presence_doc())
     except OSError as exc:
         _core.log.warning("Could not write %s: %s", PEER_FILE, exc)
-        return False
+        _peer["leader"] = False
+    return _peer["leader"]
 
 
 def peer_wants(plugin: str) -> dict | None:
-    """A peer's stock request while it runs and its tab shows the stock; else None."""
+    """An older peer's stock request while it runs and its tab shows the stock; else None. A peer on the mesh
+    never asks: it reads the spool_source capability."""
     doc = _read_peer(plugin)
-    if not peer_alive(doc, plugin):
+    if doc is None:
         return None
     wants = doc.get("wants") if isinstance(doc.get("wants"), dict) else {}
     until = wants.get("stock_until")
@@ -205,7 +257,7 @@ def peer_wants(plugin: str) -> dict | None:
 def stock_wants() -> dict | None:
     """The stock request of every peer that shows the stock now ("requests"), and the one stock.json
     echoes ("request": the first peer's, u1control before kobracontrol); None when none asks."""
-    asks = {p: w["request"] for p in STOCK_PEERS if (w := peer_wants(p)) is not None}
+    asks = {p: w["request"] for p in companion_ids() if (w := peer_wants(p)) is not None}
     return {"request": next(iter(asks.values())), "requests": asks} if asks else None
 
 
@@ -213,7 +265,7 @@ def peer_context() -> dict:
     """For the page: whether U1 Control runs in this OrcaSlicer now (its tab holds the printer and spool links).
     Read-only; never sends anything to a printer. Never raises."""
     try:
-        return {"peers": {"u1control": peer_alive(_read_peer(U1CONTROL), U1CONTROL)}}
+        return {"peers": {"u1control": _read_peer(U1CONTROL) is not None}}
     except Exception:  # noqa: BLE001 - a hint for the page, never worth failing the spool list
         return {"peers": {"u1control": False}}
 
@@ -240,22 +292,58 @@ def stock_row(spool: dict, limit: float, first: dict) -> dict:
             "use_first": first.get(filament.get("id")) == spool.get("id"), "u1_bound": _rfid.u1_bound(spool.get("location"))}
 
 
+def source_cap(origin: tuple, rows: list | None, limit: float, error: str = "") -> dict:
+    """The spool_source capability for a read of `origin` (rows None: not read yet)."""
+    src = _sources.source() if origin[0] else ""
+    return {"v": 1, "source": src, "origin": public_url(origin[0]) if src == "spoolman" else "", "gen": origin[1],
+            "count": len(rows or []), "ts": time.time() if rows is not None else 0, "low_stock_grams": limit,
+            "rows": rows or [], "error": error[:200]}
+
+
+def publish_source(origin: tuple, rows: list | None, limit: float, error: str = "") -> None:
+    """Publish the spool_source capability on the mesh (memory only, every read). rows None keeps the last rows
+    when they are of this origin and generation. Never raises."""
+    m = _handle()
+    if m is None:
+        return
+    last = _peer["caps"].get("spool_source") or {}
+    if rows is None and (last.get("gen"), last.get("origin")) == (origin[1], public_url(origin[0])):
+        rows, error = last.get("rows"), error or last.get("error") or ""
+    cap = source_cap(origin, rows, limit, error)
+    if rows is None and last.get("ts") and (last.get("gen"), last.get("origin")) == (cap["gen"], cap["origin"]):
+        cap = {**cap, "ts": last["ts"]}
+    if cap == last:
+        return
+    caps = {**_peer["caps"], "spool_source": cap, "stock": {"v": STOCK_VERSION}}
+    try:
+        m.update(caps=caps, wizard={"done": not _core.wizard_pending(), "version": 1})
+        _peer["caps"] = caps
+    except (RuntimeError, TypeError, ValueError):
+        _core.log.exception("Could not publish Spooler's stock on the plugin mesh")
+
+
 def publish_stock(url: str, spools: list | None, error: str = "", request: int | None = None) -> bool:
-    """Write stock.json for u1control and kobracontrol, only while one runs and asks for it. Never raises."""
+    """After a Spoolman read: publish it on the mesh, and write stock.json for an older u1control or kobracontrol
+    while one runs and asks for it, from the leader window only. True when stock.json was written. Never raises."""
     origin = _spoolman_sync.current_origin()
-    wants = stock_wants()
-    if wants is None or _filament_profiles._orca_data_dir() is None or not _peer["session"] or origin[0] != _sources.clean_url(url):
+    if origin[0] != _sources.clean_url(url):
         return False
     live = _core.active_spools(spools or [])
     limit = _core.parse_low(_core.get_settings().get("low_stock_grams"))
     first = _core.use_first_id(live)
+    rows = [stock_row(s, limit, first) for s in live[:STOCK_ROWS]]
+    publish_source(origin, rows, limit, error)
+    wants = stock_wants()
+    m = _handle()
+    if wants is None or m is None or not m.root or not (_peer["leader"] or publish_presence()):
+        return False
     with _peer_lock:
         _peer["seq"] += 1
         seq = _peer["seq"]
-    doc = {"schema": STOCK_SCHEMA, "version": STOCK_VERSION, "session": _peer["session"], "seq": seq, "ts": time.time(),
+    doc = {"schema": STOCK_SCHEMA, "version": STOCK_VERSION, "session": m.session, "seq": seq, "ts": time.time(),
            "origin": {"url": public_url(url), "gen": origin[1], "source": _sources.source()},
            "request": wants["request"] if request is None else request,
-           "low_stock_grams": limit, "spools": [stock_row(s, limit, first) for s in live[:STOCK_ROWS]]}
+           "low_stock_grams": limit, "spools": rows}
     if error:
         doc["error"] = error[:200]
     try:
@@ -273,10 +361,11 @@ def refresh_stock(wants: dict) -> None:
     with _spoolman_sync.pinned_origin() as origin:
         if origin[0] in ("", _sources.BAMBU_KEY):
             # Not Spoolman: say so, so the peers can explain why there is no stock to show.
-            if _filament_profiles._orca_data_dir() is not None and _peer["session"]:
+            m = _handle()
+            if m is not None and m.root and (_peer["leader"] or publish_presence()):
                 try:
                     _filament_profiles._write_json(bridge_dir() / STOCK_FILE, {
-                        "schema": STOCK_SCHEMA, "version": STOCK_VERSION, "session": _peer["session"], "seq": 0,
+                        "schema": STOCK_SCHEMA, "version": STOCK_VERSION, "session": m.session, "seq": 0,
                         "ts": time.time(), "origin": {"url": "", "gen": origin[1], "source": _sources.source() if origin[0] else ""},
                         "request": wants["request"], "spools": []})
                 except OSError as exc:
@@ -295,8 +384,8 @@ def links_changed() -> None:
 
 
 def kobra_printer(doc: object) -> dict | None:
-    """{"host", "name"} of the printer a running Kobra Control shows, from its presence; else None."""
-    printer = doc.get("printer") if peer_alive(doc, KOBRACONTROL) else None
+    """{"host", "name"} of the printer an older running Kobra Control shows, from its presence; else None."""
+    printer = doc.get("printer") if isinstance(doc, dict) else None
     if not isinstance(printer, dict):
         return None
     host, name = printer.get("host"), " ".join(str(printer.get("name") or "").split())[:56]
@@ -318,14 +407,24 @@ def _hostname(address: object) -> str:
 
 
 def kobra_holds(address: str) -> dict | None:
-    """{"connected", "device", "boxes"} of the printer at this address while a running Kobra Control holds it
-    (connected or still connecting); None when Kobra Control isn't running in this OrcaSlicer, its presence is not
-    fresh, or it doesn't hold that printer. Never raises."""
-    doc = _read_peer(KOBRACONTROL)
+    """{"connected", "device", "boxes"} of the printer at this address while a running companion holds its MQTT
+    client (Kobra Control: an older one's presence "printers", or a "kobra-lan" printer on the mesh), connected or
+    still connecting; None when none does. Never raises."""
     host = _hostname(address)
-    if not host or not peer_alive(doc, KOBRACONTROL) or not isinstance(doc.get("printers"), list):
+    if not host:
         return None
-    for held in doc["printers"]:
+    for plugin in companion_ids():
+        doc = _read_peer(plugin)
+        if not isinstance(doc, dict) or not isinstance(doc.get("printers"), list):
+            continue
+        found = _held(doc["printers"], host)
+        if found is not None:
+            return found
+    return None
+
+
+def _held(printers: list, host: str) -> dict | None:
+    for held in printers:
         if isinstance(held, dict) and _hostname(held.get("host")) == host:
             boxes = held.get("boxes") if held.get("connected") is True and isinstance(held.get("boxes"), list) else []
             return {"connected": held.get("connected") is True, "device": str(held.get("device") or "")[:64],
@@ -334,14 +433,15 @@ def kobra_holds(address: str) -> dict | None:
 
 
 def watch_peer_links() -> None:
-    """Re-read Spoolman when a peer says it changed a link (its presence "links" moved since the last beat)."""
+    """Re-read Spoolman when a companion says it changed a link (its "links" moved since the last beat), and keep
+    the printer names each publishes for its slot links."""
     moved = False
-    for plugin in (U1CONTROL, KOBRACONTROL):
+    for plugin in companion_ids():
         doc = _read_peer(plugin)
         if plugin == KOBRACONTROL:
             _peer["kobra"] = kobra_printer(doc)
         _peer["locations"] = {**_peer["locations"], plugin: peer_locations(doc, plugin)}
-        links = doc.get("links") if peer_alive(doc, plugin) else None
+        links = doc.get("links") if isinstance(doc, dict) else None
         if isinstance(links, (int, float)) and not isinstance(links, bool):
             moved = moved or (plugin in _peer["seen"] and _peer["seen"][plugin] != links)
             _peer["seen"][plugin] = links
@@ -420,6 +520,13 @@ def peer_tick() -> None:
     """One heartbeat: say Spooler runs, follow the peers' link changes, and refresh the stock when a peer shows
     it. Never raises."""
     try:
+        m = _handle()
+        if m is not None:
+            m.touch()
+            for request in m.drain_inbox():
+                mesh_request(request)
+            origin = _spoolman_sync.current_origin()
+            publish_source(origin, None, _core.parse_low(_core.get_settings().get("low_stock_grams")))
         publish_presence()
         watch_peer_links()
         note_kobra_prints()
@@ -433,6 +540,18 @@ def peer_tick() -> None:
         _core.log.exception("Presence for u1control and kobracontrol failed")
 
 
+def mesh_request(request: dict) -> None:
+    """A companion's request through the mesh mailbox, on Spooler's own heartbeat thread. "refresh": read Spoolman
+    again now. Spooler is a tab, which OrcaSlicer 2.5.3 can't bring forward, so "open_window" and "wizard" are only
+    logged."""
+    if request.get("action") == "refresh":
+        _core._spool_cache["time"] = 0.0
+        _live_updates._ws_notify()
+    else:
+        _core.log.info("Plugin mesh: %s asked for %s, which Spooler's tab can't do", request.get("from"),
+                       request.get("action"))
+
+
 def start_presence() -> None:
     """Called from each Spooler capability's on_load (OrcaSlicer calls it whether or not the tab is
     enabled); the heartbeat runs until the last of them unloads."""
@@ -440,8 +559,16 @@ def start_presence() -> None:
         _peer["users"] += 1
         if _peer["thread"] is not None:
             return
-        _peer.update(session=os.urandom(8).hex(), started=time.time(), stop=threading.Event(), seq=0,
-                     stock_at=0.0, served=None)
+        m = _mesh.Mesh(MESH_ID, _core.PLUGIN_NAME, _core.PLUGIN_VERSION, _root(), foundation=_ui_build.UI_FOUNDATION,
+                       log=_core.log.warning)
+        m.ready()   # on_load comes after register_capabilities declared the permissions
+        _peer.update(session=m.session, started=m.started, stop=threading.Event(), seq=0, stock_at=0.0, served=None,
+                     mesh=m, leader=False, caps={})
+        try:
+            m.join(caps={"stock": {"v": STOCK_VERSION}}, page={"kind": "tab", "label": _core.PLUGIN_NAME},
+                   wizard={"done": not _core.wizard_pending(), "version": 1})
+        except (TypeError, ValueError):
+            _core.log.exception("Could not join the plugin mesh")
         stop = _peer["stop"]
 
         def beat():
@@ -462,13 +589,16 @@ def stop_presence() -> None:
     stop.set()
     if thread is not threading.current_thread():
         thread.join(2.0)
-    publish_presence("stopped")
-    _peer["session"] = ""
+    m = _peer["mesh"]
+    if m is not None:
+        m.root = _root()
+        m.leave()   # out of the registry, and presence.json marked stopped only when it still names this window
+    _peer.update(session="", mesh=None, leader=False, caps={})
 
 
 def peer_locations(doc: object, plugin: str) -> list[tuple[str, str]]:
-    """[(host name, printer name)] from a running peer's presence "locations"; [] for anything else."""
-    items = doc.get("locations") if peer_alive(doc, plugin) else None
+    """[(host name, printer name)] from a running peer's "locations" (as _read_peer gives it); [] for anything else."""
+    items = doc.get("locations") if isinstance(doc, dict) else None
     out = []
     for item in items[:PEER_LOCATIONS] if isinstance(items, list) else []:
         host = item.get("host") if isinstance(item, dict) else None
@@ -685,3 +815,4 @@ from . import rfid as _rfid  # noqa: E402
 from . import sources as _sources  # noqa: E402
 from . import spoolman_sync as _spoolman_sync  # noqa: E402
 from . import stats as _stats  # noqa: E402
+from . import ui_build as _ui_build  # noqa: E402
