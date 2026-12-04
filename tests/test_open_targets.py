@@ -51,7 +51,8 @@ class OpenTargets(unittest.TestCase):
         _filament_profiles()._write_json(target, {"a": 1}, mode=0o600)
         self._no_fd_opens()
         self.assertEqual(target.read_text(encoding="utf-8").strip().replace(" ", "").replace("\n", ""), '{"a":1}')
-        self.assertEqual(target.stat().st_mode & 0o777, 0o600)
+        if os.name != "nt":   # Windows keeps only the read-only bit
+            self.assertEqual(target.stat().st_mode & 0o777, 0o600)
 
     def test_page_and_window_load_open_by_path(self):
         with mock.patch.object(sp, "sync_config", lambda *a, **k: None), \

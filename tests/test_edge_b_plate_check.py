@@ -327,10 +327,12 @@ class ReleaseAndLinksTest(unittest.TestCase):
     def test_open_url(self):
         with mock.patch.object(sp.webbrowser, "open", return_value=True), mock.patch.object(sp.sys, "platform", "darwin"):
             self.assertTrue(sp.open_url("https://x"))
-        with mock.patch.object(sp.webbrowser, "open", return_value=False), mock.patch.object(orca.host, "ui") as ui:
+        with mock.patch.object(sp.webbrowser, "open", return_value=False), mock.patch.object(orca.host, "ui") as ui, \
+             mock.patch.object(sp.sys, "platform", "linux"):   # not win32: that tries os.startfile first
             self.assertFalse(sp.open_url("https://x"))
         self.assertIn("Open this address yourself", ui.message.call_args[0][0])
-        with mock.patch.object(sp.webbrowser, "open", side_effect=RuntimeError("boom")), mock.patch.object(orca.host, "ui") as ui:
+        with mock.patch.object(sp.webbrowser, "open", side_effect=RuntimeError("boom")), mock.patch.object(orca.host, "ui") as ui, \
+             mock.patch.object(sp.sys, "platform", "linux"):
             self.assertFalse(sp.open_url("https://x"))
         self.assertIn("boom", ui.message.call_args[0][0])
 

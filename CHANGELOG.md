@@ -13,6 +13,7 @@ Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); 
 - **Settings saved by a Windows editor are kept.** A settings file with a byte-order mark was treated as damaged and set aside, so every setting was lost.
 - A hand-edited print history with a missing name, printer or result, or an odd time, no longer breaks the Stats tab.
 - A partly typed Spoolman address, very large numbers in the settings or editor, and an unexpected saved calibration skip no longer raise errors.
+- A Klipper or Anycubic printer found in the first minute after the computer starts gets its booking rule checked on the first poll, not a minute later.
 - An Anycubic report with no box list keeps the ACE boxes on the card, and a Klipper print with an impossible duration no longer shows the printer as unreachable.
 - Spools with an unreadable first or last used date sort last, and a unit added to a printer with MMU gates goes before the gates.
 
