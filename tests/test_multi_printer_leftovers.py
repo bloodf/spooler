@@ -103,7 +103,7 @@ class UniqueNameTest(unittest.TestCase):
     def test_history_keeps_the_printer_id(self):
         written = []
         with mock.patch.object(sp, "hist_load", return_value=[]), \
-                mock.patch.object(sp, "_write_json", side_effect=lambda path, data: written.append(data)):
+                mock.patch.object(sp, "_write_json", side_effect=lambda path, data, **kw: written.append(data)):
             sp.hist_note({"id": "r1", "printer": "Prusa MK4 2", "printer_id": "p2", "name": "cube", "result": "finished",
                           "rows": [{"spool": 5, "grams": 3.0, "state": "booked", "label": "PLA", "colour": "FF0000"}]}, {})
         self.assertEqual(written[0][0]["printer_id"], "p2")

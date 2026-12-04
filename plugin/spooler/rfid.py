@@ -12,7 +12,6 @@ import math
 import re
 import socket
 import ssl
-import threading
 import time
 import urllib.error
 import xml.etree.ElementTree as ET
@@ -526,7 +525,7 @@ def fetch_job(link: dict, job: dict) -> list[dict] | None:
         _core.log.info("Found the job file at %s", path)
         # A named file in Spooler's own folder, not tempfile.TemporaryFile(): that opens by descriptor, which
         # OrcaSlicer's audit hook asks about with no path to show.
-        scratch = _core.DATA_DIR / f".job-{threading.get_ident()}.tmp"
+        scratch = _core.tmp_name(_core.DATA_DIR / "job")   # this window's and thread's own
         scratch.parent.mkdir(parents=True, exist_ok=True)
         try:
             with open(scratch, "w+b") as out:

@@ -19,6 +19,8 @@ from pathlib import Path
 
 import orca
 
+from . import core as _core  # at the top: _profiles_lock below is built at import
+
 # Material names and the parent preset choice (best_parent) are shared with U1 Control and Kobra Control.
 from .filmatch import (  # noqa: F401  (MATERIAL_ALIASES, OFD_ORIGIN: used by other modules)
     MATCHES_FILE,
@@ -1127,9 +1129,44 @@ def spawn(fn, *args, name: str = "") -> threading.Thread:
     return thread
 
 
-def _write_json(path: Path, value: object, mode: int | None = None, indent: int | None = 2) -> None:
+def read_json_kept(path: Path, mode: int | None = None) -> object:
+    """path's JSON. A damaged file is kept aside (see _keep_unreadable) and its last good copy, <name>.bak from
+    _write_json(keep=True), is read and put back in its place. FileNotFoundError when there is no file;
+    ValueError when it is damaged and has no good copy."""
+    try:
+        return json.loads(path.read_text(encoding="utf-8-sig"))
+    except ValueError:
+        _keep_unreadable(path)
+    bak = path.with_name(path.name + ".bak")
+    try:
+        value = json.loads(bak.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        raise ValueError(f"{path.name} is damaged and has no good copy") from None
+    _core.log.warning("Read the last good copy of %s", path.name)
+    try:
+        _write_json(path, value, mode=mode)
+    except OSError:
+        _core.log.exception("Could not put back %s", path.name)
+    return value
+
+
+def _replace(tmp: Path, path: Path) -> None:
+    """os.replace, tried again for a moment while another program (another OrcaSlicer window) has path open:
+    Windows refuses to replace an open file."""
+    for _ in range(20):
+        try:
+            os.replace(tmp, path)
+            return
+        except PermissionError:
+            time.sleep(0.05)
+    os.replace(tmp, path)
+
+
+def _write_json(path: Path, value: object, mode: int | None = None, indent: int | None = 2, keep: bool = False) -> None:
+    """Write path in one step, through a temp file of this thread and process. keep: also as <name>.bak, the
+    last good copy read_json_kept falls back to."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(f".{path.name}.{threading.get_ident()}.tmp")
+    tmp = _core.tmp_name(path)
     try:
         # Created with its mode, not chmod-ed after the write: a token is never readable by others, even briefly.
         # By path with an opener, never os.fdopen(fd): OrcaSlicer's audit hook shows an "open" by descriptor as a
@@ -1138,10 +1175,15 @@ def _write_json(path: Path, value: object, mode: int | None = None, indent: int 
             handle.write(json.dumps(value, indent=indent, ensure_ascii=False, **({} if indent else {"separators": (",", ":")})))
         if mode is not None:
             os.chmod(tmp, mode)  # a leftover temp file from a crash keeps its old mode through O_CREAT
-        os.replace(tmp, path)
+        _replace(tmp, path)
     except OSError:
         tmp.unlink(missing_ok=True)
         raise
+    if keep:
+        try:
+            _write_json(path.with_name(path.name + ".bak"), value, mode=mode, indent=indent)
+        except OSError as exc:
+            _core.log.warning("Could not keep a copy of %s: %s", path.name, exc)
 
 
 def profile_digest(files: dict) -> str:
@@ -1174,10 +1216,10 @@ def restore_bundle(target: Path, saved: dict | None) -> None:
     for rel, raw in saved.items():
         path = target / rel
         path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_name(f".{path.name}.{threading.get_ident()}.tmp")
+        tmp = _core.tmp_name(path)
         try:
             tmp.write_bytes(raw)
-            os.replace(tmp, path)
+            _replace(tmp, path)
         except OSError:
             tmp.unlink(missing_ok=True)
             raise
@@ -1222,8 +1264,17 @@ def offered_bundles() -> object:
         return None
 
 
+_profiles_lock = _core.SharedLock(lambda: _core.DATA_DIR / "profiles")
+
+
 def _install_profiles(root: Path, snapshot: dict, files: dict, digest: str, force: bool = False) -> None:
-    """Write the bundle where OrcaSlicer reads it and reload it. Raises when it is refused."""
+    """Write the bundle where OrcaSlicer reads it and reload it. Raises when it is refused. One window at a
+    time: another's restore of the bundle could delete the presets this one just wrote."""
+    with _profiles_lock:
+        _install_locked(root, snapshot, files, digest, force)
+
+
+def _install_locked(root: Path, snapshot: dict, files: dict, digest: str, force: bool) -> None:
     last = None
     for folder in profile_folders(root, snapshot):
         target = root / "user" / folder / "_local" / PROFILE_BUNDLE
@@ -1251,7 +1302,6 @@ def _install_profiles(root: Path, snapshot: dict, files: dict, digest: str, forc
 
 
 # Modules used only when a function runs, imported last: they may import this one in turn.
-from . import core as _core  # noqa: E402
 from . import i18n as _i18n  # noqa: E402
 from . import live_updates as _live_updates  # noqa: E402
 from . import moonraker as _moonraker  # noqa: E402

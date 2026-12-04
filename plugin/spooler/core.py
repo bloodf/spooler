@@ -159,13 +159,25 @@ def message_summary(data: object) -> str:
     return ", ".join(shown + ([f"keys: {', '.join(rest)}"] if rest else [])) or "empty message"
 
 
+class _SharedLogHandler(RotatingFileHandler):
+    """spooler.log, which every OrcaSlicer window writes. Windows can't rename it while another window has it
+    open; a rollover that fails keeps writing to the current file instead of dropping every record after it."""
+
+    def doRollover(self):
+        try:
+            super().doRollover()
+        except OSError:
+            if self.stream is None:
+                self.stream = self._open()
+
+
 def setup_log(path: Path | None = None) -> None:
     if any(isinstance(h, RotatingFileHandler) for h in log.handlers):
         return
     path = path or LOG_FILE
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        handler = RotatingFileHandler(path, maxBytes=LOG_MAX, backupCount=1, encoding="utf-8")
+        handler = _SharedLogHandler(path, maxBytes=LOG_MAX, backupCount=1, encoding="utf-8")
     except OSError:
         return
     handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
@@ -231,15 +243,16 @@ def get_settings() -> dict:
         if path in _denied_reads:
             continue
         try:
-            saved = json.loads(path.read_text(encoding="utf-8-sig"))  # -sig: a Windows editor may add a BOM
+            if path == SETTINGS_FILE:   # a damaged file: its last good copy, not the defaults
+                saved = _filament_profiles.read_json_kept(path)
+            else:
+                saved = json.loads(path.read_text(encoding="utf-8-sig"))  # -sig: a Windows editor may add a BOM
         except PermissionError:
             # OrcaSlicer's sandbox refused it: not asked again on every refresh (each refusal is a log line and,
             # off the UI thread, may queue a permission prompt). Read again after a restart.
             _denied_reads.add(path)
             continue
         except ValueError:
-            if path == SETTINGS_FILE:
-                _filament_profiles._keep_unreadable(path)
             continue
         except OSError:
             continue
@@ -447,7 +460,100 @@ def plate_settings() -> tuple[bool, int]:
             parse_margin(settings.get("plate_margin_percent")))
 
 
-_settings_lock = threading.RLock()
+if sys.platform == "win32":
+    import msvcrt
+
+    def _lock_now(fh) -> None:
+        fh.seek(0)
+        msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK, 1)
+
+    def _unlock(fh) -> None:
+        fh.seek(0)
+        msvcrt.locking(fh.fileno(), msvcrt.LK_UNLCK, 1)
+else:
+    import fcntl
+
+    def _lock_now(fh) -> None:
+        fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+    def _unlock(fh) -> None:
+        fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+
+
+LOCK_WAIT = 10.0   # seconds another window may hold a shared file before this one goes ahead anyway
+
+
+def tmp_name(path: Path) -> Path:
+    """A temp file next to path no other thread or OrcaSlicer window (process) uses at the same time."""
+    return path.with_name(f".{path.name}.{os.getpid()}-{threading.get_ident()}.tmp")
+
+
+class SharedLock:
+    """A read-modify-write lock that every thread and every other OrcaSlicer window honours: a re-entrant
+    thread lock, and while it is held, an exclusive lock on the sidecar file .<name>.lock next to the file
+    it guards (opened by path). path is the guarded file, or a function returning it (read at each lock)."""
+
+    def __init__(self, path):
+        self._path = path if callable(path) else (lambda: path)
+        self._rlock = threading.RLock()
+        self._depth = 0
+        self._fh = None
+
+    def acquire(self, blocking: bool = True) -> bool:
+        """Like threading.RLock.acquire; not blocking, it is False at once when another thread or window holds it."""
+        if not self._rlock.acquire(blocking):
+            return False
+        if self._depth == 0:
+            fh = self._lock_file(LOCK_WAIT if blocking else 0.0)
+            if fh is None and not blocking:
+                self._rlock.release()
+                return False
+            self._fh = fh
+        self._depth += 1
+        return True
+
+    def __enter__(self):
+        self.acquire()
+        return self
+
+    def __exit__(self, *exc):
+        self.release()
+
+    def release(self) -> None:
+        self._depth -= 1
+        if self._depth == 0 and self._fh is not None:
+            fh, self._fh = self._fh, None
+            try:
+                _unlock(fh)
+            except OSError:
+                pass
+            fh.close()
+        self._rlock.release()
+
+    def _lock_file(self, wait: float):
+        path = self._path()
+        lock = path.with_name(f".{path.name}.lock")
+        try:
+            lock.parent.mkdir(parents=True, exist_ok=True)
+            fh = open(lock, "a+b")
+        except OSError as exc:   # no lock is better than no write
+            log.warning("Could not open %s: %s", lock.name, exc)
+            return None
+        deadline = time.monotonic() + wait
+        while True:
+            try:
+                _lock_now(fh)
+                return fh
+            except OSError:
+                if time.monotonic() >= deadline:
+                    if wait:
+                        log.warning("Another OrcaSlicer window held %s for %.0f s; going ahead", lock.name, wait)
+                    fh.close()
+                    return None
+                time.sleep(0.05)
+
+
+_settings_lock = SharedLock(lambda: SETTINGS_FILE)
 
 
 def settings_form(url, low_stock, plate_check=True, plate_margin=DEFAULT_MARGIN, weight="both", cart=False,
@@ -477,7 +583,7 @@ def update_settings(changes) -> bool:
 
 def save_settings(settings: dict) -> bool:
     try:
-        _filament_profiles._write_json(SETTINGS_FILE, settings)  # in one step: a crash never leaves half a file
+        _filament_profiles._write_json(SETTINGS_FILE, settings, keep=True)  # in one step, and a last good copy
         return True
     except OSError:
         log.exception("Could not write %s", SETTINGS_FILE)

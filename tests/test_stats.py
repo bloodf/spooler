@@ -300,6 +300,7 @@ class UnreadableFilesTest(unittest.TestCase):
         self._swap("CODES_FILE", codes)
         sp.write_codes({"bambu:p1": "12345678"})
         self.assertEqual(sp.read_codes(), {"bambu:p1": "12345678"})
-        if os.name == "posix":
+        if os.name == "posix":   # the last good copy holds the codes too
             self.assertEqual(stat.S_IMODE(codes.stat().st_mode), 0o600)
-        self.assertEqual([p.name for p in self.dir.iterdir()], ["printer_codes.json"])
+            self.assertEqual(stat.S_IMODE((self.dir / "printer_codes.json.bak").stat().st_mode), 0o600)
+        self.assertEqual(sorted(p.name for p in self.dir.iterdir()), ["printer_codes.json", "printer_codes.json.bak"])

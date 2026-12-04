@@ -63,11 +63,10 @@ _cur = {"url": "", "code": "", "time": 0.0}
 
 def hist_load() -> list[dict]:
     try:
-        data = json.loads(HISTORY_FILE.read_text(encoding="utf-8"))
+        data = _filament_profiles.read_json_kept(HISTORY_FILE)
     except FileNotFoundError:
         return []
     except ValueError:
-        _filament_profiles._keep_unreadable(HISTORY_FILE)
         return []
     except OSError:
         _core.log.exception("Could not read %s", HISTORY_FILE)
@@ -141,7 +140,7 @@ def hist_note(entry: dict, by_id: dict) -> None:
         hist.sort(key=lambda e: e.get("time") or 0)
     elif old is None:
         return
-    _filament_profiles._write_json(HISTORY_FILE, hist)  # one step; raises OSError for the caller to report
+    _filament_profiles._write_json(HISTORY_FILE, hist, keep=True)  # one step; raises OSError for the caller to report
 
 
 def spoolman_currency(url: str) -> str:
