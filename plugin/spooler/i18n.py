@@ -325,6 +325,13 @@ _TEXT_ROWS: dict[str, tuple[str, str, str, str, str]] = {
         "您的 Bambu 登录已过期",
         "Twoje logowanie do Bambu wygasło",
     ),
+    "Spooler couldn't remove your saved Bambu sign-in.": (
+        "O Spooler não conseguiu remover seu login salvo da Bambu.",
+        "Spooler no pudo eliminar tu sesión de Bambu guardada.",
+        "Spooler konnte Ihre gespeicherte Bambu-Anmeldung nicht entfernen.",
+        "Spooler 无法删除已保存的 Bambu 登录信息。",
+        "Spooler nie mógł usunąć zapisanego logowania do Bambu.",
+    ),
     "Your saved Bambu sign-in is unreadable": (
         "Não foi possível ler seu login salvo da Bambu",
         "No se puede leer tu sesión de Bambu guardada",

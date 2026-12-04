@@ -337,6 +337,14 @@ class BambuSignInTest(unittest.TestCase):
         self.assertTrue(out["ok"])
 
 
+    def test_sign_out_file_locked(self):
+        """Windows can refuse to delete a file another program holds open: the page must still get an answer."""
+        sp.AUTH_FILE.write_text("{}")
+        with mock.patch.object(type(sp.AUTH_FILE), "unlink", side_effect=PermissionError(13, "in use")):
+            out, _ = self.sign_in({"action": "sign_out"})
+        self.assertFalse(out["ok"])
+        self.assertIn("couldn't remove your saved Bambu sign-in", out["error"])
+
 AUTH = {"ok": True, "token": "t", "region": "global", "user": "me", "account": "Signed in as me (Global)"}
 
 

@@ -314,7 +314,11 @@ def bambu_sign_in(data: dict) -> dict:
     action = data.get("action")
     try:
         if action == "sign_out":
-            AUTH_FILE.unlink(missing_ok=True)
+            try:
+                AUTH_FILE.unlink(missing_ok=True)
+            except OSError as exc:   # Windows: another program holds the file open
+                _core.log.warning("Could not remove %s: %s", AUTH_FILE, exc)
+                raise BambuError(_i18n.tr("Spooler couldn't remove your saved Bambu sign-in.")) from None
             _pending.clear()
             _core._spool_cache.update(url="", time=0.0, spools=[])
             return {"ok": True, "step": "out"}
