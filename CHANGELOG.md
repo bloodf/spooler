@@ -5,6 +5,8 @@ Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); 
 
 ## [Unreleased]
 
+## [0.39.10] - 2026-12-04
+
 ### Fixed
 - **The log starts on a fresh install.** Before OrcaSlicer grants Spooler its folder it refuses every write, so the first session after installing ran without `spooler.log`. Spooler now starts the log once its permissions are declared.
 - **Load Filaments and Keep Slots with an AMS still starting.** A unit that reported no trays yet made the action fail; it now counts as empty.
