@@ -497,7 +497,7 @@ def _moon_run(pid: str, link: dict, stop: threading.Event) -> None:
     """Read a printer found from a preset's host address: Moonraker, Anycubic LAN mode or a Centauri Carbon."""
     fails = 0
     kind = None
-    checked = 0.0
+    checked = float("-inf")  # the first idle poll checks the booking rule: monotonic() may be under 60 s after boot
     while _live_updates._live_active() and not stop.is_set():
         busy = False
         try:

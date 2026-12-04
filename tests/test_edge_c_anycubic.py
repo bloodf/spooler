@@ -385,6 +385,19 @@ class MoonRunTest(unittest.TestCase):
         self.assertEqual(stop.waited, sp._moonraker.MOON_IDLE)
         mark.assert_called_once()
 
+    def test_moonraker_poll_soon_after_boot(self):
+        """time.monotonic() counts from boot on Linux and Windows: within a minute of it the first
+        poll must still check the booking rule."""
+        doc = {"print": {"gcode_state": "IDLE"}}
+        with mock.patch.object(sp, "printer_kind", return_value="moonraker"), \
+             mock.patch.object(sp._moonraker, "moon_poll", return_value=(doc, True)), \
+             mock.patch.object(sp._moonraker, "moon_book_ok", return_value=True) as book, \
+             mock.patch.object(sp._moonraker, "moon_mark"), \
+             mock.patch("time.monotonic", return_value=5.0):
+            self.run_loop()
+        book.assert_called_once()
+        self.assertEqual(self.live["printers"][self.PID]["book_ok"], True)
+
     def test_moonraker_stopped_mid_poll(self):
         stop = threading.Event()
 
