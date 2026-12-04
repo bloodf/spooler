@@ -35,8 +35,8 @@ PAGE = ROOT / "ui" / "dist" / "spooler-ui.html"
 LICENSES = ROOT / "ui" / "node_modules" / "@orca-plugins" / "ui-foundation" / "licenses"
 LOADER = ROOT / "scripts" / "page_loader.js"
 FOUNDATION = ROOT / "ui" / "node_modules" / "@orca-plugins" / "ui-foundation"
-# The foundation's Python modules Spooler ships: the filament matcher and the plugin mesh.
-VENDORED = ("filmatch.py", "mesh.py")
+# The foundation's Python modules Spooler ships: the filament matcher, the plugin mesh and the start wizard.
+VENDORED = ("filmatch.py", "mesh.py", "wizard.py")
 BUILD_INFO = ROOT / "ui" / "build.json"
 WEBVIEW_PAGE_LIMIT = 1_572_864   # bytes of UTF-8: WebView2's 2 MiB of base64
 PAGE_BUDGET = WEBVIEW_PAGE_LIMIT * 9 // 10
@@ -128,7 +128,7 @@ def main() -> int:
                 print(f"error: plugin/spooler/{name} differs from the shared foundation's; run scripts/embed_ui.py",
                       file=sys.stderr)
                 return 1
-        print("UI block, filmatch.py and mesh.py match the built page and the foundation")
+        print("UI block and " + ", ".join(VENDORED) + " match the built page and the foundation")
         return 0
     if have is None:
         sys.exit("error: no UI block markers in plugin/spooler/ui_build.py")

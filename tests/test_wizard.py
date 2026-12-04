@@ -1,5 +1,5 @@
-"""First-run setup guide in Settings: the saved "done" flag, when it opens by itself, and the
-page script's open / next / back / skip."""
+"""When the setup guide (now the foundation's start wizard, test_guide.py) may open by itself: never for someone with
+a source set up, or who finished the earlier in-page guide."""
 
 import tempfile
 import unittest
@@ -31,36 +31,15 @@ class FlagTest(unittest.TestCase):
         sp.save_settings({"spoolman_url": "http://spoolman:7912"})
         self.assertFalse(sp.wizard_pending())
 
-    def test_not_again_once_done(self):
-        sp.save_wizard_done()
+    def test_not_for_someone_who_finished_the_earlier_in_page_guide(self):
+        sp.save_settings({"wizard_done": True})   # written by Spooler 0.39.17 and before
         self.assertFalse(sp.wizard_pending())
-        self.assertTrue(sp.get_settings()["wizard_done"])
 
-    def test_done_survives_a_settings_save(self):
-        sp.save_wizard_done()
-        window = sp.SpoolerWindow()
-        window._save_settings("http://spoolman:7912", 100)
-        self.assertTrue(sp.get_settings()["wizard_done"])
-
-    def test_window_and_tab_both_save_done(self):
-        for host in (sp.SpoolerWindow(), sp.SpoolerPage()):
-            sp.save_settings({})
-            host._on_settings({"type": "wizard", "done": False})
-            self.assertTrue(sp.wizard_pending())
-            host._on_settings({"type": "wizard", "done": True})
-            self.assertFalse(sp.wizard_pending())
-
-    def test_tab_sends_the_flag_when_settings_open(self):
+    def test_pages_no_longer_carry_a_guide_flag(self):
         page = sp.SpoolerPage()
         page._check_connection = lambda *a, **k: None
         page._open_settings()
-        self.assertTrue(page.posted[-1]["wizard"])
-        sp.save_wizard_done()
-        page._open_settings()
-        self.assertFalse(page.posted[-1]["wizard"])
-
-
-
+        self.assertNotIn("wizard", page.posted[-1])
 
 
 if __name__ == "__main__":

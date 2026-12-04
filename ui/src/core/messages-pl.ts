@@ -303,7 +303,7 @@ export const pl: Record<MessageKey, string> = {
 
   'set.title': 'Ustawienia Spoolera', 'set.feedback': 'Wyślij opinię lub zgłoś błąd', 'set.source': 'Wybierz źródło', 'set.guide': 'Przewodnik konfiguracji',
   'set.guideText': 'Spooler zamienia szpule ze Spoolmana w profile filamentu OrcaSlicer i pokazuje, co jest w każdym slocie drukarki.',
-  'set.openGuide': 'Otwórz przewodnik konfiguracji', 'set.inGuide': 'Ustawienia źródła są otwarte w przewodniku konfiguracji.',
+  'set.openGuide': 'Otwórz przewodnik konfiguracji',
   'set.reorder': 'Zamawianie filamentu', 'set.cart': 'Pokazuj przycisk koszyka do zamawiania szpul o niskim stanie',
   'set.lowStock': 'Ostrzeżenie o niskim stanie (gramy)', 'set.lowHelp': 'Poniżej tej wagi pozostała waga szpuli jest oznaczana jako niska, a potem jako prawie pusta.',
   'set.preview': 'Podgląd', 'set.previewNoSource': 'Połącz źródło szpul, aby zobaczyć, które szpule wymagałyby zamówienia.',
@@ -373,19 +373,6 @@ export const pl: Record<MessageKey, string> = {
   'lang.en': 'English', 'lang.pt-BR': 'Português (Brasil)', 'lang.es': 'Español', 'lang.de': 'Deutsch', 'lang.zh-CN': '简体中文', 'lang.pl': 'Polski',
   'lang.help': 'Automatycznie oznacza język OrcaSlicer albo angielski, gdy Spooler go nie ma. Twój wybór jest zapisywany w ustawieniach Spoolera.',
 
-  'wiz.count': 'Krok {n} z {total}', 'wiz.skip': 'Pomiń przewodnik', 'wiz.back': 'Wstecz', 'wiz.next': 'Dalej', 'wiz.finish': 'Zapisz i zakończ',
-  'wiz.needTest': 'Dalej odblokuje się, gdy test połączenia się powiedzie.',
-  'wiz.title.0': 'Witaj w Spoolerze', 'wiz.title.1': 'Wybierz źródło', 'wiz.title.2': 'Uprawnienia', 'wiz.title.3': 'Twoje profile',
-  'wiz.title.4': 'Twoje drukarki', 'wiz.title.5': 'Gotowe',
-  'wiz.0': 'Spooler zamienia szpule ze Spoolmana w profile filamentu OrcaSlicer i pokazuje, co jest w każdym slocie drukarki. Ten przewodnik zajmie około minuty.',
-  'wiz.1': 'Kliknij Testuj. Dalej odblokuje się, gdy połączenie zadziała. Nie masz Spoolmana? Wybierz Bambu Cloud i zaloguj się kontem Bambu (eksperymentalne).',
-  'wiz.2': 'OrcaSlicer pyta, zanim Spooler połączy się z siecią albo zapisze profile. Jednorazowe przyznanie pełnego dostępu oszczędza powtarzanych pytań; w przeciwnym razie zatwierdź raz każdy nowy adres.',
-  'wiz.3': 'Wybierz je w rozwijanym menu filamentu w sekcji Profile użytkownika. Jest jeden na każdy filament i drukarkę, a co minutę nadążają za Spoolmanem.',
-  'wiz.4a': 'Drukarki są wykrywane na podstawie adresu hosta w twoich profilach drukarek (Moonraker, Anycubic i Elegoo Centauri Carbon; Centauri Carbon 2 prosi o kod dostępu na swojej karcie). Drukarki Bambu łączą się przez Live Link na karcie Drukarka.',
-  'wiz.4b': 'Wtyczki › Uruchom › Spooler: Load Printer Filaments ustawia na płycie profil każdego slotu.',
-  'wiz.5a': 'Księgowanie zużycia: księguje to, co zużył wydruk, na szpulę w każdym slocie.',
-  'wiz.5b': 'Karta Statystyki: historia, koszty i zmarnowany filament.', 'wiz.5c': 'Wyświetlanie: wybierz, co pokazuje każda karta.',
-  'wiz.5': 'Wszystko to znajdziesz niżej w ustawieniach. Ten przewodnik otworzysz w każdej chwili przyciskiem Otwórz przewodnik konfiguracji.',
 
   'presets.title': 'Profile', 'presets.help': 'Jak Spooler tworzy twoje profile filamentu OrcaSlicer ze Spoolmana.', 'presets.mode': 'Jeden profil na',
   'presets.mode.filament': 'filament', 'presets.mode.spool': 'szpulę',

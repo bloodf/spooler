@@ -12,7 +12,7 @@ const DISPLAY = { group_same: true, in_use: true, vendor: true, material: true, 
   head_vendor: true, head_material: true, head_colour_code: true, head_weight: true, head_bar: true, head_spool: true, head_preset: true, head_rfid: true };
 const SETTINGS = { url: 'http://192.168.1.10:7912', verified_url: '', default_url: 'http://localhost:7912', source: 'spoolman', low_stock: 100, plate_check: true,
   plate_margin: 10, weight_display: 'both', show_cart: true, spool_columns: 1, progress: { on: true, finish: true, slot: true, idle: 'line' },
-  stats: { on: true, cur: 'spoolman' }, display: DISPLAY, drying: { PETG: 30, TPU: 14, PLA: 0 }, cur_code: 'EUR', wizard: false, log_path: '/example/user/Library/Application Support/OrcaSlicer/spooler/spooler.log' };
+  stats: { on: true, cur: 'spoolman' }, display: DISPLAY, drying: { PETG: 30, TPU: 14, PLA: 0 }, cur_code: 'EUR', log_path: '/example/user/Library/Application Support/OrcaSlicer/spooler/spooler.log' };
 const STATE = `
 const now = Date.now() / 1000;
 const f = (id, name, mat, hex, vendor, fid) => ({id: fid, name, material: mat, color_hex: hex, vendor: {name: vendor}});
@@ -115,7 +115,6 @@ const SCENES = [
   ['stats', 'tab', 'dark', 'en', 1900, 1000, 1], ['stats', 'tab', 'light', 'en', 1280, 720, 1], ['stats', 'tab', 'light', 'pt_BR', 720, 1000, 1],
   ['tabsettings', 'tab', 'dark', 'en', 1900, 1000, 1], ['settings', 'settings', 'light', 'en', 1280, 720, 1], ['settings', 'settings', 'dark', 'pt_BR', 1280, 720, 1],
   ['settings', 'settings', 'dark', 'en', 720, 1000, 1], ['reqs', 'settings', 'light', 'en', 1280, 720, 1], ['reqs', 'settings', 'dark', 'en', 380, 900, 1], ['settings', 'settings', 'light', 'pt_BR', 640, 900, 2],
-  ['wizard', 'settings', 'dark', 'en', 1280, 720, 1], ['wizard', 'settings', 'light', 'pt_BR', 720, 1000, 1],
   // 420x800: a narrow window, where the page alone should scroll
   ['spools', 'tab', 'light', 'en', 420, 800, 1], ['printer', 'tab', 'dark', 'en', 420, 800, 1], ['stats', 'tab', 'light', 'en', 420, 800, 1], ['settings', 'settings', 'dark', 'en', 420, 800, 1],
 ];
@@ -125,7 +124,7 @@ const metrics = [];
 try {
   for (const [scn, mode, theme, lang, width, height, scale] of SCENES.filter(s => !process.env.ONLY || s[0].startsWith(process.env.ONLY))) {
     const boot = { mode, view: mode === 'settings' ? 'settings' : 'main', version: '0.20.1', lang, pref: 'auto', low_stock_default: 100, refresh_ms: 600000,
-      display_defaults: DISPLAY, own_fields: ['tag', 'orca_settings', 'dried'], settings: { ...SETTINGS, wizard: scn === 'wizard' } };
+      display_defaults: DISPLAY, own_fields: ['tag', 'orca_settings', 'dried'], settings: { ...SETTINGS } };
     const file = join(dir, `${scn}.html`);
     await writeFile(file, preparePage(page, boot));
     const p = await browser.newPage();

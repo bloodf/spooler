@@ -432,13 +432,9 @@ def dried_date(spool: dict) -> datetime.date | None:
 
 
 def wizard_pending() -> bool:
-    """The first-run setup guide opens by itself until it is finished or skipped, and never for
-    someone who already has a source set up."""
+    """Whether the setup guide may open by itself: nothing set up yet (no spool source), and not finished in the
+    earlier in-page guide of Spooler 0.39.17 and before ("wizard_done" in the settings)."""
     return not get_settings().get("wizard_done") and not _sources.configured()
-
-
-def save_wizard_done() -> None:
-    update_settings({"wizard_done": True})
 
 
 CURRENCIES = ("spoolman", "gbp", "eur", "usd")

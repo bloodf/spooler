@@ -569,6 +569,7 @@ def start_presence() -> None:
                    wizard={"done": not _core.wizard_pending(), "version": 1})
         except (TypeError, ValueError):
             _core.log.exception("Could not join the plugin mesh")
+        _guide.attach(m)
         stop = _peer["stop"]
 
         def beat():
@@ -593,6 +594,7 @@ def stop_presence() -> None:
     if m is not None:
         m.root = _root()
         m.leave()   # out of the registry, and presence.json marked stopped only when it still names this window
+        _guide.attach(None)
     _peer.update(session="", mesh=None, leader=False, caps={})
 
 
@@ -807,6 +809,7 @@ def profile_for_spool(spool: dict | None, target: str) -> str:
 from . import capabilities as _capabilities  # noqa: E402
 from . import core as _core  # noqa: E402
 from . import filament_profiles as _filament_profiles  # noqa: E402
+from . import guide as _guide  # noqa: E402
 from . import i18n as _i18n  # noqa: E402
 from . import live_updates as _live_updates  # noqa: E402
 from . import moonraker as _moonraker  # noqa: E402

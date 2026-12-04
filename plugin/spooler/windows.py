@@ -87,7 +87,6 @@ class SpoolerWindow(orca.script.ScriptPluginCapabilityBase):
                 progress=_core.progress_settings(),
                 columns=_core.spool_columns(),
                 stats=_core.stats_settings(),
-                wizard=_core.wizard_pending(),
                 page=page or "",
             ),
             title=_i18n.tr("{plugin} - Settings & About", plugin=_core.PLUGIN_NAME),
@@ -189,9 +188,8 @@ class SpoolerWindow(orca.script.ScriptPluginCapabilityBase):
                 self._after_save()
                 if self._settings_window is not None:
                     self._settings_window.close()
-        elif msg_type == "wizard":
-            if data.get("done"):
-                _core.save_wizard_done()
+        elif msg_type == "open_guide":
+            _guide.open_guide()
         elif msg_type == "rfid_unskip":
             _rfid.rfid_unskip()
             if self._settings_window is not None:
@@ -460,7 +458,6 @@ if _core._PAGES:
                     progress=_core.progress_settings(),
                     columns=_core.spool_columns(),
                     stats=_core.stats_settings(),
-                    wizard=_core.wizard_pending(),
                 )
             except Exception as exc:  # noqa: BLE001 - raising leaves OrcaSlicer's tab an empty grey panel
                 _core.log.exception("get_ui() raised")
@@ -622,7 +619,6 @@ if _core._PAGES:
                 "progress": _core.progress_settings(),
                 "stats": _core.stats_settings(),
                 "cur_code": _stats._cur["code"] or "EUR",
-                "wizard": _core.wizard_pending(),
                 "auto_keep_slots": _capabilities.auto_keep_on(), "refresh_s": _capabilities.refresh_secs(),
                 "rfid_skipped": _rfid.rfid_skipped_count(),
                 "save_calibration": _spoolman_sync.calibration_mode(),
@@ -711,9 +707,8 @@ if _core._PAGES:
                 if saved:
                     self._after_save()
                     self._settings_window.close()
-            elif msg_type == "wizard":
-                if data.get("done"):
-                    _core.save_wizard_done()
+            elif msg_type == "open_guide":
+                _guide.open_guide()
             elif msg_type == "rfid_unskip":
                 _rfid.rfid_unskip()
                 self._settings_window.post({"type": "rfid_skipped", "count": _rfid.rfid_skipped_count()})
@@ -801,6 +796,7 @@ if _core._SLICING:
 from . import capabilities as _capabilities  # noqa: E402
 from . import editor as _editor  # noqa: E402
 from . import filament_profiles as _filament_profiles  # noqa: E402
+from . import guide as _guide  # noqa: E402
 from . import i18n as _i18n  # noqa: E402
 from . import live_updates as _live_updates  # noqa: E402
 from . import moonraker as _moonraker  # noqa: E402

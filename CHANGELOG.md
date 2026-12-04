@@ -5,6 +5,10 @@ Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); 
 
 ## [Unreleased]
 
+### Changed
+- **A new setup guide, in a window of its own.** It opens once right after Spooler is installed, only while nothing is set up, and walks through the Spoolman address (checked before you go on), the printer plugins Spooler works with (U1 Control and Kobra Control, shown as running, turned off or not installed), the other printers it reads on your network, and done. Run it again from Plugins > Run > Spooler: Setup guide, or Settings > Open the setup guide. It replaces the guide inside the Settings page; if you finished that one, the new guide doesn't open by itself.
+- Shared Orca UI foundation 5.21.0.
+
 ## [0.39.17] - 2026-12-04
 
 ### Added

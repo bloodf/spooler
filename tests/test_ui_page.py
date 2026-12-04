@@ -82,8 +82,7 @@ class Embedded(unittest.TestCase):
         tab = boot(sp.tab_html("main", "http://x", 100.0))
         self.assertEqual((tab["mode"], tab["view"]), ("tab", "main"))
         self.assertEqual(tab["display_defaults"], sp.DISPLAY_DEFAULTS)
-        self.assertEqual(boot(sp.tab_html("settings", "", 100, wizard=True))["settings"]["wizard"], True)   # was test_pages_carry_the_flag
-        self.assertEqual(boot(sp.settings_html("", {"ok": False}, 100))["settings"]["wizard"], False)
+        self.assertNotIn("wizard", boot(sp.tab_html("settings", "", 100))["settings"])   # the guide is its own window now
         self.assertEqual(boot(sp.settings_html("http://s:7912/", {"ok": True}, 100))["settings"]["verified_url"], "http://s:7912")
         self.assertEqual(boot(sp.main_html())["mode"], "main")
         self.assertIn("orca_settings", tab["own_fields"])

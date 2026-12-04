@@ -3,7 +3,7 @@ import * as bridge from '../core/bridge';
 import { boot, type SettingsBoot } from '../core/boot';
 import { t } from '../core/i18n';
 import { m, note } from '../state/main';
-import { ask, rememberOpener } from '../core/dialog';
+import { ask } from '../core/dialog';
 
 // Settings form. It resets to the saved values each time Settings opens (show_view), so abandoned edits don't
 // linger; Save stays off until the source passed a test, as the plugin also requires.
@@ -20,7 +20,6 @@ export interface Requirement { id: string; status: 'ok' | 'missing' | 'unreachab
 export const req = reactive({ checking: true, list: [] as Requirement[] });
 export function checkRequirements(): void { req.checking = true; bridge.postSettings({ type: 'requirements' }); }
 export const saving = ref(false);
-export const wizard = reactive({ open: false, step: 0 });
 // Skipped RFID spools: not part of the form; Ask again acts at once.
 export const rfidSkipped = ref(boot.settings.rfid_skipped ?? 0);
 export function unskipRfid(): void { rfidSkipped.value = 0; bridge.postSettings({ type: 'rfid_unskip' }); }
@@ -96,11 +95,10 @@ function onMessage(d: any): void {
       ...(d.plate_margin !== undefined ? { plate_margin: d.plate_margin } : {}), weight_display: d.weight_display || 'both', show_cart: d.show_cart === true,
       spool_columns: d.spool_columns === 2 ? 2 : 1, spool_view: d.spool_view === 'cards' ? 'cards' : 'table', progress: { on: true, finish: true, slot: true, idle: 'line', ...(d.progress || {}) },
       stats: { on: true, cur: 'spoolman', ...(d.stats || {}) }, ...(d.display ? { display: d.display } : {}), ...(d.drying ? { drying: d.drying } : {}),
-      ...(d.cur_code ? { cur_code: d.cur_code } : {}), wizard: !!d.wizard, auto_keep_slots: d.auto_keep_slots === true,
+      ...(d.cur_code ? { cur_code: d.cur_code } : {}), auto_keep_slots: d.auto_keep_slots === true,
       ...(d.presets ? { presets: d.presets } : {}), ...(Array.isArray(d.parents) ? { parents: d.parents } : {}),
       save_calibration: ['auto', 'never'].includes(d.save_calibration) ? d.save_calibration : 'ask',
       ...(typeof d.refresh_s === 'number' ? { refresh_s: d.refresh_s } : {}) });
-    if (d.wizard) openWizard();
     return;
   }
   if (boot.mode === 'tab' && d.view !== 'settings') return;
@@ -135,13 +133,8 @@ function onMessage(d: any): void {
   }
 }
 
-export function openWizard(): void { if (wizard.open) return; rememberOpener('open-guide'); Object.assign(wizard, { open: true, step: 0 }); }
-export function closeWizard(finish: boolean): void {
-  if (!wizard.open) return;
-  wizard.open = false;
-  bridge.postSettings({ type: 'wizard', done: true });
-  if (finish && ready.value) save();
-}
+/** The setup guide is the plugin's own window (the foundation's start wizard), opened by the plugin. */
+export function openGuide(): void { bridge.postSettings({ type: 'open_guide' }); }
 
 export function startSettings(): () => void {
   bridge.attach();
@@ -151,6 +144,5 @@ export function startSettings(): () => void {
   conn.text = conn.verifiedUrl && norm(form.url) === conn.verifiedUrl ? t('settings.checking') : t('settings.pressTest');
   conn.kind = conn.verifiedUrl && norm(form.url) === conn.verifiedUrl ? 'pending' : 'idle';
   if (form.source === 'bambu') checkBambu();
-  if (boot.settings.wizard && (boot.mode === 'settings' || boot.view === 'settings')) openWizard();
   return () => { off(); };
 }

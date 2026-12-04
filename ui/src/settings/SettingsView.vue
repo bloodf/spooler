@@ -10,7 +10,6 @@ import { OuiFormRow, OuiFormSection, OuiHint, OuiIcon, OuiRequirement, OuiRequir
 import { chart, check, drop, eye, files, info, languages, layers, note, plug, plus, printer, save as saveIcon, scale, settings as settingsIcon, spoolman, store, x } from '@orca-plugins/ui-foundation/src/icons';
 import SourceBlock from './SourceBlock.vue';
 import PresetsBlock from './PresetsBlock.vue';
-import SetupWizard from './SetupWizard.vue';
 import * as bridge from '../core/bridge';
 import { boot } from '../core/boot';
 import { m, settingsPage, spoolName } from '../state/main';
@@ -18,7 +17,7 @@ import { REFRESH_DEFAULT_S } from '../core/autorefresh';
 import { t, tn, langPref, setLangPref, autoLocale, onLangPref } from '../core/i18n';
 import { LOCALES } from '../core/i18n-core';
 import type { LangPref } from '../core/i18n-core';
-import { conn, bambu, form, saving, dirty, ready, saveWhy, update, save, checkUpdate, startSettings, openWizard, wizard, leave, rfidSkipped, unskipRfid, req, checkRequirements, type Requirement } from './state';
+import { conn, bambu, form, saving, dirty, ready, saveWhy, update, save, checkUpdate, startSettings, openGuide, leave, rfidSkipped, unskipRfid, req, checkRequirements, type Requirement } from './state';
 
 const stop = startSettings();
 onBeforeUnmount(stop);
@@ -111,8 +110,8 @@ onMounted(follow);
   <OuiSettingsPages ref="pages" :sections="sections" :nav-label="t('set.title')" :error-label="t('set.hasError')">
     <div id="s-src" class="set-page">
       <OuiFormSection id="s-source" :icon="spoolman" tone="magenta" :title="t('set.source')" :description="t('set.guideText')">
-        <template #actions><Button severity="secondary" size="small" :label="t('set.openGuide')" data-test="open-guide" data-focus-key="open-guide" @click="openWizard" /></template>
-        <div class="set-pad"><SourceBlock v-if="!wizard.open" /><p v-else class="oui-meta">{{ t('set.inGuide') }}</p></div>
+        <template #actions><Button severity="secondary" size="small" :label="t('set.openGuide')" data-test="open-guide" data-focus-key="open-guide" @click="openGuide" /></template>
+        <div class="set-pad"><SourceBlock /></div>
         <OuiFormRow v-if="form.source === 'spoolman'" :label="t('set.calibration')" :hint="t('set.calibrationHelp')">
           <div class="oui-row" role="radiogroup" :aria-label="t('set.calibration')" data-test="save-calibration"><span v-for="v in ['ask', 'auto', 'never'] as const" :key="v" class="oui-row set-opt">
             <RadioButton v-model="form.save_calibration" :input-id="`cal-${v}`" name="save-calibration" :value="v" /><label :for="`cal-${v}`">{{ t(`set.calibration.${v}`) }}</label></span></div>
@@ -263,7 +262,6 @@ onMounted(follow);
       <Button :label="t('set.save')" :disabled="!ready || !dirty" :loading="saving" aria-describedby="save-why" data-test="save" @click="save"><template #icon><OuiIcon :icon="saveIcon" :size="14" /></template></Button>
     </template>
   </OuiSettingsPages>
-  <SetupWizard />
   </div>
 </template>
 

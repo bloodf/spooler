@@ -30,6 +30,7 @@ from . import (  # noqa: F401
     elegoo,
     filament_profiles,
     filmatch,
+    guide,
     i18n,
     live_updates,
     mesh,
@@ -45,5 +46,6 @@ from . import (  # noqa: F401
     tab,
     ui_build,
     windows,
+    wizard,
 )
 from .capabilities import SpoolerPlugin  # noqa: F401  (the class OrcaSlicer registers)

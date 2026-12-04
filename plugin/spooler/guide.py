@@ -1,0 +1,150 @@
+# Spooler - Spoolman inventory for OrcaSlicer, a fork of Spoolio
+# Copyright (C) 2026 Dan J Moore
+# Copyright (C) 2026 Heitor Ramon Ribeiro and Spooler contributors
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""Spooler's setup guide, on the foundation's start wizard (wizard.py): a short guide in a window of its own, opened
+once right after install when nothing is set up yet, and again from Plugins > Run or Settings. Local network only."""
+
+import urllib.parse
+
+import orca
+
+from . import (
+    wizard as _wizard,  # the foundation's start wizard (python/wizard.py, copied by embed_ui.py)
+)
+
+GUIDE_ID = "spooler"
+GUIDE_VERSION = 1   # raise it to show the guide again to everyone who finished or skipped this one
+OPEN_DELAY = _wizard.OPEN_DELAY
+COMPANIONS = ["u1control", "kobracontrol"]
+_guide: dict = {"wizard": None}
+
+# Every text the guide shows, worded by Spooler (the wizard's own words, Next, Back and so on, come with it).
+TEXTS = (
+    "Set up Spooler",
+    "Connect Spoolman",
+    "Spooler reads your spools from Spoolman, a small inventory server on your network. Type the address you open it at.",
+    "Spoolman address",
+    "Spooler checks it in the next step.",
+    "Check Spoolman",
+    "Spooler asks Spoolman for its version. Nothing is changed in Spoolman.",
+    "Spoolman answers at {url}",
+    "Spoolman version {version}",
+    "Printers",
+    "U1 Control and Kobra Control run the Snapmaker U1 and the Anycubic Kobra from OrcaSlicer. With one of them, "
+    "Spooler shows its printer's slots and spool links, and that plugin shows Spooler's stock.",
+    "Other printers",
+    "Spooler also reads printers on your network from your printer presets' addresses: Klipper (Moonraker), Elegoo "
+    "CANVAS, Anycubic in LAN mode, PrusaLink and OctoPrint. Check them, or add one, in Spooler's Printer tab.",
+    "All set",
+    "Your spools show in the Spooler tab. Change any of this later in Settings, or run this guide again from "
+    "Plugins > Run.",
+    "Type Spoolman's address, like http://192.0.2.10:7912.",
+    "Could not save the settings.",
+    "Opened Spooler's setup guide.",
+    "Spooler's setup guide is already open.",
+)
+
+
+def spec() -> dict:
+    """The guide, in the current language."""
+    tr = _i18n.tr
+    return {"id": GUIDE_ID, "version": GUIDE_VERSION, "title": tr("Set up Spooler"), "steps": [
+        {"id": "spoolman", "kind": "form", "title": tr("Connect Spoolman"), "load": "spoolman_values", "save": "spoolman_save",
+         "body": tr("Spooler reads your spools from Spoolman, a small inventory server on your network. Type the "
+                    "address you open it at."),
+         "fields": [{"key": "url", "kind": "text", "required": True, "label": tr("Spoolman address"),
+                     "placeholder": _core.DEFAULT_SPOOLMAN_URL, "help": tr("Spooler checks it in the next step.")}]},
+        {"id": "spoolman_check", "kind": "check", "title": tr("Check Spoolman"), "action": "spoolman_check",
+         "optional": True, "body": tr("Spooler asks Spoolman for its version. Nothing is changed in Spoolman.")},
+        {"id": "printers", "kind": "companions", "title": tr("Printers"), "ids": list(COMPANIONS),
+         "body": tr("U1 Control and Kobra Control run the Snapmaker U1 and the Anycubic Kobra from OrcaSlicer. With one "
+                    "of them, Spooler shows its printer's slots and spool links, and that plugin shows Spooler's stock.")},
+        {"id": "sources", "kind": "info", "title": tr("Other printers"),
+         "body": tr("Spooler also reads printers on your network from your printer presets' addresses: Klipper "
+                    "(Moonraker), Elegoo CANVAS, Anycubic in LAN mode, PrusaLink and OctoPrint. Check them, or add one, "
+                    "in Spooler's Printer tab.")},
+        {"id": "done", "kind": "done", "title": tr("All set"),
+         "body": tr("Your spools show in the Spooler tab. Change any of this later in Settings, or run this guide "
+                    "again from Plugins > Run.")},
+    ]}
+
+
+def spoolman_values(args: dict) -> dict:
+    return {"ok": True, "data": {"values": {"url": _core.get_settings().get("spoolman_url") or ""}}}
+
+
+def spoolman_save(args: dict) -> dict:
+    """Save the typed address as the spool source: http or https, with a host. Nothing is sent to it here."""
+    values = args.get("values") if isinstance(args.get("values"), dict) else {}
+    url = _sources.clean_url(values.get("url") if isinstance(values.get("url"), str) else "")
+    try:
+        parts = urllib.parse.urlsplit(url)
+        usable = parts.scheme in ("http", "https") and bool(parts.hostname)
+    except ValueError:
+        usable = False
+    if not usable:
+        return {"ok": False, "text": _i18n.tr("Type Spoolman's address, like http://192.0.2.10:7912.")}
+    if not _core.update_settings({"spool_source": "spoolman", "spoolman_url": url}):
+        return {"ok": False, "text": _i18n.tr("Could not save the settings.")}
+    _core._spool_cache["time"] = 0.0   # the open tab reads the new source at once
+    return {"ok": True}
+
+
+def spoolman_check(args: dict) -> dict:
+    """One row: whether Spoolman answers at the saved address (its version, else why not)."""
+    url = _sources.clean_url(_core.get_settings().get("spoolman_url"))
+    info = _sources.ping(url)
+    _sources.heard(url, info.get("ok"), info.get("version") if info.get("ok") else info.get("error"), sure=True)
+    shown = _core.split_auth(url)[0]   # never the user name and password
+    detail = _i18n.tr("Spoolman version {version}", version=info.get("version") or "") if info.get("ok") else info.get("error") or ""
+    return {"ok": True, "data": {"rows": [{"label": _i18n.tr("Spoolman answers at {url}", url=shown),
+                                           "ok": bool(info.get("ok")), "detail": str(detail)}]}}
+
+
+def actions() -> dict:
+    return {"spoolman_values": spoolman_values, "spoolman_save": spoolman_save, "spoolman_check": spoolman_check}
+
+
+def _make() -> "_wizard.Wizard":
+    w = _wizard.Wizard(spec(), orca.host.ui, str(_core.DATA_DIR / "wizard.json"), actions=actions(),
+                       mesh=_peers._peer.get("mesh"), lang=_tab.text_language(), log=_core.log.warning)
+    _guide["wizard"] = w
+    return w
+
+
+def activate():
+    """At activation (register_capabilities, after the permissions are declared): open the guide once, right after
+    install, while nothing is set up (no source, and not finished in Spooler's earlier in-page guide). Returns its
+    thread."""
+    w = _make()
+    w.ready()
+    return w.activate(needs_setup=_core.wizard_pending, delay=OPEN_DELAY)
+
+
+def open_guide() -> bool:
+    """Show the guide now (Plugins > Run, Settings). False when it is already open."""
+    w = _guide["wizard"] or _make()
+    w.ready()
+    w.mesh = _peers._peer.get("mesh") or w.mesh
+    try:
+        return w.open()
+    except Exception:  # noqa: BLE001 - a host without windows: say so in the log, never fail the caller
+        _core.log.exception("Could not open the setup guide")
+        return False
+
+
+def attach(mesh) -> None:
+    """Spooler joined (or left) the plugin mesh: the guide's companions step and its done state follow it."""
+    w = _guide["wizard"]
+    if w is not None:
+        w.mesh = mesh
+
+
+# Modules used only when a function runs, imported last: they may import this one in turn.
+from . import core as _core  # noqa: E402
+from . import i18n as _i18n  # noqa: E402
+from . import peers as _peers  # noqa: E402
+from . import sources as _sources  # noqa: E402
+from . import tab as _tab  # noqa: E402

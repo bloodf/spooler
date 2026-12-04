@@ -34,7 +34,7 @@ class FakeWindow:
 COLLABORATORS = ("save_printers", "remove_auto", "rfid_skip", "take_pick", "apply_pick", "save_slice_map",
                  "save_printer_code", "start_send", "answer_calibration", "start_preset_sync", "start_spool_action",
                  "start_moon_spool", "auto_send", "save_ui_language", "open_search", "open_url", "rfid_unskip",
-                 "save_wizard_done", "set_ofd_consent", "recheck", "log_page_error", "sync_config",
+                 "open_guide", "set_ofd_consent", "recheck", "log_page_error", "sync_config",
                  "save_display", "save_drying", "save_presets", "save_auto_keep", "save_refresh", "save_spool_view",
                  "save_calibration_mode")
 
@@ -262,10 +262,8 @@ class WindowSettings(Base):
             self.win._on_settings({"type": "save", "source": "bambu"})
 
     def test_misc(self):
-        self.win._on_settings({"type": "wizard", "done": False})
-        self.m["save_wizard_done"].assert_not_called()
-        self.win._on_settings({"type": "wizard", "done": True})
-        self.m["save_wizard_done"].assert_called_once()
+        self.win._on_settings({"type": "open_guide"})
+        self.m["open_guide"].assert_called_once()
         self.win._on_settings({"type": "rfid_unskip"})
         self.assertEqual(self.sw.posted[-1], {"type": "rfid_skipped", "count": 2})
         self.win._on_settings({"type": "bambu_auth", "action": "sign_out"})
@@ -632,9 +630,8 @@ class PageSettings(Base):
         self.assertEqual(self.out[-1], {"type": "show_view", "view": "main"})
 
     def test_misc(self):
-        self.s(type="wizard")
-        self.s(type="wizard", done=1)
-        self.m["save_wizard_done"].assert_called_once()
+        self.s(type="open_guide")
+        self.m["open_guide"].assert_called_once()
         self.s(type="rfid_unskip")
         self.assertEqual(self.out[-1]["count"], 2)
         self.page._verified_bambu = True
