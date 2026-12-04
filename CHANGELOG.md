@@ -5,6 +5,8 @@ Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); 
 
 ## [Unreleased]
 
+## [0.39.13] - 2026-12-04
+
 ### Fixed
 - **Two OrcaSlicer windows can no longer both book the same print.** When the other window held the booking lock for more than 10 seconds (it holds it while Spoolman answers), Spooler went ahead without it. It now waits, then says another window is booking and changes nothing. Settings and access codes likewise aren't saved without the lock, and Stats and the print tracker never wait for it.
 - **No write before Spooler's permissions are declared.** The log used to be opened while the plugin loaded, before OrcaSlicer was told about Spooler's folder; it now starts right after.
