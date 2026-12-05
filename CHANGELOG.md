@@ -5,6 +5,8 @@ Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); 
 
 ## [Unreleased]
 
+## [0.39.20] - 2026-12-04
+
 ### Changed
 - The setup guide follows your system's light or dark appearance, like Spooler's tab, instead of always opening light.
 - Shared Orca UI foundation 5.21.4.
