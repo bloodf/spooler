@@ -113,6 +113,7 @@ def refresh_snapshot() -> dict | None:
     if snapshot is not None:
         _auto_printers[:] = auto_printers(snapshot)
         _removed_printers[:] = auto_printers(snapshot, removed=True)
+        _core.remember_origins(p["ip"] for p in _auto_printers)   # declared at the next load (GitHub #168)
         _capabilities.auto_keep_check()  # the first snapshot is what the automatic Keep Slots Synced waits for
     return snapshot
 

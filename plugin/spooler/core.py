@@ -830,6 +830,63 @@ def lan_urlopen(req, timeout: float = TIMEOUT, redirects: int = 3) -> LanRespons
         return LanResponse(resp, conn, url)
     raise urllib.error.HTTPError(url, 310, "too many redirects", None, None)
 
+# ---- Network permission origins (GitHub #168) ----------------------------------------------------------------------
+# OrcaSlicer grants a canonical scheme://host for every port, path and query on that host, and saves a runtime approval
+# of a urllib URL for that exact URL only. So the user's own addresses are declared at load as scheme://host, and a
+# need that comes up later asks for its scheme://host through the audit hook (ask_origin).
+
+MAX_ORIGINS = 32
+_PROBE = urllib.request.OpenerDirector()   # no handlers: open() raises urllib's audit event and reaches nothing
+
+
+def permission_origin(address: object) -> str:
+    """scheme://host (lowercase, no user, port or path) of an address, "http://" when it has no scheme; "" if unusable."""
+    text = str(address or "").strip() if isinstance(address, str) else ""
+    try:
+        parts = urllib.parse.urlsplit(text if "://" in text else "http://" + text)
+        host = parts.hostname
+    except ValueError:
+        return ""
+    if parts.scheme not in ("http", "https") or not host or not re.fullmatch(r"[a-z0-9.\-:]+", host):
+        return ""
+    return f"{parts.scheme}://[{host}]" if ":" in host else f"{parts.scheme}://{host}"
+
+
+def _origins(addresses) -> list[str]:
+    return list(dict.fromkeys(o for o in map(permission_origin, addresses) if o))
+
+
+def saved_origins(settings: dict) -> list[str]:
+    """The Spoolman address, the saved printers' and the Moonraker hosts seen before (network_origins), as origins."""
+    printers = settings.get("printers")
+    ips = [p.get("ip") for group in (printers.values() if isinstance(printers, dict) else ())
+           if isinstance(group, list) for p in group if isinstance(p, dict)]
+    return _origins([settings.get("spoolman_url"), *ips, *_known_origins(settings)])
+
+
+def _known_origins(settings: dict) -> list:
+    known = settings.get("network_origins")
+    return known if isinstance(known, list) else []
+
+
+def remember_origins(addresses) -> None:
+    """Keep the origins of hosts found this session (the Moonraker printers in the presets) for the next load."""
+    new = _origins(addresses)
+    if set(new) - set(_known_origins(get_settings())):
+        update_settings(lambda s: {"network_origins": _origins([*_known_origins(s), *new])[-MAX_ORIGINS:]})
+
+
+def ask_origin(url: str) -> bool:
+    """Ask OrcaSlicer for url's scheme://host at runtime: orca.request_permissions works only while the plugin
+    registers. On the UI thread OrcaSlicer asks at once and saves a yes for the whole host. False when refused."""
+    try:
+        _PROBE.open(permission_origin(url))
+        return True
+    except (PermissionError, ValueError, urllib.error.URLError) as exc:
+        log.info("Network permission for %s not given yet: %s", permission_origin(url), exc)
+        return False
+
+
 def split_auth(url: str) -> tuple[str, dict]:
     """(address without user name and password, {"Authorization": ...} for them or {}): urllib can't
     open an address that holds them, so they go as HTTP basic auth."""

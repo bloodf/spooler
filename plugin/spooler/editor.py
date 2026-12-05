@@ -707,9 +707,10 @@ def start_spool_action(data: object, post) -> None:
     for a refresh when it gets it, so the list is re-read on the UI thread."""
     action = data.get("action") if isinstance(data, dict) else None
     if action == "ofd_suggest" and data.get("consent") is True and not _filament_profiles.presets_settings()["ofd"]:
-        # The user's click on Find a community preset is the consent: kept, and OFD's address declared, here on the UI thread.
+        # The user's click on Find a community preset is the consent: kept, and OFD's address asked for, here on the UI
+        # thread. Not orca.request_permissions: outside register_capabilities it raises (GitHub #168).
         _filament_profiles.set_ofd_consent(True)
-        _capabilities.request_permissions()
+        _core.ask_origin(_filament_profiles.OFD_ORIGIN)
 
     def work():
         result = spool_action(data)
@@ -867,7 +868,6 @@ def usage_undo(entry_id: str) -> str:
 
 
 # Modules used only when a function runs, imported last: they may import this one in turn.
-from . import capabilities as _capabilities  # noqa: E402
 from . import elegoo as _elegoo  # noqa: E402
 from . import i18n as _i18n  # noqa: E402
 from . import live_updates as _live_updates  # noqa: E402
