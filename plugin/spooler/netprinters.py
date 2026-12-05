@@ -305,7 +305,7 @@ def net_fetch_job(link: dict, job: dict, pid: str = "") -> list[dict] | None:
 def _moon_open(link: dict, path: str, headers: dict | None = None):
     req = urllib.request.Request(_moonraker.moon_base(link.get("ip")) + urllib.parse.quote(path, safe="/?&=%"),
                                  headers=dict(headers or {}))
-    return urllib.request.urlopen(req, timeout=_core.TIMEOUT)
+    return _core.lan_urlopen(req, timeout=_core.TIMEOUT)
 
 
 def moon_items(meta: dict) -> list[dict] | None:

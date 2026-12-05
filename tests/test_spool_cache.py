@@ -259,7 +259,7 @@ class OwnWriteEchoTest(Case):
         before = sp._own_write["at"]
         fake = mock.MagicMock()
         fake.__enter__.return_value.read.return_value = b"{}"
-        with mock.patch("urllib.request.urlopen", return_value=fake):
+        with mock.patch.object(sp, "lan_urlopen", return_value=fake):
             sp._spoolman_open("http://spoolman.test:7912", "spool", "GET")
             self.assertEqual(sp._own_write["at"], before)
             sp._spoolman_open("http://spoolman.test:7912", "spool/1", "PATCH", {"location": None})

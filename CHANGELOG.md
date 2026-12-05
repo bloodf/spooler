@@ -14,6 +14,7 @@ Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); 
 ## [0.39.19] - 2026-12-04
 
 ### Fixed
+- **One permission prompt per Spoolman or printer address, not one per file or spool.** OrcaSlicer matches a plugin's network grant against the full URL, so every new G-code file name (Moonraker's file metadata) and every spool id asked again, and the request failed while the prompt was open: a print could end with its filament use unknown. Spoolman and Moonraker requests now go through http.client, which OrcaSlicer asks about once per host, as the Anycubic requests already do.
 - **No blocked-plugin warning, and the setup guide's Printers step shows U1 Control and Kobra Control correctly.** Spooler 0.39.17 and 0.39.18 tried to read OrcaSlicer's own install records, which OrcaSlicer refuses to plugins: every companion read "not installed". A companion that isn't running now reads "isn't running in this OrcaSlicer", with Get linking its Orca Cloud listing.
 - An old presence file left by an earlier OrcaSlicer session no longer makes U1 Control or Kobra Control look like they run in another window.
 

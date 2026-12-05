@@ -53,10 +53,10 @@ class MoonGetTest(unittest.TestCase):
     def test_shapes(self):
         for body, want in ((b'{"result": {"a": "\xc3\xbc"}}', {"a": "ü"}), (b'{"result": [1]}', {}), (b"[]", {}),
                            (b"null", {})):
-            with mock.patch.object(sp.urllib.request, "urlopen", return_value=Resp(body)):
+            with mock.patch.object(sp, "lan_urlopen", return_value=Resp(body)):
                 self.assertEqual(mr._moon_get("http://h", "/x"), want)
         for body in (b"<html>", b"\xff"):
-            with mock.patch.object(sp.urllib.request, "urlopen", return_value=Resp(body)), self.assertRaises(ValueError):
+            with mock.patch.object(sp, "lan_urlopen", return_value=Resp(body)), self.assertRaises(ValueError):
                 mr._moon_get("http://h", "/x")
 
     def test_spoolman_owns(self):
