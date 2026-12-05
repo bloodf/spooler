@@ -36,11 +36,88 @@ def norm_colour(value):
     return "#" + m.group(1).upper() if m else None
 
 
+COLOUR_UNKNOWN = 765.0     # colour_distance (redmean, 0 to 765) of an unknown colour
+DELTA_E_UNKNOWN = 1000.0   # delta_e of an unknown colour: further than any two colours (white-black is 100)
+# Calibrated by python/calibrate_colour.py: the CIEDE2000 values that accept as many nearby colour pairs as the
+# plugins' old cut-offs did. NEAR: two colours count as the same (redmean 120, the spool and preset matches). FAR:
+# a slot's colour differs from the filament's (Kobra Control's plain RGB 0.25 of black-white; also U1 Control's page
+# redmean 150, which calibrates to the same 22.0).
+DELTA_E_NEAR = 15.0
+DELTA_E_FAR = 22.0
+
+
+def to_lab(value):
+    """CIELAB (D65) of a hex sRGB colour, or None."""
+    hex_ = norm_colour(value)
+    if not hex_:
+        return None
+
+    def linear(c):
+        c /= 255.0
+        return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+    r, g, b = (linear(int(hex_[i:i + 2], 16)) for i in (1, 3, 5))
+    x = (0.4124564 * r + 0.3575761 * g + 0.1804375 * b) / 0.95047
+    y = 0.2126729 * r + 0.7151522 * g + 0.0721750 * b
+    z = (0.0193339 * r + 0.1191920 * g + 0.9503041 * b) / 1.08883
+
+    def f(t):
+        return t ** (1 / 3) if t > 216 / 24389 else (24389 / 27 * t + 16) / 116
+    fx, fy, fz = f(x), f(y), f(z)
+    return 116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)
+
+
+def ciede2000(lab1, lab2):
+    """The CIEDE2000 colour difference of two CIELAB colours (kL = kC = kH = 1; Sharma, Wu and Dalal 2005)."""
+    import math
+    L1, a1, b1 = lab1
+    L2, a2, b2 = lab2
+    c_bar = (math.hypot(a1, b1) + math.hypot(a2, b2)) / 2
+    g = 0.5 * (1 - math.sqrt(c_bar ** 7 / (c_bar ** 7 + 25 ** 7)))
+    a1p, a2p = a1 * (1 + g), a2 * (1 + g)
+    c1p, c2p = math.hypot(a1p, b1), math.hypot(a2p, b2)
+    h1p = math.degrees(math.atan2(b1, a1p)) % 360 if c1p else 0.0
+    h2p = math.degrees(math.atan2(b2, a2p)) % 360 if c2p else 0.0
+    dl, dc = L2 - L1, c2p - c1p
+    dh = 0.0
+    if c1p * c2p:
+        dh = h2p - h1p
+        if dh > 180:
+            dh -= 360
+        elif dh < -180:
+            dh += 360
+    dH = 2 * math.sqrt(c1p * c2p) * math.sin(math.radians(dh) / 2)
+    l_bar, cp_bar = (L1 + L2) / 2, (c1p + c2p) / 2
+    if not c1p * c2p:
+        h_bar = h1p + h2p
+    elif abs(h1p - h2p) <= 180:
+        h_bar = (h1p + h2p) / 2
+    else:
+        h_bar = (h1p + h2p + 360) / 2 if h1p + h2p < 360 else (h1p + h2p - 360) / 2
+    t = (1 - 0.17 * math.cos(math.radians(h_bar - 30)) + 0.24 * math.cos(math.radians(2 * h_bar))
+         + 0.32 * math.cos(math.radians(3 * h_bar + 6)) - 0.20 * math.cos(math.radians(4 * h_bar - 63)))
+    sl = 1 + 0.015 * (l_bar - 50) ** 2 / math.sqrt(20 + (l_bar - 50) ** 2)
+    sc = 1 + 0.045 * cp_bar
+    sh = 1 + 0.015 * cp_bar * t
+    rt = -2 * math.sqrt(cp_bar ** 7 / (cp_bar ** 7 + 25 ** 7)) * math.sin(math.radians(60 * math.exp(-((h_bar - 275) / 25) ** 2)))
+    return math.sqrt((dl / sl) ** 2 + (dc / sc) ** 2 + (dH / sh) ** 2 + rt * (dc / sc) * (dH / sh))
+
+
+def delta_e(a, b):
+    """How different two hex colours look: CIEDE2000 of their CIELAB values (0 the same, about 1 barely visible, 100
+    white against black); DELTA_E_UNKNOWN when one is not a colour. Use it with DELTA_E_NEAR and DELTA_E_FAR."""
+    la, lb = to_lab(a), to_lab(b)
+    if la is None or lb is None:
+        return DELTA_E_UNKNOWN
+    return ciede2000(la, lb)
+
+
 def colour_distance(a, b):
-    """Weighted RGB distance ('redmean'); unknown colours are far apart."""
+    """Deprecated since 5.22: use delta_e (CIEDE2000, with DELTA_E_NEAR and DELTA_E_FAR). Weighted RGB distance
+    ('redmean', 0 to 765); unknown colours are far apart (765). Kept as it was for plugins that compare it with
+    redmean thresholds."""
     a, b = norm_colour(a), norm_colour(b)
     if not a or not b:
-        return 765.0
+        return COLOUR_UNKNOWN
     r1, g1, b1 = (int(a[i:i + 2], 16) for i in (1, 3, 5))
     r2, g2, b2 = (int(b[i:i + 2], 16) for i in (1, 3, 5))
     rm = (r1 + r2) / 2
@@ -306,13 +383,13 @@ def _preset_scorer(head, tag, printer_hint):
 
 def rank_filament_presets(names, head, tag=None, printer_hint="U1", colours=None, limit=None):
     """The filament presets of a toolhead's material, best first: [{"name", "score", "reasons"}]. Equal scores go
-    to the nearest colour (colours: preset name -> "#RRGGBB"), then the shorter name, then by name."""
+    to the nearest colour (delta_e since 5.22; colours: preset name -> "#RRGGBB"), then the shorter name, then by name."""
     tag = tag or {}
     score = _preset_scorer(head, tag, printer_hint)
     want = tag.get("colour") or head.get("colour")
 
     def far(name):
-        return colour_distance(want, colours.get(name)) if colours and want else 0
+        return delta_e(want, colours.get(name)) if colours and want else 0
 
     ranked = []
     for name in names:

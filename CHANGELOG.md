@@ -5,6 +5,9 @@ Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); 
 
 ## [Unreleased]
 
+### Changed
+- Shared Orca UI foundation 5.22.0: the setup guide's newer start wizard. Spooler's filament picks don't change.
+
 ### Fixed
 - **No permission prompt per URL on OrcaSlicer 2.5.3 (#168).** Spooler now asks at load for the saved Spoolman address, the saved printers and the Klipper printers it found before, each as one host-wide permission, so no file name or spool id on them is asked about again, also after a restart.
 - No "request_permissions() called outside plugin discovery context" error: turning on the Open Filament Database asks OrcaSlicer for its address once, for every lookup, instead of declaring it again outside plugin load.
