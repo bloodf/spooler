@@ -198,14 +198,17 @@ def _fields(fields, where):
 
 
 def html_for(spec, lang="en", theme="light"):
-    """The guide page with its spec and words inside (any '<' in them escaped, so text can't end the script)."""
+    """The guide page with its spec and words inside (any '<' in them escaped, so text can't end the script).
+    theme: "light", "dark", or "auto" (the page follows the system's prefers-color-scheme: for a plugin with no host
+    call for OrcaSlicer's dark mode)."""
     boot = {"spec": spec, "text": TEXT[language(lang)], "listing": LISTING}
     data = json.dumps(boot, ensure_ascii=False).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
-    return PAGE.replace("__THEME__", "dark" if theme == "dark" else "light").replace("__BOOT__", data)
+    mode = theme if theme in ("dark", "auto") else "light"
+    return PAGE.replace("__THEME__", mode).replace("__BOOT__", data)
 
 
 class Wizard:
-    """One plugin's guide. ui: orca.host.ui (create_window); state_path: a file in the plugin's storage folder;
+    """One plugin's guide. theme: "light", "dark" or "auto" (follows the system's colour scheme). ui: orca.host.ui (create_window); state_path: a file in the plugin's storage folder;
     actions: {name: function(args) -> {"ok", "text", "data"}}; mesh: the plugin's mesh.Mesh, for the companions step
     and to publish wizard {"done", "version"}."""
 
@@ -409,6 +412,8 @@ PAGE = """<!doctype html><html lang="en" class="__THEME__"><head><meta charset="
 --ct:#dfdfdf;--ch:#d4d4d4;--ok:#0b6b3a;--okb:#d9f2e3;--er:#b42318;--erb:#fde4e1;--wa:#7a4f00;--wab:#fdefc4;--ps:#bfe1de}
 .dark{--bg:#242428;--sf:#2d2d31;--in:#27272a;--tx:#efeff0;--mu:#b2b3b5;--pr:#00675b;--ph:#008172;--bd:#818183;
 --ct:#3e3e45;--ch:#4d4d54;--ok:#7fdbab;--okb:#17392a;--er:#ffaaa4;--erb:#4a2320;--wa:#f3cc70;--wab:#40321a;--ps:#223c3c}
+@media (prefers-color-scheme:dark){.auto{--bg:#242428;--sf:#2d2d31;--in:#27272a;--tx:#efeff0;--mu:#b2b3b5;--pr:#00675b;--ph:#008172;--bd:#818183;
+--ct:#3e3e45;--ch:#4d4d54;--ok:#7fdbab;--okb:#17392a;--er:#ffaaa4;--erb:#4a2320;--wa:#f3cc70;--wab:#40321a;--ps:#223c3c}.auto a{color:#5eead4}}
 *{box-sizing:border-box}html,body{margin:0;height:100%}body{background:var(--bg);color:var(--tx);
 font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Noto Sans","PingFang SC","Microsoft YaHei",sans-serif;
 display:flex;flex-direction:column}header{padding:16px 20px 8px}header small{color:var(--mu)}
