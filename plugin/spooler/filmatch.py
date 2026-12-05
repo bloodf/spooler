@@ -13,6 +13,7 @@ remembered matches (matches.json) the user confirmed, and proposals from the Ope
 import contextlib
 import hashlib
 import json
+import math
 import os
 import re
 import threading
@@ -68,7 +69,6 @@ def to_lab(value):
 
 def ciede2000(lab1, lab2):
     """The CIEDE2000 colour difference of two CIELAB colours (kL = kC = kH = 1; Sharma, Wu and Dalal 2005)."""
-    import math
     L1, a1, b1 = lab1
     L2, a2, b2 = lab2
     c_bar = (math.hypot(a1, b1) + math.hypot(a2, b2)) / 2

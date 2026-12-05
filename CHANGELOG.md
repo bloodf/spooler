@@ -5,6 +5,11 @@ Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); 
 
 ## [Unreleased]
 
+## [0.39.22] - 2026-12-05
+
+### Changed
+- Shared Orca UI foundation 5.22.1, a small clean-up in the shared filament matcher. Nothing you see in Spooler changes.
+
 ## [0.39.21] - 2026-12-05
 
 ### Changed
