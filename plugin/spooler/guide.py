@@ -109,7 +109,8 @@ def actions() -> dict:
 
 def _make() -> "_wizard.Wizard":
     w = _wizard.Wizard(spec(), orca.host.ui, str(_core.DATA_DIR / "wizard.json"), actions=actions(),
-                       mesh=_peers._peer.get("mesh"), lang=_tab.text_language(), log=_core.log.warning)
+                       mesh=_peers._peer.get("mesh"), lang=_tab.text_language(), theme="auto",   # light or dark as the system is, like Spooler's page
+                       log=_core.log.warning)
     _guide["wizard"] = w
     return w
 

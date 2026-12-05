@@ -69,6 +69,13 @@ class Spec(GuideCase):
         self.assertEqual(printers["ids"], ["u1control", "kobracontrol"])
         self.assertNotIn("bambu", json.dumps(spec).lower(), "local network only: no cloud step")
 
+    def test_the_guide_follows_the_system_theme(self):
+        """Spooler's page follows the system's light or dark (prefers-color-scheme); the guide window does too."""
+        self.activate()
+        html = self.windows[-1].html
+        self.assertEqual(guide._guide["wizard"].theme, "auto")
+        self.assertIn("prefers-color-scheme", html)
+
     def test_every_guide_text_is_translated(self):
         texts = sp._i18n._TEXTS
         for lang in ("pt-BR", "es", "de", "zh-CN", "pl"):
