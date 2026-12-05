@@ -302,7 +302,7 @@ class FetchJobTest(unittest.TestCase):
         self.assertIsNone(sp.moon_items({}))
 
     def test_moon_open_quotes_path(self):
-        with mock.patch.object(sp.urllib.request, "urlopen", return_value="R") as urlopen:
+        with mock.patch.object(sp, "lan_urlopen", return_value="R") as urlopen:
             self.assertEqual(sp._moon_open({"ip": "10.0.0.7"}, "/server/files/gcodes/ü.gcode", {"Range": "bytes=-1"}), "R")
         req = urlopen.call_args[0][0]
         self.assertEqual(req.full_url, "http://10.0.0.7/server/files/gcodes/%C3%BC.gcode")

@@ -34,7 +34,7 @@ def _spoolman_open(base: str, path: str, method: str = "GET", body: object = Non
     request = urllib.request.Request(url, data=data, method=method,
                                      headers={"Content-Type": "application/json", **auth})
     try:
-        with urllib.request.urlopen(request, timeout=_core.TIMEOUT) as resp:
+        with _core.lan_urlopen(request, timeout=_core.TIMEOUT) as resp:
             return json.loads(resp.read().decode("utf-8") or "null")
     finally:
         if method != "GET":

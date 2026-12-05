@@ -113,6 +113,7 @@ def refresh_snapshot() -> dict | None:
     if snapshot is not None:
         _auto_printers[:] = auto_printers(snapshot)
         _removed_printers[:] = auto_printers(snapshot, removed=True)
+        _core.remember_origins(p["ip"] for p in _auto_printers)   # declared at the next load (GitHub #168)
         _capabilities.auto_keep_check()  # the first snapshot is what the automatic Keep Slots Synced waits for
     return snapshot
 
@@ -124,14 +125,14 @@ def _moon_result(data: object) -> dict:
 
 
 def _moon_get(base: str, path: str) -> dict:
-    with urllib.request.urlopen(base + path, timeout=_core.TIMEOUT) as resp:
+    with _core.lan_urlopen(base + path, timeout=_core.TIMEOUT) as resp:
         return _moon_result(json.loads(resp.read().decode("utf-8")))
 
 
 def _moon_post(base: str, path: str, body: dict) -> dict:
     req = urllib.request.Request(base + path, data=json.dumps(body).encode("utf-8"), method="POST",
                                  headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=_core.TIMEOUT) as resp:
+    with _core.lan_urlopen(req, timeout=_core.TIMEOUT) as resp:
         return _moon_result(json.loads(resp.read().decode("utf-8")))
 
 

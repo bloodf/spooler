@@ -449,9 +449,11 @@ class Settings(unittest.TestCase):
 
 class Permissions(unittest.TestCase):
     def test_targets(self):
-        with mock.patch.object(sp, "presets_settings", return_value={"ofd": False}):
+        with mock.patch.object(sp, "presets_settings", return_value={"ofd": False}), \
+                mock.patch.object(sp, "saved_origins", return_value=[]):   # the user's own hosts may be http
             off = sp.permission_targets()
-        with mock.patch.object(sp, "presets_settings", return_value={"ofd": True}):
+        with mock.patch.object(sp, "presets_settings", return_value={"ofd": True}), \
+                mock.patch.object(sp, "saved_origins", return_value=[]):
             on = sp.permission_targets()
         self.assertNotIn(sp.OFD_ORIGIN, off["network_http"])
         self.assertIn(sp.OFD_ORIGIN, on["network_http"])

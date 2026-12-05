@@ -20,6 +20,9 @@ Each step has an "id", a "kind" and a "title" (in the page's language: the plugi
   permission  "action": asks for the permission (OrcaSlicer's own prompt), "button"?: its label
   companions  "ids"?: companion ids (default: the catalog's), "needs"?: {id: {capability: version}}
   done        nothing else; the last step's Finish marks the guide done
+Any info, scan or check step may carry "heads": [{"colour": "#RRGGBB" or None, "label"}], drawn as toolheads with their
+filament in that colour (with `art`, see toolhead_art(); else a colour dot); a scan or check action may answer
+{"data": {"heads": [...]}} too.
 open_companions() shows the companions step alone, as a panel with Close (for a plugin whose page has no room for the
 OuiCompanions component); it records nothing.
 An action is a function of the plugin, named in the spec and given in `actions`; it runs on a thread the wizard starts
@@ -30,6 +33,7 @@ When it shows: once per guide version. Finishing writes {"done": true, "version"
 the file `state_path` (in the plugin's storage folder), written by path, and never before ready().
 """
 
+import base64
 import json
 import os
 import re
@@ -44,6 +48,10 @@ TEXT_MAX = 2000
 READY_WAIT = 300.0              # s activate() waits for ready() before giving up
 OPEN_DELAY = 1.0                # s after ready() before the window opens: OrcaSlicer finishes loading the plugin first
 LISTING = "https://cloud.orcaslicer.com/p/"
+HEADS_MAX = 32
+# The toolhead art (assets/toolhead in the package; a plugin copies these three files next to its code): original
+# illustrations made for this project from the owner's photo of the printer, not Snapmaker's or SnapSend's art.
+ART_FILES = {"dark": "toolhead-dark-256.webp", "light": "toolhead-light-256.webp", "mask": "toolhead-filament-mask-256.webp"}
 
 # The guide's own words, in the plugins' languages (the steps come worded from the plugin).
 LANGUAGES = {"en": "en", "pt": "pt-BR", "es": "es", "de": "de", "zh": "zh-CN", "pl": "pl", "cs": "cs"}
@@ -101,6 +109,31 @@ TEXT = {
 }
 
 
+def toolhead_art(folder):
+    """{"dark", "light", "mask"} as data: URLs of the toolhead art in folder (the three ART_FILES, read by path), or
+    None when one is missing."""
+    art = {}
+    for key, name in ART_FILES.items():
+        try:
+            with open(os.path.join(folder, name), "rb") as f:
+                art[key] = "data:image/webp;base64," + base64.b64encode(f.read()).decode("ascii")
+        except (OSError, TypeError):
+            return None
+    return art
+
+
+def _heads(heads, where):
+    if not isinstance(heads, list) or len(heads) > HEADS_MAX or not all(isinstance(h, dict) for h in heads):
+        raise SpecError("%s: heads is a list of at most %d {\"colour\", \"label\"}" % (where, HEADS_MAX))
+    out = []
+    for h in heads:
+        colour = h.get("colour")
+        if colour is not None and not isinstance(colour, str):
+            raise SpecError("%s: a head's colour is \"#RRGGBB\" or null" % where)
+        out.append({"colour": colour or "", "label": _text(h.get("label", ""), where + " head")})
+    return out
+
+
 class SpecError(ValueError):
     """A guide spec the wizard can't show; the message names the step and the problem."""
 
@@ -153,6 +186,8 @@ def validate(spec, actions=None):
             clean[key] = name
         if kind == "form":
             clean["fields"] = _fields(step.get("fields"), where)
+        if step.get("heads") is not None:
+            clean["heads"] = _heads(step["heads"], where)
         if kind == "scan" and step.get("manual") is not None:
             manual = step["manual"]
             if not isinstance(manual, dict):
@@ -197,14 +232,23 @@ def _fields(fields, where):
     return out
 
 
-def html_for(spec, lang="en", theme="light"):
+def html_for(spec, lang="en", theme="light", art=None):
     """The guide page with its spec and words inside (any '<' in them escaped, so text can't end the script).
     theme: "light", "dark", or "auto" (the page follows the system's prefers-color-scheme: for a plugin with no host
-    call for OrcaSlicer's dark mode)."""
+    call for OrcaSlicer's dark mode). art: toolhead_art(), to draw heads as toolheads (without it, colour dots)."""
     boot = {"spec": spec, "text": TEXT[language(lang)], "listing": LISTING}
     data = json.dumps(boot, ensure_ascii=False).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
     mode = theme if theme in ("dark", "auto") else "light"
-    return PAGE.replace("__THEME__", mode).replace("__BOOT__", data)
+    css = ""
+    if art:   # data: URLs only (the page's CSP allows img-src data:)
+        light, dark, mask = (str(art.get(k, "")) for k in ("light", "dark", "mask"))
+        if not all(re.fullmatch(r"data:image/webp;base64,[A-Za-z0-9+/=]+", v) for v in (light, dark, mask)):
+            raise ValueError("art is toolhead_art()'s data: URLs")
+        css = ("<style id=\"art\">.th{background-image:url(%s)}.dark .th{background-image:url(%s)}"
+               "@media (prefers-color-scheme:dark){.auto .th{background-image:url(%s)}}"
+               ".fl{-webkit-mask:url(%s) center/contain no-repeat;mask:url(%s) center/contain no-repeat}</style>"
+               % (light, dark, dark, mask, mask))
+    return PAGE.replace("__THEME__", mode).replace("__ART__", css).replace("__BOOT__", data)
 
 
 class Wizard:
@@ -213,11 +257,12 @@ class Wizard:
     and to publish wizard {"done", "version"}."""
 
     def __init__(self, spec, ui, state_path, actions=None, mesh=None, lang="en", theme="light", title="",
-                 log=None, width=640, height=560):
+                 log=None, width=640, height=560, art=None):
         self.actions = dict(actions or {})
         self.spec = validate(spec, self.actions)
         self.ui, self.state_path, self.mesh = ui, state_path, mesh
         self.lang, self.theme, self.title = lang, theme, title or self.spec["title"]
+        self.art = art
         self.log = log or (lambda text: None)
         self.size = (width, height)
         self.window = None
@@ -323,7 +368,7 @@ class Wizard:
                   "on_message": self._on_message, "on_close": self._on_close}
         if style is not None:
             kwargs["style"] = style
-        return self.ui.create_window(html_for(spec, self.lang, self.theme), **kwargs)
+        return self.ui.create_window(html_for(spec, self.lang, self.theme, self.art), **kwargs)
 
     def close(self):
         window = self.window
@@ -434,7 +479,10 @@ margin:0 0 12px}.row{display:flex;gap:10px;align-items:center;padding:8px 12px;b
 .chip.wa{background:var(--wab);color:var(--wa)}.msg{padding:8px 12px;border-radius:6px;margin:0 0 12px}
 .msg.er{background:var(--erb);color:var(--er)}.msg.ok{background:var(--okb);color:var(--ok)}.mu{color:var(--mu)}
 a{color:var(--pr)}.dark a{color:#5eead4}
-</style></head><body><header><small id="n"></small><h1 id="t"></h1></header><main id="m" aria-live="polite"></main>
+.heads{display:flex;flex-wrap:wrap;gap:12px;margin:0 0 12px}.hd{position:relative;width:64px;text-align:center}
+.th,.fl{width:64px;height:64px;background:center/contain no-repeat}.fl{position:absolute;left:0;top:0}.hd small{display:block;color:var(--mu)}
+.dot{display:inline-block;width:18px;height:18px;border-radius:50%;border:1px solid var(--bd);margin:6px 0}
+</style>__ART__</head><body><header><small id="n"></small><h1 id="t"></h1></header><main id="m" aria-live="polite"></main>
 <footer><button class="ln" id="skip"></button><span class="sp"></span><button id="back"></button>
 <button class="pr" id="next"></button></footer><script>
 (function(){
@@ -445,7 +493,12 @@ function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=c
 function fmt(s,o){return s.replace(/\\{(\\w+)\\}/g,function(_,k){return o[k]})}
 function run(name,args,cb){var id=++seq;wait[id]=cb;busy=true;paint();post({op:"run",name:name,args:args||{},id:id})}
 function msg(cls,text){if(text)m.appendChild(el("div","msg "+cls,text))}
-function body(s){if(s.body)m.appendChild(el("p",null,s.body))}
+function body(s){if(s.body)m.appendChild(el("p",null,s.body));if(s.heads)heads(s.heads)}
+var ART=!!$("art");
+function heads(list){var w=el("div","heads");list.forEach(function(h){var d=el("div","hd"),c=/^#?[0-9a-fA-F]{6}/.test(h.colour||"")?"#"+(h.colour||"").replace("#","").slice(0,6):"";
+ if(ART){d.appendChild(el("div","th"));var f=el("div","fl");if(c)f.style.backgroundColor=c;d.appendChild(f)}
+ else{var o=el("span","dot");if(c)o.style.backgroundColor=c;d.appendChild(o)}
+ d.appendChild(el("small",null,h.label||""));w.appendChild(d)});m.appendChild(w)}
 function step(){return S[i]}
 function next(){var s=step();if(busy)return;
  if(s.kind==="form"){var miss=s.fields.filter(function(f){return f.required&&(vals[s.id][f.key]===""||vals[s.id][f.key]==null)});
@@ -476,16 +529,16 @@ function show(){var s=step(),o=ok[s.id]||{};m.textContent="";$("t").textContent=
  if(s.kind==="form"){if(!vals[s.id]){vals[s.id]={};s.fields.forEach(function(f){vals[s.id][f.key]=f.value==null?(f.kind==="switch"?false:""):f.value});
    if(s.load){return run(s.load,{},function(r){var x=(r.data||{}).values||{};Object.keys(x).forEach(function(k){if(k in vals[s.id])vals[s.id][k]=x[k]});show()})}}
   s.fields.forEach(function(f){m.appendChild(field(s,f))});msg("er",o.err)}
- if(s.kind==="scan"){if(!o.items&&!o.asked){o.asked=true;ok[s.id]=o;return run(s.action,{},function(r){o.items=(r.data||{}).items||[];o.err=r.ok?"":r.text;show()})}
+ if(s.kind==="scan"){if(!o.items&&!o.asked){o.asked=true;ok[s.id]=o;return run(s.action,{},function(r){o.items=(r.data||{}).items||[];o.heads=(r.data||{}).heads;o.err=r.ok?"":r.text;show()})}
   var p=pick[s.id]=pick[s.id]||{};if(o.items&&!o.items.length)m.appendChild(el("p","mu",T.none));
-  if(o.items&&o.items.length)rows(o.items,function(it){var r=el("label","row"),c=el("input"),g=el("span","g",it.label);
+  if(o.heads)heads(o.heads);if(o.items&&o.items.length)rows(o.items,function(it){var r=el("label","row"),c=el("input"),g=el("span","g",it.label);
    c.type="radio";c.name="pick";c.checked=p.item&&p.item.id===it.id;c.onchange=function(){p.item=it;paint()};
    if(it.detail)g.appendChild(el("small",null,it.detail));r.appendChild(c);r.appendChild(g);return r});
   if(s.manual){var w=el("label","f"),c=el("input");w.appendChild(el("span",null,s.manual.label));c.type="text";
    c.placeholder=s.manual.placeholder;c.value=p.typed||"";c.oninput=function(){p.typed=c.value;if(c.value)p.item=null;paint()};
    w.appendChild(c);m.appendChild(w)}msg("er",o.err)}
  if(s.kind==="check"){if(!o.rows&&!o.asked){o.asked=true;ok[s.id]=o;return check(s)}
-  if(o.rows)rows(o.rows,function(x){var r=el("div","row"),g=el("span","g",x.label);if(x.detail)g.appendChild(el("small",null,x.detail));
+  if(o.heads)heads(o.heads);if(o.rows)rows(o.rows,function(x){var r=el("div","row"),g=el("span","g",x.label);if(x.detail)g.appendChild(el("small",null,x.detail));
    r.appendChild(g);r.appendChild(el("span","chip "+(x.ok?"ok":"er"),x.ok?"✓":"✕"));return r});
   msg("er",o.err);var a=el("button",null,T.again);a.onclick=function(){check(s)};m.appendChild(a);
   if(s.optional&&!o.pass){var w=el("label","sw"),c=el("input");c.type="checkbox";c.checked=!!o.anyway;
@@ -503,7 +556,7 @@ function companion(x){var r=el("div","row"),g=el("span","g",x.name),st=x.state;
  else if(x.open==="tab")r.appendChild(el("span","mu",fmt(T.tab,{name:x.name})));
  else if((st==="absent"||st==="update")&&x.url&&x.url.indexOf(B.listing)===0){var a=el("a",null,T.get);a.href=x.url;a.target="_blank";a.rel="noopener";r.appendChild(a)}
  return r}
-function check(s){var o=ok[s.id]=ok[s.id]||{};run(s.action,{},function(r){o.rows=(r.data||{}).rows||[];
+function check(s){var o=ok[s.id]=ok[s.id]||{};run(s.action,{},function(r){o.rows=(r.data||{}).rows||[];o.heads=(r.data||{}).heads;
  o.pass=r.ok&&o.rows.every(function(x){return x.ok});o.err=r.ok?"":r.text;show()})}
 window.orca&&window.orca.onMessage(function(d){var x=d&&d.wizard;if(!x)return;
  if(x.op==="result"&&wait[x.id]){var cb=wait[x.id];delete wait[x.id];busy=false;cb(x)}

@@ -7,6 +7,8 @@
 
 import base64
 import datetime
+import http.client
+import io
 import json
 import logging
 import math
@@ -17,6 +19,7 @@ import threading
 import time
 import urllib.error
 import urllib.parse
+import urllib.request
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
@@ -31,7 +34,7 @@ except (ImportError, AttributeError):
 _SLICING = hasattr(getattr(orca, "slicing", None), "SlicingPipelineCapabilityBase")
 
 PLUGIN_NAME = "Spooler"
-PLUGIN_VERSION = "0.39.20"
+PLUGIN_VERSION = "0.39.21"
 # The build target the log reports: one wheel for every operating system.
 BUILD_TARGET = "any"
 
@@ -738,6 +741,150 @@ def use_first_id(spools: list[dict]) -> dict:
 
 def active_spools(spools: list) -> list:
     return [s for s in spools if isinstance(s, dict) and not s.get("archived")]
+
+
+
+# ---- LAN requests ------------------------------------------------------------------------------------------------
+# OrcaSlicer's plugin audit matches a urllib.Request grant against the full URL, query included, so every new
+# file name (Moonraker's /server/files/metadata?filename=...) or spool id (Spoolman's /api/v1/spool/<id>) asked the
+# user again, and the request failed while the prompt was open. http.client's network events are matched by host
+# and port, so one grant of the Spoolman or printer address covers every path on it (as anycubic._kx_http does).
+
+_REDIRECTS = (301, 302, 303, 307, 308)
+
+
+class LanResponse:
+    """What urlopen hands back, for the parts Spooler uses: a context manager with read(), status/code and headers."""
+
+    def __init__(self, resp: http.client.HTTPResponse, conn: http.client.HTTPConnection, url: str):
+        self._resp, self._conn, self.url = resp, conn, url
+        self.status = self.code = resp.status
+        self.reason = resp.reason
+        self.headers = resp.headers
+
+    def read(self, amt: int | None = None) -> bytes:
+        return self._resp.read() if amt is None or amt < 0 else self._resp.read(amt)
+
+    def getcode(self) -> int:
+        return self.status
+
+    def getheader(self, name: str, default=None):
+        return self._resp.getheader(name, default)
+
+    def geturl(self) -> str:
+        return self.url
+
+    def close(self) -> None:
+        try:
+            self._resp.close()
+        finally:
+            self._conn.close()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc) -> None:
+        self.close()
+
+
+def lan_urlopen(req, timeout: float = TIMEOUT, redirects: int = 3) -> LanResponse:
+    """urllib.request.urlopen for an address on the user's network (Spoolman, Moonraker), through http.client so
+    OrcaSlicer asks once per host instead of once per URL. Raises like urlopen: URLError (reason = the OSError)
+    when nothing answers, HTTPError for an answer outside 2xx. Redirects are followed only on the same host."""
+    if isinstance(req, str):
+        req = urllib.request.Request(req)
+    url, method, data = req.full_url, req.get_method(), req.data
+    headers = {k: v for k, v in req.header_items()}
+    headers.setdefault("Connection", "close")
+    for _ in range(redirects + 1):
+        parts = urllib.parse.urlsplit(url)
+        if parts.scheme not in ("http", "https") or not parts.hostname:
+            raise urllib.error.URLError(f"not an http(s) address: {url[:80]}")
+        kind = http.client.HTTPSConnection if parts.scheme == "https" else http.client.HTTPConnection
+        conn = kind(parts.hostname, parts.port, timeout=timeout)
+        target = (parts.path or "/") + (f"?{parts.query}" if parts.query else "")
+        try:
+            conn.request(method, target, body=data, headers=headers)
+            resp = conn.getresponse()
+        except (OSError, http.client.HTTPException) as exc:
+            conn.close()
+            raise urllib.error.URLError(exc) from exc
+        location = resp.getheader("Location")
+        if resp.status in _REDIRECTS and location:
+            new = urllib.parse.urljoin(url, location)
+            resp.close()
+            conn.close()
+            if urllib.parse.urlsplit(new).hostname != parts.hostname:
+                raise urllib.error.HTTPError(url, resp.status, "redirected to another host", resp.headers, None)
+            if resp.status == 303 or (resp.status in (301, 302) and method not in ("GET", "HEAD")):
+                method, data = "GET", None
+                headers = {k: v for k, v in headers.items() if k.lower() not in ("content-type", "content-length")}
+            url = new
+            continue
+        if not 200 <= resp.status < 300:
+            try:
+                body = resp.read()
+            finally:
+                conn.close()
+            raise urllib.error.HTTPError(url, resp.status, resp.reason, resp.headers, io.BytesIO(body))
+        return LanResponse(resp, conn, url)
+    raise urllib.error.HTTPError(url, 310, "too many redirects", None, None)
+
+# ---- Network permission origins (GitHub #168) ----------------------------------------------------------------------
+# OrcaSlicer grants a canonical scheme://host for every port, path and query on that host, and saves a runtime approval
+# of a urllib URL for that exact URL only. So the user's own addresses are declared at load as scheme://host, and a
+# need that comes up later asks for its scheme://host through the audit hook (ask_origin).
+
+MAX_ORIGINS = 32
+_PROBE = urllib.request.OpenerDirector()   # no handlers: open() raises urllib's audit event and reaches nothing
+
+
+def permission_origin(address: object) -> str:
+    """scheme://host (lowercase, no user, port or path) of an address, "http://" when it has no scheme; "" if unusable."""
+    text = str(address or "").strip() if isinstance(address, str) else ""
+    try:
+        parts = urllib.parse.urlsplit(text if "://" in text else "http://" + text)
+        host = parts.hostname
+    except ValueError:
+        return ""
+    if parts.scheme not in ("http", "https") or not host or not re.fullmatch(r"[a-z0-9.\-:]+", host):
+        return ""
+    return f"{parts.scheme}://[{host}]" if ":" in host else f"{parts.scheme}://{host}"
+
+
+def _origins(addresses) -> list[str]:
+    return list(dict.fromkeys(o for o in map(permission_origin, addresses) if o))
+
+
+def saved_origins(settings: dict) -> list[str]:
+    """The Spoolman address, the saved printers' and the Moonraker hosts seen before (network_origins), as origins."""
+    printers = settings.get("printers")
+    ips = [p.get("ip") for group in (printers.values() if isinstance(printers, dict) else ())
+           if isinstance(group, list) for p in group if isinstance(p, dict)]
+    return _origins([settings.get("spoolman_url"), *ips, *_known_origins(settings)])
+
+
+def _known_origins(settings: dict) -> list:
+    known = settings.get("network_origins")
+    return known if isinstance(known, list) else []
+
+
+def remember_origins(addresses) -> None:
+    """Keep the origins of hosts found this session (the Moonraker printers in the presets) for the next load."""
+    new = _origins(addresses)
+    if set(new) - set(_known_origins(get_settings())):
+        update_settings(lambda s: {"network_origins": _origins([*_known_origins(s), *new])[-MAX_ORIGINS:]})
+
+
+def ask_origin(url: str) -> bool:
+    """Ask OrcaSlicer for url's scheme://host at runtime: orca.request_permissions works only while the plugin
+    registers. On the UI thread OrcaSlicer asks at once and saves a yes for the whole host. False when refused."""
+    try:
+        _PROBE.open(permission_origin(url))
+        return True
+    except (PermissionError, ValueError, urllib.error.URLError) as exc:
+        log.info("Network permission for %s not given yet: %s", permission_origin(url), exc)
+        return False
 
 
 def split_auth(url: str) -> tuple[str, dict]:
