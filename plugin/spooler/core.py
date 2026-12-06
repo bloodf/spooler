@@ -34,7 +34,7 @@ except (ImportError, AttributeError):
 _SLICING = hasattr(getattr(orca, "slicing", None), "SlicingPipelineCapabilityBase")
 
 PLUGIN_NAME = "Spooler"
-PLUGIN_VERSION = "0.39.22"
+PLUGIN_VERSION = "0.39.23"
 # The build target the log reports: one wheel for every operating system.
 BUILD_TARGET = "any"
 
@@ -221,6 +221,10 @@ def _report(key: str, error: str | None, exc_info: bool = False) -> None:
 
 
 _denied_reads: set = set()   # settings files the sandbox refused this session
+# True while the permission targets are worked out inside register_capabilities: before request_permissions
+# OrcaSlicer refuses or asks about any write, so a damaged settings file is read (its last good copy, in memory)
+# but left as it is; the next read after the grant repairs it.
+_read_only = {"on": False}
 
 
 def get_settings() -> dict:
@@ -246,7 +250,7 @@ def get_settings() -> dict:
             continue
         try:
             if path == SETTINGS_FILE:   # a damaged file: its last good copy, not the defaults
-                saved = _filament_profiles.read_json_kept(path)
+                saved = _filament_profiles.read_json_kept(path, repair=not _read_only["on"])
             else:
                 saved = json.loads(path.read_text(encoding="utf-8-sig"))  # -sig: a Windows editor may add a BOM
         except PermissionError:

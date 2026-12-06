@@ -5,6 +5,11 @@ Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); 
 
 ## [Unreleased]
 
+## [0.39.23] - 2026-12-06
+
+### Fixed
+- If Spooler's settings file was damaged, OrcaSlicer could block or ask about several file writes while Spooler loaded. Spooler now reads the last good copy without writing anything at load, and repairs the file once OrcaSlicer has given its permissions.
+
 ## [0.39.22] - 2026-12-05
 
 ### Changed

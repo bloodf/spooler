@@ -97,5 +97,56 @@ class OriginGrantsTest(unittest.TestCase):
         self.assertEqual(asked, [sp.OFD_ORIGIN])   # the bare origin: approved once for every OFD URL
 
 
+class DamagedSettingsAtLoadTest(unittest.TestCase):
+    """Review round 3: a damaged settings file was repaired (moved aside, the last good copy written back) while
+    the permission targets were worked out, inside register_capabilities and before request_permissions, so
+    OrcaSlicer refused or asked about each of those writes. At load it is now read only; the repair waits for
+    the grant."""
+
+    def setUp(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        self.root = Path(tempfile.mkdtemp(prefix="spooler-damaged-"))
+        self.file = self.root / sp.SETTINGS_FILENAME
+        self.file.write_text("{broken", encoding="utf-8")
+        self.file.with_name(self.file.name + ".bak").write_text(
+            json.dumps({"spoolman_url": "http://spoolman.lan:7912"}), encoding="utf-8")
+        self.writes, self.state = [], {"on": False, "declared": False}
+        sys.addaudithook(self.hook)
+
+    def hook(self, event, args):
+        if not self.state["on"] or self.state["declared"]:
+            return
+        write = event in ("os.rename", "os.replace", "os.mkdir", "os.remove", "os.chmod")
+        if event == "open":
+            mode = args[1]
+            write = isinstance(mode, str) and any(c in mode for c in "wax+")
+        if write and str(self.root) in str(args[0]):
+            self.writes.append(event)
+            raise PermissionError("writes refused before request_permissions")
+
+    def test_read_only_until_the_grant_then_repaired(self):
+        declared = []
+
+        def request(**kw):
+            self.state["declared"] = True
+            declared.append(kw)
+        with mock.patch.object(sp._core, "SETTINGS_FILE", self.file), \
+                mock.patch.object(sp._core, "OLD_SETTINGS", self.root / "none.json"), \
+                mock.patch.object(orca, "request_permissions", request, create=True):
+            self.state["on"] = True
+            try:
+                sp.request_permissions()
+            finally:
+                self.state["on"] = False
+            self.assertEqual(self.writes, [])
+            self.assertIn("http://spoolman.lan", declared[0]["network_http"])   # the last good copy, in memory
+            self.assertEqual(self.file.read_text(encoding="utf-8"), "{broken")   # untouched before the grant
+            self.assertEqual(sp.get_settings()["spoolman_url"], "http://spoolman.lan:7912")   # after it: repaired
+        self.assertIn("spoolman.lan", self.file.read_text(encoding="utf-8"))
+        self.assertTrue((self.root / (self.file.name + ".bad")).exists())
+
+
 if __name__ == "__main__":
     unittest.main()
