@@ -57,14 +57,14 @@ ART_FILES = {"dark": "toolhead-dark-256.webp", "light": "toolhead-light-256.webp
 LANGUAGES = {"en": "en", "pt": "pt-BR", "es": "es", "de": "de", "zh": "zh-CN", "pl": "pl", "cs": "cs"}
 TEXT = {
     "en": {"close": "Close", "back": "Back", "next": "Next", "skip": "Skip setup", "finish": "Finish", "step": "Step {n} of {m}",
-           "again": "Check again", "anyway": "Continue without checking", "allow": "Allow", "allowed": "Allowed",
+           "again": "Check again", "rescan": "Search again", "anyway": "Continue without checking", "allow": "Allow", "allowed": "Allowed",
            "open": "Open", "get": "Get", "sent": "Asked {name} to open.", "tab": "Open the {name} tab.",
            "working": "Working…", "none": "Nothing found. Type it in instead.", "required": "Fill this in.",
            "running": "Running", "stale": "Not answering", "other_process": "In another window",
            "update": "Update needed", "newer": "Newer",
            "absent": "Not running here", "on": "On"},
     "pt-BR": {"close": "Fechar", "back": "Voltar", "next": "Avançar", "skip": "Pular configuração", "finish": "Concluir",
-              "step": "Etapa {n} de {m}", "again": "Verificar de novo", "anyway": "Continuar sem verificar",
+              "step": "Etapa {n} de {m}", "again": "Verificar de novo", "rescan": "Buscar de novo", "anyway": "Continuar sem verificar",
               "allow": "Permitir", "allowed": "Permitido", "open": "Abrir", "get": "Obter",
               "sent": "{name} foi chamado para abrir.", "tab": "Abra a aba {name}.", "working": "Trabalhando…",
               "none": "Nada encontrado. Digite em vez disso.", "required": "Preencha este campo.",
@@ -72,7 +72,7 @@ TEXT = {
               "update": "Precisa atualizar", "newer": "Mais novo",
               "absent": "Não está em execução aqui", "on": "Ligado"},
     "es": {"close": "Cerrar", "back": "Atrás", "next": "Siguiente", "skip": "Omitir configuración", "finish": "Terminar",
-           "step": "Paso {n} de {m}", "again": "Comprobar de nuevo", "anyway": "Continuar sin comprobar",
+           "step": "Paso {n} de {m}", "again": "Comprobar de nuevo", "rescan": "Buscar de nuevo", "anyway": "Continuar sin comprobar",
            "allow": "Permitir", "allowed": "Permitido", "open": "Abrir", "get": "Obtener",
            "sent": "Se pidió a {name} que se abra.", "tab": "Abre la pestaña {name}.", "working": "Trabajando…",
            "none": "No se encontró nada. Escríbelo.", "required": "Rellena este campo.", "running": "En marcha",
@@ -80,7 +80,7 @@ TEXT = {
            "newer": "Más reciente", "absent": "No está en marcha aquí",
            "on": "Activado"},
     "de": {"close": "Schließen", "back": "Zurück", "next": "Weiter", "skip": "Einrichtung überspringen", "finish": "Fertig",
-           "step": "Schritt {n} von {m}", "again": "Erneut prüfen", "anyway": "Ohne Prüfung fortfahren",
+           "step": "Schritt {n} von {m}", "again": "Erneut prüfen", "rescan": "Erneut suchen", "anyway": "Ohne Prüfung fortfahren",
            "allow": "Erlauben", "allowed": "Erlaubt", "open": "Öffnen", "get": "Holen",
            "sent": "{name} wurde gebeten, sich zu öffnen.", "tab": "Öffne den Tab {name}.", "working": "Läuft…",
            "none": "Nichts gefunden. Gib es stattdessen ein.", "required": "Bitte ausfüllen.", "running": "Läuft",
@@ -88,12 +88,12 @@ TEXT = {
            "newer": "Neuer", "absent": "Läuft hier nicht",
            "on": "An"},
     "zh-CN": {"close": "关闭", "back": "上一步", "next": "下一步", "skip": "跳过设置", "finish": "完成", "step": "第 {n} 步，共 {m} 步",
-              "again": "重新检查", "anyway": "不检查直接继续", "allow": "允许", "allowed": "已允许", "open": "打开",
+              "again": "重新检查", "rescan": "重新搜索", "anyway": "不检查直接继续", "allow": "允许", "allowed": "已允许", "open": "打开",
               "get": "获取", "sent": "已请求 {name} 打开。", "tab": "请打开 {name} 标签页。", "working": "处理中…",
               "none": "未找到。请直接输入。", "required": "请填写此项。", "running": "运行中", "stale": "无响应",
               "other_process": "在另一个窗口中", "update": "需要更新", "newer": "版本较新", "absent": "未在此运行", "on": "开"},
     "pl": {"close": "Zamknij", "back": "Wstecz", "next": "Dalej", "skip": "Pomiń konfigurację", "finish": "Zakończ",
-           "step": "Krok {n} z {m}", "again": "Sprawdź ponownie", "anyway": "Kontynuuj bez sprawdzania",
+           "step": "Krok {n} z {m}", "again": "Sprawdź ponownie", "rescan": "Szukaj ponownie", "anyway": "Kontynuuj bez sprawdzania",
            "allow": "Zezwól", "allowed": "Dozwolone", "open": "Otwórz", "get": "Pobierz",
            "sent": "Poproszono {name} o otwarcie.", "tab": "Otwórz kartę {name}.", "working": "Trwa…",
            "none": "Nic nie znaleziono. Wpisz ręcznie.", "required": "Uzupełnij to pole.", "running": "Działa",
@@ -101,7 +101,7 @@ TEXT = {
            "newer": "Nowsza", "absent": "Nie działa tutaj",
            "on": "Wł."},
     "cs": {"close": "Zavřít", "back": "Zpět", "next": "Další", "skip": "Přeskočit nastavení", "finish": "Dokončit",
-           "step": "Krok {n} z {m}", "again": "Zkontrolovat znovu", "anyway": "Pokračovat bez kontroly",
+           "step": "Krok {n} z {m}", "again": "Zkontrolovat znovu", "rescan": "Hledat znovu", "anyway": "Pokračovat bez kontroly",
            "allow": "Povolit", "allowed": "Povoleno", "open": "Otevřít", "get": "Získat",
            "sent": "{name} byl požádán o otevření.", "tab": "Otevřete kartu {name}.", "working": "Pracuji…",
            "none": "Nic nenalezeno. Zadejte to ručně.", "required": "Vyplňte toto pole.", "running": "Běží",
@@ -254,12 +254,17 @@ def html_for(spec, lang="en", theme="light", art=None):
 class Wizard:
     """One plugin's guide. theme: "light", "dark" or "auto" (follows the system's colour scheme). ui: orca.host.ui (create_window); state_path: a file in the plugin's storage folder;
     actions: {name: function(args) -> {"ok", "text", "data"}}; mesh: the plugin's mesh.Mesh, for the companions step
-    and to publish wizard {"done", "version"}."""
+    and to publish wizard {"done", "version"}. before: {action name: function(args)} run first on the thread that
+    delivers the page's message (OrcaSlicer's UI thread, the only one where it can ask for a permission); raising
+    stops the action and the page shows the error, so a search step can be run again."""
 
     def __init__(self, spec, ui, state_path, actions=None, mesh=None, lang="en", theme="light", title="",
-                 log=None, width=640, height=560, art=None):
+                 log=None, width=640, height=560, art=None, before=None):
         self.actions = dict(actions or {})
         self.spec = validate(spec, self.actions)
+        self.before = dict(before or {})
+        if any(name not in self.actions for name in self.before):
+            raise SpecError("before names an action the guide doesn't have")
         self.ui, self.state_path, self.mesh = ui, state_path, mesh
         self.lang, self.theme, self.title = lang, theme, title or self.spec["title"]
         self.art = art
@@ -399,6 +404,14 @@ class Wizard:
             return
         op = msg.get("op")
         if op == "run" and msg.get("name") in self._named:
+            name, args = msg.get("name"), msg.get("args") if isinstance(msg.get("args"), dict) else {}
+            if name in self.before:   # on the thread that delivered the message: OrcaSlicer asks for permissions there
+                try:
+                    self.before[name](args)
+                except Exception as e:
+                    self._post({"op": "result", "id": msg.get("id"), "ok": False,
+                                "text": str(e)[:TEXT_MAX] or e.__class__.__name__, "data": {}})
+                    return
             threading.Thread(target=self._run, args=(msg.get("name"), msg.get("args"), msg.get("id")),
                              name="wizard-action", daemon=True).start()
         elif op == "close":   # the companions panel
@@ -536,7 +549,8 @@ function show(){var s=step(),o=ok[s.id]||{};m.textContent="";$("t").textContent=
    if(it.detail)g.appendChild(el("small",null,it.detail));r.appendChild(c);r.appendChild(g);return r});
   if(s.manual){var w=el("label","f"),c=el("input");w.appendChild(el("span",null,s.manual.label));c.type="text";
    c.placeholder=s.manual.placeholder;c.value=p.typed||"";c.oninput=function(){p.typed=c.value;if(c.value)p.item=null;paint()};
-   w.appendChild(c);m.appendChild(w)}msg("er",o.err)}
+   w.appendChild(c);m.appendChild(w)}msg("er",o.err);
+  if(o.asked&&(o.items||o.err)){var a=el("button","again",T.rescan);a.onclick=function(){ok[s.id]={};show()};m.appendChild(a)}}
  if(s.kind==="check"){if(!o.rows&&!o.asked){o.asked=true;ok[s.id]=o;return check(s)}
   if(o.heads)heads(o.heads);if(o.rows)rows(o.rows,function(x){var r=el("div","row"),g=el("span","g",x.label);if(x.detail)g.appendChild(el("small",null,x.detail));
    r.appendChild(g);r.appendChild(el("span","chip "+(x.ok?"ok":"er"),x.ok?"✓":"✕"));return r});
