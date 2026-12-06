@@ -68,9 +68,11 @@ def to_lab(value):
 
 
 def ciede2000(lab1, lab2):
-    """The CIEDE2000 colour difference of two CIELAB colours (kL = kC = kH = 1; Sharma, Wu and Dalal 2005)."""
+    """The CIEDE2000 colour difference of two CIELAB colours (kL = kC = kH = 1; Sharma, Wu and Dalal 2005); DELTA_E_UNKNOWN when a value is not finite."""
     L1, a1, b1 = lab1
     L2, a2, b2 = lab2
+    if not all(map(math.isfinite, (L1, a1, b1, L2, a2, b2))):
+        return DELTA_E_UNKNOWN  # NaN or infinity would pass neither DELTA_E_NEAR nor DELTA_E_FAR
     c_bar = (math.hypot(a1, b1) + math.hypot(a2, b2)) / 2
     g = 0.5 * (1 - math.sqrt(c_bar ** 7 / (c_bar ** 7 + 25 ** 7)))
     a1p, a2p = a1 * (1 + g), a2 * (1 + g)
