@@ -1129,20 +1129,23 @@ def spawn(fn, *args, name: str = "") -> threading.Thread:
     return thread
 
 
-def read_json_kept(path: Path, mode: int | None = None) -> object:
+def read_json_kept(path: Path, mode: int | None = None, repair: bool = True) -> object:
     """path's JSON. A damaged file is kept aside (see _keep_unreadable) and its last good copy, <name>.bak from
-    _write_json(keep=True), is read and put back in its place. FileNotFoundError when there is no file;
-    ValueError when it is damaged and has no good copy."""
+    _write_json(keep=True), is read and put back in its place; repair=False only reads the copy and writes
+    nothing. FileNotFoundError when there is no file; ValueError when it is damaged and has no good copy."""
     try:
         return json.loads(path.read_text(encoding="utf-8-sig"))
     except ValueError:
-        _keep_unreadable(path)
+        if repair:
+            _keep_unreadable(path)
     bak = path.with_name(path.name + ".bak")
     try:
         value = json.loads(bak.read_text(encoding="utf-8-sig"))
     except (OSError, ValueError):
         raise ValueError(f"{path.name} is damaged and has no good copy") from None
     _core.log.warning("Read the last good copy of %s", path.name)
+    if not repair:
+        return value
     try:
         _write_json(path, value, mode=mode)
     except OSError:

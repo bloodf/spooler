@@ -366,8 +366,13 @@ def request_permissions() -> None:
     request = getattr(orca, "request_permissions", None)
     if request is None:
         return
+    _core._read_only["on"] = True   # no write before the grant: a damaged settings file waits for the next read
     try:
-        request(**permission_targets())
+        targets = permission_targets()
+    finally:
+        _core._read_only["on"] = False
+    try:
+        request(**targets)
     except Exception:
         _core.log.exception("Could not declare permissions")
 
