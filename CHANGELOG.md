@@ -5,6 +5,11 @@ Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); 
 
 ## [Unreleased]
 
+## [0.39.26] - 2026-12-07
+
+### Fixed
+- **Time left matches the printer.** For a Klipper printer such as the Snapmaker U1, the printer card now shows the time left from the printer's own estimate for the file, the same one the U1's screen and U1 Control use. Before, Spooler guessed from the time printed so far, so the three could disagree by half an hour. When the printer has no estimate, Spooler still guesses as before.
+
 ## [0.39.25] - 2026-12-06
 
 ### Fixed
