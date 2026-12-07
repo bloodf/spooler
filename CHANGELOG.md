@@ -5,6 +5,14 @@ Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); 
 
 ## [Unreleased]
 
+## [0.39.28] - 2026-12-07
+
+### Changed
+- Shared Orca UI foundation 5.22.5, with fixes in parts Spooler ships:
+  - Installing filament presets can no longer remove a preset it couldn't read when OrcaSlicer refuses the bundle, and refuses a preset file name that points outside the bundle.
+  - Two plugin threads updating Spooler's shared status at once no longer lose one of the updates.
+  - In the setup guide, an answer from a closed guide window never shows in a newly opened one. A form that fails to load says so and offers Try again. Picking another printer runs its checks again.
+
 ## [0.39.27] - 2026-12-07
 
 ### Fixed

@@ -902,6 +902,10 @@ def install_bundle(root, folders, bundle_id, bundle_name, version, presets, relo
     fails. Returns the folder that took it; raises the last error when none did.
     Another window installing into the same bundle waits (the lock root/user/<folder>/.<bundle_id>.install.lock,
     outside _local, which OrcaSlicer reads as bundles): a rollback can't remove a preset the other one just wrote."""
+    for name in presets:   # a file name, nothing more: never a path out of the bundle's filament folder
+        if not isinstance(name, str) or name in ("", ".", "..") or "/" in name or "\\" in name or os.path.isabs(name) \
+                or os.path.basename(name) != name:
+            raise ValueError("not a preset file name: %r" % (name,))
     last = None
     for folder in folders:
         try:
@@ -922,11 +926,11 @@ def _install_into(root, folder, bundle_id, bundle_name, version, presets, reload
     files[os.path.join(target, "bundle_metadata.json")] = json.dumps(
         {"id": bundle_id, "name": bundle_name, "version": version}).encode("utf-8")
     saved = {}
-    for path in files:
+    for path in files:   # read before anything is written: a file that can't be read is never replaced
         try:
             with open(path, "rb") as f:
                 saved[path] = f.read()
-        except OSError:
+        except FileNotFoundError:   # only a file that isn't there is removed again on rollback
             saved[path] = None
     try:
         for path, data in files.items():

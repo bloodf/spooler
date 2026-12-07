@@ -216,12 +216,12 @@ class Mesh:
         unknown = set(fields) - {"caps", "printers", "page", "wizard", "state"}
         if unknown:
             raise ValueError("not entry fields: %s" % ", ".join(sorted(unknown)))
-        merged = plain({**self._fields, **fields})
-        entry = {"mesh": ENTRY_VERSION, "id": self.id, "name": self.name, "version": self.version,
-                 "foundation": self.foundation, "session": self.session, "started": self.started, "ts": self.clock(),
-                 "pid": self.process, **merged}
         reg = _registry()
-        with reg.lock:
+        with reg.lock:   # the merge too: two threads updating different fields keep both
+            merged = plain({**self._fields, **fields})
+            entry = {"mesh": ENTRY_VERSION, "id": self.id, "name": self.name, "version": self.version,
+                     "foundation": self.foundation, "session": self.session, "started": self.started, "ts": self.clock(),
+                     "pid": self.process, **merged}
             self._fields = merged
             reg.entries = {**reg.entries, self.id: entry}   # whole-table replace: a reader's table never changes
 
