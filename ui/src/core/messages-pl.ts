@@ -54,7 +54,7 @@ export const pl: Record<MessageKey, string> = {
   'cal.key.filament_ironing_spacing': 'Odstęp linii prasowania', 'cal.key.filament_ironing_inset': 'Odsunięcie prasowania',
   'cal.key.filament_notes': 'Notatki filamentu', 'cal.announce': 'Profil Spoolera ma skalibrowane wartości do przejrzenia.',
   'cal.saving': 'Zapisywanie skalibrowanych wartości w Spoolmanie…',
-  'cal.key.filament_flow_ratio': 'Współczynnik przepływu', 'cal.key.pressure_advance': 'Pressure advance',
+  'cal.key.filament_flow_ratio': 'Współczynnik przepływu', 'cal.key.adaptive_pressure_advance': 'Adaptacyjny pressure advance włączony', 'cal.key.adaptive_pressure_advance_model': 'Pomiary adaptacyjnego pressure advance', 'cal.key.adaptive_pressure_advance_overhangs': 'Adaptacyjny pressure advance w obrębie elementów', 'cal.key.adaptive_pressure_advance_bridges': 'Pressure advance dla mostów', 'cal.key.pressure_advance': 'Pressure advance',
   'cal.key.filament_max_volumetric_speed': 'Maks. prędkość objętościowa',
   'set.calibration': 'Zapisuj skalibrowane wartości w Spoolmanie', 'set.calibration.ask': 'Najpierw pytaj',
   'set.calibration.auto': 'Automatycznie', 'set.calibration.never': 'Nigdy',

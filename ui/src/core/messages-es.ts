@@ -70,7 +70,7 @@ export const es: Record<MessageKey, string> = {
   'cal.announce': 'Un perfil de Spooler tiene valores de calibración por revisar.',
   'cal.saving': 'Guardando valores de calibración en Spoolman…',
   'cal.key.filament_flow_ratio': 'Ratio de flujo',
-  'cal.key.pressure_advance': 'Avance de presión',
+  'cal.key.pressure_advance': 'Avance de presión', 'cal.key.adaptive_pressure_advance': 'Avance de presión adaptativo activado', 'cal.key.adaptive_pressure_advance_model': 'Mediciones del avance de presión adaptativo', 'cal.key.adaptive_pressure_advance_overhangs': 'Avance de presión adaptativo dentro de las piezas', 'cal.key.adaptive_pressure_advance_bridges': 'Avance de presión para puentes',
   'cal.key.filament_max_volumetric_speed': 'Velocidad volumétrica máxima',
   'set.calibration': 'Guardar valores de calibración en Spoolman',
   'set.calibration.ask': 'Preguntar antes',

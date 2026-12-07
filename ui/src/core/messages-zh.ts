@@ -70,7 +70,7 @@ export const zhCN: Record<MessageKey, string> = {
   'cal.announce': '有 Spooler 预设的校准值待查看。',
   'cal.saving': '正在将校准值保存到 Spoolman…',
   'cal.key.filament_flow_ratio': '流量比例',
-  'cal.key.pressure_advance': '压力提前',
+  'cal.key.pressure_advance': '压力提前', 'cal.key.adaptive_pressure_advance': '启用自适应压力提前', 'cal.key.adaptive_pressure_advance_model': '自适应压力提前测量值', 'cal.key.adaptive_pressure_advance_overhangs': '特征内自适应压力提前', 'cal.key.adaptive_pressure_advance_bridges': '桥接压力提前',
   'cal.key.filament_max_volumetric_speed': '最大体积速度',
   'set.calibration': '将校准值保存到 Spoolman',
   'set.calibration.ask': '先询问',

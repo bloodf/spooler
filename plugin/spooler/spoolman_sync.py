@@ -557,7 +557,8 @@ CALIBRATION_MODES = ("ask", "auto", "never")
 # One read-modify-write of the waiting prompts and skips at a time: the UI thread adds prompts
 # while a send's worker thread puts a failed one back.
 _calib_lock = threading.Lock()
-CALIBRATION_KEYS = frozenset(key for key, _label, _unit in _filament_profiles.CALIBRATION_FIELDS.values())
+CALIBRATION_KEYS = frozenset({*(key for key, _label, _unit in _filament_profiles.CALIBRATION_FIELDS.values()),
+                              "adaptive_pressure_advance_model", "adaptive_pressure_advance_bridges"})
 # Units shown beside the values in a prompt (OrcaSlicer's own units for these settings).
 CALIBRATION_UNITS = {
     **{key: unit for key, _label, unit in _filament_profiles.CALIBRATION_FIELDS.values() if unit},

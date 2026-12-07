@@ -70,7 +70,7 @@ export const de: Record<MessageKey, string> = {
   'cal.announce': 'Ein Spooler-Profil hat Kalibrierungswerte zum Prüfen.',
   'cal.saving': 'Kalibrierungswerte werden in Spoolman gespeichert…',
   'cal.key.filament_flow_ratio': 'Flussrate',
-  'cal.key.pressure_advance': 'Druckvorschub',
+  'cal.key.pressure_advance': 'Druckvorschub', 'cal.key.adaptive_pressure_advance': 'Adaptiver Druckvorschub aktiv', 'cal.key.adaptive_pressure_advance_model': 'Messwerte für adaptiven Druckvorschub', 'cal.key.adaptive_pressure_advance_overhangs': 'Adaptiver Druckvorschub innerhalb von Merkmalen', 'cal.key.adaptive_pressure_advance_bridges': 'Druckvorschub für Brücken',
   'cal.key.filament_max_volumetric_speed': 'Max. volumetrische Geschwindigkeit',
   'set.calibration': 'Kalibrierungswerte in Spoolman speichern',
   'set.calibration.ask': 'Vorher fragen',

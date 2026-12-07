@@ -17,6 +17,8 @@ function label(key: string): string {
 function value(text: string, unit = '', key = ''): string {
   if (!text) return '—';
   if (key === 'filament_notes') return text;   // text, where a comma is just a comma
+  // Measurements as OrcaSlicer writes them ("0.04,3.96,3000\n0.033,3.96,10000", quoted): one set per line.
+  if (key === 'adaptive_pressure_advance_model') return text.replace(/^"|"$/g, '').split('\\n').map(l => l.split(',').join(', ')).join(' · ');
   const items = text.split(',').map(v => {
     const n = /^(-?\d+(?:\.(\d+))?)(%?)$/.exec(v.trim());
     return n ? fmt.number(Number(n[1]), n[2]?.length ?? 0) + n[3] : v;
