@@ -418,8 +418,30 @@ MOON_STATES = {"standby": "IDLE", "printing": "RUNNING", "paused": "PAUSE", "com
 MOON_IDLE = 15.0  # seconds between polls while nothing prints
 
 
-def moon_progress(status: dict) -> dict:
-    """Bambu-shaped job fields from Moonraker's print_stats and virtual_sdcard; {} without them."""
+ESTIMATES_KEPT = 16
+_estimates: dict = {}   # (base, file) -> the sliced file's estimated_time in seconds, or None
+
+
+def moon_estimate(base: str, file: str) -> float | None:
+    """The printer's own estimate for a print: estimated_time from Moonraker's file metadata, read once per file."""
+    if not file:
+        return None
+    key = (base, file)
+    if key not in _estimates:
+        try:
+            est = _moon_get(base, "/server/files/metadata?filename=" + urllib.parse.quote(file)).get("estimated_time")
+        except (OSError, ValueError, AttributeError):   # URLError is an OSError; a reply that isn't a dict
+            est = None
+        if len(_estimates) >= ESTIMATES_KEPT:
+            _estimates.clear()
+        _estimates[key] = est
+    return _estimates[key]
+
+
+def moon_progress(status: dict, estimate: object = None) -> dict:
+    """Bambu-shaped job fields from Moonraker's print_stats and virtual_sdcard; {} without them. Time left is the
+    printer's own estimate (estimated_time, scaled by progress) when there is one, as the U1's screen and U1 Control
+    show it; else a guess from the time printed so far."""
     stats = status.get("print_stats")
     if not isinstance(stats, dict) or not stats:
         return {}
@@ -431,7 +453,14 @@ def moon_progress(status: dict) -> dict:
     out = {"gcode_state": state, "gcode_file": file, "subtask_name": Path(file).stem if file else "",
            "mc_percent": round(frac * 100) if frac is not None else 0}
     took = stats.get("print_duration")
-    if state in ("RUNNING", "PAUSE") and frac and frac > 0.01 and isinstance(took, (int, float)) and took > 0:
+    has_est = isinstance(estimate, (int, float)) and not isinstance(estimate, bool) and 0 < estimate < math.inf
+    if frac is None:   # no file position: the slicer's M73 progress
+        shown = (status.get("display_status") or {}).get("progress") if isinstance(status.get("display_status"), dict) else None
+        frac = float(shown) if isinstance(shown, (int, float)) and not isinstance(shown, bool) and 0 <= shown <= 1 else None
+    if state in ("RUNNING", "PAUSE") and frac is not None and has_est:
+        # As the U1's screen and U1 Control: whole minutes, rounded up.
+        out["mc_remaining_time"] = math.ceil(estimate * (1 - frac) / 60)
+    elif state in ("RUNNING", "PAUSE") and frac and frac > 0.01 and isinstance(took, (int, float)) and took > 0:
         left = took * (1 - frac) / frac / 60
         if math.isfinite(left):  # an infinite or huge duration: no time left to show, not a failed poll
             out["mc_remaining_time"] = round(left)
@@ -494,7 +523,7 @@ def moon_found(base: str, tools: int, managed: bool, u1: bool = False, hh: bool 
 
 
 def moon_poll(base: str) -> tuple[dict, bool]:
-    status = _moon_get(base, "/printer/objects/query?print_task_config&filament_detect&print_stats&virtual_sdcard&toolhead=extruder&"
+    status = _moon_get(base, "/printer/objects/query?print_task_config&filament_detect&print_stats&virtual_sdcard&display_status=progress&toolhead=extruder&"
                        + "&".join(f"{name}=temperature" for name in MOON_EXTRUDERS) + "&mmu=" + ",".join(MMU_KEYS)
                        ).get("status")
     status = status if isinstance(status, dict) else {}
@@ -528,7 +557,10 @@ def moon_poll(base: str) -> tuple[dict, bool]:
         # slots this time, never Moonraker's active spool, so the page can't offer to set one (spool_set).
         doc["print"].pop("vt_tray")
         doc["print"]["ams"] = {"ams": []}
-    doc["print"].update(moon_progress(status))
+    stats = status.get("print_stats") if isinstance(status.get("print_stats"), dict) else {}
+    printing = str(stats.get("state") or "").lower() in ("printing", "paused")
+    estimate = moon_estimate(base, str(stats.get("filename") or "")) if printing else None
+    doc["print"].update(moon_progress(status, estimate))
     return doc, heads
 
 
