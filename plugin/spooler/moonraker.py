@@ -9,6 +9,7 @@ import hashlib
 import json
 import math
 import re
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -419,23 +420,32 @@ MOON_IDLE = 15.0  # seconds between polls while nothing prints
 
 
 ESTIMATES_KEPT = 16
-_estimates: dict = {}   # (base, file) -> the sliced file's estimated_time in seconds, or None
+ESTIMATE_RETRY = 60.0   # seconds before a metadata read that failed is tried again
+_estimates: dict = {}   # (base, file) -> (estimated_time in seconds or None, monotonic time read)
 
 
 def moon_estimate(base: str, file: str) -> float | None:
-    """The printer's own estimate for a print: estimated_time from Moonraker's file metadata, read once per file."""
+    """The printer's own estimate for a print: estimated_time from Moonraker's file metadata, read once per print
+    (forget_estimates drops it when the printer stops printing), and again a minute after a failed read."""
     if not file:
         return None
     key = (base, file)
-    if key not in _estimates:
+    est, when = _estimates.get(key, (None, None))
+    if when is None or (est is None and time.monotonic() - when >= ESTIMATE_RETRY):
         try:
             est = _moon_get(base, "/server/files/metadata?filename=" + urllib.parse.quote(file)).get("estimated_time")
         except (OSError, ValueError, AttributeError):   # URLError is an OSError; a reply that isn't a dict
             est = None
         if len(_estimates) >= ESTIMATES_KEPT:
             _estimates.clear()
-        _estimates[key] = est
-    return _estimates[key]
+        _estimates[key] = (est, time.monotonic())
+    return est
+
+
+def forget_estimates(base: str) -> None:
+    """The printer isn't printing: a file uploaded again under the same name may have another estimate."""
+    for key in [k for k in _estimates if k[0] == base]:
+        _estimates.pop(key, None)
 
 
 def moon_progress(status: dict, estimate: object = None) -> dict:
@@ -559,6 +569,8 @@ def moon_poll(base: str) -> tuple[dict, bool]:
         doc["print"]["ams"] = {"ams": []}
     stats = status.get("print_stats") if isinstance(status.get("print_stats"), dict) else {}
     printing = str(stats.get("state") or "").lower() in ("printing", "paused")
+    if not printing:
+        forget_estimates(base)
     estimate = moon_estimate(base, str(stats.get("filename") or "")) if printing else None
     doc["print"].update(moon_progress(status, estimate))
     return doc, heads

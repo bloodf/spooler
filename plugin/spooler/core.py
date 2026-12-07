@@ -34,7 +34,7 @@ except (ImportError, AttributeError):
 _SLICING = hasattr(getattr(orca, "slicing", None), "SlicingPipelineCapabilityBase")
 
 PLUGIN_NAME = "Spooler"
-PLUGIN_VERSION = "0.39.26"
+PLUGIN_VERSION = "0.39.27"
 # The build target the log reports: one wheel for every operating system.
 BUILD_TARGET = "any"
 
@@ -250,7 +250,7 @@ def get_settings() -> dict:
             continue
         try:
             if path == SETTINGS_FILE:   # a damaged file: its last good copy, not the defaults
-                saved = _filament_profiles.read_json_kept(path, repair=not _read_only["on"])
+                saved = _filament_profiles.read_json_kept(path, mode=0o600, repair=not _read_only["on"])
             else:
                 saved = json.loads(path.read_text(encoding="utf-8-sig"))  # -sig: a Windows editor may add a BOM
         except PermissionError:
@@ -599,7 +599,8 @@ def update_settings(changes) -> bool:
 
 def save_settings(settings: dict) -> bool:
     try:
-        _filament_profiles._write_json(SETTINGS_FILE, settings, keep=True)  # in one step, and a last good copy
+        # In one step, and a last good copy; readable by this user only: it can hold Spoolman's password.
+        _filament_profiles._write_json(SETTINGS_FILE, settings, mode=0o600, keep=True)
         return True
     except OSError:
         log.exception("Could not write %s", SETTINGS_FILE)

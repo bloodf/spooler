@@ -637,11 +637,11 @@ class SpoolWordsTest(unittest.TestCase):
     def test_spool_word(self):
         self.assertEqual(sp.spool_word(5, SPOOL), "Bambu PLA Basic")
         self.assertEqual(sp.spool_word(5, {"filament": {"vendor": "junk", "material": "PETG"}}), "PETG")
-        self.assertEqual(sp.spool_word(None, {"id": 9}), "9")
-        self.assertEqual(sp.spool_word(None, None), "?")
+        self.assertEqual(sp.spool_word(None, {"id": 9}), "(no name)")   # never its Spoolman id
+        self.assertEqual(sp.spool_word(None, None), "(no name)")
         with mock.patch.dict(sp._spool_cache, {"spools": None}):
-            self.assertEqual(sp.spool_word(7), "7")
-        self.assertEqual(sp._spool_label({"id": 3}), "Spool 3")
+            self.assertEqual(sp.spool_word(7), "(no name)")
+        self.assertEqual(sp._spool_label({"id": 3}), "Spool without a name")
 
     def test_spoolman_use(self):
         with mock.patch.object(sp, "spoolman_call") as call, mock.patch.dict(sp._spool_cache, {"time": 5.0}):

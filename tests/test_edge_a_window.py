@@ -144,9 +144,11 @@ class WindowMain(Base):
 
     def test_refresh_asks_waiting_printers_again(self):
         # #175: a printer that needed a login, or wasn't recognised, is asked again on Refresh, not only later.
-        with mock.patch.object(self.win, "_push_data"), mock.patch.object(sp._live_updates, "recheck_links") as recheck:
+        with mock.patch.object(self.win, "_push_data"), mock.patch.object(sp._live_updates, "recheck_links") as recheck, \
+                mock.patch.object(sp._filament_profiles, "spawn") as spawn:
             self.win.on_message({"type": "ready"})
             self.assertEqual(recheck.call_count, 0)
+            spawn.assert_called_once_with(sp._stats.scrub_origins)   # the booking files are cleaned once ready
             self.win.on_message({"type": "refresh"})
         self.assertEqual(recheck.call_count, 1)
 

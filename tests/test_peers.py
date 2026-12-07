@@ -362,7 +362,8 @@ class KobraPrintsTest(PeerCase):
         hist = self.history()
         self.assertEqual([e["id"] for e in hist], ["kobra-a", "kobra-b"])
         a, b = hist
-        self.assertEqual((a["name"], a["printer"], a["result"], a["origin"]), ("cube.gcode", "Workshop", "finished", own))
+        # Kept without Spoolman's user name and password (Neon #9)
+        self.assertEqual((a["name"], a["printer"], a["result"], a["origin"]), ("cube.gcode", "Workshop", "finished", "http://box:7912"))
         self.assertEqual([(r["spool"], r["grams"], r["label"]) for r in a["rows"]], [(7, 12.3, "Acme Matte Black")])
         self.assertEqual(b["origin"], "http://other:7912")   # another Spoolman: kept apart, not labelled from this one
         self.assertEqual([e["id"] for e in sp.hist_here(hist)], ["kobra-a"])

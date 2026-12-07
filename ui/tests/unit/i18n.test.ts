@@ -42,9 +42,10 @@ const GATE = ['printer.gateN'];
 // "{n} s": seconds are written the same way.
 const UNIT = ['set.refreshOption'];
 const SAME: Record<string, string[]> = {
-  es: [...NAMES, ...GATE, ...UNIT, 'common.ok', 'status.errorPrefix', 'filters.material', 'disp.material', 'disp.head_material', 'spool.rfid', 'progress.hm', 'progress.m', 'stats.materialsN_one', 'set.page.general'],
+  es: [...NAMES, ...GATE, ...UNIT, 'common.ok', 'status.errorPrefix', 'filters.material', 'disp.material', 'disp.head_material', 'spool.rfid', 'progress.hm', 'progress.m', 'stats.materialsN_one', 'set.page.general',
+    'bambu.global', 'bambu.china'],
   de: [...NAMES, ...GATE, ...UNIT, 'common.ok', 'filters.material', 'disp.material', 'disp.head_material', 'spool.rfid', 'progress.hm', 'progress.m',
-    'colour.orange', 'bambu.region', 'link.live', 'usage.slot', 'printer.extruder', 'editor.tabFilament', 'presets.mode.filament', 'common.details'],
+    'colour.orange', 'bambu.region', 'bambu.global', 'bambu.china', 'link.live', 'usage.slot', 'printer.extruder', 'editor.tabFilament', 'presets.mode.filament', 'common.details'],
   'zh-CN': NAMES,
   // Pressure advance stays in English, as in OrcaSlicer's Polish translation; Z-hop, Region and Slot are Polish too.
   pl: [...NAMES, ...UNIT, 'common.ok', 'spool.rfid', 'progress.hm', 'progress.m', 'cal.key.filament_z_hop', 'cal.key.pressure_advance',

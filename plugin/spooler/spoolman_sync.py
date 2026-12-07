@@ -54,6 +54,13 @@ def _origin_key(settings: dict) -> str:
     return _sources.clean_url(settings.get("spoolman_url"))
 
 
+def origin_tag(url: object) -> str:
+    """The Spoolman address as kept in usage.json and history.json, and compared with: never its user name or
+    password (they are only in the settings file)."""
+    url = str(url or "")
+    return url if not url or url == _sources.BAMBU_KEY else _peers.public_url(url)
+
+
 def current_origin() -> tuple[str, int]:
     """(source key, generation): the Spoolman address (or "bambu") in the settings now, and a
     number that changes whenever it does. A change also drops what was read from the old one."""

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue';
 import Button from 'primevue/button';
 import InputText from 'primevue/inputtext';
 import Password from 'primevue/password';
@@ -12,7 +13,7 @@ import { form, conn, bambu, test, checkBambu, bambuSend, setSource, onUrlInput }
 
 // Where Spooler reads spools from. Spoolman: URL + Test (Save waits for a passing test). Bambu Cloud: sign in
 // (experimental, unofficial service); the password is never stored and the field is cleared after sending.
-const regions = [{ value: 'global', label: 'Global' }, { value: 'china', label: 'China' }];
+const regions = computed(() => [{ value: 'global', label: t('bambu.global') }, { value: 'china', label: t('bambu.china') }]);
 function signIn() { bambuSend('password', { account: bambu.email, password: bambu.password, region: bambu.region }); bambu.password = ''; }
 const tone = (k: string) => (k === 'ok' ? 'success' : k === 'error' ? 'error' : 'neutral');
 // Whether the source is there at all, with how to get it, is the Requirements section (SettingsView).

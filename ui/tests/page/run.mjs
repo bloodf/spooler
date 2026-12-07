@@ -508,6 +508,15 @@ test('a booking is undone from the spool it was booked to, this spool only', `
   await settle();
   assert(!toasts().includes('Error:'), 'a done undo shows no error: ' + toasts());
 `);
+test('a booking notice is an error only when Spooler had to stop', `
+  await spools(SPOOLS);
+  post({type: 'usage', usage: {enabled: true, mode: 'ask', prints: [], notice: 'Spoolman has the change, but Spooler could not update its history file.', tone: 'warn'}});
+  await until(() => toasts().includes('history file'), 'the notice shows');
+  assert(!toasts().includes('Error:'), 'a warning, not an error: ' + toasts());
+  post({type: 'usage', usage: {enabled: true, mode: 'ask', prints: [], notice: 'Spooler could not save its booking state.', tone: 'error'}});
+  await until(() => toasts().includes('booking state'), 'the stop shows');
+  assert(toasts().includes('Error:'), 'a stop is an error: ' + toasts());
+`);
 test('weights and grams fields validate before sending (no blank grams)', `
   await spools(SPOOLS, {display: {...DEFAULTS, group_same: false}});
   await open(1);

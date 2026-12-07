@@ -19,8 +19,8 @@ class NoSpoolIdTest(unittest.TestCase):
         acme = {"id": 57, "filament": {"name": "Galaxy Black", "material": "PLA", "vendor": {"name": "Acme"}}}
         self.assertEqual(sp.spool_word(57, acme), "Acme Galaxy Black")
         self.assertEqual(sp.spool_word(57, {"id": 57, "filament": {"material": "PETG"}}), "PETG")
-        self.assertEqual(sp.spool_word(57, {"id": 57, "filament": {}}), "57")
-        self.assertEqual(sp._spool_label({"id": 57, "filament": {}}), "Spool 57")
+        self.assertEqual(sp.spool_word(57, {"id": 57, "filament": {}}), "(no name)")   # never the Spoolman id
+        self.assertEqual(sp._spool_label({"id": 57, "filament": {}}), "Spool without a name")
 
     def test_an_action_toast_names_the_spool(self):
         cached = [{"id": 4, "filament": {"name": "Galaxy Black", "vendor": {"name": "Acme"}}}]

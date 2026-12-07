@@ -76,7 +76,7 @@ class EditorTest(Settings):
         self.assertEqual(writes, [("POST", "spool", {
             "filament_id": 9, "initial_weight": 1000.0, "remaining_weight": 750.5, "location": "Shelf B", "price": 19.99,
             "archived": False, "extra": {"dryer": '"Box 2"', "sealed": "true"}})])
-        self.assertEqual(result["text"], "Added spool 44.", "no name known: the bare number, never #44")
+        self.assertEqual(result["text"], "Added spool (no name).", "no name known: never its Spoolman id")
 
     def test_add_a_spool_of_a_new_filament_with_a_new_vendor(self):
         result, writes = self.run_action({"action": "create", "spool": {"remaining_weight": 1000}, "filament": {
@@ -103,7 +103,7 @@ class EditorTest(Settings):
         result, writes = self.run_action({"action": "create", "spool": {}, "filament": {"density": 1.2, "diameter": 1.75}},
                                          Spoolman(fail="spool"))
         self.assertFalse(result["ok"])
-        self.assertIn("Created filament 21,", result["text"])
+        self.assertIn("Created filament (no name),", result["text"])   # never its Spoolman id
         self.assertIn("422", result["text"])
         self.assertEqual([w[1] for w in writes], ["filament", "spool"])
         self.assertEqual(result["filament"], 21, "the page offers the new filament, so a retry adds no second one")

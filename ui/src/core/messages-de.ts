@@ -103,7 +103,7 @@ export const de: Record<MessageKey, string> = {
   'group.unknownVendor': 'Unbekannter Hersteller', 'stack.inUse_one': '1 in Gebrauch', 'stack.inUse_other': '{n} in Gebrauch',
 
   'weight.of': 'von {total}', 'weight.left': '{w} übrig',
-  'spool.numbered': 'Spule {id}', 'spool.lot': 'Charge {lot}', 'spool.rfid': 'RFID: {tags}', 'spool.together': '×{n} · {w} zusammen',
+  'spool.unnamed': 'Spule ohne Namen', 'spool.noName': '(ohne Namen)', 'spool.lot': 'Charge {lot}', 'spool.rfid': 'RFID: {tags}', 'spool.together': '×{n} · {w} zusammen',
   'spool.low': 'Geringer Bestand', 'spool.out': 'Fast leer', 'spool.reorder': 'Geringer Bestand: online nach {q} suchen',
   'spool.empty': 'Leer', 'stack.empty_one': '1 leer', 'stack.empty_other': '{n} leer', 'detail.backStack': 'Zurück zu den {n} Spulen', 'detail.emptyHint': 'Diese Spule ist leer.',
   'spool.unknownLeft': 'Rest unbekannt', 'spool.pctLeft': '{pct}% übrig', 'spool.onPlate': 'Auf dieser Druckplatte · {slots}',
@@ -321,7 +321,7 @@ export const de: Record<MessageKey, string> = {
   'src.question': 'Woher soll Spooler Ihre Spulen lesen?', 'src.url': 'URL Ihres selbst gehosteten Spoolman-Servers', 'src.test': 'Testen',
   'src.fields': 'Beim Lesen von Spoolman legt Spooler die Zusatzfelder an, die es nutzt: Flow ratio, Pressure advance und Max volumetric speed bei Filamenten, Dried bei Spulen. Es entfernt nie ein Feld.',
   'bambu.account': 'Bambu-Cloud-Konto', 'bambu.test': 'Verbindung testen', 'bambu.signOut': 'Abmelden', 'bambu.signInTitle': 'Melden Sie sich mit Ihrem Bambu-Cloud-Konto an',
-  'bambu.email': 'E-Mail', 'bambu.password': 'Passwort', 'bambu.region': 'Region', 'bambu.signIn': 'Anmelden', 'bambu.enterCode': 'Geben Sie Ihren Bestätigungscode von Bambu Lab ein',
+  'bambu.email': 'E-Mail', 'bambu.password': 'Passwort', 'bambu.region': 'Region', 'bambu.global': 'Global', 'bambu.china': 'China', 'bambu.signIn': 'Anmelden', 'bambu.enterCode': 'Geben Sie Ihren Bestätigungscode von Bambu Lab ein',
   'bambu.verify': 'Bestätigen', 'bambu.resend': 'Neuen Code senden', 'bambu.connecting': 'Verbindung mit Bambu Cloud wird hergestellt…', 'bambu.signingIn': 'Anmeldung läuft…',
   'bambu.signingOut': 'Abmeldung läuft…', 'bambu.resending': 'Neuer Code wird gesendet…', 'bambu.verifying': 'Ihr Code wird geprüft…', 'bambu.signInFailed': 'Anmeldung fehlgeschlagen',
   'bambu.signedOut': 'Abgemeldet', 'bambu.connected': 'Mit Bambu Cloud verbunden', 'bambu.notConnected': 'Nicht verbunden: {why}', 'bambu.failed': 'Verbindung fehlgeschlagen',
