@@ -224,6 +224,10 @@ def run_tray(run: dict, item: dict, count: int) -> dict | None:
 
 JOB_KEYS = ("task_id", "subtask_id", "gcode_start_time")
 USAGE_DONE = 40
+# Two OrcaSlicer windows each keep a live link to the printer, so each sees one print start. Runs of the same print
+# on the same printer that start this close together are one print, booked once; a reprint of the same file can't
+# start again that soon.
+TWIN_SECS = 120.0
 LIVE_STATES = ("PREPARE", "RUNNING", "PAUSE")
 
 
@@ -239,6 +243,27 @@ def same_job(a: dict | None, b: dict | None) -> bool:
         return False
     known = [k for k in JOB_KEYS if a.get(k) not in ("", "0") and b.get(k) not in ("", "0")]
     return all(a[k] == b[k] for k in known)
+
+
+def _twin_run(dev_id: str, ident: dict) -> dict | None:
+    """The run another OrcaSlicer window saved for this printer's print, when it is this same print and not finished."""
+    with _netprinters._usage_lock.thread:   # a read, on the poll thread: never waits for another window
+        data = _netprinters.usage_load()
+    run = data["active"].get(dev_id)
+    if isinstance(run, dict) and run.get("id") not in data["done"] and same_job(run.get("job"), ident):
+        return run
+    return None
+
+
+def _twin_entry(data: dict, run: dict, dev_id: str) -> bool:
+    """Whether a print already kept in usage.json is this run's twin: the same print on the same printer, its run made
+    by another window within TWIN_SECS of this one."""
+    start = run.get("start")
+    if not isinstance(start, (int, float)) or not dev_id:
+        return False
+    return any(e.get("printer_id") == dev_id and isinstance(e.get("start"), (int, float))
+               and abs(e["start"] - start) < TWIN_SECS and same_job(e.get("job"), run.get("job"))
+               for e in data["prints"] if isinstance(e, dict) and e.get("id") != run["id"])
 
 
 def _ended(run: dict, printer: str, result: str, pct: int, pid: str = "") -> dict:
@@ -287,13 +312,23 @@ def usage_track(dev_id: str, state: dict, has_state: bool) -> list[tuple]:
             state["idle_seen"] = True
         elif gcode in ("PREPARE", "RUNNING") and (state.get("idle_seen") or pct <= 2 or fresh):
             new = state.get("idle_seen") or pct <= 2
-            plan = _netprinters.take_plan(dev_id) if new else None
-            state["run"] = {"id": f"{dev_id}-{int(time.time())}", "plan": plan, "file": None, "job": ident,
-                            "name": str(job.get("subtask_name") or job.get("gcode_file") or "Print")[:80],
-                            "trays": _loaded(state), "pct": pct, "late": not new,
-                            "ask": _link_kind(dev_id) in _printers.ASK_ONLY}
             state["idle_seen"] = False
-            events.append(("start", dev_id, dict(state["run"])))
+            twin = _twin_run(dev_id, ident)
+            if twin is not None:
+                # Another OrcaSlicer window already tracks this print: the same run, so it is booked once.
+                state["run"] = dict(twin, pct=max(_live_updates._int(twin.get("pct"), 0), pct))
+                plan = _netprinters.take_plan(dev_id) if new and not twin.get("plan") else None
+                if plan:   # this window sliced the print: the run keeps its plan, whichever window books it
+                    state["run"]["plan"] = plan
+                    events.append(("save", dev_id, dict(state["run"])))
+            else:
+                plan = _netprinters.take_plan(dev_id) if new else None
+                now = time.time()
+                state["run"] = {"id": f"{dev_id}-{int(now)}", "start": now, "plan": plan, "file": None, "job": ident,
+                                "name": str(job.get("subtask_name") or job.get("gcode_file") or "Print")[:80],
+                                "trays": _loaded(state), "pct": pct, "late": not new,
+                                "ask": _link_kind(dev_id) in _printers.ASK_ONLY}
+                events.append(("start", dev_id, dict(state["run"])))
         if not same_job(state.get("last"), ident) and (ident["name"] or ident["file"]):
             state["last"] = ident
             events.append(("last", dev_id, ident))
@@ -722,7 +757,8 @@ def usage_finish(run: dict, dev_id: str = "") -> bool | None:
     late = bool(run.get("late")) or run["result"] == "unknown"
     entry = {"id": run["id"], "printer": run["printer"], "printer_id": run.get("printer_id") or "", "name": run["name"], "result": run["result"],
              "pct": run["pct"], "time": time.time(), "rows": rows, "late": late, "src": src, "state": "pending",
-             "origin": url}  # the Spoolman these spool ids belong to; it is only booked there
+             "origin": url,  # the Spoolman these spool ids belong to; it is only booked there
+             "job": run.get("job") or {}, **({"start": run["start"]} if isinstance(run.get("start"), (int, float)) else {})}
     if run.get("record"):
         return _record(run, entry, by_id)
     try:
@@ -731,6 +767,10 @@ def usage_finish(run: dict, dev_id: str = "") -> bool | None:
             if run["id"] in data["done"]:
                 return
             data["done"] = [run["id"]] + data["done"][:USAGE_DONE - 1]
+            if _twin_entry(data, run, entry["printer_id"]):
+                _netprinters.usage_save(data)
+                _core.log.info("A print ended that another OrcaSlicer window already noted; not booked again")
+                return
             if rows:
                 data["prints"] = ([entry] + [e for e in data["prints"] if e.get("id") != entry["id"]])[:_netprinters.USAGE_PRINTS]
             _netprinters.usage_save(data)

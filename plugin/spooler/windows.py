@@ -253,6 +253,8 @@ class SpoolerWindow(orca.script.ScriptPluginCapabilityBase):
         if msg_type == "page_error":
             _core.log_page_error(data)
         elif msg_type in ("ready", "refresh"):
+            if msg_type == "refresh":
+                _live_updates.recheck_links()   # printers waiting for a login or not recognised: asked again now
             _core.sync_config(self)
             self._push_data(fast=msg_type == "ready" or data.get("cached") is True)
         elif msg_type == "settings":
@@ -477,6 +479,8 @@ if _core._PAGES:
                 if msg_type == "page_error":
                     _core.log_page_error(data)
                 elif msg_type in ("ready", "refresh"):
+                    if msg_type == "refresh":
+                        _live_updates.recheck_links()   # printers waiting for a login or not recognised: asked again now
                     _core.sync_config(self)
                     self._push_data(fast=msg_type == "ready" or data.get("cached") is True)
                     if msg_type == "ready" and _plate_check._plate["payload"]:

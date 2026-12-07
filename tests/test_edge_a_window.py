@@ -142,6 +142,14 @@ class WindowMain(Base):
             self.win.on_message({"type": "refresh", "cached": "yes"})
         self.assertEqual([c.kwargs["fast"] for c in push.call_args_list], [True, False, True, False])
 
+    def test_refresh_asks_waiting_printers_again(self):
+        # #175: a printer that needed a login, or wasn't recognised, is asked again on Refresh, not only later.
+        with mock.patch.object(self.win, "_push_data"), mock.patch.object(sp._live_updates, "recheck_links") as recheck:
+            self.win.on_message({"type": "ready"})
+            self.assertEqual(recheck.call_count, 0)
+            self.win.on_message({"type": "refresh"})
+        self.assertEqual(recheck.call_count, 1)
+
     def test_post_to_closed_or_raising_window(self):
         self.win._panel = None
         self.win._post({"type": "x"})
@@ -530,6 +538,12 @@ class PageMain(Base):
         kinds = [m["type"] for m in self.out]
         self.assertEqual(kinds.count("live"), 2)
         self.assertEqual(kinds.count("usage"), 4)
+
+    def test_refresh_asks_waiting_printers_again(self):
+        with mock.patch.object(self.page, "_push_data"), mock.patch.object(sp._live_updates, "recheck_links") as recheck:
+            self.page.on_message({"type": "ready"})
+            self.page.on_message({"type": "refresh"})
+        self.assertEqual(recheck.call_count, 1)
 
     def test_ready_resends_plate(self):
         with mock.patch.object(self.page, "_push_data") as push, mock.patch.object(sp, "send_plate") as send:

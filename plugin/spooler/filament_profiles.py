@@ -1008,6 +1008,7 @@ def target_printers(bundle) -> list[dict]:
         host = _moonraker.moon_base(preset.config_value("print_host"))
         if host and preset.is_visible:
             add(preset, host)
+            _moonraker.note_preset_key(host, preset.config_value("printhost_apikey"))   # kept in memory only (#175)
     add(printers.selected_preset())
     models = [e.get("model") for e in found.values()]
     for entry in found.values():

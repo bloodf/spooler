@@ -491,6 +491,23 @@ test('details panel renders the history as text', `
   assert(/Lasts about\\s*5\\s*weeks/.test(d), 'lasts about 5 weeks: ' + d);
   assert(!panel(1).querySelector('b b, td b'), 'markup is text, not HTML');
 `);
+test('a booking is undone from the spool it was booked to, this spool only', `
+  await spools(SPOOLS, {display: {...DEFAULTS, group_same: false}});
+  await open(1);
+  await post({type: 'spool_detail', detail: {id: 1, sign: '£', grams: 80, cost: 2.5, rate: 20, weeks: 5, prints: [
+    {time: 1700000000, name: 'Benchy', grams: 40, cost: 1, run: 'p-1700000000', undo: true},
+    {time: 1690000000, name: 'Old', grams: 40, cost: 1, run: 'p-1690000000', undo: false}]}});
+  const buttons = panel(1).querySelectorAll('[data-act="undo-print"]');
+  eq(buttons.length, 1, 'only a print still in Recent bookings can be undone');
+  await click(buttons[0]);
+  await until(dialogOpen, 'asks first');
+  assert(dialogText().includes('Benchy used 40.0 g from this spool'), 'naming the print and the grams: ' + dialogText());
+  await yes();
+  eq(lastOf('usage_undo'), {type: 'usage_undo', run: 'p-1700000000', spool: 1}, 'undone for this spool only');
+  post({type: 'usage', usage: {enabled: true, mode: 'ask', prints: [], notice: ''}});
+  await settle();
+  assert(!toasts().includes('Error:'), 'a done undo shows no error: ' + toasts());
+`);
 test('weights and grams fields validate before sending (no blank grams)', `
   await spools(SPOOLS, {display: {...DEFAULTS, group_same: false}});
   await open(1);
@@ -1166,6 +1183,24 @@ test('a Centauri Carbon 2 asks for its access code on its card, then shows its s
   assert(text(q('.pp .oui-status')).includes('no free connection') && !byTest('access-code'), 'busy is not a code problem');
   await says('live', [{id: 0, kind: 'ams', trays: [{...TRAY, rfid: false, linked: ''}]}]);
   assert(!byTest('access-code') && q('.tc') && text(q('.pp')).includes('CANVAS'), 'live: the CANVAS slots show');
+`);
+test('a Moonraker with logins on asks for an API key on its card (#175)', `
+  const u1 = {id: 'auto-10-0-0-8-7125', name: 'Snapmaker U1', auto: true, kind: 'moonraker', ip: 'http://10.0.0.8:7125', units: [], has_code: true};
+  await spools(SPOOLS, {printers: [u1], live_ok: true});
+  await tab('printer');
+  const says = state => post({type: 'live', live: {links: {[u1.id]: state}, printers: []}});
+  await says('moon_auth');
+  const status = () => text(q('.pp .oui-status'));
+  assert(status().includes('needs a login') && !status().includes('not as a Moonraker'), 'a login is asked for, not "not Moonraker": ' + status());
+  assert(text(byTest('access-code')).includes('API key'), 'the field is the API key');
+  await type(q('[data-test="access-code"] input'), ' 0123abcd ');
+  await click(q('[data-test="access-code"] button[type="submit"]'));
+  eq(lastOf('printer_code'), {type: 'printer_code', id: u1.id, code: '0123abcd'}, 'only the key is sent');
+  eq(q('[data-test="access-code"] input').value, '', 'the typed key is not kept on the page');
+  await says('moon_key');
+  assert(status().includes('refused the API key') && byTest('access-code'), 'a refused key asks again');
+  await says('live');
+  assert(!byTest('access-code'), 'live: no key field');
 `);
 test('a CANVAS slot takes a spool picked by hand, even while printing', `
   const cc = {id: 'auto-cc', name: 'Centauri Carbon 2', auto: true, kind: 'moonraker', managed: true, ip: 'http://192.0.2.10', units: [], has_code: true};
