@@ -10,7 +10,7 @@ from plugin_loader import load
 sp, orca = load()
 mr = sp._moonraker
 
-# Read from a printing U1 (10.25.16.80), seconds.
+# Read from a printing U1, seconds.
 STATUS = {"print_stats": {"state": "printing", "filename": "Head.gcode", "print_duration": 26950.0},
           "virtual_sdcard": {"progress": 0.5009}}
 ESTIMATE = 49600
@@ -22,7 +22,19 @@ class TimeLeftTest(unittest.TestCase):
 
     def test_printer_estimate_wins(self):
         out = mr.moon_progress(STATUS, ESTIMATE)
-        self.assertEqual(out["mc_remaining_time"], round(ESTIMATE * (1 - 0.5009) / 60))   # 413 min, 6h53
+        self.assertEqual(out["mc_remaining_time"], 413)   # 412.6 min rounded up, as the U1 screen
+
+    def test_the_u1_screens(self):
+        # Read off two U1 screens mid-print, 2026-12-07: "Remaining 9h4m" and "Remaining 6h51m" (progress was
+        # given to 4 places; 0.5059 sits on a minute edge, so the second uses its next digit).
+        for est, vsd, screen in ((41709, 0.2183, 9 * 60 + 4), (49909, 0.50595, 6 * 60 + 51)):
+            status = {"print_stats": {"state": "printing", "filename": "a.gcode", "print_duration": 9999.0},
+                      "virtual_sdcard": {"progress": vsd}, "display_status": {"progress": round(vsd, 2)}}
+            self.assertEqual(mr.moon_progress(status, est)["mc_remaining_time"], screen)
+
+    def test_m73_progress_when_no_file_position(self):
+        status = {"print_stats": {"state": "printing", "filename": "a.gcode"}, "display_status": {"progress": 0.5}}
+        self.assertEqual(mr.moon_progress(status, 6000)["mc_remaining_time"], 50)
 
     def test_without_an_estimate_the_old_guess(self):
         for est in (None, 0, -5, "x", float("inf"), True):

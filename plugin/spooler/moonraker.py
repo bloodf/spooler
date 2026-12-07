@@ -454,8 +454,12 @@ def moon_progress(status: dict, estimate: object = None) -> dict:
            "mc_percent": round(frac * 100) if frac is not None else 0}
     took = stats.get("print_duration")
     has_est = isinstance(estimate, (int, float)) and not isinstance(estimate, bool) and 0 < estimate < math.inf
+    if frac is None:   # no file position: the slicer's M73 progress
+        shown = (status.get("display_status") or {}).get("progress") if isinstance(status.get("display_status"), dict) else None
+        frac = float(shown) if isinstance(shown, (int, float)) and not isinstance(shown, bool) and 0 <= shown <= 1 else None
     if state in ("RUNNING", "PAUSE") and frac is not None and has_est:
-        out["mc_remaining_time"] = round(estimate * (1 - frac) / 60)
+        # As the U1's screen and U1 Control: whole minutes, rounded up.
+        out["mc_remaining_time"] = math.ceil(estimate * (1 - frac) / 60)
     elif state in ("RUNNING", "PAUSE") and frac and frac > 0.01 and isinstance(took, (int, float)) and took > 0:
         left = took * (1 - frac) / frac / 60
         if math.isfinite(left):  # an infinite or huge duration: no time left to show, not a failed poll
@@ -519,7 +523,7 @@ def moon_found(base: str, tools: int, managed: bool, u1: bool = False, hh: bool 
 
 
 def moon_poll(base: str) -> tuple[dict, bool]:
-    status = _moon_get(base, "/printer/objects/query?print_task_config&filament_detect&print_stats&virtual_sdcard&toolhead=extruder&"
+    status = _moon_get(base, "/printer/objects/query?print_task_config&filament_detect&print_stats&virtual_sdcard&display_status=progress&toolhead=extruder&"
                        + "&".join(f"{name}=temperature" for name in MOON_EXTRUDERS) + "&mmu=" + ",".join(MMU_KEYS)
                        ).get("status")
     status = status if isinstance(status, dict) else {}
