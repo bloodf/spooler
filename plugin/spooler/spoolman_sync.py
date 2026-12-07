@@ -746,8 +746,11 @@ def start_send(post, edits: tuple | None = None, auto: bool = False, chosen: dic
         post({"type": "sent", "ok": ok, "text": text})
 
     _auto["busy"] = True
-
-    _filament_profiles.spawn(worker)
+    try:
+        _filament_profiles.spawn(worker)
+    except Exception:
+        _auto["busy"] = False   # no thread: never busy for good
+        raise
 
 
 # Modules used only when a function runs, imported last: they may import this one in turn.

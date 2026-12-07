@@ -171,6 +171,7 @@ def _spool_write(action: str, sid: int, data: dict) -> dict:
         if held is not None:
             held["location"] = location or None   # the page's next list is the cached one, already right
         _peers.links_changed()   # a location typed here may link or unlink a slot of U1 Control or Kobra Control
+        _elegoo.redraw_all()
         return {"ok": True, "patched": True, "text": _i18n.tr("Spool {spool} moved to {location}.", spool=_rfid.spool_word(sid), location=location) if location
                 else _i18n.tr("Spool {spool} has no location now.", spool=_rfid.spool_word(sid))}
     if action in ("bind", "unbind"):
@@ -558,6 +559,9 @@ def editor_save(sid: int, data: dict) -> dict:
                 raise
             _core.log.warning("Saving spool #%s after its filament failed: %s", sid, exc)
             return no(_i18n.tr("Saved the filament of spool {spool}, but Spoolman refused the spool: {error}", spool=_rfid.spool_word(sid), error=_error_text(exc)))
+        if "location" in s_patch:   # a location may link or unlink a printer slot, as Move does
+            _peers.links_changed()
+            _elegoo.redraw_all()
     names = {f.get("key"): f.get("name") or f.get("key") for f in fields["spool"] + fields["filament"]}
     notes = []
     if f_patch:
@@ -665,7 +669,8 @@ def spool_action(data: object) -> dict:
     data = data if isinstance(data, dict) else {}
     action = data.get("action")
     if action == "show_archived":
-        _core.save_display({**_core.display_settings(), "archived": data.get("on") is True})
+        on = data.get("on") is True   # read under the settings lock: another display change isn't undone
+        _core.update_settings(lambda now: {"display": _core.parse_display({**_core.parse_display(now.get("display")), "archived": on})})
         return {"ok": True, "text": ""}
     if action not in ("locations", "editor", "create", "save", "match_parent", "ofd_suggest") and action not in SPOOL_ACTIONS:
         return {"ok": False, "text": _i18n.tr("Unknown spool action.")}
@@ -785,6 +790,8 @@ def usage_book(entry_id: str, chosen: list | None) -> str:
                     continue
                 pick = wanted.get(row["slot"], {})
                 spool = _live_updates._int(pick.get("spool")) if pick.get("spool") not in (None, "") else row["spool"]
+                if isinstance(pick.get("grams"), bool):
+                    continue   # true is no weight
                 try:
                     grams = float(pick["grams"]) if "grams" in pick else row["grams"]
                 except (TypeError, ValueError, OverflowError):
@@ -797,8 +804,8 @@ def usage_book(entry_id: str, chosen: list | None) -> str:
                     row.update(grams=0.0, state="booked", error="")
                     _netprinters.usage_save(data)
                     continue
-                if spool in (None, -1):
-                    continue
+                if not isinstance(spool, int) or isinstance(spool, bool) or spool <= 0:
+                    continue   # no spool picked, or no Spoolman id (0, -5): nothing is sent
                 row.update(spool=spool, grams=round(grams, 1))
                 if not _send_row(data, row, "book", lambda: _rfid.spoolman_use(spool, grams)):
                     continue

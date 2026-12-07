@@ -293,7 +293,13 @@ def auto_keep_check() -> None:
             stop_keep_slots()
         if start is not None:
             _core.log.info("Keeping the filament slots synced automatically")
-            _filament_profiles.spawn(start.run_auto, name="spooler-keep-slots")
+            try:
+                _filament_profiles.spawn(start.run_auto, name="spooler-keep-slots")
+            except Exception:
+                with _keep_lock:   # not started: the next check may start it, not a run that never ran
+                    if _keep["run"] is start:
+                        _keep["run"] = None
+                raise
     except Exception:
         _core.log.exception("Could not start or stop keeping the slots synced automatically")
 

@@ -121,6 +121,11 @@ def _host(base: str) -> str:
     return urllib.parse.urlsplit(base).hostname or ""
 
 
+def url_host(host: str) -> str:
+    """A host as it goes in a URL: an IPv6 address in brackets."""
+    return f"[{host}]" if ":" in host else host
+
+
 KX_MAX_BODY = 1024 * 1024  # /info and /ctrl answer a few hundred bytes
 
 
@@ -154,7 +159,7 @@ def _kx_http(url: str, post: bool = False) -> object:
 
 def kx_info(base: str) -> dict:
     """The printer's LAN-mode details, or raises."""
-    info = _kx_http(f"http://{_host(base)}:{KX_INFO_PORT}/info")
+    info = _kx_http(f"http://{url_host(_host(base))}:{KX_INFO_PORT}/info")
     if not isinstance(info, dict) or len(str(info.get("token") or "")) < 32 or not info.get("ctrlInfoUrl"):
         raise ValueError("not an Anycubic LAN-mode printer")
     return info
@@ -369,7 +374,11 @@ def _kx_socket(host: str, bundle: dict, files: tuple[Path, Path]):
             except OSError:
                 pass
     raw = socket.create_connection((host, KX_MQTT_PORT), timeout=8)
-    return context.wrap_socket(raw, server_hostname=host)
+    try:
+        return context.wrap_socket(raw, server_hostname=host)
+    except BaseException:
+        raw.close()   # a failed handshake: the socket closed now, not when collected
+        raise
 
 
 def _kx_session(pid: str, link: dict, stop: threading.Event) -> None:
@@ -378,9 +387,11 @@ def _kx_session(pid: str, link: dict, stop: threading.Event) -> None:
     bundle = kx_credentials(base)
     model = str(bundle.get("modelId") or bundle.get("modeId"))
     device = str(bundle["deviceId"])
+    if not all(re.fullmatch(r"[A-Za-z0-9._-]{1,64}", part) for part in (model, device)):
+        raise ValueError("the printer sent an unusable model or device id")   # never an MQTT wildcard or level
     # Not named after the key material: OrcaSlicer blocks plugin paths containing "cert".
     # This window's own (pid): another OrcaSlicer window reading the same printer deletes its pair when done.
-    own = f"{_moonraker._slug(pid)}-{os.getpid()}"
+    own = f"{_moonraker._slug(pid)}-{os.getpid()}-{threading.get_ident()}"   # a restarted link's new thread too
     files = (_core.DATA_DIR / f".kx-{own}-1.pem", _core.DATA_DIR / f".kx-{own}-2.pem")
     state = {"boxes": None, "external": None}
     command = f"{KX_TOPIC}/web/printer/{model}/{device}"
@@ -539,11 +550,13 @@ def _moon_run(pid: str, link: dict, stop: threading.Event) -> None:
                     stop.wait(KX_KOBRA_SECS)
                     continue
                 _kx_session(pid, link, stop)
+                fails = 0   # a session that ended cleanly: the next retry isn't held back
                 continue
             if kind == "elegoo":
                 _moonraker.moon_found(link["ip"], 1, True)  # its CANVAS trays report their own spools
                 if not _elegoo.run(pid, link, stop):
                     return  # waiting for an access code: saving one starts the link again
+                fails = 0
                 continue
             # Every slot is reported each time (empty ones as {"id": n}), so nothing goes stale.
             doc, heads = _moonraker.moon_poll(link["ip"])

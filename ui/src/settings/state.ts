@@ -129,7 +129,7 @@ function onMessage(d: any): void {
       conn.verifiedUrl = norm(d.url || '');
       conn.verifiedText = t('settings.connected', { version: d.version });
       if (norm(form.url) === conn.verifiedUrl) { conn.text = conn.verifiedText; conn.kind = 'ok'; }
-    } else { conn.text = d.error || t('settings.failed'); conn.kind = 'error'; conn.detail = typeof d.detail === 'string' ? d.detail : ''; }
+    } else if (!d.url || norm(d.url) === norm(form.url)) { conn.text = d.error || t('settings.failed'); conn.kind = 'error'; conn.detail = typeof d.detail === 'string' ? d.detail : ''; }
   }
 }
 

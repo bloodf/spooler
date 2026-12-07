@@ -46,7 +46,7 @@ async function go(value: string) {
 // The page's one source state. A list kept from an earlier read is stale, never "ok". The bar says how fresh the list is;
 // where it was read from is configuration, kept to the chip's tooltip.
 const sourceName = computed(() => (m.source === 'bambu' ? 'Bambu Cloud' : 'Spoolman'));
-const host = computed(() => (m.source === 'spoolman' ? String(saved.value.url || '').replace(/^[a-z]+:\/\//i, '').replace(/^[^/@]*@/, '').replace(/\/+$/, '') : ''));
+const host = computed(() => (m.source === 'spoolman' ? String(saved.value.url || '').replace(/^[a-z]+:\/\//i, '').replace(/^[^/]*@/, '').replace(/\/+$/, '') : ''));
 const state = computed<{ state: OuiState; label: string; text: string }>(() => {
   if (!m.received) return { state: 'connecting', label: sourceName.value, text: t('list.loading') };
   if (m.errorCode === 'no_url') return { state: 'idle', label: sourceName.value, text: t('list.noUrl.short') };

@@ -71,13 +71,9 @@ const groupStart = (r: Row) => { const i = index.value.get(r.key) ?? 0; return i
 let seen: IntersectionObserver | undefined;
 let sizes: ResizeObserver | undefined;
 const boxes = new Map<number, HTMLElement>();
-function box(el: unknown, i: number) {
-  const old = boxes.get(i);
-  if (old === el) return;
-  if (old) { seen?.unobserve(old); sizes?.unobserve(old); boxes.delete(i); }
-  if (!(el instanceof HTMLElement)) return;
-  boxes.set(i, el);
-  // The list scrolls inside its panel beside the detail (wide), else the page scrolls it: watch whichever scrolls.
+// The list scrolls inside its panel beside the detail (wide), else the page scrolls it: watch whichever scrolls,
+// again after a resize across the width where that changes.
+function watchFrom(el: HTMLElement) {
   const list = el.closest('.sp-scroll');
   const root = list && /(auto|scroll)/.test(getComputedStyle(list).overflowY) ? list : null;
   if (seen && seen.root !== root) { seen.disconnect(); seen = undefined; }
@@ -91,6 +87,16 @@ function box(el: unknown, i: number) {
     }, { root, rootMargin: '600px 0px' });
     for (const other of boxes.values()) seen.observe(other);
   }
+}
+const rewatch = () => { const first = boxes.values().next().value; if (first) watchFrom(first); };
+window.addEventListener('resize', rewatch);
+function box(el: unknown, i: number) {
+  const old = boxes.get(i);
+  if (old === el) return;
+  if (old) { seen?.unobserve(old); sizes?.unobserve(old); boxes.delete(i); }
+  if (!(el instanceof HTMLElement)) return;
+  boxes.set(i, el);
+  watchFrom(el);
   if (typeof ResizeObserver !== 'undefined' && !sizes) {
     sizes = new ResizeObserver(entries => {
       for (const e of entries) {
@@ -107,7 +113,7 @@ function box(el: unknown, i: number) {
 // Other rows (filter, sort, group, a refresh that changed them): the old heights no longer fit.
 watch(() => props.rows, () => tall.clear());
 watch(() => props.cards, () => { tall.clear(); perRow.value = 0; });
-onBeforeUnmount(() => { seen?.disconnect(); sizes?.disconnect(); });
+onBeforeUnmount(() => { seen?.disconnect(); sizes?.disconnect(); window.removeEventListener('resize', rewatch); });
 // Up/Down on the last (first) row of a table part go on to the next (previous) part's row.
 async function partKeys(e: KeyboardEvent, i: number) {
   if (props.cards || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) return;

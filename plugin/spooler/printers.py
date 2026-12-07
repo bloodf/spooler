@@ -30,7 +30,13 @@ def clean_host(value: object, port: bool = False) -> str:
     elif low.startswith("http://"):
         text = text[7:]
     text = text.rstrip("/")
-    return scheme + text if re.fullmatch(r"[A-Za-z0-9.\-]+(:\d{1,5})?", text) else ""
+    return scheme + text if re.fullmatch(r"[A-Za-z0-9.\-]+(:\d{1,5})?", text) and port_ok(text) else ""
+
+
+def port_ok(netloc: str) -> bool:
+    """No port, or one from 1 to 65535."""
+    port = netloc.rpartition(":")[2] if ":" in netloc else ""
+    return not port or (port.isdigit() and 1 <= int(port) <= 65535)
 
 
 def _slot_spool(value: object, seen: set) -> str | None:

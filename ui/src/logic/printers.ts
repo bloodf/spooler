@@ -129,7 +129,8 @@ export function addressProblem(cfg: ManualPrinter[], id: string, type: PrinterTy
   const text = ip.trim();
   if (!text) return '';
   const net = type === 'prusalink' || type === 'octoprint';
-  const ok = net ? text.length <= 96 && /^[A-Za-z0-9.-]+(:\d{1,5})?$/.test(hostKey(text))
+  const port = Number(/:(\d+)$/.exec(hostKey(text))?.[1] ?? 1);
+  const ok = net ? text.length <= 96 && /^[A-Za-z0-9.-]+(:\d{1,5})?$/.test(hostKey(text)) && port >= 1 && port <= 65535
     : text.length <= 64 && /^[A-Za-z0-9.-]+$/.test(text);
   if (!ok) return 'bad';
   return cfg.some(p => p.id !== id && hostKey(p.ip) === hostKey(text)) ? 'taken' : '';

@@ -45,7 +45,7 @@ class _SameHostRedirect(urllib.request.HTTPRedirectHandler):
     started on."""
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
-        if urllib.parse.urlsplit(newurl).netloc.lower() != urllib.parse.urlsplit(req.full_url).netloc.lower():
+        if not _core.same_place(newurl, req.full_url):   # same scheme, host and port: no TLS downgrade, no other port
             raise urllib.error.HTTPError(req.full_url, code, "the printer redirected to another host", headers, fp)
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
@@ -298,7 +298,7 @@ def net_fetch_job(link: dict, job: dict, pid: str = "") -> list[dict] | None:
         file = str(job.get("file") or "")
         if link.get("kind") != "octoprint" or not file:
             return None
-        path = "/downloads/files/local/" + file.lstrip("/")
+        path = "/downloads/files/local/" + urllib.parse.quote(file.lstrip("/"), safe="/")   # % ? & stay in the name
     return _gcode_tail_items(link, path, _net_request)
 
 
@@ -337,7 +337,7 @@ def moon_fetch_job(link: dict, job: dict) -> list[dict] | None:
         items = moon_items(_moonraker._moon_get(base, "/server/files/metadata?filename=" + urllib.parse.quote(file)))
     except (urllib.error.HTTPError, ValueError):
         items = None
-    return items or _gcode_tail_items(link, "/server/files/gcodes/" + file, _moon_open)
+    return items or _gcode_tail_items(link, "/server/files/gcodes/" + urllib.parse.quote(file, safe="/"), _moon_open)
 
 
 def _same_host(a: str, b: str) -> bool:

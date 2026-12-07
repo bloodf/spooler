@@ -94,7 +94,7 @@ const left = (id?: number | null) => m.spools.find(s => s.id === id)?.remaining_
       <article v-for="p in list" :key="p.id" class="us-card" :class="{ undone: p.state === 'undone' }" :data-run="p.id">
         <div class="us-head">
           <div class="us-id"><strong class="us-name">{{ p.name }}</strong><span class="oui-meta">{{ p.printer }} · {{ result(p) }} · {{ when(p.time) }}</span></div>
-          <OuiStatus v-if="p.state === 'booked'" state="ok">{{ t('usage.booked', { g: g(total(p)) }) }}</OuiStatus>
+          <OuiStatus v-if="p.state === 'booked'" state="ok">{{ t('usage.booked', { g: g(total(p, true)) }) }}</OuiStatus>
           <OuiStatus v-else-if="p.state === 'undone'" state="idle">{{ t('usage.undone') }}</OuiStatus>
           <OuiStatus v-else-if="p.state === 'unknown'" state="warn">{{ t('usage.check') }}</OuiStatus>
           <OuiStatus v-else state="pending">{{ t('usage.notBooked') }}</OuiStatus>
@@ -103,7 +103,7 @@ const left = (id?: number | null) => m.spools.find(s => s.id === id)?.remaining_
           <Button v-else-if="p.state !== 'unknown' && p.state !== 'undone'" size="small" :label="usageState.booking === p.id ? t('usage.booking') : t('usage.book')"
                   :loading="usageState.booking === p.id" :disabled="busy || !bookable(p)" data-usage="book" @click="book(p)" />
         </div>
-        <div v-for="r in p.rows" :key="r.slot" class="us-row" :data-slot="r.slot">
+        <div v-for="r in p.rows" :key="r.slot" class="us-row" :class="{ undone: r.state === 'undone' }" :data-slot="r.slot">
           <OuiSwatch :color="hex(r.colour)" :size="14" />
           <span class="us-slot">{{ t('usage.slot', { n: r.slot }) }}<template v-if="r.material"> · {{ r.material }}</template></span>
           <template v-if="p.state === 'pending'">
@@ -157,7 +157,7 @@ const left = (id?: number | null) => m.spools.find(s => s.id === id)?.remaining_
 .us-toggle > .oui-disclosure-body { padding: 0; }
 .us-list { display: grid; }
 .us-card { display: grid; gap: var(--oui-s2); padding: var(--oui-s3); border-top: 1px solid var(--oui-border); min-width: 0; }
-.us-card.undone .us-name { color: var(--oui-muted); text-decoration: line-through; }
+.us-card.undone .us-name, .us-row.undone .us-spool { color: var(--oui-muted); text-decoration: line-through; }
 .us-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--oui-s2); }
 .us-id { flex: 1 1 180px; display: grid; gap: 1px; min-width: 0; }
 .us-name { overflow-wrap: anywhere; }

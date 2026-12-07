@@ -165,7 +165,7 @@ const toolOf = (u: ManualUnit) => { const n = u.kind === 'tool' ? p.value.units.
                  :placeholder="p.auto ? p.preset_name : undefined" :title="p.auto && p.preset_name ? t('printer.nameFromPreset', { name: p.preset_name }) : undefined"
                  @keydown.enter.prevent="commitName(true)" @keydown.escape.prevent="commitName(false)" @blur="commitName(!nameError)" :invalid="!!nameError" :aria-describedby="nameError ? `pp-name-err-${p.id}` : undefined" />
       <span v-if="nameError" :id="`pp-name-err-${p.id}`" class="oui-formrow-error pp-name-err" role="alert" data-test="name-error">{{ nameError }}</span>
-      <span v-else :id="`pp-${p.id}`" class="pp-name">{{ p.name }}</span>
+      <span v-if="ui.renaming !== p.id" :id="`pp-${p.id}`" class="pp-name">{{ p.name }}</span>
     </template>
     <template #meta><OuiStatus v-if="status" :state="status.state" role="status" :title="status.text">{{ status.text }}</OuiStatus><span v-else class="pp-sub" role="status">{{ sub }}</span>
       <span v-if="chip" class="oui-chip pp-chip" data-test="printer-chip" :title="chip">{{ chip }}</span></template>

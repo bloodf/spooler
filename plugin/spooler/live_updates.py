@@ -188,6 +188,9 @@ def _ws_read(sock, who: str = "Spoolman") -> tuple[bool, int, bytes] | None:
     return bool(first[0] & 0x80), first[0] & 15, data
 
 
+WS_HANDSHAKE_SECS = 30.0
+
+
 def _ws_handshake(sock, url: str, who: str = "Spoolman") -> None:
     """Ask for the upgrade and check the server's Sec-WebSocket-Accept; raises ConnectionError."""
     parts = urllib.parse.urlsplit(url)
@@ -199,7 +202,10 @@ def _ws_handshake(sock, url: str, who: str = "Spoolman") -> None:
                   f"Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n"
                   f"User-Agent: {_core.PLUGIN_NAME}/{_core.PLUGIN_VERSION}\r\n\r\n").encode("ascii"))
     head = b""
-    while not head.endswith(b"\r\n\r\n"):  # byte by byte, so no frame is read with the headers
+    deadline = time.monotonic() + WS_HANDSHAKE_SECS   # one limit for the whole answer, not per byte
+    while not head.endswith(b"\r\n\r\n"):
+        if time.monotonic() > deadline:
+            raise ConnectionError(f"{who}'s upgrade answer took too long")  # byte by byte, so no frame is read with the headers
         head += _mqtt_exact(sock, 1, who)
         if len(head) > 16384:
             raise ConnectionError(f"{who}'s upgrade answer is too long")
@@ -340,14 +346,15 @@ def live_apply(dev_id: str, name: str, doc: object, link: str = "", full: bool =
         if full:
             state["units"], state["ext"], state["meta"] = {}, {}, {}
         ams = report.get("ams")
-        for unit in (ams.get("ams") if isinstance(ams, dict) else None) or []:
+        units = ams.get("ams") if isinstance(ams, dict) else None
+        for unit in units if isinstance(units, list) else []:   # odd firmware frames: read nothing, keep the link
             if not isinstance(unit, dict) or _int(unit.get("id")) < 0:
                 continue
             slots = state["units"].setdefault(_int(unit["id"]), {})
             if unit.get("source"):  # what feeds the unit (Anycubic: ace or holder) and its slot count, per unit
                 state.setdefault("meta", {})[_int(unit["id"])] = {
                     "source": str(unit["source"]), "box": _int(unit.get("box")), "size": max(1, _int(unit.get("size"), 4))}
-            for tray in unit.get("tray") or []:
+            for tray in unit["tray"] if isinstance(unit.get("tray"), list) else []:
                 if not isinstance(tray, dict) or _int(tray.get("id")) < 0:
                     continue
                 if set(tray) <= {"id"}:
@@ -373,7 +380,7 @@ def live_apply(dev_id: str, name: str, doc: object, link: str = "", full: bool =
         if isinstance(ex, dict):
             if "state" in ex:
                 prog["ex_now"] = (_int(ex["state"], 0) >> 4) & 0xF
-            for e in ex.get("info") or []:
+            for e in ex["info"] if isinstance(ex.get("info"), list) else []:
                 if isinstance(e, dict) and "snow" in e:
                     prog.setdefault("snow", {})[_int(e.get("id"), 0)] = _int(e["snow"])
         key = tray_key(prog)
@@ -568,7 +575,7 @@ def _prune_codes() -> None:
     codes = read_codes()
     source = f"{_sources.source()}:"
     # Until OrcaSlicer's presets are read, the printers found on them aren't listed: their codes stay.
-    unread = () if _moonraker._auto_printers else (source + "auto-",)
+    unread = () if _moonraker._presets_read["done"] else (source + "auto-",)
     kept = {k: v for k, v in codes.items() if not k.startswith(source) or k in mine or k.startswith(unread)}
     if kept != codes:
         write_codes(kept)
@@ -762,6 +769,8 @@ def _local_sync_locked() -> bool:
                     _live["printers"][pid]["name"] = wanted[pid]["name"]
         if wanted.get(pid) != entry["link"]:
             entry["stop"].set()
+            if pid not in wanted and entry["link"].get("kind") == "moonraker":
+                _moonraker.forget_key(entry["link"].get("ip"))
             del _local[pid]
             _live["links"].pop(pid, None)
             with _live_lock:

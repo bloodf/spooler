@@ -97,6 +97,12 @@ def ping(spoolman_url: str) -> dict:
     if not spoolman_url:
         return {"ok": False, "error": _i18n.tr("No Spoolman URL configured yet")}
     try:
+        port = urllib.parse.urlsplit(spoolman_url).port
+    except ValueError:
+        port = 0
+    if port == 0:   # out of range (99999) or 0: no connection tried, and not "answered, but not like Spoolman"
+        return {"ok": False, "error": _i18n.tr("Type Spoolman's address, like http://192.0.2.10:7912.")}
+    try:
         data = _spoolman_open(spoolman_url, "info")
         if not isinstance(data, dict):
             raise ValueError("not a JSON object")
@@ -209,7 +215,7 @@ def jwt_expiry(token: str) -> float | None:
         part = token.split(".")[1]
         payload = json.loads(base64.urlsafe_b64decode(part + "=" * (-len(part) % 4)))
         return float(payload["exp"])
-    except (IndexError, KeyError, ValueError, TypeError):
+    except (IndexError, KeyError, ValueError, TypeError, OverflowError):
         return None
 
 
@@ -299,7 +305,7 @@ def _after_login(region: str, account: str, reply: dict, cookies: list[str]) -> 
         _core._spool_cache.update(url="", time=0.0, spools=[])
         _core.log.info("Signed in to Bambu Cloud (%s)", region)
         return {"ok": True, "step": "done"}
-    _pending.update(region=region, account=account)
+    _pending.update(region=region, account=account, tfa_key="")   # no two-step key left from an older sign-in
     if reply.get("loginType") == "verifyCode":
         _send_code(region, account)
         return {"ok": True, "step": "code"}

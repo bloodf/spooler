@@ -34,7 +34,7 @@ except (ImportError, AttributeError):
 _SLICING = hasattr(getattr(orca, "slicing", None), "SlicingPipelineCapabilityBase")
 
 PLUGIN_NAME = "Spooler"
-PLUGIN_VERSION = "0.39.28"
+PLUGIN_VERSION = "0.39.29"
 # The build target the log reports: one wheel for every operating system.
 BUILD_TARGET = "any"
 
@@ -113,7 +113,7 @@ log.addHandler(logging.NullHandler())
 # every record, whatever the message or exception text holds.
 _SECRET_NAMES = r"(?:pass(?:word|wd)?|access[_-]?token|refresh[_-]?token|token|secret|api[_-]?key|key|code|tfa[_-]?(?:key|code)|auth(?:orization)?|cookie|session)"
 _REDACTIONS = (
-    (re.compile(r"(?i)\b([a-z][a-z0-9+.-]*://)[^/\s@]+@"), r"\1***@"),
+    (re.compile(r"(?i)\b([a-z][a-z0-9+.-]*://)[^/\s]+@"), r"\1***@"),   # up to the last @: a password may hold one
     (re.compile(r"(?i)([?&;]" + _SECRET_NAMES + r"=)[^&;\s#'\"]+"), r"\1***"),
     (re.compile(r"(?i)(['\"]" + _SECRET_NAMES + r"['\"]\s*:\s*)(['\"])(?:\\.|(?!\2).)*\2"), r"\1\2***\2"),
     (re.compile(r"(?i)(\bBearer\s+)[A-Za-z0-9._~+/=-]+"), r"\1***"),
@@ -403,7 +403,7 @@ def parse_drying(value: object) -> dict:
             continue
         try:
             number = int(min(max(float(days), 0), DRYING_MAX_DAYS))  # clamped first: int() of an infinity overflows
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):   # float() of a huge whole number overflows too
             number = 0
         table[name] = number
     return table
@@ -819,7 +819,7 @@ def lan_urlopen(req, timeout: float = TIMEOUT, redirects: int = 3) -> LanRespons
             new = urllib.parse.urljoin(url, location)
             resp.close()
             conn.close()
-            if urllib.parse.urlsplit(new).hostname != parts.hostname:
+            if not same_place(new, url):   # its user name, password or API key go nowhere else: no other port or scheme
                 raise urllib.error.HTTPError(url, resp.status, "redirected to another host", resp.headers, None)
             if resp.status == 303 or (resp.status in (301, 302) and method not in ("GET", "HEAD")):
                 method, data = "GET", None
@@ -890,6 +890,16 @@ def ask_origin(url: str) -> bool:
     except (PermissionError, ValueError, urllib.error.URLError) as exc:
         log.info("Network permission for %s not given yet: %s", permission_origin(url), exc)
         return False
+
+
+def same_place(a: str, b: str) -> bool:
+    """Same scheme, host and port (the scheme's default when none is given): where a redirect may take credentials."""
+    try:
+        pa, pb = urllib.parse.urlsplit(a), urllib.parse.urlsplit(b)
+        ports = (pa.port or {"http": 80, "https": 443}.get(pa.scheme.lower()), pb.port or {"http": 80, "https": 443}.get(pb.scheme.lower()))
+    except ValueError:
+        return False
+    return (pa.scheme.lower(), (pa.hostname or "").lower(), ports[0]) == (pb.scheme.lower(), (pb.hostname or "").lower(), ports[1])
 
 
 def split_auth(url: str) -> tuple[str, dict]:

@@ -457,13 +457,14 @@ def save_presets(value: object) -> None:
     """Save Settings > Presets on its own, like the display flags. The OFD consent ("ofd") is kept as stored: it is
     given in Add Spool and revoked in Settings by their own messages (set_ofd_consent), never by a form saved later."""
     if isinstance(value, dict):
-        _core.update_settings({"presets": {**parse_presets(value), "ofd": presets_settings()["ofd"]}})
+        # Read under the settings lock: a consent another window gave meanwhile is not written back out.
+        _core.update_settings(lambda now: {"presets": {**parse_presets(value), "ofd": parse_presets(now.get("presets"))["ofd"]}})
 
 
 def set_ofd_consent(on: bool) -> None:
     """The user's consent to contact the Open Filament Database (Add Spool > Look up, Settings > Presets > Revoke).
     Kept as presets["ofd"], the key of the 0.33 Settings toggle, so a toggle that was on counts as consent."""
-    _core.update_settings({"presets": {**presets_settings(), "ofd": bool(on)}})
+    _core.update_settings(lambda now: {"presets": {**parse_presets(now.get("presets")), "ofd": bool(on)}})
 
 
 def tuning_for(filament: dict, opts: dict) -> dict:
