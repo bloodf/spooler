@@ -62,7 +62,7 @@ TEXT = {
            "working": "Working…", "none": "Nothing found. Type it in instead.", "required": "Fill this in.",
            "running": "Running", "stale": "Not answering", "other_process": "In another window",
            "update": "Update needed", "newer": "Newer",
-           "absent": "Not running here", "on": "On"},
+           "absent": "Not running here", "on": "On", "incompatible": "Can't share data", "stopped": "Turned off", "retry": "Try again"},
     "pt-BR": {"close": "Fechar", "back": "Voltar", "next": "Avançar", "skip": "Pular configuração", "finish": "Concluir",
               "step": "Etapa {n} de {m}", "again": "Verificar de novo", "rescan": "Buscar de novo", "anyway": "Continuar sem verificar",
               "allow": "Permitir", "allowed": "Permitido", "open": "Abrir", "get": "Obter",
@@ -70,7 +70,7 @@ TEXT = {
               "none": "Nada encontrado. Digite em vez disso.", "required": "Preencha este campo.",
               "running": "Em execução", "stale": "Sem resposta", "other_process": "Em outra janela",
               "update": "Precisa atualizar", "newer": "Mais novo",
-              "absent": "Não está em execução aqui", "on": "Ligado"},
+              "absent": "Não está em execução aqui", "on": "Ligado", "incompatible": "Não compartilha dados", "stopped": "Desligado", "retry": "Tentar de novo"},
     "es": {"close": "Cerrar", "back": "Atrás", "next": "Siguiente", "skip": "Omitir configuración", "finish": "Terminar",
            "step": "Paso {n} de {m}", "again": "Comprobar de nuevo", "rescan": "Buscar de nuevo", "anyway": "Continuar sin comprobar",
            "allow": "Permitir", "allowed": "Permitido", "open": "Abrir", "get": "Obtener",
@@ -78,7 +78,7 @@ TEXT = {
            "none": "No se encontró nada. Escríbelo.", "required": "Rellena este campo.", "running": "En marcha",
            "stale": "No responde", "other_process": "En otra ventana", "update": "Hay que actualizar",
            "newer": "Más reciente", "absent": "No está en marcha aquí",
-           "on": "Activado"},
+           "on": "Activado", "incompatible": "No comparte datos", "stopped": "Desactivado", "retry": "Reintentar"},
     "de": {"close": "Schließen", "back": "Zurück", "next": "Weiter", "skip": "Einrichtung überspringen", "finish": "Fertig",
            "step": "Schritt {n} von {m}", "again": "Erneut prüfen", "rescan": "Erneut suchen", "anyway": "Ohne Prüfung fortfahren",
            "allow": "Erlauben", "allowed": "Erlaubt", "open": "Öffnen", "get": "Holen",
@@ -86,12 +86,12 @@ TEXT = {
            "none": "Nichts gefunden. Gib es stattdessen ein.", "required": "Bitte ausfüllen.", "running": "Läuft",
            "stale": "Antwortet nicht", "other_process": "In einem anderen Fenster", "update": "Update nötig",
            "newer": "Neuer", "absent": "Läuft hier nicht",
-           "on": "An"},
+           "on": "An", "incompatible": "Teilt keine Daten", "stopped": "Ausgeschaltet", "retry": "Erneut versuchen"},
     "zh-CN": {"close": "关闭", "back": "上一步", "next": "下一步", "skip": "跳过设置", "finish": "完成", "step": "第 {n} 步，共 {m} 步",
               "again": "重新检查", "rescan": "重新搜索", "anyway": "不检查直接继续", "allow": "允许", "allowed": "已允许", "open": "打开",
               "get": "获取", "sent": "已请求 {name} 打开。", "tab": "请打开 {name} 标签页。", "working": "处理中…",
               "none": "未找到。请直接输入。", "required": "请填写此项。", "running": "运行中", "stale": "无响应",
-              "other_process": "在另一个窗口中", "update": "需要更新", "newer": "版本较新", "absent": "未在此运行", "on": "开"},
+              "other_process": "在另一个窗口中", "update": "需要更新", "newer": "版本较新", "absent": "未在此运行", "on": "开", "incompatible": "无法共享数据", "stopped": "已关闭", "retry": "重试"},
     "pl": {"close": "Zamknij", "back": "Wstecz", "next": "Dalej", "skip": "Pomiń konfigurację", "finish": "Zakończ",
            "step": "Krok {n} z {m}", "again": "Sprawdź ponownie", "rescan": "Szukaj ponownie", "anyway": "Kontynuuj bez sprawdzania",
            "allow": "Zezwól", "allowed": "Dozwolone", "open": "Otwórz", "get": "Pobierz",
@@ -99,13 +99,13 @@ TEXT = {
            "none": "Nic nie znaleziono. Wpisz ręcznie.", "required": "Uzupełnij to pole.", "running": "Działa",
            "stale": "Nie odpowiada", "other_process": "W innym oknie", "update": "Wymaga aktualizacji",
            "newer": "Nowsza", "absent": "Nie działa tutaj",
-           "on": "Wł."},
+           "on": "Wł.", "incompatible": "Nie udostępnia danych", "stopped": "Wyłączona", "retry": "Spróbuj ponownie"},
     "cs": {"close": "Zavřít", "back": "Zpět", "next": "Další", "skip": "Přeskočit nastavení", "finish": "Dokončit",
            "step": "Krok {n} z {m}", "again": "Zkontrolovat znovu", "rescan": "Hledat znovu", "anyway": "Pokračovat bez kontroly",
            "allow": "Povolit", "allowed": "Povoleno", "open": "Otevřít", "get": "Získat",
            "sent": "{name} byl požádán o otevření.", "tab": "Otevřete kartu {name}.", "working": "Pracuji…",
            "none": "Nic nenalezeno. Zadejte to ručně.", "required": "Vyplňte toto pole.", "running": "Běží",
-           "stale": "Neodpovídá", "other_process": "V jiném okně", "update": "Nutná aktualizace", "newer": "Novější", "absent": "Zde neběží", "on": "Zap."},
+           "stale": "Neodpovídá", "other_process": "V jiném okně", "update": "Nutná aktualizace", "newer": "Novější", "absent": "Zde neběží", "on": "Zap.", "incompatible": "Nesdílí data", "stopped": "Vypnuto", "retry": "Zkusit znovu"},
 }
 
 
@@ -385,7 +385,11 @@ class Wizard:
 
     # The page's messages (on OrcaSlicer's UI thread: nothing slow here)
 
-    def _post(self, message):
+    def _post(self, message, window=None):
+        """To the open window; with `window`, only while it is still the open one: a worker's answer never reaches a
+        window opened after the one that asked (its request ids start again at 1)."""
+        if window is not None and window is not self.window:
+            return
         window = self.window
         if window is not None:
             try:
@@ -412,7 +416,7 @@ class Wizard:
                     self._post({"op": "result", "id": msg.get("id"), "ok": False,
                                 "text": str(e)[:TEXT_MAX] or e.__class__.__name__, "data": {}})
                     return
-            threading.Thread(target=self._run, args=(msg.get("name"), msg.get("args"), msg.get("id")),
+            threading.Thread(target=self._run, args=(msg.get("name"), msg.get("args"), msg.get("id"), self.window),
                              name="wizard-action", daemon=True).start()
         elif op == "close":   # the companions panel
             self.close()
@@ -421,7 +425,7 @@ class Wizard:
             self._record(**({"done": True} if op == "finish" else {"skipped": True}))
             self.close()
         elif op == "companions":
-            threading.Thread(target=self._companions, args=(msg.get("step"),), name="wizard-companions",
+            threading.Thread(target=self._companions, args=(msg.get("step"), self.window), name="wizard-companions",
                              daemon=True).start()
         elif op == "open_companion" and self.mesh is not None and isinstance(msg.get("id"), str):
             sent = False
@@ -431,7 +435,7 @@ class Wizard:
                 self.log("wizard: %s" % e)
             self._post({"op": "opened", "id": msg["id"], "ok": bool(sent)})
 
-    def _run(self, name, args, rid):
+    def _run(self, name, args, rid, window=None):
         try:
             result = self.actions[name](args if isinstance(args, dict) else {})
             result = result if isinstance(result, dict) else {"ok": bool(result)}
@@ -441,9 +445,9 @@ class Wizard:
         except Exception as e:   # the plugin's action failed, or answered with something the page can't read
             self.log("wizard: action %s failed (%r)" % (name, e))
             out = {"ok": False, "text": str(e)[:TEXT_MAX] or e.__class__.__name__, "data": {}}
-        self._post({"op": "result", "id": rid, **out})
+        self._post({"op": "result", "id": rid, **out}, window)
 
-    def _companions(self, step_id):
+    def _companions(self, step_id, window=None):
         step = next((s for s in self.spec["steps"] if s["id"] == step_id and s["kind"] == "companions"), None)
         rows = []
         if step is not None and self.mesh is not None:
@@ -453,7 +457,7 @@ class Wizard:
                 self.log("wizard: companions not read (%r)" % (e,))
         self._post({"op": "companions", "step": step_id,
                     "rows": [{k: r.get(k) for k in ("id", "name", "state", "version", "url", "open", "page_url")}
-                             for r in rows]})
+                             for r in rows]}, window)
 
 
 def _is_open(window):
@@ -499,7 +503,7 @@ a{color:var(--pr)}.dark a{color:#5eead4}
 <footer><button class="ln" id="skip"></button><span class="sp"></span><button id="back"></button>
 <button class="pr" id="next"></button></footer><script>
 (function(){
-var B=__BOOT__,S=B.spec.steps,T=B.text,i=0,busy=false,ok={},vals={},pick={},seq=0,wait={},cmp={};
+var B=__BOOT__,S=B.spec.steps,T=B.text,i=0,busy=false,ok={},vals={},pick={},seq=0,wait={},cmp={},sel={};
 var $=function(id){return document.getElementById(id)},m=$("m");
 function post(o){try{window.orca.postMessage({wizard:o})}catch(e){}}
 function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
@@ -514,16 +518,18 @@ function heads(list){var w=el("div","heads");list.forEach(function(h){var d=el("
  d.appendChild(el("small",null,h.label||""));w.appendChild(d)});m.appendChild(w)}
 function step(){return S[i]}
 function next(){var s=step();if(busy)return;
- if(s.kind==="form"){var miss=s.fields.filter(function(f){return f.required&&(vals[s.id][f.key]===""||vals[s.id][f.key]==null)});
+ if(s.kind==="form"){if("load" in (ok[s.id]||{}))return;var miss=s.fields.filter(function(f){return f.required&&(vals[s.id][f.key]===""||vals[s.id][f.key]==null)});
   if(miss.length){ok[s.id]={err:T.required};return show()}
   return run(s.save,{values:vals[s.id]},function(r){if(r.ok){go(1)}else{ok[s.id]={err:r.text};show()}})}
  if(s.kind==="scan"){var p=pick[s.id]||{};var a=p.item?{item:p.item}:{typed:p.typed||""};
-  return run(s.save,a,function(r){if(r.ok){go(1)}else{ok[s.id]={err:r.text,items:(ok[s.id]||{}).items};show()}})}
+  return run(s.save,a,function(r){if(r.ok){var k=JSON.stringify(a);if(k!==sel[s.id]){sel[s.id]=k;
+   for(var j=i+1;j<S.length;j++)if(S[j].kind==="check"||S[j].kind==="permission")delete ok[S[j].id]}go(1)}
+   else{ok[s.id]={err:r.text,items:(ok[s.id]||{}).items};show()}})}
  if(i===S.length-1){post({op:B.spec.panel?"close":"finish"});return}
  go(1)}
 function go(d){i=Math.max(0,Math.min(S.length-1,i+d));show()}
 function can(){var s=step(),o=ok[s.id]||{};if(busy)return false;
- if(s.kind==="check")return !!(o.pass||o.anyway);if(s.kind==="permission")return !!o.pass;
+ if(s.kind==="form")return !("load" in o);if(s.kind==="check")return !!(o.pass||o.anyway);if(s.kind==="permission")return !!o.pass;
  if(s.kind==="scan")return !!((pick[s.id]||{}).item||((pick[s.id]||{}).typed||"").trim());return true}
 function paint(){$("back").disabled=i===0||busy;$("next").disabled=!can();
  $("next").textContent=B.spec.panel?T.close:i===S.length-1?T.finish:T.next}
@@ -540,8 +546,11 @@ function rows(list,mk){var l=el("div","list");list.forEach(function(r){l.appendC
 function show(){var s=step(),o=ok[s.id]||{};m.textContent="";$("t").textContent=s.title||B.spec.title;
  $("n").textContent=B.spec.panel?"":fmt(T.step,{n:i+1,m:S.length});body(s);
  if(s.kind==="form"){if(!vals[s.id]){vals[s.id]={};s.fields.forEach(function(f){vals[s.id][f.key]=f.value==null?(f.kind==="switch"?false:""):f.value});
-   if(s.load){return run(s.load,{},function(r){var x=(r.data||{}).values||{};Object.keys(x).forEach(function(k){if(k in vals[s.id])vals[s.id][k]=x[k]});show()})}}
-  s.fields.forEach(function(f){m.appendChild(field(s,f))});msg("er",o.err)}
+   if(s.load){return run(s.load,{},function(r){if(!r.ok){ok[s.id]={load:r.text||""};return show()}
+    var x=(r.data||{}).values||{};Object.keys(x).forEach(function(k){if(k in vals[s.id])vals[s.id][k]=x[k]});show()})}}
+  if("load" in o){msg("er",o.load);var a=el("button","again",T.retry);a.onclick=function(){delete vals[s.id];ok[s.id]={};show()};
+   m.appendChild(a)}
+  else{s.fields.forEach(function(f){m.appendChild(field(s,f))});msg("er",o.err)}}
  if(s.kind==="scan"){if(!o.items&&!o.asked){o.asked=true;ok[s.id]=o;return run(s.action,{},function(r){o.items=(r.data||{}).items||[];o.heads=(r.data||{}).heads;o.err=r.ok?"":r.text;show()})}
   var p=pick[s.id]=pick[s.id]||{};if(o.items&&!o.items.length)m.appendChild(el("p","mu",T.none));
   if(o.heads)heads(o.heads);if(o.items&&o.items.length)rows(o.items,function(it){var r=el("label","row"),c=el("input"),g=el("span","g",it.label);
