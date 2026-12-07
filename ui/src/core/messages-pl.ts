@@ -91,7 +91,7 @@ export const pl: Record<MessageKey, string> = {
   'group.unknownVendor': 'Nieznany producent', 'stack.inUse_one': '1 w użyciu', 'stack.inUse_other': '{n} w użyciu',
   'weight.of': 'z {total}', 'weight.left': 'zostało {w}',
 
-  'spool.numbered': 'Szpula {id}', 'spool.lot': 'Partia {lot}', 'spool.rfid': 'RFID: {tags}', 'spool.together': '×{n} · łącznie {w}',
+  'spool.unnamed': 'Szpula bez nazwy', 'spool.noName': '(bez nazwy)', 'spool.lot': 'Partia {lot}', 'spool.rfid': 'RFID: {tags}', 'spool.together': '×{n} · łącznie {w}',
   'spool.low': 'Niski stan', 'spool.out': 'Prawie pusta', 'spool.reorder': 'Niski stan: szukaj w sieci {q}',
   'spool.empty': 'Pusta', 'stack.empty_one': '1 pusta', 'stack.empty_other': '{n} pustych', 'detail.backStack': 'Wróć do {n} szpul', 'detail.emptyHint': 'Ta szpula jest pusta.',
   'spool.unknownLeft': 'Pozostała ilość nieznana', 'spool.pctLeft': 'Zostało {pct}%', 'spool.onPlate': 'Na tej płycie · {slots}',
@@ -360,7 +360,7 @@ export const pl: Record<MessageKey, string> = {
   'src.question': 'Skąd Spooler ma odczytywać twoje szpule?', 'src.url': 'URL twojego własnego serwera Spoolman', 'src.test': 'Testuj',
   'src.fields': 'Przy odczycie Spoolmana Spooler dodaje używane przez siebie pola dodatkowe: Flow ratio, Pressure advance i Max volumetric speed przy filamentach oraz Dried przy szpulach. Nigdy nie usuwa pola.',
   'bambu.account': 'Konto Bambu Cloud', 'bambu.test': 'Testuj połączenie', 'bambu.signOut': 'Wyloguj',
-  'bambu.signInTitle': 'Zaloguj się kontem Bambu Cloud', 'bambu.email': 'E-mail', 'bambu.password': 'Hasło', 'bambu.region': 'Region',
+  'bambu.signInTitle': 'Zaloguj się kontem Bambu Cloud', 'bambu.email': 'E-mail', 'bambu.password': 'Hasło', 'bambu.region': 'Region', 'bambu.global': 'Globalny', 'bambu.china': 'Chiny',
   'bambu.signIn': 'Zaloguj', 'bambu.enterCode': 'Wpisz kod weryfikacyjny Bambu Lab', 'bambu.verify': 'Zweryfikuj', 'bambu.resend': 'Wyślij nowy kod',
   'bambu.connecting': 'Łączenie z Bambu Cloud…', 'bambu.signingIn': 'Logowanie…', 'bambu.signingOut': 'Wylogowywanie…',
   'bambu.resending': 'Wysyłanie nowego kodu…', 'bambu.verifying': 'Weryfikowanie kodu…', 'bambu.signInFailed': 'Logowanie nieudane',

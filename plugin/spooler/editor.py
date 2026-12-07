@@ -709,8 +709,10 @@ def start_spool_action(data: object, post) -> None:
     if action == "ofd_suggest" and data.get("consent") is True and not _filament_profiles.presets_settings()["ofd"]:
         # The user's click on Find a community preset is the consent: kept, and OFD's address asked for, here on the UI
         # thread. Not orca.request_permissions: outside register_capabilities it raises (GitHub #168).
-        _filament_profiles.set_ofd_consent(True)
-        _core.ask_origin(_filament_profiles.OFD_ORIGIN)
+        # Kept only when OrcaSlicer granted the address: kept without it, the next load would declare OFD, and
+        # declining that aborts the whole plugin load.
+        if _core.ask_origin(_filament_profiles.OFD_ORIGIN):
+            _filament_profiles.set_ofd_consent(True)
 
     def work():
         result = spool_action(data)
@@ -776,7 +778,7 @@ def usage_book(entry_id: str, chosen: list | None) -> str:
             entry = next((e for e in data["prints"] if e.get("id") == entry_id), None)
             if entry is None or entry.get("state") == "unknown":
                 return ""
-            if not url or entry.get("origin") != url:
+            if not url or _spoolman_sync.origin_tag(entry.get("origin")) != _spoolman_sync.origin_tag(url):
                 return _i18n.tr(ORIGIN_TEXT)
             for row in entry["rows"]:
                 if row["state"] in ("booked", "unknown", "sending"):
@@ -800,7 +802,7 @@ def usage_book(entry_id: str, chosen: list | None) -> str:
                 row.update(spool=spool, grams=round(grams, 1))
                 if not _send_row(data, row, "book", lambda: _rfid.spoolman_use(spool, grams)):
                     continue
-                label = _rfid._spool_label(by_id[spool]) if spool in by_id else row.get("label") or _i18n.tr("spool {id}", id=spool)
+                label = _rfid._spool_label(by_id[spool]) if spool in by_id else row.get("label") or _rfid.spool_word(spool)
                 row.update(state="booked", error="", label=label)
                 _core.log.info("Booked %.1f g to Spoolman spool %s", grams, spool)
                 _netprinters.usage_save(data)
@@ -816,7 +818,7 @@ def _note_use(sid: int, grams: float) -> str:
     url = origin[0] if origin else _sources.clean_url(_core.get_settings().get("spoolman_url"))
     spool = _moonraker._spool_by_id(sid, _core._spool_cache["spools"] or [])
     entry = {"id": "use-" + uuid.uuid4().hex, "time": time.time(), "name": "", "printer": "", "result": "",
-             "rows": [{"spool": sid, "grams": round(grams, 1), "state": "booked"}], **({"origin": url} if url else {})}
+             "rows": [{"spool": sid, "grams": round(grams, 1), "state": "booked"}], **({"origin": _spoolman_sync.origin_tag(url)} if url else {})}
     try:
         with _netprinters._usage_lock:
             return _hist_after(entry, {sid: spool} if spool else {})
@@ -839,9 +841,9 @@ def usage_undo(entry_id: str, spool: int | None = None) -> str:
     with _spoolman_sync.pinned_origin() as origin:
         with _netprinters._usage_lock.thread:   # a first look; the undo itself re-reads under the full lock
             entry = next((e for e in _netprinters.usage_load()["prints"] if e.get("id") == entry_id), None)
-        if entry is None or entry.get("state") != "booked":
+        if not _undoable(entry):
             return ""
-        if entry.get("origin") != origin[0]:
+        if _spoolman_sync.origin_tag(entry.get("origin")) != _spoolman_sync.origin_tag(origin[0]):
             return _i18n.tr(ORIGIN_TEXT)
         if not _spoolman_sync.spoolman_at_least(_spoolman_sync.SPOOLMAN_ATOMIC_USE):
             return _i18n.tr("Undo needs Spoolman 0.18 or newer, which adds grams back in one step without losing use "
@@ -850,7 +852,7 @@ def usage_undo(entry_id: str, spool: int | None = None) -> str:
         with _netprinters._usage_lock:
             data = _netprinters.usage_load()
             entry = next((e for e in data["prints"] if e.get("id") == entry_id), None)
-            if entry is None or entry.get("state") != "booked":
+            if not _undoable(entry):
                 return ""
             for row in entry["rows"]:
                 if row["state"] != "booked" or (spool is not None and row.get("spool") != spool):
@@ -863,9 +865,17 @@ def usage_undo(entry_id: str, spool: int | None = None) -> str:
                 row.update(state="undone", error="")
                 _core.log.info("Added %.1f g back to Spoolman spool %s", row["grams"], row["spool"])
                 _netprinters.usage_save(data)
-            entry["state"] = _book_state(entry, "undone", "booked")
+            state = _book_state(entry, "undone", "booked")
+            # A row still to book keeps the print in Recent bookings to book: pending, not booked or undone.
+            entry["state"] = "pending" if state != "unknown" and any(r["state"] == "open" for r in entry["rows"]) else state
             _netprinters.usage_save(data)
             return _hist_after(entry, {})
+
+
+def _undoable(entry: dict | None) -> bool:
+    """A print with something booked: all of it, or part (a partial booking stays "pending")."""
+    return entry is not None and entry.get("state") in ("booked", "pending") and \
+        any(r.get("state") == "booked" for r in entry.get("rows") or [])
 
 
 # Modules used only when a function runs, imported last: they may import this one in turn.

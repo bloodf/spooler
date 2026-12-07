@@ -1683,19 +1683,19 @@ _TEXT_ROWS: dict[str, tuple[str, str, str, str, str]] = {
         "{text}（{detail}）",
         "{text} ({detail})",
     ),
-    "Spool {id}": (
-        "Bobina {id}",
-        "Carrete {id}",
-        "Spule {id}",
-        "料盘 {id}",
-        "Szpula {id}",
+    "Spool without a name": (
+        "Bobina sem nome",
+        "Carrete sin nombre",
+        "Spule ohne Namen",
+        "无名称的料盘",
+        "Szpula bez nazwy",
     ),
-    "spool {id}": (
-        "bobina {id}",
-        "carrete {id}",
-        "Spule {id}",
-        "料盘 {id}",
-        "szpula {id}",
+    "(no name)": (
+        "(sem nome)",
+        "(sin nombre)",
+        "(ohne Namen)",
+        "（无名称）",
+        "(bez nazwy)",
     ),
     "Spoolman didn't answer as expected.": (
         "O Spoolman não respondeu como esperado.",

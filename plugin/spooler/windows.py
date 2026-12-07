@@ -104,6 +104,10 @@ class SpoolerWindow(orca.script.ScriptPluginCapabilityBase):
                 return
             self._testing = True
         src = _sources.parse_source(src or _sources.source())
+        if src != "bambu":
+            # Here, on the thread the press came on: OrcaSlicer asks about a new address only on the UI thread, and
+            # refuses it on the worker, so the first Test of a new Spoolman failed with no prompt.
+            _core.ask_origin(url)
 
         def worker():
             try:
@@ -255,6 +259,8 @@ class SpoolerWindow(orca.script.ScriptPluginCapabilityBase):
         elif msg_type in ("ready", "refresh"):
             if msg_type == "refresh":
                 _live_updates.recheck_links()   # printers waiting for a login or not recognised: asked again now
+            else:   # once a session, after the grants: booking files without the Spoolman password (Neon #9)
+                _filament_profiles.spawn(_stats.scrub_origins)
             _core.sync_config(self)
             self._push_data(fast=msg_type == "ready" or data.get("cached") is True)
         elif msg_type == "settings":
@@ -481,6 +487,8 @@ if _core._PAGES:
                 elif msg_type in ("ready", "refresh"):
                     if msg_type == "refresh":
                         _live_updates.recheck_links()   # printers waiting for a login or not recognised: asked again now
+                    else:   # once a session, after the grants: booking files without the Spoolman password (Neon #9)
+                        _filament_profiles.spawn(_stats.scrub_origins)
                     _core.sync_config(self)
                     self._push_data(fast=msg_type == "ready" or data.get("cached") is True)
                     if msg_type == "ready" and _plate_check._plate["payload"]:
@@ -637,6 +645,8 @@ if _core._PAGES:
                     return
                 self._testing = True
             src = _sources.parse_source(src or _sources.source())
+            if src != "bambu":
+                _core.ask_origin(url)   # on the UI thread, as in the Settings window: the worker can't be asked
 
             def worker():
                 try:

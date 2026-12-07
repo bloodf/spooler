@@ -152,7 +152,7 @@ def profile_name(filament: dict) -> str:
         name = f"{material} {name}".strip()
     if vendor and _plate_check._norm(vendor) not in _plate_check._norm(name):
         name = f"{vendor} {name}"
-    return _safe_name(name) or f"Spoolman filament {filament.get('id')}"
+    return _safe_name(name) or _safe_name(f"Spoolman filament {filament.get('id')}")
 
 
 def _num(value: object) -> float | None:
@@ -590,7 +590,7 @@ def profile_names(spools: list[dict], printers: list[dict]) -> dict:
         for filament in stocked_filaments(spools):
             name = f"{profile_name(filament)} @{label}"
             if name.casefold() in taken:
-                name = f"{profile_name(filament)} #{filament['id']} @{label}"
+                name = f"{profile_name(filament)} #{_safe_name(str(filament['id']))} @{label}"
             taken.add(name.casefold())
             by_key[(filament["id"], printer["target"])] = name
     return by_key
@@ -606,7 +606,7 @@ def spool_profile_names(spools: list[dict], printers: list[dict], loaded: dict) 
         if not isinstance(filament, dict) or filament.get("id") is None or spool.get("id") is None:
             continue
         for target in spool_targets(spool, printers, loaded):
-            by_key[(filament["id"], target, spool["id"])] = f"{profile_name(filament)} #{spool['id']} @{labels[target]}"
+            by_key[(filament["id"], target, spool["id"])] = f"{profile_name(filament)} #{_safe_name(str(spool['id']))} @{labels[target]}"
     return by_key
 
 
@@ -900,6 +900,7 @@ def build_preset(filament: dict, name: str, key: tuple, snapshot: dict, opts: di
     parent's settings were read, else one that inherits it; None when the printer has no usable parent.
     store: the remembered matches (a parent picked by hand wins)."""
     target, parents = key[1], snapshot.get("parents") or []
+    store = load_matches(matches_path()) if store is None else store   # a parent picked by hand wins everywhere
     tune = tuning_for(filament, opts)
     parent, _why, ofd = choose_parent(filament, target, parents, opts, store)
     if not parent:
@@ -1235,6 +1236,9 @@ def write_profiles(target: Path, files: dict) -> None:
     for preset in files.values():
         json.dumps(preset)  # every one must be writable before any file is replaced
     folder = target / "filament"
+    for name in files:   # every name a file in that folder, never a path out of it
+        if Path(name).name != name or (folder / name).resolve().parent != folder.resolve():
+            raise ValueError(f"Not a preset file name: {name!r}")
     for name, preset in files.items():
         _write_json(folder / name, preset)
     for old in folder.glob("*.json"):

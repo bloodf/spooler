@@ -36,7 +36,7 @@ def usage_action(data: dict) -> dict:
     if kind == "usage_mode":
         _core.update_settings({"book_usage": data.get("mode") if data.get("mode") in _netprinters.USAGE_MODES else "ask"})
         _live_updates._local_sync()
-    notice = ""
+    notice, tone = "", "warn"   # "error" only when Spooler had to stop; the rest asks the user to check or retry
     try:
         if kind == "usage_book" and _editor.stale_list(data):
             notice = _i18n.tr(_editor.STALE_LIST)
@@ -52,11 +52,12 @@ def usage_action(data: dict) -> dict:
         notice = _i18n.tr("Another OrcaSlicer window is booking right now. Try again in a moment.")
     except OSError:
         _core.log.exception("Could not write %s", _netprinters.USAGE_FILE)
+        tone = "error"
         notice = _i18n.tr("Spooler could not save its booking state ({file}), so it stopped. Rows it "
                     "was sending are marked for you to check in Spoolman.", file=_netprinters.USAGE_FILE.name)
     except _spoolman_sync.NotSent as exc:
-        notice = str(exc)
-    return {**_netprinters.usage_state(), "notice": notice}
+        notice, tone = str(exc), "error"
+    return {**_netprinters.usage_state(), "notice": notice, "tone": tone}
 
 
 HISTORY_FILE = _core.DATA_DIR / "history.json"
@@ -91,14 +92,39 @@ def _hist_entry(e: object) -> dict | None:
     # A time that isn't a plausible unix time (text, a bool, past what Windows' localtime takes) counts as unknown, 0.
     t = e.get("time", 0)
     ok = isinstance(t, (int, float)) and not isinstance(t, bool) and 0 <= t < 32e9
-    return {**e, "rows": rows, **({} if ok else {"time": 0})}
+    origin = {"origin": _spoolman_sync.origin_tag(e["origin"])} if isinstance(e.get("origin"), str) and e["origin"] else {}
+    return {**e, "rows": rows, **({} if ok else {"time": 0}), **origin}
+
+
+_scrubbed = {"done": False}
+
+
+def scrub_origins() -> None:
+    """Once a session, after OrcaSlicer's grants: usage.json and history.json written before 0.39.27 kept the
+    Spoolman address with its user name and password; rewrite them without."""
+    if _scrubbed["done"]:
+        return
+    _scrubbed["done"] = True
+    try:
+        with _netprinters._usage_lock:
+            data = _netprinters.usage_load()   # its origins come back without credentials
+            raw = _filament_profiles.read_json_kept(_netprinters.USAGE_FILE) if _netprinters.USAGE_FILE.exists() else {}
+            if json.dumps(raw.get("prints") if isinstance(raw, dict) else None) != json.dumps(data["prints"]):
+                _netprinters.usage_save(data)
+            raw = _filament_profiles.read_json_kept(HISTORY_FILE) if HISTORY_FILE.exists() else []
+            if isinstance(raw, list) and any(isinstance(e, dict) and isinstance(e.get("origin"), str)
+                                             and e["origin"] != _spoolman_sync.origin_tag(e["origin"]) for e in raw):
+                _filament_profiles._write_json(HISTORY_FILE, hist_load(), keep=True)
+    except (_core.LockBusy, OSError, ValueError) as exc:
+        _scrubbed["done"] = False   # tried again next session start
+        _core.log.warning("Could not clean the Spoolman address out of the booking files: %s", exc)
 
 
 def hist_here(hist: list[dict]) -> list[dict]:
     """The history of the Spoolman in Settings: spool ids are only unique inside one server. Entries
     booked before Spooler noted the Spoolman (no "origin") can't be told apart and stay in."""
-    here = _sources.clean_url(_core.get_settings().get("spoolman_url"))
-    return [e for e in hist if not e.get("origin") or _sources.clean_url(e["origin"]) == here]
+    here = _spoolman_sync.origin_tag(_sources.clean_url(_core.get_settings().get("spoolman_url")))
+    return [e for e in hist if not e.get("origin") or _spoolman_sync.origin_tag(e["origin"]) == here]
 
 
 def _hex(sp: dict) -> str:
@@ -139,8 +165,11 @@ def hist_note(entry: dict, by_id: dict) -> None:
         hist.append({"id": entry["id"], "time": entry.get("time") or time.time(), "name": entry.get("name") or "",
                      "printer": entry.get("printer") or "", "result": entry.get("result") or "",
                      "pct": entry.get("pct"), "rows": rows,
-                     **({"origin": entry["origin"]} if entry.get("origin") else {}),
-                     **({"printer_id": entry["printer_id"]} if entry.get("printer_id") else {})})
+                     **({"origin": _spoolman_sync.origin_tag(entry["origin"])} if entry.get("origin") else {}),
+                     **({"printer_id": entry["printer_id"]} if entry.get("printer_id") else {}),
+                     # When and which print it was: a second window's run of the same print is found as its twin.
+                     **({"start": entry["start"]} if isinstance(entry.get("start"), (int, float)) else {}),
+                     **({"job": entry["job"]} if isinstance(entry.get("job"), dict) and entry["job"] else {})})
         hist.sort(key=lambda e: e.get("time") or 0)
     elif old is None:
         return
@@ -207,7 +236,8 @@ def spool_detail(spool_id: object, send: set | None = None) -> dict:
         hist = hist_here(hist_load())
         kept = _netprinters.usage_load()["prints"]
     # A print still in Recent bookings, booked here and to this spool, can be undone from the spool's details.
-    undoable = {e.get("id") for e in kept if e.get("state") == "booked" and e.get("origin") == url
+    here = _spoolman_sync.origin_tag(url)
+    undoable = {e.get("id") for e in kept if e.get("state") in ("booked", "pending") and e.get("origin") == here
                 and any(r.get("spool") == sid and r.get("state") == "booked" and r.get("grams") for r in e.get("rows") or [])}
     prints = []
     for e in reversed(hist):

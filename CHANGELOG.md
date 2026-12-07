@@ -5,6 +5,22 @@ Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); 
 
 ## [Unreleased]
 
+## [0.39.27] - 2026-12-07
+
+### Fixed
+- **Open Filament Database turned on only when OrcaSlicer allows it.** Pressing Find a community preset and then declining OrcaSlicer's question left the database switched on, so the next start asked again, and declining that stopped Spooler from loading. It now stays off when you decline.
+- **Preset names are always valid file names.** A filament or spool id with characters like `|` or `/` (Bambu Cloud ids, for one) could end up in a preset's file name. Spooler now cleans them out, and refuses any preset file that would land outside its own folder.
+- **A print noted twice from two OrcaSlicer windows.** For printers whose prints another plugin books (U1 Control, Kobra Control, Moonraker), two windows could each add the same print to Spooler's history. It is now noted once.
+- **Undo after a part-booked print.** When only some slots of a print were booked, Undo did nothing. It now adds back what was booked, and the rest stays ready to book.
+- **Your Spoolman password stays in Settings.** When the Spoolman address includes a user name and password, Spooler copied them into its booking and history files. It no longer does, and it cleans files written by earlier versions. The settings file is now readable by your user only.
+- **Time left after a failed read or a re-upload.** If reading the printer's estimate failed once, Spooler stopped trying for that print; it now tries again a minute later. A file uploaded again under the same name gets its new estimate.
+- **Comparing a linked preset with Spooler's own** now uses the parent you picked by hand, as preset sync does.
+- **Bambu Cloud's filament list** is allowed for the whole Bambu Cloud address, so the paged list isn't refused.
+- **A new Spoolman address** is asked about when you press Test (or save it in the setup guide), so the first test no longer fails without a prompt.
+- **No Spoolman ids in messages.** A spool Spooler can't name is called "(no name)" or "Spool without a name", never by its number.
+- **Booking notices** show as warnings unless Spooler had to stop; only a stop shows as an error.
+- **Bambu Cloud regions** (Global, China) are translated.
+
 ## [0.39.26] - 2026-12-07
 
 ### Fixed

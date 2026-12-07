@@ -103,7 +103,7 @@ export const zhCN: Record<MessageKey, string> = {
   'group.unknownVendor': '未知供应商', 'stack.inUse_one': '1 卷使用中', 'stack.inUse_other': '{n} 卷使用中',
 
   'weight.of': '/ {total}', 'weight.left': '剩余 {w}',
-  'spool.numbered': '料盘 {id}', 'spool.lot': '批号 {lot}', 'spool.rfid': 'RFID：{tags}', 'spool.together': '×{n} · 共 {w}',
+  'spool.unnamed': '无名称的料盘', 'spool.noName': '（无名称）', 'spool.lot': '批号 {lot}', 'spool.rfid': 'RFID：{tags}', 'spool.together': '×{n} · 共 {w}',
   'spool.low': '余量不足', 'spool.out': '即将用完', 'spool.reorder': '余量不足：在线搜索 {q}',
   'spool.empty': '已用完', 'stack.empty_one': '1 卷已用完', 'stack.empty_other': '{n} 卷已用完', 'detail.backStack': '返回 {n} 卷料盘', 'detail.emptyHint': '此料盘已用完。',
   'spool.unknownLeft': '剩余量未知', 'spool.pctLeft': '剩余 {pct}%', 'spool.onPlate': '当前盘使用 · {slots}',
@@ -321,7 +321,7 @@ export const zhCN: Record<MessageKey, string> = {
   'src.question': 'Spooler 应从哪里读取您的料盘？', 'src.url': '您自托管的 Spoolman 服务器的 URL', 'src.test': '测试',
   'src.fields': '读取 Spoolman 时，Spooler 会添加它使用的额外字段：耗材上的 Flow ratio、Pressure advance 和 Max volumetric speed，以及料盘上的 Dried。它从不删除字段。',
   'bambu.account': 'Bambu Cloud 账号', 'bambu.test': '测试连接', 'bambu.signOut': '退出登录', 'bambu.signInTitle': '使用您的 Bambu Cloud 账号登录',
-  'bambu.email': '邮箱', 'bambu.password': '密码', 'bambu.region': '地区', 'bambu.signIn': '登录', 'bambu.enterCode': '请输入 Bambu Lab 验证码',
+  'bambu.email': '邮箱', 'bambu.password': '密码', 'bambu.region': '地区', 'bambu.global': '全球', 'bambu.china': '中国', 'bambu.signIn': '登录', 'bambu.enterCode': '请输入 Bambu Lab 验证码',
   'bambu.verify': '验证', 'bambu.resend': '发送新的验证码', 'bambu.connecting': '正在连接 Bambu Cloud…', 'bambu.signingIn': '正在登录…',
   'bambu.signingOut': '正在退出登录…', 'bambu.resending': '正在发送新的验证码…', 'bambu.verifying': '正在验证您的验证码…', 'bambu.signInFailed': '登录失败',
   'bambu.signedOut': '已退出登录', 'bambu.connected': '已连接到 Bambu Cloud', 'bambu.notConnected': '未连接：{why}', 'bambu.failed': '连接失败',

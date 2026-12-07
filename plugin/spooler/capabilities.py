@@ -351,9 +351,9 @@ def permission_targets() -> dict:
     OrcaSlicer grants for every path and port on that host (GitHub #168). The settings are read by
     path: plugin.storage() raises here in OrcaSlicer 2.5.3. A new address is asked about on first use."""
     urls = [_core.RELEASE_API]
+    # Bambu Cloud host-wide: the filament list is paged with ?offset=&limit=, which a grant for its path alone missed.
     for region in _sources.BAMBU_HOSTS:
-        urls += [_sources.BAMBU_HOSTS[region] + _sources.LOGIN_PATH, _sources.BAMBU_HOSTS[region] + _sources.CODE_PATH,
-                 _sources.BAMBU_HOSTS[region] + _sources.BAMBU_PATH, _sources.TFA_HOSTS[region] + _sources.TFA_PATH]
+        urls += [_core.permission_origin(_sources.BAMBU_HOSTS[region]), _core.permission_origin(_sources.TFA_HOSTS[region])]
     if _filament_profiles.presets_settings()["ofd"]:   # the Open Filament Database, only while it is turned on
         urls.append(_filament_profiles.OFD_ORIGIN)
     urls += _core.saved_origins(_core.get_settings())

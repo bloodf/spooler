@@ -535,6 +535,8 @@ def usage_load() -> dict:
     # the answer): whether Spoolman applied it is unknown, so it is never sent again by itself.
     # Every reader holds _usage_lock, and booking holds it throughout, so none is mid-send here.
     for entry in out["prints"]:
+        if isinstance(entry, dict) and isinstance(entry.get("origin"), str) and entry["origin"]:
+            entry["origin"] = _spoolman_sync.origin_tag(entry["origin"])   # never a Spoolman password (before 0.39.27)
         if not isinstance(entry, dict) or not isinstance(entry.get("rows"), list):
             continue
         for row in entry["rows"]:

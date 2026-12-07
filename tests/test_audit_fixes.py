@@ -251,10 +251,9 @@ class KobraKeyFileTest(unittest.TestCase):
 class PermissionUrlsTest(unittest.TestCase):
     def test_declares_every_fixed_bambu_url_spooler_calls(self):
         urls = sp.permission_targets()["network_http"]
-        for region in sp.BAMBU_HOSTS:
-            self.assertIn(sp.TFA_HOSTS[region] + sp.TFA_PATH, urls)
-            self.assertIn(sp.BAMBU_HOSTS[region] + sp.BAMBU_PATH, urls)
-            self.assertIn(sp.BAMBU_HOSTS[region] + sp.LOGIN_PATH, urls)
+        for region in sp.BAMBU_HOSTS:   # host-wide (Neon #3): every path and query on them is covered
+            self.assertIn(sp.permission_origin(sp.TFA_HOSTS[region] + sp.TFA_PATH), urls)
+            self.assertIn(sp.permission_origin(sp.BAMBU_HOSTS[region] + sp.BAMBU_PATH), urls)
 
 
 if __name__ == "__main__":

@@ -12,12 +12,12 @@ export interface UsageRow { slot: number; grams: number; colour?: string; materi
   how?: string; state?: string; error?: string; op?: string }
 export interface UsagePrint { id: string; name: string; printer: string; result: string; pct?: number; time: number; state: string;
   late?: boolean; rows: UsageRow[] }
-export interface Usage { enabled: boolean; mode: 'ask' | 'auto' | 'off'; prints: UsagePrint[]; notice?: string }
+export interface Usage { enabled: boolean; mode: 'ask' | 'auto' | 'off'; prints: UsagePrint[]; notice?: string; tone?: 'warn' | 'error' }
 export interface PlateRow { status: string; colour: string; slots: string; name: string; meta: string; fill: number; spool_colour: string;
   need_pct: number; headline: string; detail: string; ids: number[]; first: number }
 export interface CalibChange { key: string; old: string; new: string; unit?: string }
 export interface CalibAsk { name: string; changes: CalibChange[] }
-export type NoteKind = 'error' | 'unknown' | 'success' | 'info' | 'pending';
+export type NoteKind = 'error' | 'unknown' | 'warn' | 'success' | 'info' | 'pending';
 
 export const PENDING_TIMEOUT_MS = 30_000;
 
@@ -87,17 +87,17 @@ export function setTab(v: 'spools' | 'printer' | 'stats'): void {
 // `waits` (its buttons show busy); the answer replaces the waiting toast, or after 30 s a "result unknown" one does.
 const toast = useToast();
 const waits = reactive(new Map<string, number>());
-const TONE = { error: 'error', unknown: 'warn', success: 'success', info: 'info', pending: 'info' } as const;
+const TONE = { error: 'error', unknown: 'warn', warn: 'warn', success: 'success', info: 'info', pending: 'info' } as const;
 function stopWait(key: string): void { clearTimeout(waits.get(key)); waits.delete(key); }
-/** A spool named in a sentence ("Spool {name} …"): spoolWord, else its bare number. Looked up in the list by id when only
- *  the id is known. */
+/** A spool named in a sentence ("Spool {name} …"): spoolWord, else "(no name)", never its Spoolman id. Looked up in the
+ *  list by id when only the id is known. */
 export function spoolIn(s: Spool | number | string | null | undefined): string {
   const spool = typeof s === 'object' ? s : m.spools.find(x => String(x.id) === String(s));
-  return spoolWord(spool, fam => t(`colour.${fam}` as any)) || String(spool?.id ?? s ?? '');
+  return spoolWord(spool, fam => t(`colour.${fam}` as any)) || t('spool.noName');
 }
-/** A spool named on its own (a title, a slot): spoolWord, else "Spool 12". */
-export function spoolName(s: Spool | null | undefined, id?: number | string): string {
-  return spoolWord(s, fam => t(`colour.${fam}` as any)) || t('spool.numbered', { id: s?.id ?? id ?? '' });
+/** A spool named on its own (a title, a slot): spoolWord, else "Spool without a name", never its Spoolman id. */
+export function spoolName(s: Spool | null | undefined, _id?: number | string): string {
+  return spoolWord(s, fam => t(`colour.${fam}` as any)) || t('spool.unnamed');
 }
 export function note(kind: NoteKind, text: string, key?: string): void {
   if (key) stopWait(key);
@@ -236,7 +236,8 @@ function onMessage(d: any): void {
     case 'plate': m.plate = Array.isArray(d.rows) && d.rows.length ? { rows: d.rows, time: d.time } : null; listeners.plate.forEach(h => h()); break;
     case 'calibration': setCalibration(Array.isArray(d.asks) ? d.asks : []); break;
     case 'plate_clear': m.plate = null; listeners.plate.forEach(h => h()); break;
-    case 'usage': if (d.usage?.notice) note('error', d.usage.notice, 'usage'); setUsage(d.usage, true); if (m.tab === 'stats') askStats(); break;
+    // Only a stop is an error; the rest (try again, check Spoolman, history not updated) is a warning.
+    case 'usage': if (d.usage?.notice) note(d.usage.tone === 'error' ? 'error' : 'warn', d.usage.notice, 'usage'); setUsage(d.usage, true); if (m.tab === 'stats') askStats(); break;
     case 'spool_detail': listeners.detail.forEach(h => h(d.detail)); break;
     case 'stats_export': listeners.statsExport.forEach(h => h(d)); break;
     case 'stats': listeners.stats.forEach(h => h(d.stats)); break;

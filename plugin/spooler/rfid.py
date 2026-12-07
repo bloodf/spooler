@@ -241,7 +241,7 @@ def same_job(a: dict | None, b: dict | None) -> bool:
     """Same print, judged by name and file plus whichever ids both sides know."""
     if not a or not b or (a.get("name"), a.get("file")) != (b.get("name"), b.get("file")):
         return False
-    known = [k for k in JOB_KEYS if a.get(k) not in ("", "0") and b.get(k) not in ("", "0")]
+    known = [k for k in JOB_KEYS if a.get(k) not in ("", "0", None) and b.get(k) not in ("", "0", None)]
     return all(a[k] == b[k] for k in known)
 
 
@@ -258,12 +258,17 @@ def _twin_run(dev_id: str, ident: dict) -> dict | None:
 def _twin_entry(data: dict, run: dict, dev_id: str) -> bool:
     """Whether a print already kept in usage.json is this run's twin: the same print on the same printer, its run made
     by another window within TWIN_SECS of this one."""
+    return _twin_in(data["prints"], run, dev_id)
+
+
+def _twin_in(entries: list, run: dict, dev_id: str) -> bool:
+    """Whether entries (usage.json's prints, or history.json for a print only noted there) hold this run's twin."""
     start = run.get("start")
     if not isinstance(start, (int, float)) or not dev_id:
         return False
     return any(e.get("printer_id") == dev_id and isinstance(e.get("start"), (int, float))
                and abs(e["start"] - start) < TWIN_SECS and same_job(e.get("job"), run.get("job"))
-               for e in data["prints"] if isinstance(e, dict) and e.get("id") != run["id"])
+               for e in entries if isinstance(e, dict) and e.get("id") != run["id"])
 
 
 def _ended(run: dict, printer: str, result: str, pct: int, pid: str = "") -> dict:
@@ -711,19 +716,20 @@ def usage_event(kind: str, dev_id: str, data: dict) -> None:
 
 def spool_word(sid: object, spool: dict | None = None) -> str:
     """A spool as the user knows it, for "Spool {spool} ...": its maker and filament name, else maker and material,
-    looked up in the cached list when not given; its bare number only when it has none of them."""
+    looked up in the cached list when not given; "(no name)" when it has none of them."""
     if spool is None and sid is not None:
         spool = _moonraker._spool_by_id(sid, _core._spool_cache["spools"] or [])
     filament = (spool or {}).get("filament") or {}
     vendor = (filament.get("vendor") or {}).get("name") or "" if isinstance(filament.get("vendor"), dict) else ""
     what = filament.get("name") or filament.get("material") or ""
-    return " ".join(part for part in (vendor, what) if part) or str(sid if sid is not None else (spool or {}).get("id", "?"))
+    # Never its Spoolman id (the owner's rule for every page and message): a spool with no name is said to have none.
+    return " ".join(part for part in (vendor, what) if part) or _i18n.tr("(no name)")
 
 
 def _spool_label(spool: dict) -> str:
-    """A spool named on its own (a notice, a booking row): spool_word, or "Spool 12" when it has no name."""
+    """A spool named on its own (a notice, a booking row): spool_word, or "Spool without a name"."""
     word = spool_word(spool.get("id"), spool)
-    return word if word != str(spool.get("id")) else _i18n.tr("Spool {id}", id=spool.get("id"))
+    return word if word != _i18n.tr("(no name)") else _i18n.tr("Spool without a name")
 
 
 def usage_finish(run: dict, dev_id: str = "") -> bool | None:
@@ -757,7 +763,7 @@ def usage_finish(run: dict, dev_id: str = "") -> bool | None:
     late = bool(run.get("late")) or run["result"] == "unknown"
     entry = {"id": run["id"], "printer": run["printer"], "printer_id": run.get("printer_id") or "", "name": run["name"], "result": run["result"],
              "pct": run["pct"], "time": time.time(), "rows": rows, "late": late, "src": src, "state": "pending",
-             "origin": url,  # the Spoolman these spool ids belong to; it is only booked there
+             "origin": _spoolman_sync.origin_tag(url),  # the Spoolman these spool ids belong to; only booked there
              "job": run.get("job") or {}, **({"start": run["start"]} if isinstance(run.get("start"), (int, float)) else {})}
     if run.get("record"):
         return _record(run, entry, by_id)
@@ -806,6 +812,9 @@ def _record(run: dict, entry: dict, by_id: dict) -> bool | None:
                 return
             data["done"] = [run["id"]] + data["done"][:USAGE_DONE - 1]
             _netprinters.usage_save(data)
+            if _twin_in(_stats.hist_load(), run, entry.get("printer_id") or ""):
+                _core.log.info("A print ended that another OrcaSlicer window already noted; not noted again")
+                return
             if rows and run["result"] != "unknown":
                 _stats.hist_note({**entry, "rows": rows}, by_id)
     except _core.LockBusy as exc:

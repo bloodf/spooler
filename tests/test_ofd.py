@@ -115,7 +115,8 @@ class OfdTest(Settings):
 
     def test_the_page_action_runs_off_the_list_and_gives_consent_on_the_ui_thread(self):
         posted, spawned, asked = [], [], []
-        with mock.patch.object(sp, "spawn", spawned.append), mock.patch.object(sp, "ask_origin", asked.append):
+        with mock.patch.object(sp, "spawn", spawned.append), \
+                mock.patch.object(sp, "ask_origin", side_effect=lambda u: asked.append(u) or True):   # granted
             sp.start_spool_action({"action": "ofd_suggest", "vendor": "Polymaker", "material": "PLA", "key": "polymaker|pla", "ref": 4}, posted.append)
             self.assertFalse(sp.presets_settings()["ofd"])   # no consent sent: none taken
             spawned.pop()()
@@ -123,7 +124,7 @@ class OfdTest(Settings):
             self.assertEqual((self.calls, asked), ([], []))
             sp._spool_cache["time"] = 123.0
             sp.start_spool_action({"action": "ofd_suggest", "vendor": "Polymaker", "material": "PLA", "consent": True, "key": "polymaker|pla", "ref": 5}, posted.append)
-            self.assertTrue(sp.presets_settings()["ofd"])   # the click is the consent, kept before any fetch
+            self.assertTrue(sp.presets_settings()["ofd"])   # the click is the consent, kept once the address is granted
             self.assertEqual((asked, self.calls), ([sp.OFD_ORIGIN], []))   # OFD's address asked for with it
             spawned.pop()()
         self.assertEqual((posted[-1]["type"], posted[-1]["action"], posted[-1]["ok"], posted[-1]["ref"]), ("action_result", "ofd_suggest", True, 5))

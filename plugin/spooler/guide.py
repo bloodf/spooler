@@ -103,6 +103,22 @@ def spoolman_check(args: dict) -> dict:
                                            "ok": bool(info.get("ok")), "detail": str(detail)}]}}
 
 
+def guide_asks() -> dict:
+    """Run by the guide on the thread its message came on, before the action's worker: OrcaSlicer asks about a new
+    Spoolman address only there."""
+    def typed(args: dict) -> None:
+        values = args.get("values") if isinstance(args.get("values"), dict) else {}
+        url = _sources.clean_url(values.get("url") if isinstance(values.get("url"), str) else "")
+        if url:
+            _core.ask_origin(url)
+
+    def saved(args: dict) -> None:
+        url = _sources.clean_url(_core.get_settings().get("spoolman_url"))
+        if url:
+            _core.ask_origin(url)
+    return {"spoolman_save": typed, "spoolman_check": saved}
+
+
 def actions() -> dict:
     return {"spoolman_values": spoolman_values, "spoolman_save": spoolman_save, "spoolman_check": spoolman_check}
 
@@ -110,7 +126,7 @@ def actions() -> dict:
 def _make() -> "_wizard.Wizard":
     w = _wizard.Wizard(spec(), orca.host.ui, str(_core.DATA_DIR / "wizard.json"), actions=actions(),
                        mesh=_peers._peer.get("mesh"), lang=_tab.text_language(), theme="auto",   # light or dark as the system is, like Spooler's page
-                       log=_core.log.warning)
+                       log=_core.log.warning, before=guide_asks())
     _guide["wizard"] = w
     return w
 
