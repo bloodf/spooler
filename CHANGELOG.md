@@ -5,6 +5,11 @@ Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); 
 
 ## [Unreleased]
 
+## [0.39.30] - 2026-12-07
+
+### Added
+- **Adaptive pressure advance syncs with Spoolman** (asked for by CroVlado on Orca Cloud). Besides the single pressure advance value, Spooler now keeps OrcaSlicer's adaptive pressure advance settings in the filament's Orca settings in Spoolman, both ways: the on/off switch, the measurements (PA, flow and acceleration, one set per line), adaptive pressure advance within features, and the pressure advance for bridges. Measurements and the bridge value are calibration values, so they follow "Save calibrated values to Spoolman" like pressure advance does. A filament with only the single value is unchanged, and measurements that aren't numbers are left out.
+
 ## [0.39.29] - 2026-12-07
 
 ### Fixed

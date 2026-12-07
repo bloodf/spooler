@@ -80,10 +80,15 @@ ORCA_SETTINGS_KEYS = frozenset({
     "nozzle_temperature_range_low", "nozzle_temperature_range_high", "chamber_temperature",
     "overhang_fan_speed", "close_fan_the_first_x_layers", "full_fan_speed_layer",
     "additional_cooling_fan_speed", "filament_minimal_purge_on_wipe_tower",
+    # Adaptive pressure advance (OrcaSlicer 2.5.3): on/off, the measurements, within features, bridges.
+    "adaptive_pressure_advance", "adaptive_pressure_advance_model", "adaptive_pressure_advance_overhangs",
+    "adaptive_pressure_advance_bridges",
 })
 _ignored_keys: set = set()  # orca_settings keys already reported as not used, so the log says it once
-# The one listed setting OrcaSlicer holds as text; every other is a number, a percentage or on/off.
-TEXT_KEYS = frozenset({"filament_notes"})
+# The listed settings OrcaSlicer holds as text; every other is a number, a percentage or on/off.
+TEXT_KEYS = frozenset({"filament_notes", "adaptive_pressure_advance_model"})
+# Adaptive pressure advance measurements: "PA,flow,acceleration" numbers, one set per line.
+_PA_MODEL_LINE = re.compile(r"\s*-?[\d.]+(?:[eE][-+]?\d+)?\s*(,\s*-?[\d.]+(?:[eE][-+]?\d+)?\s*){2}")
 # Spoolman extra fields Spooler adds to every filament for the calibration values people set most,
 # so they can be filled in Spoolman's own form: {field key: (OrcaSlicer key, label, unit)}. They
 # apply to every printer; a value in orca_settings (for every printer or for one) wins over them.
@@ -321,6 +326,9 @@ def _one_value(key: str, value: object) -> bool:
     for a number setting, since "0,95" would reach it as the two values 0 and 95."""
     if isinstance(value, bool) or not isinstance(value, (str, int, float)):
         return False
+    if key == "adaptive_pressure_advance_model":   # what OrcaSlicer's model reads, and nothing else
+        lines = [line for line in str(value).replace("\r", "").split("\n") if line.strip()]
+        return bool(lines) and len(value) <= 4000 and all(_PA_MODEL_LINE.fullmatch(line) for line in lines)
     return key in TEXT_KEYS or not isinstance(value, str) or value == "nil" or _number(value) is not None
 
 
