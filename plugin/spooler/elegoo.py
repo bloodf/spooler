@@ -5,6 +5,7 @@
 
 """Elegoo Centauri Carbon and Centauri Carbon 2: the CANVAS trays and the running print, read only."""
 
+import contextlib
 import json
 import os
 import re
@@ -244,13 +245,19 @@ def redraw(pid: str) -> None:
     """Match a connected printer's trays again, after a spool was assigned to one or taken off it."""
     held = _shown.get(pid)
     if held:
-        _apply(pid, *held)
+        _apply(pid, *held)   # with the link's stop: a printer removed since it was drawn is not drawn back
+
+
+def redraw_all() -> None:
+    """A spool's location changed: every connected printer's trays are matched again."""
+    for pid in list(_shown):
+        redraw(pid)
 
 
 def _apply(pid: str, link: dict, canvas: dict, task: dict, stop: threading.Event | None = None) -> None:
     if stop is not None and stop.is_set():
         return  # the printer was removed (or its link restarted) while this report was on its way
-    _shown[pid] = (link, canvas, task)
+    _shown[pid] = (link, canvas, task, stop)
     target = _peers.target_for_host(link["ip"])
     # The names slot_bind writes a location with: this card's own name first, then the model's while no other
     # card shares its preset (links written under the model name), never another card's name.
@@ -356,7 +363,8 @@ def _session(pid: str, link: dict, serial: str, code: str, stop: threading.Event
                                 [], on_report,
                                 lambda: _live_updates._live_active() and not stop.is_set(),
                                 client_id=client, tick=tick)
-        sock.sendall(b"\xe0\x00")  # MQTT DISCONNECT: free the connection at once
+        with contextlib.suppress(OSError):   # already closed by the printer: stopping is still clean
+            sock.sendall(b"\xe0\x00")  # MQTT DISCONNECT: free the connection at once
 
 
 def cc_command(board: str, cmd: int, request: str, now_ms: int) -> str:
@@ -388,7 +396,7 @@ def _cc_session(pid: str, link: dict, board: str, stop: threading.Event) -> None
     parts: list[bytes] = []
     with socket.create_connection((host, CC_PORT), timeout=8) as sock:
         try:
-            _live_updates._ws_handshake(sock, f"ws://{host}:{CC_PORT}/websocket", "The printer")
+            _live_updates._ws_handshake(sock, f"ws://{_anycubic.url_host(host)}:{CC_PORT}/websocket", "The printer")
         except ConnectionError as exc:
             if "500" in str(exc):  # its answer to a sixth client
                 raise BusyError("The printer has no free connection") from None
@@ -444,7 +452,8 @@ def _cc_session(pid: str, link: dict, board: str, stop: threading.Event) -> None
                 if reply.get("Ack", 0) == 0 and isinstance(_dict(found).get("canvas_list"), list):
                     canvas, changed = found, True
                     _cc_canvas[pid] = True
-        sock.sendall(_live_updates._ws_frame(8, b""))
+        with contextlib.suppress(OSError):
+            sock.sendall(_live_updates._ws_frame(8, b""))
 
 
 def run(pid: str, link: dict, stop: threading.Event) -> bool:

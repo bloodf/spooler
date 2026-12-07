@@ -146,12 +146,15 @@ def hist_note(entry: dict, by_id: dict) -> None:
     """Keep the uncapped history in step with a print's booked rows. Holds _usage_lock."""
     hist = hist_load()
     old = next((e for e in hist if e.get("id") == entry["id"]), None)
-    prev = {r.get("spool"): r for r in (old or {}).get("rows") or []}
+    prev: dict = {}   # spool -> its rows in order: two slots on one spool keep a row each
+    for r in (old or {}).get("rows") or []:
+        prev.setdefault(r.get("spool"), []).append(r)
     rows = []
     for row in entry["rows"]:
         if row["state"] != "booked" or not row.get("grams"):
             continue
-        sp, p = by_id.get(row["spool"]), prev.get(row["spool"]) or {}
+        same = prev.get(row["spool"]) or []
+        sp, p = by_id.get(row["spool"]), (same.pop(0) if same else {})
         if sp:
             f = sp.get("filament") or {}
             p = {"label": row.get("label") or _rfid._spool_label(sp), "material": f.get("material") or row.get("material") or "",

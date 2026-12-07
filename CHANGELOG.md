@@ -5,6 +5,37 @@ Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); 
 
 ## [Unreleased]
 
+## [0.39.29] - 2026-12-07
+
+### Fixed
+- **Passwords and API keys stay with the address you gave.** A printer or Spoolman that redirected to another port, or from https to http, got the same login. Spooler now follows a redirect with a login only to the same address, port and scheme.
+- **Passwords with an @ in them** are hidden in full in the log, and an address with only a login and no host is never shown back.
+- **Filament check compares materials properly.** PE and PETG, PC and PCTG, PP and PPA-CF, and PLA and PLA-CF no longer count as the same material. PLA Matte, PLA+ and Silk PLA still count as PLA.
+- **Printer access codes and keys follow your printers.** Removing a printer, or its key from OrcaSlicer's printer settings, stops Spooler sending the old key, and codes of printers no longer in OrcaSlicer are cleared.
+- **A Moonraker printer that needs a login** says so on its card, instead of looking like a printer without lanes.
+- **Spooler's own presets show their plain name** in the filament check and its notices, without the internal folder in front.
+- **Booking ignores a bad spool number or weight** instead of sending it to Spoolman.
+- **Ports must be between 1 and 65535.** A port like 99999 is refused when you type it, and Test Connection says the address is wrong instead of "answered, but not like Spoolman does".
+- **Anycubic and Elegoo printers with an IPv6 address** connect.
+- **File names with %, ? or &** are read correctly from OctoPrint and Moonraker when booking a print.
+- **An unusual message from a Bambu printer** no longer drops its live link.
+- **Two slots of one print on the same spool** each keep their own name and cost in the history and Stats.
+- **A very large number in settings or a Bambu sign-in** is ignored instead of stopping Spooler.
+- **Failed secure connections** close their network socket at once, an Anycubic or Elegoo printer that disconnects cleanly no longer slows down its next reconnect, and an Elegoo printer that closes first isn't shown as unreachable.
+- **A printer you removed** no longer comes back on screen when a spool moves.
+- **Moving a spool to another location** in Edit Spool now updates the slot links and Elegoo trays, as Move does.
+- **Per-spool presets** follow a spool that moves to another printer without pressing Sync Presets.
+- **Refresh asked for as a list read ends** is no longer lost, and automatic slot syncing or sending keeps working if a background task can't start.
+- **Settings changed in two places at once** (another OrcaSlicer window, or the Open Filament Database consent) no longer undo each other.
+- **The setup guide** follows the language you pick in Settings and closes with Spooler, and a slow server can't hold a Spoolman or Elegoo connection attempt open.
+- **Spool list:** resizing the window across the wide layout no longer leaves spools far down the list blank.
+- **Printer card:** while you rename a printer, its old name no longer shows next to the box.
+- **Low-stock preview** in Settings leaves out archived spools.
+- **Test Connection:** a slow failed test of an old address no longer replaces the result for the address you typed after it.
+- **Bambu Cloud sign-in** starts fresh each time, without a two-step code left from an earlier attempt.
+- **Usage:** a print with one undone spool shows only the booked total, and the undone row is struck through. A filament without a name shows as "Unnamed filament", not a number.
+- **Anycubic printers** sending an odd model or device id are refused instead of used in messages, and two connection attempts to one printer no longer share key files.
+
 ## [0.39.28] - 2026-12-07
 
 ### Changed

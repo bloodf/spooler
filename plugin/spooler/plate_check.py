@@ -19,7 +19,7 @@ import webbrowser
 import orca
 
 from . import core as _core
-from .filmatch import colour_diff  # noqa: F401  (shared with U1 Control and Kobra Control)
+from .filmatch import FILAMENT_FAMILIES, colour_diff, material_base  # noqa: F401  (shared with U1 Control and Kobra Control)
 
 
 def is_newer(latest: str, current: str) -> bool:
@@ -137,10 +137,25 @@ def _norm(text: object) -> str:
     return re.sub(r"[^a-z0-9+]", "", str(text or "").lower())
 
 
+def preset_label(preset: object) -> str:
+    """A preset's name as shown: without "@printer" and without the "_local/<bundle>/" folder Spooler's own
+    presets live in."""
+    return re.sub(r"^_local/[^/]*/", "", str(preset or "").split("@")[0].strip())
+
+
+def _mat_family(text: object) -> str:
+    """Base polymer and its fibre: "PLA Matte", "PLA+" and "Silk PLA" are PLA; "PLA-CF" is PLACF; PETG is not PE."""
+    words = re.findall(r"[A-Z]+", str(text or "").upper())
+    base = next((w for w in words if w in FILAMENT_FAMILIES), None) or material_base(str(text or ""))
+    base = {"NYLON": "PA", "PET": "PETG"}.get(base, base)
+    return base + "".join(w for w in ("CF", "GF") if w in words[1:]) if base else ""
+
+
 def _same_mat(slicer: object, spool: object) -> bool:
-    """Equal, or one is a variant of the other ("PLA" and "PLA Matte" or "PLA+")."""
-    first, second = _norm(slicer), _norm(spool)
-    return bool(first) and bool(second) and (first.startswith(second) or second.startswith(first))
+    """The same material family: variants match ("PLA" and "PLA Matte" or "PLA+"), other polymers don't
+    (PE and PETG, PC and PCTG, PP and PPA-CF, PLA and PLA-CF)."""
+    first = _mat_family(slicer)
+    return bool(first) and first == _mat_family(spool)
 
 
 def match_spools(slot: dict, spools: list[dict]) -> list[dict]:
@@ -283,7 +298,7 @@ def _join(items: list[str]) -> str:
 
 def slot_label(result: dict) -> str:
     slot, numbers = result["slot"], result["slots"]
-    preset = slot["preset"].split("@")[0].strip()
+    preset = preset_label(slot["preset"])
     named = preset or " ".join(part for part in (slot["vendor"], slot["material"]) if part)
     name = result.get("name") or " ".join(part for part in (named, slot["colour"]) if part)
     return _i18n.tr("slot {n} ({name})" if len(numbers) == 1 else "slots {n} ({name})",
@@ -388,7 +403,7 @@ def plate_notice(results: list[dict], cost: str = "") -> tuple[str, str] | None:
 
 def dry_part(r: dict) -> str:
     slot = r["slot"]
-    name = r.get("name") or " ".join(p for p in (slot["preset"].split("@")[0].strip() or slot["material"], slot["colour"]) if p)
+    name = r.get("name") or " ".join(p for p in (preset_label(slot["preset"]) or slot["material"], slot["colour"]) if p)
     which = _i18n.tr("slot {n}" if len(r["slots"]) == 1 else "slots {n}", n=_join([str(n) for n in r["slots"]]))
     days = r["dry"]["days"]
     if days is None:
@@ -485,7 +500,7 @@ def plate_rows(results: list[dict]) -> list[dict]:
     for r in results:
         slot, numbers, status = r["slot"], r["slots"], r["status"]
         many = len(numbers) > 1
-        preset = slot["preset"].split("@")[0].strip()
+        preset = preset_label(slot["preset"])
         name = r.get("name") or preset or " ".join(p for p in (slot["vendor"], slot["material"]) if p)
         need, have, count = fmt_grams(r["need"]), r.get("have", 0), min(r["pool"], r["matches"])
         total = r.get("total") or max(have, r["need"])

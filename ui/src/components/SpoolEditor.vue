@@ -104,7 +104,7 @@ watch(() => ff.value.material, mat => {
 const sources = computed(() => [{ value: 'existing', label: t('editor.existing') }, { value: 'new', label: t('editor.new') }]);
 // A filament in the list: its name, then its manufacturer and its material (left out when the name already says it).
 const filaments = computed(() => ((data.value?.filaments ?? []) as Raw[])
-  .map(f => { const name = f.name || `#${f.id}`, material = f.material && !name.toLowerCase().includes(String(f.material).toLowerCase()) ? f.material : '';
+  .map(f => { const name = f.name || t('editor.unnamed'), material = f.material && !name.toLowerCase().includes(String(f.material).toLowerCase()) ? f.material : '';
     return { value: f.id as number, name, sub: [f.vendor?.name, material].filter(Boolean).join(' · '), label: [f.vendor?.name, name, material].filter(Boolean).join(' · '), f: f as Filament }; })
   .sort((a, b) => a.label.localeCompare(b.label, locale.value)));
 // The preview and the wide dialog come with the fields; picking a filament to restock is a list, which shows it already.

@@ -650,9 +650,10 @@ class LinkTest(unittest.TestCase):
             codes.update(kept)
 
         with mock.patch.object(sp, "read_codes", lambda: dict(codes)), mock.patch.object(sp, "write_codes", write), \
-                mock.patch.object(sp, "_auto_printers", []):
+                mock.patch.object(sp, "_auto_printers", []), mock.patch.dict(sp._moonraker._presets_read, {"done": False}):
             sp.prune_codes()
             self.assertEqual(set(codes), {key, "bambu:auto-x"})
+            sp._moonraker._presets_read["done"] = True
             # Once the presets are read, a printer no longer on them takes its code with it.
             sp._auto_printers.append(dict(self.PRINTER, id="auto-192-0-2-11"))
             sp.prune_codes()

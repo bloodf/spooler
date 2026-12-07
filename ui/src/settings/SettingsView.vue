@@ -43,7 +43,7 @@ const lowPreview = computed(() => {
   if (boot.mode === 'settings' || !m.received || m.loadError) return null;
   const g = form.low_stock;
   if (typeof g !== 'number' || !(g >= 0)) return { invalid: true, list: [] as { id: number; name: string; w: number }[], n: 0 };
-  const list = m.spools.filter(s => typeof s.remaining_weight === 'number' && (s.remaining_weight as number) < g)
+  const list = m.spools.filter(s => !s.archived && typeof s.remaining_weight === 'number' && (s.remaining_weight as number) < g)
     .sort((a, b) => (a.remaining_weight as number) - (b.remaining_weight as number))
     .map(s => ({ id: s.id, name: spoolName(s), w: s.remaining_weight as number }));
   return { invalid: false, list, n: list.length };

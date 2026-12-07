@@ -369,7 +369,11 @@ class _Ftps(ftplib.FTP_TLS):
         self.host, self.port, self.timeout = host, port, timeout
         raw = socket.create_connection((host, port), timeout=timeout)
         self.af = raw.family
-        self.sock = self.context.wrap_socket(raw, server_hostname=host)
+        try:
+            self.sock = self.context.wrap_socket(raw, server_hostname=host)
+        except BaseException:
+            raw.close()
+            raise
         self.file = self.sock.makefile("r", encoding=self.encoding)
         self.welcome = self.getresp()
         return self.welcome
@@ -377,7 +381,11 @@ class _Ftps(ftplib.FTP_TLS):
     def ntransfercmd(self, cmd, rest=None):
         conn, size = ftplib.FTP.ntransfercmd(self, cmd, rest)
         if self._prot_p:
-            conn = self.context.wrap_socket(conn, server_hostname=self.host, session=self.sock.session)
+            try:
+                conn = self.context.wrap_socket(conn, server_hostname=self.host, session=self.sock.session)
+            except BaseException:
+                conn.close()
+                raise
         return conn, size
 
     def pull(self, cmd: str, out, limit: int) -> None:

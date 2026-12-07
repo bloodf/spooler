@@ -25,6 +25,7 @@ from . import printers as _printers
 MOON_POLL = 5.0  # seconds
 MOON_EXT = 254
 _auto_printers: list = []
+_presets_read = {"done": False}   # OrcaSlicer's presets read once: an empty _auto_printers then means none
 # Printers found from the presets that the user removed in the Printer tab: kept apart until added back.
 _removed_printers: list = []
 
@@ -37,7 +38,8 @@ def moon_base(host: object) -> str:
     if "://" not in text:
         text = "http://" + text
     parts = urllib.parse.urlsplit(text)
-    if parts.scheme not in ("http", "https") or not re.fullmatch(r"[A-Za-z0-9.\-]+(:\d{1,5})?", parts.netloc):
+    if parts.scheme not in ("http", "https") or not re.fullmatch(r"[A-Za-z0-9.\-]+(:\d{1,5})?", parts.netloc) \
+            or not _printers.port_ok(parts.netloc):
         return ""
     return f"{parts.scheme}://{parts.netloc}"
 
@@ -113,6 +115,7 @@ def refresh_snapshot() -> dict | None:
     snapshot = _filament_profiles.profile_snapshot()
     if snapshot is not None:
         _auto_printers[:] = auto_printers(snapshot)
+        _presets_read["done"] = True
         _removed_printers[:] = auto_printers(snapshot, removed=True)
         _core.remember_origins(p["ip"] for p in _auto_printers)   # declared at the next load (GitHub #168)
         _capabilities.auto_keep_check()  # the first snapshot is what the automatic Keep Slots Synced waits for
@@ -161,6 +164,13 @@ def note_preset_key(base: object, key: object) -> None:
     host, key = _key_host(base), _clean_key(key)
     if host and key:
         _preset_keys[host] = key
+    elif host:
+        _preset_keys.pop(host, None)   # the preset's key was removed: not sent any more
+
+
+def forget_key(base: object) -> None:
+    """The printer was removed: its saved key is not sent again."""
+    _keys.pop(_key_host(base), None)
 
 
 def moon_key(base: object) -> str:
@@ -407,6 +417,8 @@ def moon_lanes(base: str) -> dict:
     """The lanes an MMU integration wrote to Moonraker's lane_data namespace, or {}."""
     try:
         lanes = _moon_get(base, "/server/database/item?namespace=lane_data").get("value")
+    except MoonAuthError:
+        raise   # a login is needed: said on the card, not read as "no lanes"
     except urllib.error.HTTPError:
         return {}  # No lane_data namespace: nothing on the printer writes it.
     # The format isn't standard across tools: an entry without a lane number can't be placed.
@@ -545,6 +557,8 @@ def moon_poll(base: str) -> tuple[dict, bool]:
         if not lanes:
             try:
                 active = _moon_get(base, "/server/spoolman/spool_id").get("spool_id")
+            except MoonAuthError:
+                raise
             except urllib.error.HTTPError as exc:
                 # Moonraker without its Spoolman integration (404): the spool is set here. Any other error says nothing.
                 active, solo = None, exc.code == 404

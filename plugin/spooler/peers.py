@@ -147,7 +147,8 @@ def public_url(url: str) -> str:
     except ValueError:
         return ""
     if not parts.hostname:
-        return _sources.clean_url(url)
+        text = _sources.clean_url(url)
+        return "" if "@" in text else text   # never a user name and password typed without a host
     host = f"[{parts.hostname}]" if ":" in parts.hostname else parts.hostname
     try:
         port = f":{parts.port}" if parts.port else ""
@@ -718,7 +719,11 @@ def load_spools_synced(snapshot: dict | None, force: bool = False) -> dict:
             # Everything profile_files reads (the spools' PRESET_SPOOL_FIELDS). gen and project count reads, not content: the same presets read twice differ in them.
             seen = {key: value for key, value in snapshot.items() if key not in ("gen", "project")}
             used = [{key: spool.get(key) for key in PRESET_SPOOL_FIELDS} for spool in live]
-            inputs = [used, seen, _filament_profiles.presets_settings(), _filament_profiles.load_matches(_filament_profiles.matches_path())]
+            opts = _filament_profiles.presets_settings()
+            inputs = [used, seen, opts, _filament_profiles.load_matches(_filament_profiles.matches_path())]
+            if opts.get("per_spool"):   # a spool moved to another printer changes its presets
+                loaded = _filament_profiles.loaded_targets(list(snapshot.get("printers") or []))
+                inputs.append({key: sorted(value) for key, value in loaded.items()})
             sig = (origin[1], hashlib.sha256(json.dumps(inputs, sort_keys=True, default=str).encode("utf-8")).hexdigest())
             if not force and _synced["sig"] == sig and not _filament_profiles._profiles["error"]:
                 state = dict(_filament_profiles._profiles)

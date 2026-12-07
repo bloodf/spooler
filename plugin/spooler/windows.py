@@ -28,6 +28,20 @@ def _never_raises(handler):
     return guarded
 
 
+_refresh_lock = threading.Lock()
+
+
+def _again_taken(view) -> bool:
+    """A refresh worker's end, under the lock: True (and taken) when another read was asked for meanwhile, else
+    False with the read marked finished, so a request arriving now starts its own."""
+    with _refresh_lock:
+        if view._again:
+            view._again = False
+            return True
+        view._refreshing = False
+        return False
+
+
 class SpoolerWindow(orca.script.ScriptPluginCapabilityBase):
     def __init__(self):
         super().__init__()
@@ -323,9 +337,10 @@ class SpoolerWindow(orca.script.ScriptPluginCapabilityBase):
                 "error_code": "no_url", **_peers.peer_context(),
             })
             return
-        if self._refreshing:
-            self._again = True   # the read under way began before this request (a save, Refresh): read once more after it
-            return
+        with _refresh_lock:   # the worker ends its read under it too: no request falls between
+            if self._refreshing:
+                self._again = True   # the read under way began before this request (a save, Refresh): read once more after it
+                return
         snapshot = _moonraker.refresh_snapshot()
         _live_updates._local_sync()
         panel = self._panel
@@ -338,8 +353,7 @@ class SpoolerWindow(orca.script.ScriptPluginCapabilityBase):
                 if cached and panel.is_open():
                     panel.post(cached)
                 result = _peers.fresh_spools(snapshot)
-                while self._again:
-                    self._again = False
+                while _again_taken(self):
                     result = _peers.fresh_spools(snapshot)
             except Exception as exc:  # never leave _refreshing set: the list would stop refreshing for good
                 _core.log.exception("Reading the spool list failed")
@@ -559,9 +573,10 @@ if _core._PAGES:
                 "error_code": "no_url", **_peers.peer_context(),
                 })
                 return
-            if self._refreshing:
-                self._again = True   # the read under way began before this request: read once more after it
-                return
+            with _refresh_lock:   # the worker ends its read under it too: no request falls between
+                if self._refreshing:
+                    self._again = True   # the read under way began before this request: read once more after it
+                    return
             snapshot = _moonraker.refresh_snapshot()
             _live_updates._local_sync()
 
@@ -573,8 +588,7 @@ if _core._PAGES:
                     if cached:
                         self.post_message(cached)
                     result = _peers.fresh_spools(snapshot)
-                    while self._again:
-                        self._again = False
+                    while _again_taken(self):
                         result = _peers.fresh_spools(snapshot)
                 except Exception as exc:  # never leave _refreshing set: the list would stop refreshing for good
                     _core.log.exception("Reading the spool list failed")
@@ -773,6 +787,9 @@ if _core._PAGES:
             _core.log.info("Unloading")
             _live_updates.stop_workers()
             _peers.stop_presence()
+            _guide.close_guide()
+            if _plate_check._plate.get("page") is self:
+                _plate_check._plate["page"] = None   # nothing posts to a page that is gone
 
 
 if _core._SLICING:

@@ -73,3 +73,11 @@ test('addresses: host key, bad and taken, empty unlinks', () => {
   assert.equal(addressProblem(cfg, 'b', 'bambu', 'h'.repeat(65)), 'bad');
   assert.equal(addressProblem(cfg, 'b', 'bambu', '10.0.0.9'), '');
 });
+
+test('addresses: a port from 1 to 65535 only (Neon #32)', () => {
+  const cfg: ManualPrinter[] = [];
+  assert.equal(addressProblem(cfg, 'b', 'octoprint', 'printer.invalid:99999'), 'bad');
+  assert.equal(addressProblem(cfg, 'b', 'octoprint', 'printer.invalid:0'), 'bad');
+  assert.equal(addressProblem(cfg, 'b', 'octoprint', 'printer.invalid:65535'), '');
+  assert.equal(addressProblem(cfg, 'b', 'prusalink', 'printer.invalid'), '');
+});

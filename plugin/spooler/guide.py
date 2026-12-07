@@ -142,7 +142,11 @@ def activate():
 
 def open_guide() -> bool:
     """Show the guide now (Plugins > Run, Settings). False when it is already open."""
-    w = _guide["wizard"] or _make()
+    w = _guide["wizard"]
+    if w is None or w.lang != _tab.text_language():   # the language changed in Settings: the guide follows it
+        if w is not None:
+            w.close()
+        w = _make()
     w.ready()
     w.mesh = _peers._peer.get("mesh") or w.mesh
     try:
@@ -150,6 +154,13 @@ def open_guide() -> bool:
     except Exception:  # noqa: BLE001 - a host without windows: say so in the log, never fail the caller
         _core.log.exception("Could not open the setup guide")
         return False
+
+
+def close_guide() -> None:
+    """Plugin unload: the guide's window goes with it."""
+    w = _guide["wizard"]
+    if w is not None:
+        w.close()
 
 
 def attach(mesh) -> None:
