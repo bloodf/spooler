@@ -14,14 +14,14 @@ import * as bridge from '../core/bridge';
 import { m, dupes, sourceOff, pending, sendEdits, spoolIn, spoolName, syncPresets } from '../state/main';
 import { menu, closeDetail, pickStack, setMode, sendAction, openEditor, type MenuMode } from '../state/menu';
 import { ask, prompt } from '../core/dialog';
-import { note } from '../state/main';
+import { note, usageState } from '../state/main';
 import { t, tn, fmt, locale } from '../core/i18n';
 import { driedDays, gramsValid, formatWeight, levelTone, lowLevel, noteText, originalWeight, percentLeft, shown, spoolDirection, spoolPaint, tagUids, type Spool } from '../logic/spools';
 
 // The selected spool, beside the list: its picture, what it is and how much is left (the big figure with its level),
 // what you can do to it (Spoolman only), its facts, its weekly use and the prints that used it. The plugin sends the print history
 // (spool_detail) when the spool is picked.
-interface Detail { prints: { time: number; name?: string; grams: number; cost?: number | null }[]; grams: number; cost: number | null; sign: string; rate: number | null; weeks: number | null;
+interface Detail { prints: { time: number; name?: string; grams: number; cost?: number | null; run?: string; undo?: boolean }[]; grams: number; cost: number | null; sign: string; rate: number | null; weeks: number | null;
   presets?: { name: string; label: string; linked: boolean; own?: boolean; send?: boolean }[] }
 const props = defineProps<{ spool: Spool; /** Opened from a stack of this many spools: a link back to its list. */ back?: number }>();
 const s = computed(() => props.spool);
@@ -36,6 +36,14 @@ const level = computed(() => lowLevel(s.value.remaining_weight, m.low));
 const stale = computed(() => !!m.loadError);
 const canAct = computed(() => m.source === 'spoolman');
 const money = (v: unknown) => (typeof v === 'number' ? fmt.money(detail.value?.sign ?? '', v) : '—');
+// A booking made by mistake (one print booked twice, say) is taken back from this spool only: its grams go back in Spoolman.
+async function undoPrint(p: Detail['prints'][number]) {
+  if (!p.run || usageState.undoing || usageState.booking) return;
+  if (!await ask({ title: t('usage.undoTitle'), text: t('detail.undoText', { name: p.name || t('stats.print'), g: `${fmt.number(p.grams, 1)} g` }),
+    yes: t('usage.addBack'), no: t('common.goBack') })) return;
+  usageState.undoing = true;
+  bridge.postMain({ type: 'usage_undo', run: p.run, spool: s.value.id });
+}
 
 // The amount, big: grams (or the percentage, when Settings asks for it), with the rest as its sub line.
 const amount = computed(() => {
@@ -246,6 +254,10 @@ async function save() {
             <Column :header="t('stats.col.print')"><template #body="{ data }"><span class="oui-truncate sd-print" :title="data.name || undefined">{{ data.name || t('stats.print') }}</span></template></Column>
             <Column :header="t('stats.col.weight')" class="oui-num" style="width: 70px"><template #body="{ data }">{{ fmt.number(data.grams, 1) }} g</template></Column>
             <Column :header="t('stats.col.cost')" class="oui-num sd-c-cost" style="width: 68px"><template #body="{ data }">{{ money(data.cost) }}</template></Column>
+            <Column v-if="canAct && detail.prints.some(p => p.undo)" style="width: 64px"><template #body="{ data }">
+              <Button v-if="data.undo" severity="secondary" size="small" text :label="t('usage.undo')" :disabled="usageState.undoing || !!usageState.booking"
+                      :aria-label="`${t('usage.undo')}: ${data.name || t('stats.print')}`" data-act="undo-print" @click="undoPrint(data)" />
+            </template></Column>
           </DataTable>
           <p v-if="detail.prints.length > 20" class="oui-meta">{{ t('detail.latest', { n: detail.prints.length }) }}</p>
         </template>

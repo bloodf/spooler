@@ -544,9 +544,10 @@ def save_printer_code(pid: object, code: object) -> None:
 
 def _save_code(pid: str, code: object) -> None:
     codes = read_codes()
-    kind = next((p.get("type") for p in _printers.printers_cfg() if p["id"] == pid), "bambu")
-    # A Bambu access code is 8 characters; a PrusaLink password or an OctoPrint API key is longer.
-    code = str(code or "").strip()[:128] if kind in _printers.NET_KINDS else re.sub(r"\s", "", str(code or ""))[:32]
+    kind = next((p.get("type") or p.get("kind") for p in _printers.printers_cfg() if p["id"] == pid), "bambu")
+    # A Bambu access code is 8 characters; a PrusaLink password, an OctoPrint or a Moonraker API key is longer.
+    code = str(code or "").strip()[:128] if kind in _printers.NET_KINDS else \
+        re.sub(r"\s", "", str(code or ""))[:_moonraker.KEY_MAX if kind == "moonraker" else 32]
     if code:
         codes[_code_key(pid)] = code
     else:
@@ -772,7 +773,7 @@ def _local_sync_locked() -> bool:
     for pid, link in wanted.items():
         entry = _local.get(pid)
         if entry and (entry["thread"].is_alive()
-                      or _live["links"].get(pid) in ("auth", "none", "serial", "elegoo_code", "elegoo_auth")):
+                      or _live["links"].get(pid) in ("auth", "serial", "elegoo_code", "elegoo_auth")):
             continue
         stop = threading.Event()
         run = {"moonraker": _anycubic._moon_run, "prusalink": _netprinters._net_run, "octoprint": _netprinters._net_run}.get(link.get("kind"), _local_run)
@@ -796,6 +797,11 @@ def stop_workers() -> None:
         if entry:
             entry["stop"].set()
     ws_sync(None)
+
+
+def recheck_links() -> None:
+    """The Refresh button: printers waiting for a login or not recognised are asked again now (#175)."""
+    _live["recheck"] = _live.get("recheck", 0) + 1
 
 
 def live_poll() -> dict:

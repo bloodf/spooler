@@ -474,11 +474,14 @@ def _kx_from_kobra(pid: str, link: dict, held: dict, stop: threading.Event | Non
 
 
 def printer_kind(base: str) -> str:
-    """'moonraker', 'anycubic', 'elegoo' or 'none'. Raises URLError when nothing answers at all."""
+    """'moonraker', 'anycubic', 'elegoo' or 'none'. Raises URLError when nothing answers at all, MoonAuthError for a
+    Moonraker that needs a login."""
     try:
         if _moonraker.is_moonraker(base):
             return "moonraker"
         moonraker_down = None
+    except _moonraker.MoonAuthError:
+        raise
     except (urllib.error.URLError, OSError) as exc:
         moonraker_down = exc
     unreachable = None
@@ -497,10 +500,23 @@ def printer_kind(base: str) -> str:
     return "none"
 
 
+MOON_RECHECK = 300.0   # seconds before a printer that needs a login or isn't a known kind is asked again (#175)
+RECHECK_TICK = 2.0     # how often that wait looks for a Refresh
+
+
+def _recheck_wait(stop: threading.Event) -> None:
+    """Wait MOON_RECHECK, or less when the stop is set or the Refresh button asks every link to check again."""
+    asked = _live_updates._live.get("recheck", 0)
+    end = time.monotonic() + MOON_RECHECK
+    while not stop.is_set() and time.monotonic() < end and _live_updates._live.get("recheck", 0) == asked:
+        stop.wait(min(RECHECK_TICK, max(0.0, end - time.monotonic())))
+
+
 def _moon_run(pid: str, link: dict, stop: threading.Event) -> None:
     """Read a printer found from a preset's host address: Moonraker, Anycubic LAN mode or a Centauri Carbon."""
     fails = 0
     kind = None
+    _moonraker.set_saved_key(link["ip"], link.get("code"))   # the API key saved on its card, if any (#175)
     checked = float("-inf")  # the first idle poll checks the booking rule: monotonic() may be under 60 s after boot
     while _live_updates._live_active() and not stop.is_set():
         busy = False
@@ -510,8 +526,10 @@ def _moon_run(pid: str, link: dict, stop: threading.Event) -> None:
                 kind = "anycubic" if _peers.kobra_holds(link["ip"]) is not None else printer_kind(link["ip"])
                 if kind == "none":
                     _live_updates._live["links"][pid] = "none"
-                    _core.log.info("%s is not a Moonraker, Anycubic or Centauri Carbon printer, not reading it", link["name"])
-                    return
+                    _core._report(f"Printer {link['name']}", "not a Moonraker, Anycubic or Centauri Carbon printer")
+                    kind = None
+                    _recheck_wait(stop)   # checked again later and on Refresh: it may only have been starting up
+                    continue
             if kind == "anycubic":
                 _moonraker.moon_found(link["ip"], 1, True)  # its ACE units report their own spools
                 held = _peers.kobra_holds(link["ip"])
@@ -552,6 +570,13 @@ def _moon_run(pid: str, link: dict, stop: threading.Event) -> None:
             _live_updates._live["links"][pid] = "live"
             fails = 0
             _core._report(f"Printer {link['name']}", None)
+        except _moonraker.MoonAuthError:
+            # A Moonraker with logins on: it needs an API key, or refused the one sent. Asked again later.
+            kind = None
+            _live_updates._live["links"][pid] = "moon_key" if _moonraker.moon_key(link["ip"]) else "moon_auth"
+            _core._report(f"Printer {link['name']}", "Moonraker needs a login (API key)")
+            _recheck_wait(stop)
+            continue
         except Exception as exc:
             fails += 1
             _live_updates._live["links"][pid] = "unreachable"

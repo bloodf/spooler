@@ -471,6 +471,35 @@ class UsageTest(unittest.TestCase):
         self.assertEqual((notice, writes), ("", [("PUT", "spool/1/use", {"use_weight": -10.0})]))
         self.assertEqual(self.stored_entry()["state"], "undone")
 
+    def two_spool_print(self):
+        entry = {"id": "job", "state": "booked", "origin": "http://a.invalid", "name": "cube", "time": 1000.0, "rows": [
+            {"state": "booked", "slot": 1, "spool": 1, "grams": 10.0, "label": "a"},
+            {"state": "booked", "slot": 2, "spool": 2, "grams": 4.0, "label": "b"}]}
+        sp.USAGE_FILE.write_text(json.dumps({"prints": [entry]}), encoding="utf-8")
+        with sp._usage_lock:
+            sp.hist_note(entry, {})
+
+    def test_spool_detail_offers_undo_for_its_own_booking(self):
+        # A print booked by mistake (twice, say) can be taken back from the spool it was booked to.
+        self.two_spool_print()
+        with mock.patch.object(sp, "spool_presets", return_value=[]):
+            prints = sp.spool_detail(2)["prints"]
+        self.assertEqual([(p["run"], p["undo"], p["grams"]) for p in prints], [("job", True, 4.0)])
+
+    def test_undo_from_a_spool_adds_back_only_that_spool(self):
+        self.two_spool_print()
+        calls = []
+        with mock.patch.object(sp, "spoolman_at_least", return_value=True), \
+                mock.patch.object(sp, "spoolman_unuse", side_effect=lambda *a: calls.append(a)):
+            notice = sp.usage_action({"type": "usage_undo", "run": "job", "spool": 2})["notice"]
+        self.assertEqual((notice, calls), ("", [(2, 4.0)]))
+        stored = self.stored_entry()
+        self.assertEqual([r["state"] for r in stored["rows"]], ["booked", "undone"])
+        self.assertEqual(stored["state"], "booked")   # spool 1 keeps its booking
+        with mock.patch.object(sp, "spool_presets", return_value=[]):
+            self.assertEqual(sp.spool_detail(2)["prints"], [])   # gone from spool 2's history
+            self.assertTrue(sp.spool_detail(1)["prints"][0]["undo"])
+
     def test_undo_is_refused_without_a_supported_version(self):
         for version in (None, "0.17.9"):
             sp._versions.clear()

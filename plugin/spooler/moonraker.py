@@ -124,15 +124,77 @@ def _moon_result(data: object) -> dict:
     return result if isinstance(result, dict) else {}
 
 
+# ---- Moonraker logins (GitHub #175) ------------------------------------------------------------------------------
+# A Moonraker with logins on (force_logins) answers 401 or 403 to a request without credentials. It takes an API key
+# as X-Api-Key: the one saved for the printer in Spooler (asked for on its card), else the one in its OrcaSlicer
+# printer preset (printhost_apikey). Keys stay in memory and go only to their own host: never to the page or the log.
+
+KEY_MAX = 128
+_keys: dict = {}          # host[:port] -> the key saved for that printer in Spooler
+_preset_keys: dict = {}   # host[:port] -> printhost_apikey of an OrcaSlicer printer preset with that address
+
+
+class MoonAuthError(urllib.error.HTTPError):
+    """Moonraker refused a request for want of a login (401 or 403)."""
+
+    def __init__(self, url: str, code: int):
+        super().__init__(url, code, "Moonraker needs a login", {}, None)
+
+
+def _key_host(base: object) -> str:
+    return urllib.parse.urlsplit(moon_base(base)).netloc.lower() if moon_base(base) else ""
+
+
+def _clean_key(key: object) -> str:
+    text = "".join(c for c in str(key or "") if c.isprintable() and not c.isspace())
+    return text[:KEY_MAX]
+
+
+def set_saved_key(base: object, key: object) -> None:
+    host = _key_host(base)
+    if host:
+        _keys[host] = _clean_key(key)
+
+
+def note_preset_key(base: object, key: object) -> None:
+    host, key = _key_host(base), _clean_key(key)
+    if host and key:
+        _preset_keys[host] = key
+
+
+def moon_key(base: object) -> str:
+    host = _key_host(base)
+    return _keys.get(host) or _preset_keys.get(host) or ""
+
+
+def moon_headers(base: object, extra: dict | None = None) -> dict:
+    """extra plus X-Api-Key when a key is known for base's host."""
+    key = moon_key(base)
+    return {**(extra or {}), **({"X-Api-Key": key} if key else {})}
+
+
+def moon_open(base: str, req: urllib.request.Request):
+    """lan_urlopen with the host's key; a 401 or 403 raises MoonAuthError."""
+    for name, value in moon_headers(base).items():
+        req.add_header(name, value)
+    try:
+        return _core.lan_urlopen(req, timeout=_core.TIMEOUT)
+    except urllib.error.HTTPError as exc:
+        if exc.code in (401, 403):
+            exc.close()
+            raise MoonAuthError(req.full_url, exc.code) from None
+        raise
+
+
 def _moon_get(base: str, path: str) -> dict:
-    with _core.lan_urlopen(base + path, timeout=_core.TIMEOUT) as resp:
+    with moon_open(base, urllib.request.Request(base + path)) as resp:
         return _moon_result(json.loads(resp.read().decode("utf-8")))
 
 
 def _moon_post(base: str, path: str, body: dict) -> dict:
     req = urllib.request.Request(base + path, data=json.dumps(body).encode("utf-8"), method="POST",
                                  headers={"Content-Type": "application/json"})
-    with _core.lan_urlopen(req, timeout=_core.TIMEOUT) as resp:
+    with moon_open(base, req) as resp:
         return _moon_result(json.loads(resp.read().decode("utf-8")))
 
 
@@ -572,10 +634,15 @@ def start_moon_spool(data: object, post) -> None:
 
 
 def is_moonraker(base: str) -> bool:
-    """True when the host answers like Moonraker. Raises URLError when it can't be reached."""
+    """True when the host answers like Moonraker. Raises URLError when it can't be reached, MoonAuthError when it is
+    a Moonraker that needs a login (401 or 403)."""
     try:
         info = _moon_get(base, "/server/info")
-    except (urllib.error.HTTPError, ValueError):
+    except urllib.error.HTTPError as exc:
+        if exc.code in (401, 403):
+            raise MoonAuthError(base, exc.code) from None
+        return False
+    except ValueError:
         return False
     return "klippy_state" in info or "moonraker_version" in info
 

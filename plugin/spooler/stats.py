@@ -43,7 +43,9 @@ def usage_action(data: dict) -> dict:
         elif kind == "usage_book":
             notice = _editor.usage_book(str(data.get("run") or ""), data.get("rows"))
         elif kind == "usage_undo":
-            notice = _editor.usage_undo(str(data.get("run") or ""))
+            spool = data.get("spool")
+            notice = _editor.usage_undo(str(data.get("run") or ""),
+                                        spool if isinstance(spool, int) and not isinstance(spool, bool) else None)
         elif kind == "usage_resolve":
             notice = usage_resolve(str(data.get("run") or ""), data.get("slot"), data.get("outcome"))
     except _core.LockBusy:
@@ -201,13 +203,18 @@ def spool_detail(spool_id: object, send: set | None = None) -> dict:
         return {"id": spool_id, "prints": [], "grams": 0.0, "cost": None, "rate": None, "weeks": None, "code": "", "sign": ""}
     url = _sources.clean_url(_core.get_settings().get("spoolman_url"))
     code = stats_currency()
-    with _netprinters._usage_lock.thread:   # a read: history.json is replaced in one step
+    with _netprinters._usage_lock.thread:   # a read: history.json and usage.json are replaced in one step
         hist = hist_here(hist_load())
+        kept = _netprinters.usage_load()["prints"]
+    # A print still in Recent bookings, booked here and to this spool, can be undone from the spool's details.
+    undoable = {e.get("id") for e in kept if e.get("state") == "booked" and e.get("origin") == url
+                and any(r.get("spool") == sid and r.get("state") == "booked" and r.get("grams") for r in e.get("rows") or [])}
     prints = []
     for e in reversed(hist):
         for r in e["rows"]:
             if r["spool"] == sid:
-                prints.append({"time": e.get("time"), "name": e.get("name") or "", "grams": r["grams"], "cost": r.get("cost")})
+                prints.append({"time": e.get("time"), "name": e.get("name") or "", "grams": r["grams"], "cost": r.get("cost"),
+                               "run": e.get("id") or "", "undo": e.get("id") in undoable})
     costs = [p["cost"] for p in prints if isinstance(p["cost"], (int, float))]
     rate = weekly_rates(hist, time.time()).get(sid)
     left = next((sp.get("remaining_weight") for sp in (_plate_check.plate_spools(url) if url else None) or [] if sp.get("id") == sid), None)

@@ -5,6 +5,15 @@ Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); 
 
 ## [Unreleased]
 
+## [0.39.25] - 2026-12-06
+
+### Fixed
+- **One print booked twice in Spoolman.** With two OrcaSlicer windows open, each window followed the printer on its own, saw the same print start, and booked it when it ended. The windows now share one record per print, so a print is booked once, whichever window sees it first. A reprint of the same file is still booked again.
+- **Moonraker with logins turned on (#175).** A Moonraker that asks for a login was read as "not a Moonraker printer" and never checked again. Its card now says Moonraker needs a login and takes an API key, which Spooler sends only to that printer. When the printer's OrcaSlicer preset has an API key, Spooler uses that one. Printers that need a login, or weren't recognised, are checked again every few minutes and when you press Refresh.
+
+### Added
+- **Undo a booking from the spool.** A print in a spool's "Last prints" list can be undone there: Spooler adds its grams back to that spool in Spoolman, and only to that spool.
+
 ## [0.39.24] - 2026-12-06
 
 ### Changed

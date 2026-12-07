@@ -48,6 +48,8 @@ const status = computed<{ state: OuiState; text: string } | null>(() => {
   if (link.value === 'kobra_wait') return { state: 'connecting', text: t('link.kobraWait') };
   if (link.value === 'elegoo_code') return { state: 'warn', text: t('link.elegooCode') };
   if (link.value === 'elegoo_busy') return { state: 'warn', text: t('link.elegooBusy') };
+  if (link.value === 'moon_auth') return { state: 'warn', text: t('link.moonAuth') };
+  if (link.value === 'moon_key') return { state: 'error', text: t('link.moonKey') };
   const failed: Record<string, string> = { auth: net.value ? t('link.authNet') : t('link.auth'), elegoo_auth: t('link.auth'), serial: t('link.serial'),
     unreachable: net.value ? t('link.unreachableNet', { ip: p.value.ip }) : t('link.unreachable', { ip: p.value.ip }),
     none: t(/^(https?:\/\/)?(127\.|localhost\b|\[?::1\]?)/i.test(p.value.ip) ? 'link.local' : 'link.none', { ip: p.value.ip }) };
@@ -55,7 +57,9 @@ const status = computed<{ state: OuiState; text: string } | null>(() => {
   return { state: 'connecting', text: link.value === 'waiting' ? t('link.waiting') : t('link.connecting', { ip: p.value.ip }) };
 });
 // A Centauri Carbon 2 found from the presets has no Live Link form: its card asks for the one thing it needs.
-const asksCode = computed(() => link.value === 'elegoo_code' || link.value === 'elegoo_auth');
+// A Moonraker with logins on (#175) asks for its API key the same way.
+const asksKey = computed(() => link.value === 'moon_auth' || link.value === 'moon_key');
+const asksCode = computed(() => link.value === 'elegoo_code' || link.value === 'elegoo_auth' || asksKey.value);
 const accessCode = ref('');
 function codeSave() { const code = accessCode.value.trim(); if (!code) return; saveCode(p.value.id, code); accessCode.value = ''; }
 const total = computed(() => p.value.units.reduce((a, u) => a + u.slots.length, 0));
@@ -198,10 +202,10 @@ const toolOf = (u: ManualUnit) => { const n = u.kind === 'tool' ? p.value.units.
       </form>
 
       <form v-if="asksCode" class="pp-code oui-well" data-test="access-code" @submit.prevent="codeSave">
-        <div class="oui-field"><label :for="`access-${p.id}`">{{ t('link.code') }}</label>
-          <Password v-model="accessCode" :input-id="`access-${p.id}`" :feedback="false" toggle-mask autocomplete="off" :placeholder="t('link.codePh')" fluid /></div>
+        <div class="oui-field"><label :for="`access-${p.id}`">{{ t(asksKey ? 'link.apiKey' : 'link.code') }}</label>
+          <Password v-model="accessCode" :input-id="`access-${p.id}`" :feedback="false" toggle-mask autocomplete="off" :placeholder="t(asksKey ? 'link.moonKeyPh' : 'link.codePh')" fluid /></div>
         <Button type="submit" :label="t('common.save')" :disabled="!accessCode.trim()" />
-        <OuiHint :label="t('link.code')" :text="t('link.elegooHelp')" />
+        <OuiHint :label="t(asksKey ? 'link.apiKey' : 'link.code')" :text="t(asksKey ? 'link.moonHelp' : 'link.elegooHelp')" />
       </form>
 
       <LiveUnits v-if="live && lv && !net && !handSet" :lv="lv" :link="p.id" />

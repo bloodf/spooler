@@ -833,8 +833,9 @@ def _hist_after(entry: dict, by_id: dict) -> str:
     return ""
 
 
-def usage_undo(entry_id: str) -> str:
-    """Add a booked print's grams back to its spools. Returns a notice, "" when there is none."""
+def usage_undo(entry_id: str, spool: int | None = None) -> str:
+    """Add a booked print's grams back to its spools, or to that one spool only (undone from the spool's details).
+    Returns a notice, "" when there is none."""
     with _spoolman_sync.pinned_origin() as origin:
         with _netprinters._usage_lock.thread:   # a first look; the undo itself re-reads under the full lock
             entry = next((e for e in _netprinters.usage_load()["prints"] if e.get("id") == entry_id), None)
@@ -852,7 +853,7 @@ def usage_undo(entry_id: str) -> str:
             if entry is None or entry.get("state") != "booked":
                 return ""
             for row in entry["rows"]:
-                if row["state"] != "booked":
+                if row["state"] != "booked" or (spool is not None and row.get("spool") != spool):
                     continue
                 if not row.get("grams"):   # 0 g: nothing was booked, nothing to add back
                     row.update(state="undone", error="")
