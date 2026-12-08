@@ -5,9 +5,10 @@ Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); 
 
 ## [Unreleased]
 
+## [0.39.31] - 2026-12-08
+
 ### Changed
-- Update Vite to 8.4.2 and rebuild the bundled page.
-- Update the shared UI foundation to 5.23.0 and rebuild the bundled page.
+- Shared Orca UI foundation 5.23.0 and Vite 8.4.2, with the page rebuilt. Nothing you see in Spooler changes.
 
 ## [0.39.30] - 2026-12-07
 
