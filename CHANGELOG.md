@@ -7,6 +7,7 @@ Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); 
 
 ### Changed
 - Update Vite to 8.4.2 and rebuild the bundled page.
+- Update the shared UI foundation to 5.23.0 and rebuild the bundled page.
 
 ## [0.39.30] - 2026-12-07
 
