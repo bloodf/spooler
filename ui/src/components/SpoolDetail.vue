@@ -37,12 +37,15 @@ const stale = computed(() => !!m.loadError);
 const canAct = computed(() => m.source === 'spoolman');
 const money = (v: unknown) => (typeof v === 'number' ? fmt.money(detail.value?.sign ?? '', v) : '—');
 // A booking made by mistake (one print booked twice, say) is taken back from this spool only: its grams go back in Spoolman.
+// Every confirmed action reads its spool before the dialog: a refresh meanwhile (spool_changed) may show another spool.
+const still = (id: number) => menu.shown === id;
 async function undoPrint(p: Detail['prints'][number]) {
   if (!p.run || usageState.undoing || usageState.booking) return;
+  const id = s.value.id;
   if (!await ask({ title: t('usage.undoTitle'), text: t('detail.undoText', { name: p.name || t('stats.print'), g: `${fmt.number(p.grams, 1)} g` }),
-    yes: t('usage.addBack'), no: t('common.goBack') })) return;
+    yes: t('usage.addBack'), no: t('common.goBack') }) || !still(id) || usageState.undoing || usageState.booking) return;
   usageState.undoing = true;
-  bridge.postMain({ type: 'usage_undo', run: p.run, spool: s.value.id });
+  bridge.postMain({ type: 'usage_undo', run: p.run, spool: id });
 }
 
 // The amount, big: grams (or the percentage, when Settings asks for it), with the rest as its sub line.
@@ -58,7 +61,7 @@ const amount = computed(() => {
 const lasts = computed(() => {
   const d = detail.value;
   if (!d || d.rate === null || d.weeks === null) return null;
-  if (d.weeks < 1) return `< 1 ${tn('detail.weeks', 1)}`;
+  if (d.weeks < 1) return t('stats.lessWeek');   // its own text: "< 1" takes another case than "1" in ru and pl
   const digits = d.weeks < 10 && Math.round(d.weeks * 10) % 10 ? 1 : 0;
   // A number shown with a decimal takes the plural (pt-BR's rules would make 1,6 singular).
   return `${fmt.number(d.weeks, digits)} ${digits ? t('detail.weeks_other') : tn('detail.weeks', Math.round(d.weeks))}`;
@@ -132,17 +135,19 @@ watch(() => menu.mode, async (mode, was) => {   // the keyboard goes to the form
 function cancel() { const from = menu.mode; setMode(''); void nextTick(() => (panel.value?.querySelector(`[data-focus-key="act:${actKey(from)}"]`) as HTMLElement | null)?.focus()); }
 
 async function archive() {
-  if (!await ask({ title: t('menu.archive'), text: t('confirm.archive', { name: name.value }), yes: t('menu.archive'), no: t('common.goBack') })) return;
-  sendAction('archive', { filament: f.value.id });
+  const id = s.value.id, filament = f.value.id;
+  if (!await ask({ title: t('menu.archive'), text: t('confirm.archive', { name: name.value }), yes: t('menu.archive'), no: t('common.goBack') }) || !still(id)) return;
+  sendAction('archive', { id, filament });
 }
 // One or several (a multi-pack): the count is asked in the same confirmation.
 async function addSpool() {
+  const id = s.value.id, filament = f.value.id;
   const answer = await prompt({ title: t('menu.add'), text: t('confirm.add', { name: name.value }), yes: t('menu.addYes'), no: t('common.goBack'),
     input: { label: t('menu.addCount'), value: '1' } });
-  if (answer === null) return;
+  if (answer === null || !still(id)) return;
   const count = Number(answer.trim());
   if (!Number.isInteger(count) || count < 1 || count > 20) { note('error', t('menu.addCountInvalid')); return; }
-  sendAction('add', { filament: f.value.id, ...(count > 1 ? { count } : {}) });
+  sendAction('add', { id, filament, ...(count > 1 ? { count } : {}) });
 }
 // The actions used now and then, behind More. An empty spool's Archive is the hint above the actions, so it isn't here too.
 const more = ref<InstanceType<typeof OuiMenu>>();
@@ -159,8 +164,9 @@ async function save() {
   if (menu.mode === 'note') { sendAction('comment', { comment: menu.val }); return; }
   if (menu.mode === 'remain') { sendAction('remaining', { grams: menu.val.replace(',', '.') }); return; }
   if (menu.mode !== 'move') { sendAction(menu.mode, { grams: menu.val.replace(',', '.') }); return; }
-  if (s.value.u1_bound && !await ask({ title: t('menu.move'), text: t('confirm.unlink', { location: s.value.location }), yes: t('confirm.unlinkYes'), no: t('common.goBack'), danger: true })) return;
-  sendAction('move', { location: menu.val });
+  const id = s.value.id, location = menu.val;
+  if (s.value.u1_bound && (!await ask({ title: t('menu.move'), text: t('confirm.unlink', { location: s.value.location }), yes: t('confirm.unlinkYes'), no: t('common.goBack'), danger: true }) || !still(id))) return;
+  sendAction('move', { id, location });
 }
 </script>
 
@@ -204,11 +210,11 @@ async function save() {
           <InputText v-else-if="menu.mode === 'note'" :id="`sc-in-${s.id}`" v-model="menu.val" maxlength="1024" aria-describedby="sc-help" />
           <InputText v-else :id="`sc-in-${s.id}`" v-model="menu.val" inputmode="decimal" :invalid="menu.val !== '' && !gramsOk" aria-describedby="sc-help" /></div>
         <datalist v-if="menu.mode === 'move'" :id="`sc-locs-${s.id}`"><option v-for="l in locations" :key="l" :value="l" /></datalist>
-        <Button type="submit" :label="t('common.save')" :disabled="!gramsOk || !!sourceOff" data-act="sp-go" />
+        <Button type="submit" :label="t('common.save')" :disabled="!gramsOk || !!sourceOff || pending('spool-action')" data-act="sp-go" />
         <Button severity="secondary" text :label="t('common.cancel')" @click="cancel" />
         <p id="sc-help" class="oui-meta sd-help" :class="{ 'sd-bad': menu.val !== '' && !gramsOk }">{{ help }}</p>
       </form>
-      <fieldset v-else class="sd-actions" :disabled="!!sourceOff" :aria-describedby="sourceOff ? 'sd-off' : undefined" data-test="spool-actions">
+      <fieldset v-else class="sd-actions" :disabled="!!sourceOff || pending('spool-action')" :aria-describedby="sourceOff ? 'sd-off' : undefined" data-test="spool-actions">
         <Button severity="secondary" :label="t('menu.weight')" data-focus-key="act:weight" data-act="weight" @click="setMode('weigh')"><template #icon><OuiIcon :icon="scale" :size="14" /></template></Button>
         <Button severity="secondary" :label="t('menu.move')" data-focus-key="act:move" data-act="move" @click="setMode('move', s.location || '')" />
         <Button severity="secondary" :label="t('menu.noteLabel')" data-focus-key="act:note" data-act="note" @click="setMode('note', s.comment || '')" />

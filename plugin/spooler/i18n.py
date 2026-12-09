@@ -1349,6 +1349,14 @@ _TEXT_ROWS: dict[str, tuple[str, str, str, str, str, str]] = {
         "Źródło szpul zmieniło się od wczytania tej listy; niczego nie zapisano. Odśwież i spróbuj ponownie.",
         "Источник катушек изменился с момента чтения списка; ничего не записано. Обновите и повторите.",
     ),
+    "Spoolman may have applied this anyway. Check the spool in Spoolman before you try again.": (
+        "O Spoolman pode ter aplicado isto mesmo assim. Confira a bobina no Spoolman antes de tentar de novo.",
+        "Puede que Spoolman lo haya aplicado de todos modos. Revisa el carrete en Spoolman antes de volver a intentarlo.",
+        "Spoolman hat das vielleicht trotzdem übernommen. Prüfe die Spule in Spoolman, bevor du es erneut versuchst.",
+        "Spoolman 可能已经应用了此更改。请先在 Spoolman 中检查该料盘，再重试。",
+        "Spoolman mógł mimo to zastosować tę zmianę. Sprawdź szpulę w Spoolman, zanim spróbujesz ponownie.",
+        "Возможно, Spoolman всё же применил это. Проверьте катушку в Spoolman, прежде чем пробовать снова.",
+    ),
     "Spoolman has the change, but Spooler could not update its history file.": (
         "O Spoolman tem a alteração, mas o Spooler não conseguiu atualizar seu arquivo de histórico.",
         "Spoolman tiene el cambio, pero Spooler no pudo actualizar su archivo de historial.",

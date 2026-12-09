@@ -42,6 +42,22 @@ def _again_taken(view) -> bool:
         return False
 
 
+def _refresh_done(view) -> None:
+    """A refresh that failed ends here, under the lock (as _again_taken ends one that read): only the read that
+    claimed _refreshing clears it, never a new one's claim."""
+    with _refresh_lock:
+        view._again = False
+        view._refreshing = False
+
+
+def _spawn_refresh(view, worker) -> None:
+    try:
+        _filament_profiles.spawn(worker, name="spooler-refresh")
+    except BaseException:
+        _refresh_done(view)
+        raise
+
+
 class SpoolerWindow(orca.script.ScriptPluginCapabilityBase):
     def __init__(self):
         super().__init__()
@@ -69,7 +85,7 @@ class SpoolerWindow(orca.script.ScriptPluginCapabilityBase):
         settings = _core.settings_form(url, low_stock, plate_check, plate_margin, weight, cart, src, progress, columns, stats)
         if _core.update_settings(settings):
             _core.log.info("Settings saved (url=%s, low stock=%s g, filament check=%s, margin=%s%%)",
-                     url, settings["low_stock_grams"], settings["plate_check"],
+                     _core.split_auth(url or "")[0], settings["low_stock_grams"], settings["plate_check"],
                      settings["plate_margin_percent"])
             _core.sync_config(self)
             return True
@@ -110,18 +126,18 @@ class SpoolerWindow(orca.script.ScriptPluginCapabilityBase):
             on_close=self._on_settings_close,
         )
 
-    def _check_connection(self, url, window, src=None):
+    def _check_connection(self, url, window, src=None, asked=False):
+        src = _sources.parse_source(src or _sources.source())
+        if src != "bambu" and not asked:
+            # Here, on the thread the press came on, before a Test is queued: OrcaSlicer asks about a new address only
+            # on the UI thread, and refuses it on the worker (where a queued Test runs), so it failed with no prompt.
+            _core.ask_origin(url)
         with _test_lock:   # the check-and-queue and the worker's clear-and-take can't interleave
             if self._testing:
                 # A Test pressed while another check runs goes next, not nowhere: dropped, the page stayed on "Testing…".
                 self._queued_test = (url, window, src)
                 return
             self._testing = True
-        src = _sources.parse_source(src or _sources.source())
-        if src != "bambu":
-            # Here, on the thread the press came on: OrcaSlicer asks about a new address only on the UI thread, and
-            # refuses it on the worker, so the first Test of a new Spoolman failed with no prompt.
-            _core.ask_origin(url)
 
         def worker():
             try:
@@ -141,7 +157,7 @@ class SpoolerWindow(orca.script.ScriptPluginCapabilityBase):
                 queued, self._queued_test = self._queued_test, None
                 self._testing = False
             if queued:
-                self._check_connection(*queued)
+                self._check_connection(*queued, asked=True)
 
         _filament_profiles.spawn(worker)
 
@@ -254,6 +270,7 @@ class SpoolerWindow(orca.script.ScriptPluginCapabilityBase):
             self._panel.close()
         if self._settings_window is not None and self._settings_window.is_open():
             self._settings_window.close()
+        _guide.close_guide()
 
     def _post(self, data):
         """Post to the window if it is still open. Workers answer after their work is done, and the
@@ -341,8 +358,13 @@ class SpoolerWindow(orca.script.ScriptPluginCapabilityBase):
             if self._refreshing:
                 self._again = True   # the read under way began before this request (a save, Refresh): read once more after it
                 return
-        snapshot = _moonraker.refresh_snapshot()
-        _live_updates._local_sync()
+            self._refreshing = True   # claimed under the lock: two requests at once never both start a read
+        try:
+            snapshot = _moonraker.refresh_snapshot()
+            _live_updates._local_sync()
+        except BaseException:
+            _refresh_done(self)   # never leave _refreshing set: the list would stop refreshing for good
+            raise
         panel = self._panel
 
         snapshot = snapshot if _sources.source() == "spoolman" else None
@@ -358,8 +380,7 @@ class SpoolerWindow(orca.script.ScriptPluginCapabilityBase):
             except Exception as exc:  # never leave _refreshing set: the list would stop refreshing for good
                 _core.log.exception("Reading the spool list failed")
                 result = _sources.unread(exc)
-            finally:
-                self._refreshing = False
+                _refresh_done(self)
             if panel.is_open():
                 panel.post({"type": "spools", "low_stock_grams": _core.parse_low(_core.get_settings().get("low_stock_grams")),
                             "weight_display": _core.weight_mode(), "show_cart": _core.cart_on(), "display": _core.display_settings(),
@@ -367,8 +388,7 @@ class SpoolerWindow(orca.script.ScriptPluginCapabilityBase):
                             "calibration": _spoolman_sync.calibration_asks(),
                             **_peers.spools_message_extras(result), **result})
 
-        self._refreshing = True  # set only once nothing can raise before the worker owns it
-        _filament_profiles.spawn(worker, name="spooler-refresh")
+        _spawn_refresh(self, worker)
 
     def _on_panel_close(self):
         self._panel = None
@@ -577,8 +597,13 @@ if _core._PAGES:
                 if self._refreshing:
                     self._again = True   # the read under way began before this request: read once more after it
                     return
-            snapshot = _moonraker.refresh_snapshot()
-            _live_updates._local_sync()
+                self._refreshing = True   # claimed under the lock: two requests at once never both start a read
+            try:
+                snapshot = _moonraker.refresh_snapshot()
+                _live_updates._local_sync()
+            except BaseException:
+                _refresh_done(self)
+                raise
 
             snapshot = snapshot if _sources.source() == "spoolman" else None
 
@@ -593,16 +618,14 @@ if _core._PAGES:
                 except Exception as exc:  # never leave _refreshing set: the list would stop refreshing for good
                     _core.log.exception("Reading the spool list failed")
                     result = _sources.unread(exc)
-                finally:
-                    self._refreshing = False
+                    _refresh_done(self)
                 self.post_message({"type": "spools", "low_stock_grams": _core.parse_low(_core.get_settings().get("low_stock_grams")),
                                    "weight_display": _core.weight_mode(), "show_cart": _core.cart_on(), "display": _core.display_settings(),
                                    "spool_columns": _core.spool_columns(), "spool_view": _core.spool_view(), "source": _sources.source(), **_printers.printer_state(),
                             "calibration": _spoolman_sync.calibration_asks(),
                             **_peers.spools_message_extras(result), **result})
 
-            self._refreshing = True  # set only once nothing can raise before the worker owns it
-            _filament_profiles.spawn(worker, name="spooler-refresh")
+            _spawn_refresh(self, worker)
 
         def _save_settings(self, url, low_stock, plate_check=True,
                            plate_margin=_core.DEFAULT_MARGIN, weight="both", cart=False, src="spoolman",
@@ -611,7 +634,7 @@ if _core._PAGES:
             settings = _core.settings_form(url, low_stock, plate_check, plate_margin, weight, cart, src, progress, columns, stats)
             if _core.update_settings(settings):
                 _core.log.info("Settings saved (url=%s, low stock=%s g, filament check=%s, margin=%s%%)",
-                         url, settings["low_stock_grams"], settings["plate_check"],
+                         _core.split_auth(url or "")[0], settings["low_stock_grams"], settings["plate_check"],
                          settings["plate_margin_percent"])
                 _core.sync_config(self)
                 return True
@@ -651,16 +674,16 @@ if _core._PAGES:
             })
             self._check_connection(saved_url, self._settings_window)
 
-        def _check_connection(self, url, window, src=None):
+        def _check_connection(self, url, window, src=None, asked=False):
+            src = _sources.parse_source(src or _sources.source())
+            if src != "bambu" and not asked:
+                _core.ask_origin(url)   # on the UI thread before a Test is queued, as in the Settings window: the worker can't be asked
             with _test_lock:   # the check-and-queue and the worker's clear-and-take can't interleave
                 if self._testing:
                     # A Test pressed while another check runs goes next, not nowhere: dropped, the page stayed on "Testing…".
                     self._queued_test = (url, window, src)
                     return
                 self._testing = True
-            src = _sources.parse_source(src or _sources.source())
-            if src != "bambu":
-                _core.ask_origin(url)   # on the UI thread, as in the Settings window: the worker can't be asked
 
             def worker():
                 try:
@@ -680,7 +703,7 @@ if _core._PAGES:
                     queued, self._queued_test = self._queued_test, None
                     self._testing = False
                 if queued:
-                    self._check_connection(*queued)
+                    self._check_connection(*queued, asked=True)
 
             _filament_profiles.spawn(worker)
 

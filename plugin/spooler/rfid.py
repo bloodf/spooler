@@ -266,8 +266,11 @@ def _twin_in(entries: list, run: dict, dev_id: str) -> bool:
     start = run.get("start")
     if not isinstance(start, (int, float)) or not dev_id:
         return False
+    # A twin ended after this run started (the same print, seen ending by the other window); a print that ended
+    # before it started is an earlier one, the same file printed again (cancelled and restarted within TWIN_SECS).
     return any(e.get("printer_id") == dev_id and isinstance(e.get("start"), (int, float))
                and abs(e["start"] - start) < TWIN_SECS and same_job(e.get("job"), run.get("job"))
+               and not (isinstance(e.get("time"), (int, float)) and e["time"] < start)
                for e in entries if isinstance(e, dict) and e.get("id") != run["id"])
 
 
@@ -623,7 +626,7 @@ def _try_fetch(dev_id: str, job: dict) -> list[dict] | None:
 def _store(change) -> None:
     try:
         with _netprinters._usage_lock:
-            data = _netprinters.usage_load()
+            data = _netprinters.usage_load(strict=True)
             change(data)
             _netprinters.usage_save(data)
     except _core.LockBusy as exc:   # another window is booking: never out of the live loop
@@ -650,7 +653,10 @@ def _job_fetch(dev_id: str, run_id: str) -> None:
                 else:
                     saved = None
             if saved:
-                _store(lambda d: d["active"].__setitem__(dev_id, saved))
+                def keep(d):   # only while the run is still the active one: an end in between dropped it for good
+                    if (d["active"].get(dev_id) or {}).get("id") == run_id and run_id not in d["done"]:
+                        d["active"][dev_id] = saved
+                _store(keep)
             _core.log.info("Read the job file: %d slots", len(items))
             return
         time.sleep(JOB_RETRY)
@@ -660,8 +666,10 @@ def _missed(dev_id: str, info: dict) -> None:
     ident = info["job"]
     run_id = f"{dev_id}-" + re.sub(r"[^A-Za-z0-9]", "", "-".join(ident.values()))[:60]
     with _netprinters._usage_lock.thread:   # a read: usage.json is replaced in one step
-        if run_id in _netprinters.usage_load()["done"]:
-            return
+        data = _netprinters.usage_load()
+    # Done, or ended and finished by another OrcaSlicer window while this one's link was down (its run had another id).
+    if run_id in data["done"] or same_job(data["last"].get(dev_id), ident):
+        return
     items = _try_fetch(dev_id, ident)
     if not items:
         _core.log.info("A print ended while Spooler was away and its job file couldn't be read")
@@ -741,8 +749,9 @@ def _spool_label(spool: dict) -> str:
 
 
 def usage_finish(run: dict, dev_id: str = "") -> bool | None:
-    """Work out each slot's spool and grams, then ask or book. Each run is booked once. False when another
-    OrcaSlicer window held usage.json and nothing was saved: the caller keeps the run to finish again."""
+    """Work out each slot's spool and grams, then ask or book. Each run is booked once. False when nothing was
+    saved (another OrcaSlicer window held usage.json, or it couldn't be read or written): the caller keeps the run
+    to finish again."""
     with _netprinters._usage_lock.thread:   # a read: usage.json is replaced in one step
         if run["id"] in _netprinters.usage_load()["done"]:
             return
@@ -783,7 +792,7 @@ def usage_finish(run: dict, dev_id: str = "") -> bool | None:
         return _record(run, entry, by_id)
     try:
         with _netprinters._usage_lock:
-            data = _netprinters.usage_load()
+            data = _netprinters.usage_load(strict=True)
             if run["id"] in data["done"]:
                 return
             data["done"] = [run["id"]] + data["done"][:USAGE_DONE - 1]
@@ -792,14 +801,15 @@ def usage_finish(run: dict, dev_id: str = "") -> bool | None:
                 _core.log.info("A print ended that another OrcaSlicer window already noted; not booked again")
                 return
             if rows:
-                data["prints"] = ([entry] + [e for e in data["prints"] if e.get("id") != entry["id"]])[:_netprinters.USAGE_PRINTS]
+                data["prints"] = _netprinters.keep_prints([entry] + [e for e in data["prints"] if e.get("id") != entry["id"]])
             _netprinters.usage_save(data)
     except _core.LockBusy as exc:
         _core.log.warning("A print ended but %s; it is kept to finish later", exc)
         return False
     except OSError:
-        _core.log.exception("Could not write %s; the print is not booked", _netprinters.USAGE_FILE)
-        return
+        # Not saved: the caller keeps the run (active in usage.json) to finish again, never drops it here.
+        _core.log.exception("Could not write %s; the print is kept to finish later", _netprinters.USAGE_FILE)
+        return False
     if not rows:
         return
     _core.log.info("A print ended (%s, %d%%, grams from the %s): %d slots to book", run["result"], run["pct"],
@@ -808,7 +818,7 @@ def usage_finish(run: dict, dev_id: str = "") -> bool | None:
     if _netprinters.usage_mode() == "auto" and run["result"] == "finished" and not late and not ask_only:
         try:
             notice = _editor.usage_book(entry["id"], None)
-        except _core.LockBusy as exc:   # saved above: it waits in Recent bookings for the user to book
+        except (_core.LockBusy, OSError) as exc:   # saved above: it waits in Recent bookings for the user to book
             _core.log.warning("Did not book %s automatically: %s", entry["id"], exc)
             return
         if notice:
@@ -821,7 +831,7 @@ def _record(run: dict, entry: dict, by_id: dict) -> bool | None:
     rows = [dict(r, state="booked") for r in entry["rows"] if r["spool"] is not None]
     try:
         with _netprinters._usage_lock:
-            data = _netprinters.usage_load()
+            data = _netprinters.usage_load(strict=True)
             if run["id"] in data["done"]:
                 return
             data["done"] = [run["id"]] + data["done"][:USAGE_DONE - 1]

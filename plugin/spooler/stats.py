@@ -18,7 +18,7 @@ def usage_resolve(entry_id: str, slot: object, outcome: object) -> str:
     if outcome not in ("applied", "not_applied"):
         return ""
     with _netprinters._usage_lock:
-        data = _netprinters.usage_load()
+        data = _netprinters.usage_load(strict=True)
         entry = next((e for e in data["prints"] if e.get("id") == entry_id), None)
         row = next((r for r in (entry or {}).get("rows") or [] if r.get("slot") == _live_updates._int(slot)), None)
         if row is None or row.get("state") != "unknown":
@@ -26,7 +26,7 @@ def usage_resolve(entry_id: str, slot: object, outcome: object) -> str:
         undo = row.get("op") == "undo"
         applied = outcome == "applied"
         row.update(state=("undone" if applied else "booked") if undo else ("booked" if applied else "open"), error="")
-        entry["state"] = _editor._book_state(entry, "undone" if undo else "booked", "booked" if undo else "pending")
+        entry["state"] = _editor._book_state(entry)
         _netprinters.usage_save(data)
         return _editor._hist_after(entry, {})
 
@@ -107,7 +107,7 @@ def scrub_origins() -> None:
     _scrubbed["done"] = True
     try:
         with _netprinters._usage_lock:
-            data = _netprinters.usage_load()   # its origins come back without credentials
+            data = _netprinters.usage_load(strict=True)   # its origins come back without credentials
             raw = _filament_profiles.read_json_kept(_netprinters.USAGE_FILE) if _netprinters.USAGE_FILE.exists() else {}
             if json.dumps(raw.get("prints") if isinstance(raw, dict) else None) != json.dumps(data["prints"]):
                 _netprinters.usage_save(data)
@@ -293,7 +293,7 @@ def export_history(period: object) -> dict:
     except OSError as exc:
         _core.log.exception("Could not write %s", path)
         return {"ok": False, "text": _i18n.tr("Could not write the export: {error}", error=exc)}
-    _plate_check.open_url(folder.as_uri())
+    _plate_check.open_url(folder.as_uri(), notify=False)   # a worker thread: the page says where it was saved
     return {"ok": True, "text": _i18n.tr("Saved {path}", path=path), "path": str(path)}
 
 

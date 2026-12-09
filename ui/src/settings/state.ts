@@ -36,9 +36,10 @@ function reset(values: Partial<SettingsBoot>): void {
   Object.assign(form, clone(next));
   update.newer = '';
   // Confirmed only once a test said so this session (verifiedText): until then the saved address is being checked.
+  // With Bambu Cloud saved, the plugin's check is of Bambu: the Spoolman address waits for a Test, never "Checking…".
   const confirmed = !!conn.verifiedUrl && norm(form.url) === conn.verifiedUrl && !!conn.verifiedText;
-  conn.text = confirmed ? conn.verifiedText : t('settings.checking');
-  conn.kind = confirmed ? 'ok' : 'pending';
+  conn.text = confirmed ? conn.verifiedText : form.source === 'bambu' ? t('settings.pressTest') : t('settings.checking');
+  conn.kind = confirmed ? 'ok' : form.source === 'bambu' ? 'idle' : 'pending';
 }
 
 export function onUrlInput(): void {

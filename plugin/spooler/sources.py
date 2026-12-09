@@ -118,7 +118,7 @@ def ping(spoolman_url: str) -> dict:
         _core.log.exception("Connection test failed")
         return unread(exc)
     version = data.get("version", "unknown")
-    _core.log.info("Connected to Spoolman %s at %s", version, spoolman_url)
+    _core.log.info("Connected to Spoolman %s at %s", version, _core.split_auth(spoolman_url)[0])
     return {"ok": True, "version": version}
 
 

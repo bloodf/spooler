@@ -80,7 +80,7 @@ ORCA_SETTINGS_KEYS = frozenset({
     "nozzle_temperature_range_low", "nozzle_temperature_range_high", "chamber_temperature",
     "overhang_fan_speed", "close_fan_the_first_x_layers", "full_fan_speed_layer",
     "additional_cooling_fan_speed", "filament_minimal_purge_on_wipe_tower",
-    # Adaptive pressure advance (OrcaSlicer 2.5.3): on/off, the measurements, within features, bridges.
+    # Adaptive pressure advance (OrcaSlicer 2.5.3): on/off, the measurements, overhangs, bridges.
     "adaptive_pressure_advance", "adaptive_pressure_advance_model", "adaptive_pressure_advance_overhangs",
     "adaptive_pressure_advance_bridges",
 })

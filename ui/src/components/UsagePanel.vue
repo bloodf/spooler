@@ -19,7 +19,8 @@ const open = ref(readOpen());
 function readOpen() { try { return localStorage.getItem('spooler.bookings') === '1'; } catch { return false; } }
 watch(open, v => { try { localStorage.setItem('spooler.bookings', v ? '1' : '0'); } catch { /* per viewer */ } });
 const show = computed(() => m.usage.enabled && (m.liveOn || m.usage.prints.length > 0));
-const list = computed(() => m.usage.prints.slice(0, 5));
+// The last 5 prints, and any older one still owed (to book, or to check in Spoolman): the plugin keeps those too.
+const list = computed(() => m.usage.prints.filter((p, i) => i < 5 || p.state === 'pending' || p.state === 'unknown'));
 const todo = computed(() => list.value.filter(p => p.state === 'pending').length);
 const modes = computed(() => (['ask', 'auto', 'off'] as const).map(v => ({ value: v, label: t(`usage.mode.${v}`) })));
 const busy = computed(() => !!usageState.booking || usageState.undoing);
@@ -57,11 +58,13 @@ const spoolOptions = (material?: string) => {
   }
   return list;
 };
+// Only open rows are booked: a booked row is done, an undone one was taken back on purpose and is never booked again.
+const toBook = (r: UsagePrint['rows'][number]) => !['booked', 'undone', 'unknown', 'sending'].includes(String(r.state));
 // The plugin books 0 to 5,000 g per slot (0: nothing used from it); anything else would stay unbooked silently.
-const bookable = (p: UsagePrint) => p.rows.filter(r => r.state !== 'booked').every(r => { const v = gramsOf(p, r); return typeof v === 'number' && v >= 0 && v <= 5000; });
+const bookable = (p: UsagePrint) => p.rows.filter(toBook).every(r => { const v = gramsOf(p, r); return typeof v === 'number' && v >= 0 && v <= 5000; });
 function book(p: UsagePrint) {
   if (busy.value || !bookable(p)) return;
-  const rows = p.rows.filter(r => r.state !== 'booked').map(r => {
+  const rows = p.rows.filter(toBook).map(r => {
     const e = edits[p.id]?.[r.slot] ?? {};
     return { slot: r.slot, grams: Number(gramsOf(p, r)), ...(e.spool ? { spool: String(e.spool) } : {}) };
   });
@@ -85,7 +88,7 @@ const left = (id?: number | null) => m.spools.find(s => s.id === id)?.remaining_
   <OuiPanel v-if="show" class="us" :title="t('usage.title')" :icon="clipboard" tone="lime" flush data-test="usage">
     <template #actions>
       <label id="us-mode-l" class="oui-meta us-mode-l">{{ t('usage.whenDone') }}</label>
-      <Select :model-value="m.usage.mode" size="small" :options="modes" option-label="label" option-value="value" aria-labelledby="us-mode-l" @update:model-value="setMode" />
+      <Select :model-value="m.usage.mode" size="small" :options="modes" option-label="label" option-value="value" aria-labelledby="us-mode-l" :disabled="busy" data-test="usage-mode" @update:model-value="setMode" />
     </template>
     <OuiDisclosure v-if="list.length" v-model:open="open" class="us-toggle">
       <template #title>{{ t('usage.recent') }} <span class="oui-meta">{{ tn('usage.lastN', list.length) }}</span></template>
@@ -115,7 +118,7 @@ const left = (id?: number | null) => m.spools.find(s => s.id === id)?.remaining_
                 :placeholder="t('usage.choose')" :aria-label="t('usage.chooseFor', { n: r.slot })" class="us-sel" @update:model-value="v => (edit(p, r.slot).spool = v)" />
                 <OuiStatus state="warn" variant="plain">{{ t('usage.notIdentified') }}</OuiStatus></template>
             </span>
-            <span v-if="r.state !== 'booked'" class="us-g" @keypress.capture="gramKeys.onKeypress" @paste.capture="gramKeys.onPaste"><InputNumber
+            <span v-if="toBook(r)" class="us-g" @keypress.capture="gramKeys.onKeypress" @paste.capture="gramKeys.onPaste"><InputNumber
               :model-value="gramsOf(p, r)" size="small" :min="0" :max="5000" :max-fraction-digits="1" :use-grouping="false" :locale="locale" suffix=" g"
               :aria-label="t('usage.gramsFor', { n: r.slot })" :invalid="typeof gramsOf(p, r) !== 'number'"
               @input="e => (edit(p, r.slot).grams = typeof e.value === 'number' ? e.value : null)" @update:model-value="v => (edit(p, r.slot).grams = v)" /></span>

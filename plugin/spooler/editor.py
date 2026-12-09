@@ -230,7 +230,7 @@ def _spool_write(action: str, sid: int, data: dict) -> dict:
         return {"ok": True, "text": _i18n.tr("Added {count} spools of {name}.", count=count, name=name)}
     url = getattr(_spoolman_sync._op, "origin", None)[0] if getattr(_spoolman_sync._op, "origin", None) else _sources.clean_url(_core.get_settings().get("spoolman_url"))
     # Only a web address: a file:// or other scheme synced in as Spoolman's would launch whatever it names.
-    if urllib.parse.urlsplit(url).scheme in ("http", "https") and _plate_check.open_url(f"{url}/spool/show/{sid}"):
+    if urllib.parse.urlsplit(url).scheme in ("http", "https") and _plate_check.open_url(f"{url}/spool/show/{sid}", notify=False):
         return {"ok": True, "text": _i18n.tr("Opened spool {spool} in Spoolman.", spool=_rfid.spool_word(sid))}
     return no(_i18n.tr("Could not open {url}.", url=f"{_core.split_auth(url)[0]}/spool/show/{sid}"))   # never the password
 
@@ -671,6 +671,9 @@ def stale_list(data: dict) -> bool:
     return isinstance(origin, int) and not isinstance(origin, bool) and origin != _spoolman_sync.current_origin()[1]
 
 
+MAYBE_APPLIED = "Spoolman may have applied this anyway. Check the spool in Spoolman before you try again."
+
+
 def spool_action(data: object) -> dict:
     """Run one card action; {"ok": bool, "text": str} (plus "locations" for that action). Never raises."""
     data = data if isinstance(data, dict) else {}
@@ -711,6 +714,9 @@ def spool_action(data: object) -> dict:
             return _spool_write(action, sid, data)
     except Exception as exc:
         _core.log.warning("Spool action %s on #%s failed: %s", action, sid, exc)
+        if action in ("use", "add") and _rfid.maybe_applied(exc):
+            # Not idempotent: a retry of a use Spoolman did apply deducts the grams twice, of an add makes another spool.
+            return {"ok": False, "text": _i18n.tr("{text} ({detail})", text=_i18n.tr(MAYBE_APPLIED), detail=_error_text(exc))}
         return {"ok": False, "text": _error_text(exc)}
 
 
@@ -741,14 +747,16 @@ ORIGIN_TEXT = ("This print was recorded for another spool source, or before Spoo
                "it belongs to, so Spooler won't book it here. If it is still owed, book it in Spoolman by hand.")
 
 
-def _book_state(entry: dict, done: str, partial: str) -> str:
-    """The print's state after booking or undoing: unknown while a row's result is unknown."""
+def _book_state(entry: dict) -> str:
+    """The print's state after booking, undoing or resolving a row: unknown while a row's result is unknown; pending
+    while a row is still to book (it stays in Recent bookings with its Book button); else booked while any row is
+    booked, undone when none is."""
     rows = entry["rows"]
     if any(row["state"] in ("unknown", "sending") for row in rows):
         return "unknown"
-    if done == "booked":
-        return "booked" if all(row["state"] == "booked" for row in rows) else partial
-    return "undone" if not any(row["state"] == "booked" for row in rows) else partial
+    if any(row["state"] not in ("booked", "undone") for row in rows):   # "open"
+        return "pending"
+    return "booked" if any(row["state"] == "booked" for row in rows) else "undone"
 
 
 def _send_row(data: dict, row: dict, op: str, request) -> bool:
@@ -786,15 +794,15 @@ def usage_book(entry_id: str, chosen: list | None) -> str:
         url = origin[0]
         by_id = {sp.get("id"): sp for sp in (_plate_check.plate_spools(url) if url and url != _sources.BAMBU_KEY else None) or []}
         with _netprinters._usage_lock:
-            data = _netprinters.usage_load()
+            data = _netprinters.usage_load(strict=True)
             entry = next((e for e in data["prints"] if e.get("id") == entry_id), None)
             if entry is None or entry.get("state") == "unknown":
                 return ""
             if not url or _spoolman_sync.origin_tag(entry.get("origin")) != _spoolman_sync.origin_tag(url):
                 return _i18n.tr(ORIGIN_TEXT)
             for row in entry["rows"]:
-                if row["state"] in ("booked", "unknown", "sending"):
-                    continue
+                if row["state"] in ("booked", "undone", "unknown", "sending"):
+                    continue   # only open rows: an undone one was taken back on purpose and is never booked again
                 pick = wanted.get(row["slot"], {})
                 spool = _live_updates._int(pick.get("spool")) if pick.get("spool") not in (None, "") else row["spool"]
                 if isinstance(pick.get("grams"), bool):
@@ -820,7 +828,7 @@ def usage_book(entry_id: str, chosen: list | None) -> str:
                 row.update(state="booked", error="", label=label)
                 _core.log.info("Booked %.1f g to Spoolman spool %s", grams, spool)
                 _netprinters.usage_save(data)
-            entry["state"] = _book_state(entry, "booked", "pending")
+            entry["state"] = _book_state(entry)
             _netprinters.usage_save(data)
             return _hist_after(entry, by_id)
 
@@ -864,7 +872,7 @@ def usage_undo(entry_id: str, spool: int | None = None) -> str:
                       "booked meanwhile. Spooler couldn't confirm this Spoolman's version, so nothing changed; "
                       "adjust the spools in Spoolman by hand.")
         with _netprinters._usage_lock:
-            data = _netprinters.usage_load()
+            data = _netprinters.usage_load(strict=True)
             entry = next((e for e in data["prints"] if e.get("id") == entry_id), None)
             if not _undoable(entry):
                 return ""
@@ -879,9 +887,7 @@ def usage_undo(entry_id: str, spool: int | None = None) -> str:
                 row.update(state="undone", error="")
                 _core.log.info("Added %.1f g back to Spoolman spool %s", row["grams"], row["spool"])
                 _netprinters.usage_save(data)
-            state = _book_state(entry, "undone", "booked")
-            # A row still to book keeps the print in Recent bookings to book: pending, not booked or undone.
-            entry["state"] = "pending" if state != "unknown" and any(r["state"] == "open" for r in entry["rows"]) else state
+            entry["state"] = _book_state(entry)
             _netprinters.usage_save(data)
             return _hist_after(entry, {})
 

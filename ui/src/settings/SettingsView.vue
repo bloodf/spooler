@@ -14,7 +14,7 @@ import * as bridge from '../core/bridge';
 import { boot } from '../core/boot';
 import { m, settingsPage, spoolName } from '../state/main';
 import { REFRESH_DEFAULT_S } from '../core/autorefresh';
-import { t, tn, langPref, setLangPref, autoLocale, onLangPref } from '../core/i18n';
+import { t, tn, fmt, langPref, setLangPref, autoLocale, onLangPref } from '../core/i18n';
 import { LOCALES } from '../core/i18n-core';
 import type { LangPref } from '../core/i18n-core';
 import { conn, bambu, form, saving, dirty, ready, saveWhy, update, save, checkUpdate, startSettings, openGuide, leave, rfidSkipped, unskipRfid, req, checkRequirements, type Requirement } from './state';
@@ -173,7 +173,8 @@ onMounted(follow);
       <OuiFormSection id="s-reorder" :icon="store" tone="lime" :title="t('set.reorder')">
         <OuiFormRow :label="t('set.cart')" for="show-cart"><Checkbox v-model="form.show_cart" input-id="show-cart" binary /></OuiFormRow>
         <OuiFormRow :label="t('set.lowStock')" for="low-stock" :hint="t('set.lowHelp')">
-          <InputNumber v-model="form.low_stock" input-id="low-stock" :min="0" :step="10" :use-grouping="false" suffix=" g" aria-describedby="low-help" /><span id="low-help" class="oui-sr">{{ t('set.lowHelp') }}</span></OuiFormRow>
+          <InputNumber v-model="form.low_stock" input-id="low-stock" :min="0" :step="10" :use-grouping="false" suffix=" g" aria-describedby="low-help"
+            @input="e => { if (typeof e.value === 'number' && e.value >= 0) form.low_stock = e.value; }" /><span id="low-help" class="oui-sr">{{ t('set.lowHelp') }}</span></OuiFormRow>
         <div class="set-pad" aria-live="polite"><div class="set-pv oui-well">
           <p class="oui-label">{{ t('set.preview') }}</p>
           <p v-if="!lowPreview" class="oui-meta">{{ t('set.previewNoSource') }}</p>
@@ -208,7 +209,8 @@ onMounted(follow);
       <OuiFormSection id="s-check" :icon="check" tone="teal" :title="t('set.check')" :description="t('set.checkHint')">
         <OuiFormRow :label="t('set.checkOn')" for="plate-check"><Checkbox v-model="form.plate_check" input-id="plate-check" binary /></OuiFormRow>
         <OuiFormRow :label="t('set.margin')" for="plate-margin" :hint="t('set.marginHelp')">
-          <InputNumber v-model="form.plate_margin" input-id="plate-margin" :min="0" :max="50" :step="5" suffix=" %" :use-grouping="false" aria-describedby="m-help" /><span id="m-help" class="oui-sr">{{ t('set.marginHelp') }}</span></OuiFormRow>
+          <InputNumber v-model="form.plate_margin" input-id="plate-margin" :min="0" :max="50" :step="5" suffix=" %" :use-grouping="false" aria-describedby="m-help"
+            @input="e => { if (typeof e.value === 'number' && e.value >= 0 && e.value <= 50) form.plate_margin = e.value; }" /><span id="m-help" class="oui-sr">{{ t('set.marginHelp') }}</span></OuiFormRow>
       </OuiFormSection>
     </div>
     <OuiFormSection id="s-dry" :icon="drop" tone="sky" :title="t('set.drying')" :description="`${t('set.dryingHelp')} ${t('set.dryNote')}`">
@@ -232,7 +234,7 @@ onMounted(follow);
         </OuiFormRow>
         <OuiFormRow :label="t('set.preview')">
           <p v-if="!form.stats.on" class="oui-meta">{{ t('set.statsHidden') }}</p>
-          <p v-else>{{ t('stats.cost') }}: <strong class="oui-num">{{ curSign }}24.10</strong><br><span class="oui-meta">Headphone_Stand.3mf · 94.3 g · {{ curSign }}2.08</span></p>
+          <p v-else>{{ t('stats.cost') }}: <strong class="oui-num" data-test="cost-sample">{{ fmt.money(curSign, 24.1) }}</strong><br><span class="oui-meta">Headphone_Stand.3mf · {{ fmt.number(94.3, 1) }} g · {{ fmt.money(curSign, 2.08) }}</span></p>
         </OuiFormRow>
       </OuiFormSection>
       <OuiFormSection id="s-lang" :icon="languages" tone="neutral" :title="t('lang.title')">

@@ -681,6 +681,8 @@ def answer_calibration(data: dict, post) -> None:
                 _core.update_settings(lambda now: {"calibration_skipped": {
                     **_skipped(now), name: _calib_mark(changes)}})
     if changes is None or skip:
+        if not skip:   # saved or skipped in another OrcaSlicer window meanwhile: the page's Saving… ends, nothing to say
+            post({"type": "sent", "ok": True, "text": ""})
         post({"type": "calibration", "asks": calibration_asks()})
         return
 

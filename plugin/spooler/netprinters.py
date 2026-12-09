@@ -507,8 +507,16 @@ def slice_fill_ctx(ctx, slots: list[dict]) -> None:
 USAGE_FILE = _core.DATA_DIR / "usage.json"
 USAGE_MODES = ("ask", "auto", "off")
 USAGE_PRINTS = 5
+USAGE_OWED_MAX = 100   # older prints still to book or check kept beyond USAGE_PRINTS (a cap: "ask" with nothing ever booked)
 _usage: dict = {"plan": None}
 _usage_lock = _core.SharedLock(lambda: USAGE_FILE)   # also the history: every writer of either holds it
+
+
+def keep_prints(prints: list) -> list:
+    """The newest USAGE_PRINTS prints, and every older one still owed (pending, or unknown until the user checks):
+    a booking is never dropped just because newer prints ended."""
+    owed = [e for e in prints[USAGE_PRINTS:] if isinstance(e, dict) and e.get("state") in ("pending", "unknown")]
+    return prints[:USAGE_PRINTS] + owed[:USAGE_OWED_MAX]
 
 
 def usage_mode() -> str:
@@ -516,7 +524,10 @@ def usage_mode() -> str:
     return value if value in USAGE_MODES else "ask"
 
 
-def usage_load() -> dict:
+def usage_load(strict: bool = False) -> dict:
+    """usage.json, empty when there is none (or it was damaged with no good copy: kept aside, see read_json_kept).
+    strict, for a writer: a file that is there but can't be read raises OSError, so nothing is saved over the
+    bookings in it; a reader gets an empty list instead."""
     try:
         data = _filament_profiles.read_json_kept(USAGE_FILE)
     except FileNotFoundError:
@@ -525,10 +536,12 @@ def usage_load() -> dict:
         data = {}
     except OSError:
         _core.log.exception("Could not read %s", USAGE_FILE)
+        if strict:
+            raise
         data = {}
     data = data if isinstance(data, dict) else {}
     if "prints" not in data and isinstance(data.get("pending"), list):
-        data["prints"] = [dict(e, state="pending") for e in data["pending"] if isinstance(e, dict)][:USAGE_PRINTS]
+        data["prints"] = keep_prints([dict(e, state="pending") for e in data["pending"] if isinstance(e, dict)])
     out = {key: data.get(key) if isinstance(data.get(key), kind) else kind()
            for key, kind in (("prints", list), ("active", dict), ("last", dict), ("done", list))}
     # A row saved as "sending" was on its way to Spoolman when Spooler stopped (or couldn't save

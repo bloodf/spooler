@@ -61,8 +61,11 @@ def get_release() -> dict:
     return {"ok": False, "error": error}
 
 
-def open_url(url: str) -> bool:
-    shown = _core.split_auth(url)[0]   # the address as logged and shown: never its user name and password
+def open_url(url: str, notify: bool = True) -> bool:
+    """Open url in the system browser (or file manager). notify=False on a worker thread: no OrcaSlicer dialog there,
+    the caller reports the failure itself. Never launched with a user name and password in it: they would land in
+    the browser's history and the process list; the browser asks for them instead."""
+    url = shown = _core.split_auth(url)[0]
     _core.log.info("Opening %s", shown)
     try:
         if sys.platform == "win32":
@@ -82,7 +85,8 @@ def open_url(url: str) -> bool:
     except Exception as exc:
         _core.log.exception("Could not open the browser")
         message = _i18n.tr("Could not open the browser: {error}", error=exc)
-    orca.host.ui.message(message, title=_core.PLUGIN_NAME, icon="error")
+    if notify:
+        orca.host.ui.message(message, title=_core.PLUGIN_NAME, icon="error")
     return False
 
 
