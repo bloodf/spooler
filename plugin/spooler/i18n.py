@@ -1323,7 +1323,7 @@ _TEXT_ROWS: dict[str, tuple[str, str, str, str, str, str]] = {
         "Spooler konnte die Wahl des Profils aus der Open Filament Database nicht speichern und wählt das Profil daher selbst. Bearbeiten Sie die Spule und wählen Sie es unter „Basiert auf“ mit „Ändern“ erneut.",
         "Spooler 无法保存 Open Filament Database 预设的选择，因此会自行选择预设。请编辑料盘，在“基于”中点击“更改”重新选择。",
         "Spooler nie mógł zapisać wyboru profilu z Open Filament Database, więc sam wybierze profil. Edytuj szpulę i wybierz go ponownie przyciskiem Zmień w sekcji Na podstawie.",
-        "Spooler не смог сохранить выбор профиля Open Filament Database, поэтому выберет профиль сам. Измените катушку и выберите его снова кнопкой «Изменить» в разделе «За основу взят».",
+        "Spooler не смог сохранить выбор профиля Open Filament Database, поэтому выберет профиль сам. Откройте правку катушки и снова выберите его кнопкой «Изменить» в разделе «За основу взят».",
     ),
     "The Open Filament Database preset can't be used: {why}": (
         "O perfil da Open Filament Database não pode ser usado: {why}",

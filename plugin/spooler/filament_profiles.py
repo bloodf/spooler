@@ -897,14 +897,22 @@ def ofd_pick_name(filament: dict, target: str, ofd: object, snap: dict) -> str |
 
 def remember_ofd(filament: dict, ofd: object) -> list[str]:
     """Add Spool: remember an OFD proposal as the parent of the new spool's filament on every printer it fits, as
-    Edit Spool's Change did per printer. Returns the printers' labels it was remembered for."""
+    Edit Spool's Change did per printer. Returns the printers' labels it was remembered for; OSError when it was saved
+    for none of the printers it fits (filmatch couldn't read or write the matches file)."""
     snap = _ui_snap
-    done = []
+    done, failed = [], None
     for printer in snap.get("printers") or []:
         name = ofd_pick_name(filament, printer["target"], ofd, snap)
         if isinstance(name, str):
-            remember(matches_path(), {filament_key(filament["id"]): name}, printer["target"])
+            try:
+                remember(matches_path(), {filament_key(filament["id"]): name}, printer["target"])
+            except OSError as exc:   # not saved for this printer; the ones before it keep theirs
+                _core.log.warning("Saving the OFD preset choice for %s failed: %s", printer["target"], exc)
+                failed = exc
+                continue
             done.append(printer.get("label") or printer["target"])
+    if failed is not None and not done:
+        raise failed
     return done
 
 
