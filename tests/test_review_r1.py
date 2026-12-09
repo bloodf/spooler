@@ -187,16 +187,6 @@ class TwinTest(unittest.TestCase):
         self.assertTrue(sp._twin_in([same], {"id": "b", "start": 1004.0, "job": self.JOB}, "p1"))
 
 
-class MissedTest(Files):
-    def test_finished_by_another_window_is_not_missed(self):
-        ident = {"name": "cube", "file": "cube.gcode"}
-        self.save(last={"p1": ident})
-        with mock.patch.object(sp, "_try_fetch") as fetch, mock.patch.object(sp, "usage_finish") as finish:
-            sp._missed("p1", {"job": ident, "printer": "X1", "result": "finished", "pct": 100, "record": False})
-        fetch.assert_not_called()
-        finish.assert_not_called()
-
-
 class JobFetchTest(Files):
     def test_ended_run_is_not_saved_back(self):
         run = {"id": "r-1", "job": {"name": "cube", "file": "cube.gcode"}}

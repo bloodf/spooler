@@ -666,10 +666,8 @@ def _missed(dev_id: str, info: dict) -> None:
     ident = info["job"]
     run_id = f"{dev_id}-" + re.sub(r"[^A-Za-z0-9]", "", "-".join(ident.values()))[:60]
     with _netprinters._usage_lock.thread:   # a read: usage.json is replaced in one step
-        data = _netprinters.usage_load()
-    # Done, or ended and finished by another OrcaSlicer window while this one's link was down (its run had another id).
-    if run_id in data["done"] or same_job(data["last"].get(dev_id), ident):
-        return
+        if run_id in _netprinters.usage_load()["done"]:
+            return
     items = _try_fetch(dev_id, ident)
     if not items:
         _core.log.info("A print ended while Spooler was away and its job file couldn't be read")
@@ -679,7 +677,8 @@ def _missed(dev_id: str, info: dict) -> None:
         trays = _loaded(state) if state else []
     run = {"id": run_id, "plan": None, "file": items, "job": ident, "trays": trays, "late": True, "record": info.get("record"),
            "name": (ident["name"] or ident["file"] or "Print")[:80], "pct": info["pct"]}
-    usage_finish(_ended(run, info["printer"], info["result"], info["pct"], dev_id), dev_id)
+    if usage_finish(_ended(run, info["printer"], info["result"], info["pct"], dev_id), dev_id) is False:
+        _core.log.warning("A print that ended while Spooler was away could not be saved; book it in Spoolman by hand")
 
 
 def _end(dev_id: str, run: dict) -> None:
