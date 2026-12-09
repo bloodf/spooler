@@ -98,7 +98,7 @@ class Language(unittest.TestCase):
 
     def test_normalize(self):
         for value, want in (("pt_BR", "pt-BR"), ("pt-PT", "pt-BR"), (" ES_es ", "es"), ("zh_TW", "zh-CN"),
-                            ("pl_PL", "pl"), ("en_GB", "en"), ("fr_FR", None), ("", None), ("_", None),
+                            ("pl_PL", "pl"), ("ru_RU", "ru"), ("en_GB", "en"), ("fr_FR", None), ("", None), ("_", None),
                             (None, None), (5, None), (["en"], None)):
             self.assertEqual(tab.normalize_language(value), want, value)
 

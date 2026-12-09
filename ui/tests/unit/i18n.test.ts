@@ -1,5 +1,5 @@
 // The page's strings and locale rules, run directly in Node (node --test, type stripping). The page tests
-// drive the built page in each language for a few scenarios; these cover every key in all six.
+// drive the built page in each language for a few scenarios; these cover every key in all seven.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { en, ptBR } from '../../src/core/messages.ts';
@@ -7,10 +7,11 @@ import { es } from '../../src/core/messages-es.ts';
 import { de } from '../../src/core/messages-de.ts';
 import { zhCN } from '../../src/core/messages-zh.ts';
 import { pl, plPlurals } from '../../src/core/messages-pl.ts';
+import { ru, ruPlurals } from '../../src/core/messages-ru.ts';
 import { LOCALES, formatMoney, interpolate, isLocale, normalizeLocale, pluralKey, resolveLocale } from '../../src/core/i18n-core.ts';
 import { formatWeight } from '../../src/logic/spools.ts';
 
-const dicts: Record<string, Record<string, string>> = { 'pt-BR': ptBR, es, de, 'zh-CN': zhCN, pl };
+const dicts: Record<string, Record<string, string>> = { 'pt-BR': ptBR, es, de, 'zh-CN': zhCN, pl, ru };
 const params = (text: string) => [...text.matchAll(/\{(\w+)\}/g)].map(m => m[1]).sort();
 const english = en as Record<string, string>;
 
@@ -23,7 +24,9 @@ for (const [lang, dict] of Object.entries(dicts)) {
     assert.deepEqual(Object.keys(dict).sort(), Object.keys(en).sort());
   });
   test(`${lang}: the same placeholders as English`, () => {
-    assert.deepEqual(Object.keys(en).filter(k => params(english[k]).join() !== params(dict[k]).join()), []);
+    // Russian _one also covers 21, 31…, so it takes the count like _other does.
+    const want = (k: string) => params(english[lang === 'ru' && k.endsWith('_one') ? `${k.slice(0, -4)}_other` : k]).join();
+    assert.deepEqual(Object.keys(en).filter(k => want(k) !== params(dict[k]).join()), []);
   });
   test(`${lang}: no text is empty`, () => {
     for (const [k, v] of Object.entries(dict)) assert.ok(v.trim(), `${lang} ${k} is empty`);
@@ -36,7 +39,7 @@ test('no English text is empty', () => {
 
 // Product, protocol and unit names, and words the language shares with English. Anything else that equals the
 // English text was left untranslated by accident.
-const NAMES = ['lang.en', 'lang.pt-BR', 'lang.es', 'lang.de', 'lang.zh-CN', 'lang.pl', 'printer.ace', 'printer.ams', 'printer.ht', 'printer.addAms', 'printer.addHt', 'link.button', 'ofd.title'];
+const NAMES = ['lang.en', 'lang.pt-BR', 'lang.es', 'lang.de', 'lang.zh-CN', 'lang.pl', 'lang.ru', 'printer.ace', 'printer.ams', 'printer.ht', 'printer.addAms', 'printer.addHt', 'link.button', 'ofd.title'];
 // "Gate" is the MMU's own word (Happy Hare, ERCF): Spanish and German keep it.
 const GATE = ['printer.gateN'];
 // "{n} s": seconds are written the same way.
@@ -50,6 +53,8 @@ const SAME: Record<string, string[]> = {
   // Pressure advance stays in English, as in OrcaSlicer's Polish translation; Z-hop, Region and Slot are Polish too.
   pl: [...NAMES, ...UNIT, 'common.ok', 'spool.rfid', 'progress.hm', 'progress.m', 'cal.key.filament_z_hop', 'cal.key.pressure_advance',
     'presets.key.pressure_advance', 'bambu.region', 'usage.slot', 'printer.slotN', 'stats.waste.model', 'editor.tabFilament'],
+  // Pressure advance and Z-hop stay in English: the terms Russian-speaking printer owners use.
+  ru: [...NAMES, 'common.ok', 'spool.rfid', 'cal.key.filament_z_hop', 'cal.key.pressure_advance', 'presets.key.pressure_advance'],
 };
 for (const [lang, allowed] of Object.entries(SAME)) {
   test(`${lang}: nothing is left in English`, () => {
@@ -70,8 +75,8 @@ test('zh-CN: Chinese text with Chinese punctuation', () => {
 
 test('the language names are written in their own language everywhere', () => {
   for (const dict of [english, ...Object.values(dicts)]) {
-    assert.deepEqual([dict['lang.en'], dict['lang.pt-BR'], dict['lang.es'], dict['lang.de'], dict['lang.zh-CN'], dict['lang.pl']],
-      ['English', 'Português (Brasil)', 'Español', 'Deutsch', '简体中文', 'Polski']);
+    assert.deepEqual([dict['lang.en'], dict['lang.pt-BR'], dict['lang.es'], dict['lang.de'], dict['lang.zh-CN'], dict['lang.pl'], dict['lang.ru']],
+      ['English', 'Português (Brasil)', 'Español', 'Deutsch', '简体中文', 'Polski', 'Русский']);
   }
 });
 
@@ -90,6 +95,7 @@ test('locale tags', () => {
   assert.equal(normalizeLocale('zh'), 'zh-CN');
   assert.equal(normalizeLocale('zh_TW'), 'zh-CN', 'Traditional Chinese takes the Simplified page, not English');
   for (const code of ['pl', 'pl_PL', 'pl-PL', 'PL']) assert.equal(normalizeLocale(code), 'pl', code);
+  for (const code of ['ru', 'ru_RU', 'ru-RU', 'RU']) assert.equal(normalizeLocale(code), 'ru', code);
   assert.equal(normalizeLocale('fr_FR'), null);
   assert.equal(normalizeLocale('ja'), null);
   assert.equal(normalizeLocale('desktop'), null, 'only the language subtag counts, not a prefix');
@@ -98,12 +104,12 @@ test('locale tags', () => {
 });
 
 // The same cases as tests/test_i18n.py (test_auto_language_matches_the_page): page and Python texts agree.
-const AUTO_CASES: [unknown, string][] = [['pt_BR', 'pt-BR'], ['es_ES', 'es'], ['de', 'de'], ['zh_CN', 'zh-CN'], ['zh_TW', 'zh-CN'], ['pl_PL', 'pl'], ['en_GB', 'en'],
+const AUTO_CASES: [unknown, string][] = [['pt_BR', 'pt-BR'], ['es_ES', 'es'], ['de', 'de'], ['zh_CN', 'zh-CN'], ['zh_TW', 'zh-CN'], ['pl_PL', 'pl'], ['ru_RU', 'ru'], ['en_GB', 'en'],
   ['fr_FR', 'en'], ['ko', 'en'], ['', 'en'], [null, 'en']];
 
 test('explicit choice, then the host language, then English (never the browser)', () => {
   for (const [host, want] of AUTO_CASES) assert.equal(resolveLocale('auto', host), want, String(host));
-  for (const pref of ['en', 'es', 'de', 'zh-CN', 'pl'] as const) assert.equal(resolveLocale(pref, 'pt_BR'), pref, 'the manual choice wins');
+  for (const pref of ['en', 'es', 'de', 'zh-CN', 'pl', 'ru'] as const) assert.equal(resolveLocale(pref, 'pt_BR'), pref, 'the manual choice wins');
 });
 
 test('a saved choice is only taken when the page has that language', () => {
@@ -130,17 +136,20 @@ test('weights follow the language', () => {
   assert.equal(formatWeight(1380, true, 'pl'), '1380 g');
   assert.equal(formatWeight(12380, true, 'pl'), '12\u00a0380 g');
   assert.equal(formatWeight(1380, false, 'pl'), '1,38 kg');
+  assert.equal(formatWeight(1380, true, 'ru'), '1\u00a0380 g');
+  assert.equal(formatWeight(1380, false, 'ru'), '1,38 kg');
 });
 
 test('numbers and dates follow the language', () => {
   const n = (l: string) => new Intl.NumberFormat(l, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(41.2);
-  assert.deepEqual(LOCALES.map(n), ['41.20', '41,20', '41,20', '41,20', '41.20', '41,20']);
+  assert.deepEqual(LOCALES.map(n), ['41.20', '41,20', '41,20', '41,20', '41.20', '41,20', '41,20']);
   const day = (l: string) => new Intl.DateTimeFormat(l, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(Date.UTC(2026, 10, 16)));
   assert.equal(day('en'), 'Nov 16, 2026');
   assert.equal(day('de'), '16.11.2026');
   assert.equal(day('es'), '16 nov 2026');
   assert.equal(day('zh-CN'), '2026年11月16日');
   assert.equal(day('pl'), '16 lis 2026');
+  assert.equal(day('ru'), '16 нояб. 2026 г.');
   assert.match(day('pt-BR'), /^16 de nov\. de 2026$/);
 });
 
@@ -149,6 +158,7 @@ test('money: the sign where the language puts it', () => {
   assert.equal(formatMoney('€', '41,20', 'pt-BR'), '€41,20');
   assert.equal(formatMoney('€', '41.20', 'zh-CN'), '€41.20');
   assert.equal(formatMoney('€', '41,20', 'pl'), '41,20\u00a0€');
+  assert.equal(formatMoney('€', '41,20', 'ru'), '41,20\u00a0€');
   assert.equal(formatMoney('€', '41,20', 'de'), '41,20 €');
   assert.equal(formatMoney('CHF ', '41,20', 'de'), '41,20 CHF');
   assert.equal(formatMoney('$', '41,20', 'es'), '41,20 $');
@@ -159,7 +169,7 @@ test('plurals: one and other are all the page needs in these languages', () => {
   const pick = (l: string, n: number) => (new Intl.PluralRules(l).select(n) === 'one' ? 'one' : 'other');
   for (const l of ['en', 'es', 'de']) assert.deepEqual([0, 1, 2, 21].map(n => pick(l, n)), ['other', 'one', 'other', 'other'], l);
   assert.deepEqual([0, 1, 2].map(n => pick('zh-CN', n)), ['other', 'other', 'other']);
-  // A _one text never shows a number other than 1, so it may spell the 1 out; an _other text must take {n}.
+  // A _one text never shows a number other than 1 (Russian aside: its _one takes {n}), so it may spell the 1 out; an _other text must take {n}.
   for (const [lang, dict] of Object.entries({ en: english, ...dicts })) {
     for (const k of Object.keys(en).filter(k => k.endsWith('_other') && params(english[k]).includes('n'))) {
       assert.ok(dict[k].includes('{n}'), `${lang} ${k} drops the count`);
@@ -185,5 +195,21 @@ test('pl: every plural pair has a _few and a _many form, with the same placehold
       const want = params(english[`${b}_other`]).join();
       assert.equal(params(plPlurals[`${b}_${form}`]).join(), want, `${b}_${form}`);
     }
+  }
+});
+
+test('ru: one, few and many, from Intl.PluralRules', () => {
+  const ns = [1, 2, 5, 12, 21, 22, 25];
+  assert.deepEqual(ns.map(n => pluralKey('ru', 'group.count', n, ruPlurals)),
+    ['group.count_one', 'group.count_few', 'group.count_many', 'group.count_many', 'group.count_one', 'group.count_few', 'group.count_many']);
+  const text = (n: number) => { const k = pluralKey('ru', 'group.count', n, ruPlurals); return interpolate(ruPlurals[k] ?? ru[k as keyof typeof ru], { n }); };
+  assert.deepEqual(ns.map(text), ['1 катушка', '2 катушки', '5 катушек', '12 катушек', '21 катушка', '22 катушки', '25 катушек']);
+});
+
+test('ru: every plural pair has a _few and a _many form, with the same placeholders, and nothing else', () => {
+  const bases = Object.keys(en).filter(k => k.endsWith('_one')).map(k => k.slice(0, -4));
+  assert.deepEqual(Object.keys(ruPlurals).sort(), bases.flatMap(b => [`${b}_few`, `${b}_many`]).sort());
+  for (const b of bases) {
+    for (const form of ['few', 'many']) assert.equal(params(ruPlurals[`${b}_${form}`]).join(), params(english[`${b}_other`]).join(), `${b}_${form}`);
   }
 });

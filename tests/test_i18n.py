@@ -13,7 +13,7 @@ from plugin_loader import load, sources
 
 sp, orca = load()
 
-LANGS = ("pt-BR", "es", "de", "zh-CN", "pl")
+LANGS = ("pt-BR", "es", "de", "zh-CN", "pl", "ru")
 HAN = re.compile(r"[一-鿿]")
 
 
@@ -112,7 +112,7 @@ class ChoiceTest(unittest.TestCase):
 
     def test_orca_codes_map_to_the_page_languages(self):
         cases = {"pt_BR": "pt-BR", "es": "es", "es_ES": "es", "de": "de", "de_DE": "de", "zh_CN": "zh-CN",
-                 "zh_TW": "zh-CN", "pl": "pl", "pl_PL": "pl", "pl-PL": "pl", "PL": "pl", "en": "en", "en_US": "en",
+                 "zh_TW": "zh-CN", "pl": "pl", "pl_PL": "pl", "pl-PL": "pl", "PL": "pl", "ru": "ru", "ru_RU": "ru", "ru-RU": "ru", "en": "en", "en_US": "en",
                  "fr_FR": None, "": None, None: None, 5: None}
         for code, lang in cases.items():
             self.assertEqual(sp.normalize_language(code), lang, code)
@@ -140,7 +140,7 @@ class ChoiceTest(unittest.TestCase):
 class FormatTest(unittest.TestCase):
     def test_numbers(self):
         expect = {"en": "12,345.5", "pt-BR": "12.345,5", "es": "12.345,5", "de": "12.345,5", "zh-CN": "12,345.5",
-                  "pl": "12\u00a0345,5"}
+                  "pl": "12\u00a0345,5", "ru": "12\u00a0345,5"}
         for lang, text in expect.items():
             with Language(lang):
                 self.assertEqual(sp.fmt_num(12345.5, 1, group=True), text, lang)
@@ -152,10 +152,12 @@ class FormatTest(unittest.TestCase):
         with Language("pl"):   # Polish too, with a no-break space, as Intl.NumberFormat("pl") does
             self.assertEqual(sp.fmt_num(5000, group=True), "5000")
             self.assertEqual(sp.fmt_num(1234567.891, 2, group=True), "1\u00a0234\u00a0567,89")
+        with Language("ru"):   # Russian groups from 1,000 up, with a no-break space, as Intl.NumberFormat("ru") does
+            self.assertEqual(sp.fmt_num(5000, group=True), "5\u00a0000")
 
     def test_money(self):
         expect = {"en": "€1.25", "pt-BR": "€1,25", "es": "1,25 €", "de": "1,25 €", "zh-CN": "€1.25",
-                  "pl": "1,25 €"}
+                  "pl": "1,25 €", "ru": "1,25 €"}
         for lang, text in expect.items():
             with Language(lang):
                 self.assertEqual(sp.fmt_money(1.25, "EUR"), text, lang)
@@ -188,6 +190,7 @@ class MessageTest(unittest.TestCase):
             "de": "Spooler: nicht genug Filament im AMS geladen. Slot 2 (Black) braucht 100,0 g Filament, aber die Spule hat 20,0 g.",
             "zh-CN": "Spooler：AMS 中装入的耗材丝不足。槽位 2（Black）需要 100.0 g 耗材丝，但料盘有 20.0 g。",
             "pl": "Spooler: za mało filamentu załadowanego w AMS. Slot 2 (Black) potrzebuje 100,0 g filamentu, ale szpula ma 20,0 g.",
+            "ru": "Spooler: в AMS загружено недостаточно филамента. Слот 2 (Black) требует 100,0 g филамента, но на катушке 20,0 g.",
         }
         for lang, text in expect.items():
             with Language(lang):
@@ -217,6 +220,21 @@ class MessageTest(unittest.TestCase):
         self.assertEqual((row["slots"], row["headline"]), ("Slot 2", "Za mało"))
         self.assertEqual(row["detail"], "Potrzeba 100,0 g · zostało 20,0 g")
 
+    def test_russian_day_counts(self):
+        # Russian has one/few/many (1 день, 2 дня, 5 дней); the Python texts use "дн." so every count reads right.
+        r = {"slot": self.SLOT, "slots": [2], "name": "Black"}
+        with Language("ru"):
+            texts = [sp.dry_part({**r, "dry": {"days": n}}) for n in (1, 2, 5, 21)]
+        self.assertEqual(texts, [f"Black (слот 2) последний раз сушили {n} дн. назад." for n in (1, 2, 5, 21)])
+
+    def test_russian_rows(self):
+        with Language("ru"):
+            row = sp.plate_rows([self.short()])[0]
+            self.assertEqual(sp.stage_text(26), "Пауза: потеряна связь с AMS")
+            self.assertEqual(sp._join(["#1", "#2", "#3"]), "#1, #2 и #3")
+        self.assertEqual((row["slots"], row["headline"]), ("Слот 2", "Недостаточно"))
+        self.assertEqual(row["detail"], "Нужно 100,0 g · осталось 20,0 g")
+
     def test_plate_rows_and_spool_data_stay_as_spoolman_has_them(self):
         with Language("de"):
             row = sp.plate_rows([self.short()])[0]
@@ -226,6 +244,7 @@ class MessageTest(unittest.TestCase):
     def test_auto_language_matches_the_page(self):
         # The same cases as ui/tests/unit/i18n.test.ts (AUTO_CASES): an unsupported OrcaSlicer language is English in both.
         cases = [("pt_BR", "pt-BR"), ("es_ES", "es"), ("de", "de"), ("zh_CN", "zh-CN"), ("zh_TW", "zh-CN"), ("pl_PL", "pl"),
+                 ("ru_RU", "ru"),
                  ("en_GB", "en"),
                  ("fr_FR", "en"), ("ko", "en"), ("", "en"), (None, "en")]
         with Language("en"), mock.patch.object(sp, "ui_language", return_value="auto"):

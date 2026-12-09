@@ -1824,6 +1824,7 @@ for (const [host, lang, nav, weights, empty] of [
   ['zh_CN', 'zh-CN', '料盘', '1,380 g / 2,000 g', 'Spoolman 尚未设置'],
   ['zh_TW', 'zh-CN', '料盘', '1,380 g / 2,000 g', 'Spoolman 尚未设置'],
   ['pl_PL', 'pl', 'Szpule', '1380 g z 2000 g', 'Spoolman nie jest jeszcze skonfigurowany'],
+  ['ru_RU', 'ru', 'Катушки', '1 380 g из 2 000 g', 'Spoolman ещё не настроен'],
   ['fr_FR', 'en', 'Spools', '1,380 g of 2,000 g', 'Spoolman isn’t set up yet']]) {
   test(`X04: ${host} from the host: page in ${lang}`, `
   await spools(SPOOLS);
@@ -1834,7 +1835,7 @@ for (const [host, lang, nav, weights, empty] of [
   assert(text(byTest('empty-no-url')).includes(${JSON.stringify(empty)}), 'empty state: ' + text(byTest('empty-no-url')));
 `, { lang: host });
 }
-test('X04: Español, Deutsch, 简体中文 and Polski can be chosen over the host', `
+test('X04: Español, Deutsch, 简体中文, Polski and Русский can be chosen over the host', `
   await until(() => q('[data-tab="spools"]'));
   await click(byTest('settings-btn'));
   await post({type: 'show_view', view: 'settings', url: '', source: 'spoolman', low_stock: 100, display: DEFAULTS, drying: {}, progress: {}, stats: {}});
@@ -1847,10 +1848,37 @@ test('X04: Español, Deutsch, 简体中文 and Polski can be chosen over the hos
   await pick(byTest('lang'), 'Polski');
   assert(text(q('#s-lang .oui-panel-title')) === 'Język', 'switched to Polish');
   eq(document.documentElement.lang, 'pl', 'lang');
+  await pick(byTest('lang'), 'Русский');
+  assert(text(q('#s-lang .oui-panel-title')) === 'Язык', 'switched to Russian');
+  eq(document.documentElement.lang, 'ru', 'lang');
   await pick(byTest('lang'), 'Español');
   assert(text(q('#s-lang .oui-panel-title')) === 'Idioma', 'switched to Spanish');
   eq(lastOf('ui_language'), {type: 'ui_language', value: 'es', view: 'settings'}, 'last choice saved');
 `, { lang: 'en' });
+// Russian runs 20–30% longer than English: the narrow dock and the cards must still hold it.
+test('X04: Russian in a 380 px dock: every tab and view stays inside the window', `
+  await spools(SPOOLS, {usage: {enabled: true, mode: 'ask', prints: []}, stats: {on: true, cur: 'spoolman'},
+    printers: [{id: 'p1', name: 'X1C', ip: '192.168.1.50', has_code: true, units: []}]});
+  eq(document.documentElement.lang, 'ru', 'lang');
+  for (const b of qa('[role=tab]')) {
+    const r = b.getBoundingClientRect();
+    assert(r.left >= 0 && r.right <= innerWidth, 'inside the bar: ' + b.dataset.tab + ' ' + r.left + '..' + r.right);
+  }
+  for (const name of ['spools', 'printer', 'stats']) {
+    await tab(name); await settle();
+    assert(document.documentElement.scrollWidth <= innerWidth, name + ': no sideways scroll (' + document.documentElement.scrollWidth + ' px)');
+  }
+  await click(byTest('settings-btn'));
+  await post({type: 'show_view', view: 'settings', url: '', source: 'spoolman', low_stock: 100, display: DEFAULTS, drying: {}, progress: {}, stats: {}});
+  await settle();
+  assert(document.documentElement.scrollWidth <= innerWidth, 'settings: no sideways scroll (' + document.documentElement.scrollWidth + ' px)');
+`, { lang: 'ru_RU', width: 380, mode: 'main' });
+test('X04: Russian cards: no state chip is cut off', `
+  ${CARD_SPOOLS}
+  await spools(MIX, {spool_view: 'cards'});
+  const cut = qa('.sc-card .oui-chip, .sc-card .oui-status, .sc-card .oui-chip .oui-truncate').filter(e => e.scrollWidth > e.clientWidth + 1).map(text);
+  eq(cut, [], 'no chip cut off');
+`, { lang: 'ru_RU' });
 test('X04: the saved explicit language wins over the host', `
   await until(() => q('[data-tab="spools"]'));
   assert(text(q('[data-tab="spools"]')).startsWith('Spools'), 'English kept');

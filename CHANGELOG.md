@@ -5,6 +5,12 @@ Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); 
 
 ## [Unreleased]
 
+### Added
+- Russian translation: the page, the setup guide and every text Spooler words itself, with Russian plural forms and number formatting. Spooler follows OrcaSlicer's language (ru, ru_RU), or pick Русский in Settings > Language.
+
+### Changed
+- Shared Orca UI foundation 5.24.0, which adds Russian to its shared parts.
+
 ## [0.40.0] - 2026-12-09
 
 ### Added

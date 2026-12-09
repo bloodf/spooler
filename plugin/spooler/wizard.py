@@ -54,7 +54,7 @@ HEADS_MAX = 32
 ART_FILES = {"dark": "toolhead-dark-256.webp", "light": "toolhead-light-256.webp", "mask": "toolhead-filament-mask-256.webp"}
 
 # The guide's own words, in the plugins' languages (the steps come worded from the plugin).
-LANGUAGES = {"en": "en", "pt": "pt-BR", "es": "es", "de": "de", "zh": "zh-CN", "pl": "pl", "cs": "cs"}
+LANGUAGES = {"en": "en", "pt": "pt-BR", "es": "es", "de": "de", "zh": "zh-CN", "pl": "pl", "cs": "cs", "ru": "ru"}
 TEXT = {
     "en": {"close": "Close", "back": "Back", "next": "Next", "skip": "Skip setup", "finish": "Finish", "step": "Step {n} of {m}",
            "again": "Check again", "rescan": "Search again", "anyway": "Continue without checking", "allow": "Allow", "allowed": "Allowed",
@@ -106,6 +106,14 @@ TEXT = {
            "sent": "{name} byl požádán o otevření.", "tab": "Otevřete kartu {name}.", "working": "Pracuji…",
            "none": "Nic nenalezeno. Zadejte to ručně.", "required": "Vyplňte toto pole.", "running": "Běží",
            "stale": "Neodpovídá", "other_process": "V jiném okně", "update": "Nutná aktualizace", "newer": "Novější", "absent": "Zde neběží", "on": "Zap.", "incompatible": "Nesdílí data", "stopped": "Vypnuto", "retry": "Zkusit znovu"},
+    "ru": {"close": "Закрыть", "back": "Назад", "next": "Далее", "skip": "Пропустить настройку", "finish": "Готово",
+           "step": "Шаг {n} из {m}", "again": "Проверить снова", "rescan": "Искать снова", "anyway": "Продолжить без проверки",
+           "allow": "Разрешить", "allowed": "Разрешено", "open": "Открыть", "get": "Получить",
+           "sent": "{name}: запрос на открытие отправлен.", "tab": "Откройте вкладку {name}.", "working": "Выполняется…",
+           "none": "Ничего не найдено. Введите вручную.", "required": "Заполните это поле.", "running": "Работает",
+           "stale": "Не отвечает", "other_process": "В другом окне", "update": "Нужно обновление",
+           "newer": "Новее", "absent": "Здесь не запущен",
+           "on": "Вкл.", "incompatible": "Нет обмена данными", "stopped": "Выключен", "retry": "Повторить"},
 }
 
 

@@ -4,13 +4,14 @@ import { es } from './messages-es';
 import { de } from './messages-de';
 import { zhCN } from './messages-zh';
 import { pl, plPlurals } from './messages-pl';
+import { ru, ruPlurals } from './messages-ru';
 import { formatMoney, interpolate, isLocale, pluralKey, resolveLocale, type LangPref, type Locale } from './i18n-core';
 import { boot } from './boot';
 
 const PREF_KEY = 'spooler.lang';
-const dicts: Record<Locale, Record<MessageKey, string>> = { en, 'pt-BR': ptBR, es, de, 'zh-CN': zhCN, pl };
+const dicts: Record<Locale, Record<MessageKey, string>> = { en, 'pt-BR': ptBR, es, de, 'zh-CN': zhCN, pl, ru };
 // Plural forms beyond _one/_other, for languages that count in more than two forms.
-const morePlurals: Partial<Record<Locale, Record<string, string>>> = { pl: plPlurals };
+const morePlurals: Partial<Record<Locale, Record<string, string>>> = { pl: plPlurals, ru: ruPlurals };
 
 // The explicit choice lives in the plugin's settings (boot "pref"); localStorage is only a fallback cache.
 let persist: (value: LangPref) => void = () => {};
@@ -39,7 +40,7 @@ export function setLangPref(value: LangPref): void {
 export function t(key: MessageKey, params?: Record<string, unknown>): string {
   return interpolate(dicts[locale.value][key] ?? en[key] ?? key, params);
 }
-/** Plural keys come in pairs "<base>_one" / "<base>_other"; Polish adds "<base>_few" / "<base>_many" (plPlurals). */
+/** Plural keys come in pairs "<base>_one" / "<base>_other"; Polish and Russian add "<base>_few" / "<base>_many" (plPlurals, ruPlurals). */
 export function tn(base: string, n: number, params?: Record<string, unknown>): string {
   const extra = morePlurals[locale.value] ?? {};
   const key = pluralKey(locale.value, base, n, extra);
