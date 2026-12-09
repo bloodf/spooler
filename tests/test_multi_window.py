@@ -97,7 +97,7 @@ class TempNames(Folder):
         with mock.patch.object(sp, "_ftp_open", return_value=Ftp()), mock.patch.object(core, "DATA_DIR", self.dir), \
                 mock.patch.object(sp, "_find_job", return_value="/cache/a.3mf"):
             with self.assertRaises(sp.ftplib.error_perm):
-                sp.fetch_job({}, {"name": "a"})
+                sp.fetch_job({}, {"name": "a"}, "p")
         self.assertIn(str(os.getpid()), Path(seen[0]).name)
 
     def test_anycubic_key_files_are_this_windows_own(self):

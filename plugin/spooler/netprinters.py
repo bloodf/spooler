@@ -507,7 +507,7 @@ def slice_fill_ctx(ctx, slots: list[dict]) -> None:
 USAGE_FILE = _core.DATA_DIR / "usage.json"
 USAGE_MODES = ("ask", "auto", "off")
 USAGE_PRINTS = 5
-USAGE_OWED_MAX = 100   # older prints still to book or check kept beyond USAGE_PRINTS (a cap: "ask" with nothing ever booked)
+USAGE_OWED_MAX = 100   # older prints still to book or check the page lists beyond USAGE_PRINTS; usage.json keeps them all
 _usage: dict = {"plan": None}
 _usage_lock = _core.SharedLock(lambda: USAGE_FILE)   # also the history: every writer of either holds it
 
@@ -516,7 +516,7 @@ def keep_prints(prints: list) -> list:
     """The newest USAGE_PRINTS prints, and every older one still owed (pending, or unknown until the user checks):
     a booking is never dropped just because newer prints ended."""
     owed = [e for e in prints[USAGE_PRINTS:] if isinstance(e, dict) and e.get("state") in ("pending", "unknown")]
-    return prints[:USAGE_PRINTS] + owed[:USAGE_OWED_MAX]
+    return prints[:USAGE_PRINTS] + owed
 
 
 def usage_mode() -> str:
@@ -582,7 +582,8 @@ def usage_state() -> dict:
             _usage_seen["prints"] = usage_load()["prints"]
         finally:
             _usage_lock.release()
-    return {"enabled": enabled, "mode": usage_mode(), "prints": _usage_seen["prints"] if enabled else []}
+    shown = _usage_seen["prints"][:USAGE_PRINTS + USAGE_OWED_MAX]   # the newest first; older owed ones stay saved
+    return {"enabled": enabled, "mode": usage_mode(), "prints": shown if enabled else []}
 
 
 def usage_plan(slots: list[dict], host: str = "", preset: str = "") -> None:
@@ -603,8 +604,9 @@ def take_plan(dev_id: str) -> list | None:
     slice still has it. Scoped to the printer it was sliced for (chosen for its preset, else at its print host)
     when that is one of the linked printers; a slice naming no linked printer, or a single linked printer, takes
     any print, as before."""
-    with _usage_lock.thread:
-        plan = _usage["plan"]
+    # No lock: the plan is replaced whole in one assignment, and this runs on the poll thread under _live_lock, which
+    # must never wait for a booking holding _usage_lock (the page's live snapshot would wait with it).
+    plan = _usage["plan"]
     if not plan:
         return None
     links = {pid: _peers._hostname((entry.get("link") or {}).get("ip")) for pid, entry in list(_live_updates._local.items())}

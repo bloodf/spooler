@@ -7,8 +7,8 @@
 
 
 # --- BEGIN GENERATED UI: scripts/embed_ui.py from ui/ (npm run build); do not edit ---
-UI_PAGE_SHA256 = "e799c249ef2d4842dca044d3b80d53ae003d97339bb145c1bd7b9cc972faa1a4"
-UI_PAGE_BYTES = 791070
+UI_PAGE_SHA256 = "3f3a5786d4b6c63337aa01667e2c5c87b15f157d76479aa2217777e7f11119d2"
+UI_PAGE_BYTES = 792546
 UI_FOUNDATION = "5.24.0"
 # Third-party licences of the embedded page (Vue, PrimeVue, PrimeUIX, Lucide icons, Manrope font).
 UI_LICENSES = (

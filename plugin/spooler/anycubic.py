@@ -397,6 +397,7 @@ def _kx_session(pid: str, link: dict, stop: threading.Event) -> None:
     command = f"{KX_TOPIC}/web/printer/{model}/{device}"
     capture, seen = _core.get_settings().get("kx_capture") is True, set()
     with _kx_socket(host, bundle, files) as sock:
+        _live_updates.check_pin(pid, KX_MQTT_PORT, sock)   # before anything is sent
         sock.settimeout(5)
         sock.sendall(_live_updates._mqtt_connect(bundle["username"], bundle["password"]))
         packet = _live_updates._mqtt_read(sock)
@@ -583,6 +584,10 @@ def _moon_run(pid: str, link: dict, stop: threading.Event) -> None:
             _live_updates._live["links"][pid] = "live"
             fails = 0
             _core._report(f"Printer {link['name']}", None)
+        except _live_updates.CertChanged as exc:   # not retried: the card asks the user (Printer replaced)
+            _live_updates._live["links"][pid] = "cert"
+            _core.log.warning("Live link to a printer refused: %s", exc)
+            return
         except _moonraker.MoonAuthError:
             # A Moonraker with logins on: it needs an API key, or refused the one sent. Asked again later.
             kind = None

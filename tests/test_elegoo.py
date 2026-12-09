@@ -649,7 +649,7 @@ class LinkTest(unittest.TestCase):
             codes.clear()
             codes.update(kept)
 
-        with mock.patch.object(sp, "read_codes", lambda: dict(codes)), mock.patch.object(sp, "write_codes", write), \
+        with mock.patch.object(sp, "read_codes", lambda strict=False: dict(codes)), mock.patch.object(sp, "write_codes", write), \
                 mock.patch.object(sp, "_auto_printers", []), mock.patch.dict(sp._moonraker._presets_read, {"done": False}):
             sp.prune_codes()
             self.assertEqual(set(codes), {key, "bambu:auto-x"})

@@ -17,6 +17,10 @@ def usage_resolve(entry_id: str, slot: object, outcome: object) -> str:
     """The user checked Spoolman for a row whose result was unknown: "applied" or "not_applied"."""
     if outcome not in ("applied", "not_applied"):
         return ""
+    # The cached list only (no request while usage.json is locked): the history keeps the spool's name and cost.
+    url = _spoolman_sync.current_origin()[0]
+    cache = _core._spool_cache
+    by_id = {sp.get("id"): sp for sp in (cache["spools"] or []) if isinstance(sp, dict)} if url and cache["url"] == url else {}
     with _netprinters._usage_lock:
         data = _netprinters.usage_load(strict=True)
         entry = next((e for e in data["prints"] if e.get("id") == entry_id), None)
@@ -28,7 +32,7 @@ def usage_resolve(entry_id: str, slot: object, outcome: object) -> str:
         row.update(state=("undone" if applied else "booked") if undo else ("booked" if applied else "open"), error="")
         entry["state"] = _editor._book_state(entry)
         _netprinters.usage_save(data)
-        return _editor._hist_after(entry, {})
+        return _editor._hist_after(entry, by_id)
 
 
 def usage_action(data: dict) -> dict:
@@ -66,7 +70,9 @@ PERIODS = {"30": 30, "90": 90, "year": 0, "all": -1}
 _cur = {"url": "", "code": "", "time": 0.0}
 
 
-def hist_load() -> list[dict]:
+def hist_load(strict: bool = False) -> list[dict]:
+    """history.json; empty when there is none. strict, for a writer: a file that is there but can't be read raises
+    OSError, so nothing is saved over the history (and its last good copy)."""
     try:
         data = _filament_profiles.read_json_kept(HISTORY_FILE)
     except FileNotFoundError:
@@ -74,6 +80,8 @@ def hist_load() -> list[dict]:
     except ValueError:
         return []
     except OSError:
+        if strict:
+            raise
         _core.log.exception("Could not read %s", HISTORY_FILE)
         return []
     return [e for e in (_hist_entry(e) for e in data) if e] if isinstance(data, list) else []
@@ -114,7 +122,7 @@ def scrub_origins() -> None:
             raw = _filament_profiles.read_json_kept(HISTORY_FILE) if HISTORY_FILE.exists() else []
             if isinstance(raw, list) and any(isinstance(e, dict) and isinstance(e.get("origin"), str)
                                              and e["origin"] != _spoolman_sync.origin_tag(e["origin"]) for e in raw):
-                _filament_profiles._write_json(HISTORY_FILE, hist_load(), keep=True)
+                _filament_profiles._write_json(HISTORY_FILE, hist_load(strict=True), keep=True)
     except (_core.LockBusy, OSError, ValueError) as exc:
         _scrubbed["done"] = False   # tried again next session start
         _core.log.warning("Could not clean the Spoolman address out of the booking files: %s", exc)
@@ -143,8 +151,9 @@ def _cost(sp: dict, grams: float) -> float | None:
 
 
 def hist_note(entry: dict, by_id: dict) -> None:
-    """Keep the uncapped history in step with a print's booked rows. Holds _usage_lock."""
-    hist = hist_load()
+    """Keep the uncapped history in step with a print's booked rows. Holds _usage_lock. Raises OSError when the
+    history can't be read or written."""
+    hist = hist_load(strict=True)
     old = next((e for e in hist if e.get("id") == entry["id"]), None)
     prev: dict = {}   # spool -> its rows in order: two slots on one spool keep a row each
     for r in (old or {}).get("rows") or []:

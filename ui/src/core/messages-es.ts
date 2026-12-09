@@ -211,6 +211,8 @@ export const es: Record<MessageKey, string> = {
   'printer.klipperNote': 'Las impresiones de Klipper se registran aquí (siempre preguntando antes) solo cuando la integración de Spoolman del propio Moonraker está desactivada; si no, el filamento contaría dos veces. La Snapmaker U1 la registra U1 Control.',
   'link.button': 'Live Link', 'link.live': 'En vivo', 'link.kobra': 'En vivo vía Kobra Control', 'link.kobraWait': 'Kobra Control se está conectando a esta impresora; sus ranuras aparecerán aquí cuando se conecte', 'link.stale': 'Sin actualizar desde hace 3 min',
   'link.auth': 'Código de acceso incorrecto', 'link.serial': 'La impresora necesita su número de serie: añádelo en Live Link',
+  'link.cert': 'Esta no es la impresora a la que Spooler se conectó la primera vez: su certificado cambió', 'link.trustNew': 'Impresora sustituida – confiar en el nuevo certificado',
+  'link.certHelp': 'Solo si sustituiste o restableciste esta impresora. Si no, puede que otro dispositivo esté respondiendo en su dirección.',
   'link.none': '{ip} responde, pero no como una impresora Moonraker ni Anycubic en modo LAN, ni como una Elegoo Centauri Carbon, así que Spooler no la lee',
   'link.elegooCode': 'Introduzca abajo el código de acceso de la impresora', 'link.elegooBusy': 'La impresora no tiene conexiones libres: cierre otra aplicación conectada a ella',
   'link.elegooHelp': 'Spooler guarda el código de acceso en este equipo y solo lee de la impresora. El código viaja sin cifrar por su red local.',

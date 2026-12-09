@@ -169,7 +169,7 @@ class UnreadableLedgerTest(Files):
         with mock.patch.object(sp, "plate_spools", return_value=[]), \
                 mock.patch.object(sp, "usage_save", side_effect=OSError("disk full")):
             self.assertIs(sp.usage_finish(run, ""), False)
-        with mock.patch.object(sp, "usage_finish", return_value=False):
+        with mock.patch.object(sp, "usage_finish", return_value=False), mock.patch.object(sp, "END_TRIES", 1):
             sp._end("p1", run)
         self.assertEqual(sp.usage_load()["active"]["p1"]["id"], "r-1")
 

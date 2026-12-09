@@ -178,6 +178,21 @@ def _save_printers(value: object) -> None:
     _live_updates._local_sync()
 
 
+_asked: set = set()   # PrusaLink and OctoPrint addresses asked for this session
+
+
+def ask_net_origins() -> None:
+    """On the UI thread, after the Printer tab saved: a PrusaLink or OctoPrint printer's address is asked for now, once
+    for the whole host. Asked later from the poll thread, OrcaSlicer would ask for each URL apart (urllib) and the
+    request would fail while the prompt is open."""
+    for printer in printers_cfg():
+        if printer.get("type") in NET_KINDS and printer.get("ip"):
+            base = _moonraker.moon_base(printer["ip"])
+            if base and base not in _asked:
+                _asked.add(base)
+                _core.ask_origin(base)
+
+
 def remove_auto(host: object, gone: bool = True) -> bool:
     """Remove a printer found from the presets from the Printer tab (gone), or add it back. It stays removed,
     across restarts and new preset snapshots, until added back. False when no such printer is found."""

@@ -211,6 +211,8 @@ export const zhCN: Record<MessageKey, string> = {
   'printer.klipperNote': '只有在 Moonraker 自带的 Spoolman 集成关闭时，Klipper 的打印才会在这里登记（总会先询问），否则耗材丝会被计算两次。Snapmaker U1 由 U1 Control 登记。',
   'link.button': 'Live Link', 'link.live': '实时', 'link.kobra': '通过 Kobra Control 实时显示', 'link.kobraWait': 'Kobra Control 正在连接这台打印机；连接后其料槽会显示在这里', 'link.stale': '已 3 分钟未更新',
   'link.auth': '访问码错误', 'link.serial': '打印机需要序列号：请在 Live Link 中填写',
+  'link.cert': '这不是 Spooler 首次连接的打印机：它的证书已更改', 'link.trustNew': '已更换打印机 – 信任新证书',
+  'link.certHelp': '仅在您更换或重置了这台打印机时使用。否则，可能是其他设备在该地址上响应。',
   'link.none': '{ip} 有响应，但不是 Moonraker 或 Anycubic 局域网模式打印机，也不是 Elegoo Centauri Carbon，因此 Spooler 不读取它',
   'link.elegooCode': '请在下方输入打印机的访问码', 'link.elegooBusy': '打印机没有空闲连接：请关闭其他已连接它的应用',
   'link.elegooHelp': 'Spooler 把访问码保存在这台电脑上，并且只从打印机读取。访问码在局域网内以明文传输。',

@@ -13,7 +13,7 @@ import SpoolSlot from './SpoolSlot.vue';
 import SpoolPicker from './SpoolPicker.vue';
 import { m, words } from '../state/main';
 import { showSpool } from '../state/menu';
-import { ui, rename, addUnitTo, removeUnit, removePrinter, setSlot, saveLink, saveCode, setGates, setSliceFill, setPresets } from '../state/printers';
+import { ui, rename, addUnitTo, removeUnit, removePrinter, setSlot, saveLink, saveCode, trustPrinter, setGates, setSliceFill, setPresets } from '../state/printers';
 import { ask } from '../core/dialog';
 import { t } from '../core/i18n';
 import { LIVE_STALE, MAX_GATES, MAX_UNITS, addressProblem, fillable, nameTaken, isKlipperManual, isNet, unitLabel, type ManualPrinter, type ManualUnit, type PrinterType } from '../logic/printers';
@@ -50,7 +50,7 @@ const status = computed<{ state: OuiState; text: string } | null>(() => {
   if (link.value === 'elegoo_busy') return { state: 'warn', text: t('link.elegooBusy') };
   if (link.value === 'moon_auth') return { state: 'warn', text: t('link.moonAuth') };
   if (link.value === 'moon_key') return { state: 'error', text: t('link.moonKey') };
-  const failed: Record<string, string> = { auth: net.value ? t('link.authNet') : t('link.auth'), elegoo_auth: t('link.auth'), serial: t('link.serial'),
+  const failed: Record<string, string> = { auth: net.value ? t('link.authNet') : t('link.auth'), elegoo_auth: t('link.auth'), serial: t('link.serial'), cert: t('link.cert'),
     unreachable: net.value ? t('link.unreachableNet', { ip: p.value.ip }) : t('link.unreachable', { ip: p.value.ip }),
     none: t(/^(https?:\/\/)?(127\.|localhost\b|\[?::1\]?)/i.test(p.value.ip) ? 'link.local' : 'link.none', { ip: p.value.ip }) };
   if (failed[link.value]) return { state: link.value === 'unreachable' ? 'offline' : 'error', text: failed[link.value] };
@@ -207,6 +207,11 @@ const toolOf = (u: ManualUnit) => { const n = u.kind === 'tool' ? p.value.units.
         <Button type="submit" :label="t('common.save')" :disabled="!accessCode.trim()" />
         <OuiHint :label="t(asksKey ? 'link.apiKey' : 'link.code')" :text="t(asksKey ? 'link.moonHelp' : 'link.elegooHelp')" />
       </form>
+
+      <div v-if="link === 'cert'" class="pp-code oui-well" data-test="trust-cert">
+        <Button severity="secondary" :label="t('link.trustNew')" data-act="trust-cert" @click="trustPrinter(p.id)" />
+        <span class="sp-hint-p">{{ t('link.certHelp') }}</span>
+      </div>
 
       <LiveUnits v-if="live && lv && !net && !handSet" :lv="lv" :link="p.id" />
       <template v-else-if="!p.auto || handSet">

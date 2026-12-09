@@ -211,6 +211,8 @@ export const de: Record<MessageKey, string> = {
   'printer.klipperNote': 'Klipper-Drucke werden hier nur gebucht (immer nach Rückfrage), wenn die Spoolman-Integration von Moonraker ausgeschaltet ist; sonst würde das Filament doppelt zählen. Den Snapmaker U1 bucht U1 Control.',
   'link.button': 'Live Link', 'link.live': 'Live', 'link.kobra': 'Live über Kobra Control', 'link.kobraWait': 'Kobra Control verbindet sich mit diesem Drucker; seine Slots erscheinen hier, sobald die Verbindung steht', 'link.stale': 'Seit 3 min nicht aktualisiert',
   'link.auth': 'Falscher Zugangscode', 'link.serial': 'Der Drucker benötigt seine Seriennummer: Tragen Sie sie unter Live Link ein',
+  'link.cert': 'Das ist nicht der Drucker, mit dem sich Spooler zuerst verbunden hat: Sein Zertifikat hat sich geändert', 'link.trustNew': 'Drucker ersetzt – neuem Zertifikat vertrauen',
+  'link.certHelp': 'Nur, wenn Sie diesen Drucker ersetzt oder zurückgesetzt haben. Andernfalls antwortet unter seiner Adresse womöglich ein anderes Gerät.',
   'link.none': '{ip} antwortet, aber nicht als Moonraker- oder Anycubic-Drucker im LAN-Modus und nicht als Elegoo Centauri Carbon, daher liest Spooler ihn nicht',
   'link.elegooCode': 'Geben Sie unten den Zugangscode des Druckers ein', 'link.elegooBusy': 'Der Drucker hat keine freie Verbindung: Schließen Sie eine andere verbundene App',
   'link.elegooHelp': 'Spooler speichert den Zugangscode auf diesem Computer und liest nur vom Drucker. Der Code wird unverschlüsselt durch Ihr lokales Netzwerk übertragen.',

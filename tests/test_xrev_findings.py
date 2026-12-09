@@ -81,8 +81,8 @@ class F2PruneCodesLocked(unittest.TestCase):
                 real_read = sp._live_updates.read_codes
                 other = []
 
-                def read_then_other_window_saves():
-                    codes = real_read()
+                def read_then_other_window_saves(strict=False):
+                    codes = real_read(strict)
                     if not other:   # the other window saves p2's code while prune holds its snapshot
                         other.append(threading.Thread(target=sp.save_printer_code, args=("p2", "33333333")))
                         other[0].start()
