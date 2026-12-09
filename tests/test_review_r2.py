@@ -487,6 +487,23 @@ class TrustOnFirstUseTest(Tmp):
         thread.assert_not_called()
 
 
+# --- foundation 5.25.0: the guide's companion links open in the system browser, through Spooler's own opener -------------
+
+
+class GuideLinksTest(unittest.TestCase):
+    def test_guide_opens_links_with_spoolers_browser_command(self):
+        self.assertNotIn('target="_blank"', sp._wizard.html_for({"steps": []}))
+        with mock.patch.object(sp._plate_check, "open_url", return_value=True) as opened:
+            w = sp._guide._make()
+            w.open_url(sp._wizard.LISTING + "abc")
+        opened.assert_called_once_with(sp._wizard.LISTING + "abc", notify=False)
+
+    def test_unopened_link_is_reported(self):
+        with mock.patch.object(sp._plate_check, "open_url", return_value=False):
+            with self.assertRaises(OSError):
+                sp._guide._make().open_url(sp._wizard.LISTING + "abc")
+
+
 # --- Open in Spoolman: the plain address, the browser asks for the login --------------------------------------------
 
 

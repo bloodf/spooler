@@ -1773,8 +1773,9 @@ test('requirements: one block, the source row says why and how to install it; Ch
   eq(qa('.oui-req').length, 1, 'one requirement row on the page');
   assert(reqRow().dataset.status === 'missing' && text(reqRow()).includes('Missing') && text(reqRow()).includes('No Spoolman URL configured yet'), 'missing, with the reason');
   assert(['docker run', 'Sync Presets', 'macOS', 'Windows', 'Linux'].every(s => text(sec).includes(s)), 'why, and how per OS');
-  const link = q('a.oui-req-link', reqRow());
-  assert(link && link.href === 'https://github.com/Donkie/Spoolman', 'install link');
+  // foundation 5.25.0: a button the plugin opens in the system browser, never a link OrcaSlicer would load in the tab
+  const link = q('button.oui-req-link', reqRow());
+  assert(link && !q('a[href]', reqRow()) && text(link).trim().length > 0, 'install button, no link');
   await click(link);
   eq(sentOf('spoolman_help').length, 1, 'install guide opened by the plugin');
   assert(!btn('Check again', reqRow()), 'the row has no button of its own');
