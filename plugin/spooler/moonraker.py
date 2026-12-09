@@ -260,7 +260,8 @@ def _bound_here(location: object, names: tuple, number: int, others: tuple = ())
 
 def location_for(name: str, letter: str, number: int) -> str:
     """The Spoolman location that binds a slot: "<printer name> T<n>" (u1control), "<printer name> S<n>"
-    (Kobra Control) or "<printer name> C<n>" (Spooler's own, an Elegoo CANVAS), n 1-based."""
+    (Kobra Control), "<printer name> C<n>" (Spooler's own, an Elegoo CANVAS) or "<printer name> A<n>" (Spooler's
+    own, a Bambu tray), n 1-based."""
     return " ".join(f"{name} {letter}{number}".split())[:64]
 
 

@@ -758,15 +758,21 @@ def usage_finish(run: dict, dev_id: str = "") -> bool | None:
     by_id = {sp.get("id"): sp for sp in spools}
     share = run["pct"] / 100 if run["result"] == "cancelled" else 1.0
     rows = []
+    bambu = any(p["id"] == run.get("printer_id") and not p.get("auto") and (p.get("type") or "bambu") == "bambu"
+                for p in _printers.printers_cfg())
     for item in items:
         tray = run_tray(run, item, len(items))
         spool = _netprinters.match_spool(tray, spools)
+        how = "rfid" if spool else ""
+        if spool is None and tray and bambu:   # no RFID match: the spool linked to the slot by hand
+            spool = _live_updates.bambu_linked(spools, str(run.get("printer") or ""), _live_updates._int(tray.get("key")))
+            how = "link" if spool else ""
         grams = round(item["grams"] * share, 1)
         if grams <= 0:
             continue
         rows.append({"slot": item["n"], "grams": grams, "preset": item["preset"], "material": item["material"],
                      "colour": item["colour"], "spool": spool["id"] if spool else None,
-                     "how": "rfid" if spool else "", "label": _spool_label(by_id[spool["id"]]) if spool else "",
+                     "how": how, "label": _spool_label(by_id[spool["id"]]) if spool else "",
                      "state": "open", "error": "", **{k: item[k] for k in ("ws", "wp") if k in item}})
     late = bool(run.get("late")) or run["result"] == "unknown"
     entry = {"id": run["id"], "printer": run["printer"], "printer_id": run.get("printer_id") or "", "name": run["name"], "result": run["result"],

@@ -32,7 +32,8 @@ const weight = computed(() => {
 // Linked through a Spoolman location that U1 Control, Kobra Control or Spooler reads (the page can change it on these slots).
 const by = computed(() => (tr.value.linked === 'u1control' ? ['tray.linkedU1', 'tray.linkedU1Tip'] as const
   : tr.value.linked === 'kobracontrol' ? ['tray.linkedKobra', 'tray.linkedKobraTip'] as const
-  : tr.value.linked === 'spooler' ? ['tray.assigned', 'tray.assignedTip'] as const : null));
+  : tr.value.linked === 'spooler' ? ['tray.assigned', 'tray.assignedTip'] as const
+  : tr.value.linked === 'rfid' ? ['tray.matchedRfid', 'tray.matchedRfidTip'] as const : null));
 const where = computed(() => (shown(d.value, 'head_spool') && spool.value
   ? [(spool.value.filament?.name || '') === (tr.value.name || '') ? '' : spoolName(spool.value), spool.value.location || '', by.value ? t(by.value[0]) : ''].filter(Boolean).join(' · ') : ''));
 const tip = computed(() => [profile.value ? t('tray.preset', { p: profile.value }) : '', by.value ? t(by.value[1]) : ''].filter(Boolean).join(' · '));

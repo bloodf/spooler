@@ -26,6 +26,7 @@ const how = computed(() => {
   const out: string[] = [];
   if (m.cfg.some(p => p.auto)) out.push(t('printer.autoNote'), t('printer.klipperNote'));
   if (m.cfg.some(p => { const b = liveOf(p.id)?.bind; return b === 'T' || b === 'S'; })) out.push(t('printer.bindNote'));
+  if (m.source === 'spoolman' && m.cfg.some(p => liveOf(p.id)?.bind === 'A')) out.push(t('printer.bindNoteBambu'));
   if (m.cfg.some(p => { const l = liveOf(p.id); return !!l?.hh && l.units.length > 0; })) out.push(t('printer.hhNote'));
   if (m.cfg.some(isNet)) out.push(t('printer.netNote'));
   if (m.cfg.some(p => !p.auto && !isNet(p) && !liveOf(p.id))) out.push(t('printer.manualNote'));

@@ -109,7 +109,7 @@ const left = (id?: number | null) => m.spools.find(s => s.id === id)?.remaining_
           <template v-if="p.state === 'pending'">
             <span class="us-spool">
               <template v-if="r.state === 'booked'">{{ r.label }} <OuiStatus state="ok" variant="plain">{{ t('usage.booked', { g: g(r.grams) }) }}</OuiStatus></template>
-              <template v-else-if="r.spool">{{ r.label }} <span v-if="r.how === 'rfid'" class="oui-chip">{{ t('usage.rfid') }}</span></template>
+              <template v-else-if="r.spool">{{ r.label }} <span v-if="r.how === 'rfid'" class="oui-chip">{{ t('usage.rfid') }}</span><span v-else-if="r.how === 'link'" class="oui-chip">{{ t('usage.linked') }}</span></template>
               <template v-else><Select :model-value="edit(p, r.slot).spool ?? null" size="small" :options="spoolOptions(r.material)" option-label="label" option-value="value"
                 :virtual-scroller-options="longList(spoolOptions(r.material).length, 32)" filter
                 :placeholder="t('usage.choose')" :aria-label="t('usage.chooseFor', { n: r.slot })" class="us-sel" @update:model-value="v => (edit(p, r.slot).spool = v)" />

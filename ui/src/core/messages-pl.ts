@@ -199,6 +199,7 @@ export const pl: Record<MessageKey, string> = {
   'bind.busyTitle': '{printer} drukuje',
   'bind.busyText': 'Zmiana slotu teraz może sprawić, że U1 Control lub Kobra Control zaksięgują resztę tego wydruku na inną szpulę.',
   'bind.busyYes': 'Zmień mimo to',
+  'bind.busyTextBambu': 'Gdy ten wydruk się skończy, Spooler zaksięguje filament ze slotu na szpulę, która będzie wtedy z nim połączona.', 'printer.bindNoteBambu': 'Na drukarce Bambu z Live Link „Przypisz szpulę” łączy szpulę bez tagu RFID ze slotem AMS lub szpulą zewnętrzną: Spooler ustawia lokalizację szpuli w Spoolmanie, na przykład „Moja A1 mini A1”, i księguje na nią wydruki z tego slotu. Szpula rozpoznana po tagu RFID ma zawsze pierwszeństwo. Nic nie jest wysyłane do drukarki.', 'tray.matchedRfid': 'rozpoznana po RFID', 'tray.matchedRfidTip': 'Szpula przypisana do tego slotu po tagu RFID', 'usage.linked': 'Przypisana przez Ciebie',
   'tray.assigned': 'przypisana przez Ciebie', 'tray.assignedTip': 'Szpula przypisana do tego slotu w Spoolerze',
   'tray.linkedKobra': 'przypisana przez Kobra Control',
   'tray.linkedKobraTip': 'Szpula przypisana przez Kobra Control',

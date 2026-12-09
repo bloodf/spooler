@@ -6,8 +6,8 @@ export interface LiveUnit { id: number | string; kind: string; trays: Tray[]; so
 export interface LivePrinter { id?: string; link?: string; name: string; heads?: boolean; unit_label?: string; units: LiveUnit[]; ext?: Tray | null;
   age?: number; spool_set?: boolean; hh?: boolean; job?: Job | null;
   /** The slots the page may link a spool to: 'T' U1 toolheads (U1 Control's location), 'S' Anycubic Kobra ACE and spool holder slots (Kobra Control's),
-   *  'C' Elegoo CANVAS slots (Spooler's own). */
-  bind?: '' | 'T' | 'S' | 'C';
+   *  'C' Elegoo CANVAS slots, 'A' a Bambu printer's trays on Live Link (both Spooler's own). */
+  bind?: '' | 'T' | 'S' | 'C' | 'A';
   /** 'kobracontrol': the slots come from Kobra Control, which holds the printer (Spooler doesn't connect to it). */
   via?: '' | 'kobracontrol' }
 export interface Job { state: string; name?: string; pct?: number; stage?: string; layer?: number; layers?: number; left?: number | null;
@@ -77,7 +77,10 @@ export function liveUnitName(lv: LivePrinter, u: LiveUnit, w: Words): string {
 }
 
 /** The 0-based slot a spool link names: unit id * 4 + slot for a Kobra (ACE 0-3, the holder after the last ACE) and a CANVAS, the toolhead number for a U1. */
-export const linkSlot = (lv: LivePrinter, u: LiveUnit, i: number) => (lv.bind === 'S' || lv.bind === 'C' ? Number(u.id) * 4 + i : i);
+// A Bambu tray is the printer's own number: AMS unit * 4 + slot, an AMS HT's unit id (BAMBU_EXT the external spool).
+export const BAMBU_EXT = 254;
+export const linkSlot = (lv: LivePrinter, u: LiveUnit, i: number) => (lv.bind === 'A' && u.kind === 'ht' ? Number(u.id)
+  : lv.bind === 'S' || lv.bind === 'C' || lv.bind === 'A' ? Number(u.id) * 4 + i : i);
 
 export function slotName(lv: LivePrinter, u: LiveUnit | null, i: number, ext: boolean, w: Words): string {
   if (ext || !u) return w.externalShort;

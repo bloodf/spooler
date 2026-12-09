@@ -179,6 +179,7 @@ export const es: Record<MessageKey, string> = {
   'bind.busyTitle': '{printer} está imprimiendo',
   'bind.busyText': 'Cambiar una ranura ahora puede hacer que U1 Control o Kobra Control registren el resto de esta impresión en el otro carrete.',
   'bind.busyYes': 'Cambiarlo igualmente',
+  'bind.busyTextBambu': 'Cuando termine esta impresión, Spooler registrará el filamento de la ranura en el carrete vinculado a ella en ese momento.', 'printer.bindNoteBambu': 'En una impresora Bambu con Live Link, Asignar carrete vincula un carrete sin etiqueta RFID a una ranura del AMS o al carrete externo: Spooler cambia la ubicación del carrete en Spoolman, por ejemplo «Mi A1 mini A1», y registra en él las impresiones de esa ranura. Un carrete identificado por su etiqueta RFID siempre va primero. No se envía nada a la impresora.', 'tray.matchedRfid': 'identificado por RFID', 'tray.matchedRfidTip': 'Carrete identificado en esta ranura por su etiqueta RFID', 'usage.linked': 'Asignado por usted',
   'tray.assigned': 'asignado por usted', 'tray.assignedTip': 'Carrete asignado a esta ranura en Spooler',
   'tray.linkedKobra': 'vinculado por Kobra Control',
   'tray.linkedKobraTip': 'Carrete vinculado por Kobra Control',

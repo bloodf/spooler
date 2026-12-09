@@ -3,7 +3,7 @@ import * as bridge from '../core/bridge';
 import { m, note, on, pollLive, spoolIn } from './main';
 import { t } from '../core/i18n';
 import { ask } from '../core/dialog';
-import { addUnit, linkSlot, mapPresets, newPrinterId, withGates, type LivePrinter, type ManualPrinter, type PrinterType, type SlicePick, type Tray, type UnitKind } from '../logic/printers';
+import { addUnit, BAMBU_EXT, linkSlot, mapPresets, newPrinterId, withGates, type LivePrinter, type ManualPrinter, type PrinterType, type SlicePick, type Tray, type UnitKind } from '../logic/printers';
 
 // Manual printers are edited as new arrays (never in place) and saved whole, as the previous page did.
 export const ui = reactive({ picking: null as null | { p: string; u?: number; s?: number; moon?: boolean; bind?: boolean }, renaming: '', linkOpen: '' });
@@ -88,7 +88,7 @@ function pollSoon(): void {
   window.setTimeout(pollLive, 300);
 }
 
-/** Link a spool to a U1 toolhead, an Anycubic Kobra ACE or spool holder slot or a CANVAS slot (on), or unlink it: the plugin writes the spool's Spoolman location. */
+/** Link a spool to a U1 toolhead, an Anycubic Kobra ACE or spool holder slot, a CANVAS slot or a Bambu tray (on), or unlink it: the plugin writes the spool's Spoolman location. */
 export function bindSlot(link: string, slot: number, spool: number, on: boolean): void {
   showBound(link, slot, spool, on);
   bridge.postMain({ type: 'spool_action', action: on ? 'bind' : 'unbind', id: spool, printer: link, slot, origin: m.origin });
@@ -97,7 +97,7 @@ export function bindSlot(link: string, slot: number, spool: number, on: boolean)
 
 // Optimistic: the slot shows the spool the moment it is picked; the plugin's answer keeps it or, when the write failed, puts back
 // what the slot showed. A live message that carries the new link replaces it as before.
-const LINKED = { T: 'u1control', S: 'kobracontrol', C: 'spooler' } as const;
+const LINKED = { T: 'u1control', S: 'kobracontrol', C: 'spooler', A: 'spooler' } as const;
 let undoBind: LivePrinter[] | null = null;
 function showBound(link: string, slot: number, spool: number, on: boolean): void {
   const found = on ? m.spools.find(s => s.id === spool) : null;
@@ -107,7 +107,8 @@ function showBound(link: string, slot: number, spool: number, on: boolean): void
     ? { ...tr, empty: false, spool, linked: LINKED[lv.bind || 'T'], name: found.filament?.name || tr.name, type: found.filament?.material || tr.type,
         colour: found.filament?.color_hex || tr.colour }
     : { ...tr, spool: null, linked: '' });
-  const next = before.map(lv => (lv.link !== link ? lv : { ...lv, units: lv.units.map(u => ({ ...u, trays: u.trays.map((tr, i) => (linkSlot(lv, u, i) === slot ? tray(lv, tr) : tr)) })) }));
+  const next = before.map(lv => (lv.link !== link ? lv : { ...lv, units: lv.units.map(u => ({ ...u, trays: u.trays.map((tr, i) => (linkSlot(lv, u, i) === slot ? tray(lv, tr) : tr)) })),
+    ...(lv.bind === 'A' && slot === BAMBU_EXT && lv.ext ? { ext: tray(lv, lv.ext) } : {}) }));
   undoBind = before;
   m.live = { ...m.live, printers: next };
 }

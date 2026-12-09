@@ -123,7 +123,7 @@ Como cada impressora é lida:
 | Anycubic Kobra X e outras Anycubic | Slots do ACE e a bobina externa, relacionados por material e cor | Modo LAN ligado, endereço IP no campo de host do perfil da impressora |
 | Elegoo Centauri Carbon 2 | Slots do CANVAS, relacionados por marca, material e cor ou atribuídos com **Atribuir bobina**; progresso da impressão | Endereço IP no campo de host do perfil da impressora e depois o código de acesso no card dela |
 | Elegoo Centauri Carbon com o firmware da Elegoo (ainda não testada numa impressora real) | O mesmo | Endereço IP no campo de host do perfil da impressora |
-| Bambu Lab | Slots do AMS e a bobina externa como a impressora informa | **Live Link** com endereço IP e código de acesso, modo LAN ligado |
+| Bambu Lab | Slots do AMS e a bobina externa como a impressora informa; uma bobina sem etiqueta RFID pode ser atribuída a um slot à mão | **Live Link** com endereço IP e código de acesso, modo LAN ligado |
 | PrusaLink, OctoPrint | Progresso da impressão; cabeças atribuídas à mão | **Live Link** com a senha da impressora ou uma chave de aplicativo |
 
 ## 🔒 Privacidade e segurança

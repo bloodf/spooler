@@ -179,6 +179,7 @@ export const zhCN: Record<MessageKey, string> = {
   'bind.busyTitle': '{printer} 正在打印',
   'bind.busyText': '现在更改槽位可能会让 U1 Control 或 Kobra Control 把本次打印的剩余部分登记到另一个料盘。',
   'bind.busyYes': '仍然更改',
+  'bind.busyTextBambu': '此次打印结束时，Spooler 会把该槽位的耗材记到届时关联到它的料盘上。', 'printer.bindNoteBambu': '在使用 Live Link 的 Bambu 打印机上，“分配料盘”会把没有 RFID 标签的料盘关联到 AMS 槽位或外置料盘：Spooler 会设置该料盘在 Spoolman 中的位置，例如“我的 A1 mini A1”，并把该槽位的打印记到它上面。通过 RFID 标签匹配的料盘始终优先。不会向打印机发送任何内容。', 'tray.matchedRfid': '通过 RFID 匹配', 'tray.matchedRfidTip': '通过 RFID 标签匹配到此槽位的料盘', 'usage.linked': '由你分配',
   'tray.assigned': '由你分配', 'tray.assignedTip': '在 Spooler 中分配到此槽位的料盘',
   'tray.linkedKobra': '由 Kobra Control 关联',
   'tray.linkedKobraTip': '由 Kobra Control 关联的料盘',

@@ -179,6 +179,7 @@ export const de: Record<MessageKey, string> = {
   'bind.busyTitle': '{printer} druckt',
   'bind.busyText': 'Wenn Sie einen Slot jetzt ändern, können U1 Control oder Kobra Control den Rest dieses Drucks auf die andere Spule buchen.',
   'bind.busyYes': 'Trotzdem ändern',
+  'bind.busyTextBambu': 'Wenn dieser Druck endet, bucht Spooler das Filament des Slots auf die Spule, die dann mit ihm verknüpft ist.', 'printer.bindNoteBambu': 'Bei einem Bambu-Drucker mit Live Link verknüpft „Spule zuweisen“ eine Spule ohne RFID-Tag mit einem AMS-Slot oder der externen Spule: Spooler setzt den Spoolman-Ort der Spule, zum Beispiel „Mein A1 mini A1“, und bucht die Drucke dieses Slots auf sie. Eine per RFID-Tag erkannte Spule hat immer Vorrang. An den Drucker wird nichts gesendet.', 'tray.matchedRfid': 'per RFID erkannt', 'tray.matchedRfidTip': 'Spule, die diesem Slot über ihren RFID-Tag zugeordnet ist', 'usage.linked': 'Von Ihnen zugewiesen',
   'tray.assigned': 'von Ihnen zugewiesen', 'tray.assignedTip': 'In Spooler diesem Slot zugewiesene Spule',
   'tray.linkedKobra': 'von Kobra Control verknüpft',
   'tray.linkedKobraTip': 'Von Kobra Control verknüpfte Spule',
