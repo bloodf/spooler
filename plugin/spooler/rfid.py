@@ -176,7 +176,7 @@ def _loaded(state: dict) -> list[dict]:
     trays = []
     for unit_id in sorted(state["units"], key=lambda u: (u >= 128, u)):
         slots = state["units"][unit_id]
-        count = 1 if unit_id >= 128 else max([4] + [i + 1 for i in slots if isinstance(i, int) and 0 <= i < 128])
+        count = 1 if unit_id >= 128 else max([4] + [i + 1 for i in slots if isinstance(i, int) and 0 <= i < _printers.MOON_TOOLS])
         trays += [dict(slots.get(i, {}), key=unit_id if unit_id >= 128 else unit_id * 4 + i)
                   for i in range(count)]
     if state["ext"]:
@@ -811,7 +811,7 @@ def usage_finish(run: dict, dev_id: str = "", fetch: bool = True) -> bool | None
     origin = _spoolman_sync.origin_tag(url)
     # Started under another Spoolman (Settings changed mid-print): its tray spools are that server's, so none is
     # matched here and the entry keeps that server's origin, booked only there (usage_book refuses it elsewhere).
-    moved = isinstance(run.get("origin"), str) and run["origin"] != origin
+    moved = isinstance(run.get("origin"), str) and bool(run["origin"]) and run["origin"] != origin
     if moved:
         origin = run["origin"]
     spools = (_plate_check.plate_spools(url) if url and url != _sources.BAMBU_KEY and not moved else None) or []

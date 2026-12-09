@@ -288,8 +288,9 @@ class SpoolerWindow(orca.script.ScriptPluginCapabilityBase):
         if msg_type == "page_error":
             _core.log_page_error(data)
         elif msg_type in ("ready", "refresh"):
-            if msg_type == "refresh" and data.get("manual") is True:   # the Refresh button, not the timed read
-                _live_updates.recheck_links()   # printers waiting for a login or not recognised: asked again now
+            if msg_type == "refresh":
+                if data.get("manual") is True:   # the Refresh button, not the timed read
+                    _live_updates.recheck_links()   # printers waiting for a login or not recognised: asked again now
             else:   # once a session, after the grants: booking files without the Spoolman password (Neon #9)
                 _filament_profiles.spawn(_stats.scrub_origins)
             _core.sync_config(self)
@@ -523,8 +524,9 @@ if _core._PAGES:
                 if msg_type == "page_error":
                     _core.log_page_error(data)
                 elif msg_type in ("ready", "refresh"):
-                    if msg_type == "refresh" and data.get("manual") is True:   # the Refresh button, not the timed read
-                        _live_updates.recheck_links()   # printers waiting for a login or not recognised: asked again now
+                    if msg_type == "refresh":
+                        if data.get("manual") is True:   # the Refresh button, not the timed read
+                            _live_updates.recheck_links()   # printers waiting for a login or not recognised: asked again now
                     else:   # once a session, after the grants: booking files without the Spoolman password (Neon #9)
                         _filament_profiles.spawn(_stats.scrub_origins)
                     _core.sync_config(self)

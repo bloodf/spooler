@@ -901,6 +901,7 @@ def _local_sync_locked() -> bool:
                 _moonraker.forget_key(entry["link"].get("ip"))
             del _local[pid]
             _live["links"].pop(pid, None)
+            _cert_refused.discard(pid)   # removed or its address changed: a refusal there no longer applies
             with _live_lock:
                 state = _live["printers"].pop(pid, None) or {}
             if pid not in {p["id"] for p in configured} and _sources.source() == "spoolman":

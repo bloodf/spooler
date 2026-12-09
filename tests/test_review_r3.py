@@ -59,6 +59,11 @@ class OriginKeptTest(Book):
         self.assertEqual(entry["origin"], "http://a.invalid")
         book.assert_called_once()
 
+    def test_run_without_a_noted_server_books_as_before(self):
+        entry, book = self.finish(dict(self.RUN, trays=self.TRAYS, used=[0], origin=""), mode="auto")
+        self.assertEqual(entry["origin"], "http://a.invalid")
+        book.assert_called_once()
+
     def test_book_refused_on_the_other_server(self):
         entry, _ = self.finish(dict(self.RUN, trays=self.TRAYS, used=[0], origin="http://a.invalid"),
                                origin="http://b.invalid")
@@ -147,6 +152,13 @@ class FtpsCertRefusedTest(unittest.TestCase):
         sp._live["links"]["b1"] = "live"
         self.assertEqual(sp.live_snapshot()["links"]["b1"], "live")
 
+    def test_removed_printer_drops_the_refusal(self):
+        self.refuse()
+        with mock.patch.object(sp._printers, "printers_cfg", return_value=[]), \
+                mock.patch.object(sp._live_updates, "read_codes", return_value={}):
+            sp._live_updates._local_sync_locked()
+        self.assertNotIn("b1", sp._live_updates._cert_refused)
+
     def test_job_fetch_stops_retrying(self):
         with sp._live_lock:
             sp._live["printers"]["b1"] = {"name": "X1", "units": {}, "ext": {}, "time": 0.0,
@@ -165,11 +177,13 @@ class FtpsCertRefusedTest(unittest.TestCase):
 class AutoRefreshTest(unittest.TestCase):
     def test_timed_read_leaves_links(self):
         window = sp.SpoolerWindow()
-        with mock.patch.object(window, "_push_data"), mock.patch.object(sp._live_updates, "recheck_links") as recheck:
+        with mock.patch.object(window, "_push_data"), mock.patch.object(sp._live_updates, "recheck_links") as recheck, \
+                mock.patch.object(sp._filament_profiles, "spawn") as spawn:
             window.on_message({"type": "refresh"})
             self.assertEqual(recheck.call_count, 0)
             window.on_message({"type": "refresh", "manual": True})
         self.assertEqual(recheck.call_count, 1)
+        spawn.assert_not_called()   # the once-a-session scrub belongs to "ready" only
 
 
 # --- the slicing thread never waits for a booking -----------------------------------------------------------------
