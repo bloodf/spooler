@@ -467,6 +467,17 @@ def _read_json(path):
     return data if isinstance(data, dict) else None
 
 
+def _replace(src, dst, tries=20):
+    """os.replace, retried briefly: on Windows it is refused while another window reads or replaces the same file."""
+    for n in range(tries):
+        try:
+            return os.replace(src, dst)
+        except PermissionError:
+            if n == tries - 1 or os.name != "nt":
+                raise
+            time.sleep(0.025)
+
+
 def _write_json(path, value):
     """Whole-file replace through a temporary named for the process and thread."""
     folder = os.path.dirname(path)
@@ -475,7 +486,7 @@ def _write_json(path, value):
     try:
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(value, f, separators=(",", ":"))
-        os.replace(tmp, path)
+        _replace(tmp, path)
     except OSError:
         try:
             os.remove(tmp)

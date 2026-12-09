@@ -656,14 +656,18 @@ def editor_create(data: dict) -> dict:
     return {"ok": True, "text": text, "spool": sid}
 
 
+OFD_NOT_SAVED = ("Spooler couldn't save the Open Filament Database preset choice, so it picks the preset itself. "
+                 "Edit the spool and pick it again with Change under Based on.")
+
+
 def _ofd_after_create(fid: int, ofd: str) -> str:
     """Remember the OFD preset picked in Add Spool for the spool's filament; what to add to the result text."""
     try:
         filament = _spoolman_sync.spoolman_call("GET", f"filament/{fid}")
         done = _filament_profiles.remember_ofd(filament, ofd) if isinstance(filament, dict) else []
-    except Exception as exc:   # the spool is added; only the preset choice is lost
+    except Exception as exc:   # the spool is added; only the preset choice is lost (filmatch's OSError: not saved)
         _core.log.warning("Remembering OFD preset %s for filament #%s failed: %s", ofd, fid, exc)
-        done = []
+        return _i18n.tr(OFD_NOT_SAVED)
     if done:
         return _i18n.tr("Its presets use the Open Filament Database preset on {printers}.", printers=", ".join(done))
     return _i18n.tr("The Open Filament Database preset fits none of your printers, so Spooler picks the preset itself.")
