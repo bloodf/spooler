@@ -98,7 +98,7 @@ class WindowMain(Base):
         self.win.on_message({"type": "order", "query": "PLA ü 中文"})
         self.m["open_search"].assert_called_once_with("PLA ü 中文")
         self.win.on_message({"type": "printers", "printers": None})
-        self.m["save_printers"].assert_called_once_with(None)
+        self.m["save_printers"].assert_called_once_with(None, ask=True)
         self.win.on_message({"type": "printer_remove"})
         self.m["remove_auto"].assert_called_once_with(None, True)
         self.win.on_message({"type": "live"})
@@ -149,7 +149,9 @@ class WindowMain(Base):
             self.win.on_message({"type": "ready"})
             self.assertEqual(recheck.call_count, 0)
             spawn.assert_called_once_with(sp._stats.scrub_origins)   # the booking files are cleaned once ready
-            self.win.on_message({"type": "refresh"})
+            self.win.on_message({"type": "refresh"})   # the timed read: no new connection attempts
+            self.assertEqual(recheck.call_count, 0)
+            self.win.on_message({"type": "refresh", "manual": True})
         self.assertEqual(recheck.call_count, 1)
 
     def test_post_to_closed_or_raising_window(self):
@@ -545,6 +547,8 @@ class PageMain(Base):
         with mock.patch.object(self.page, "_push_data"), mock.patch.object(sp._live_updates, "recheck_links") as recheck:
             self.page.on_message({"type": "ready"})
             self.page.on_message({"type": "refresh"})
+            self.assertEqual(recheck.call_count, 0)
+            self.page.on_message({"type": "refresh", "manual": True})
         self.assertEqual(recheck.call_count, 1)
 
     def test_ready_resends_plate(self):

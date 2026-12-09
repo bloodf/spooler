@@ -171,12 +171,14 @@ def rfid_offers() -> list[dict]:
 
 
 def _loaded(state: dict) -> list[dict]:
-    """Trays in slicer slot order, each with its printer tray number as key."""
+    """Trays in slicer slot order, each with its printer tray number as key. A unit holds four trays, or more when it
+    reports them: a Klipper printer's toolheads (up to MOON_TOOLS) are one unit, tray_now the toolhead's number."""
     trays = []
     for unit_id in sorted(state["units"], key=lambda u: (u >= 128, u)):
         slots = state["units"][unit_id]
+        count = 1 if unit_id >= 128 else max([4] + [i + 1 for i in slots if isinstance(i, int) and 0 <= i < 128])
         trays += [dict(slots.get(i, {}), key=unit_id if unit_id >= 128 else unit_id * 4 + i)
-                  for i in range(1 if unit_id >= 128 else 4)]
+                  for i in range(count)]
     if state["ext"]:
         trays.append(dict(state["ext"], key=254, spare=bool(trays)))
     return trays
@@ -351,7 +353,9 @@ def usage_track(dev_id: str, state: dict, has_state: bool) -> list[tuple]:
                 state["run"] = {"id": f"{dev_id}-{int(now)}", "start": now, "plan": plan, "file": None, "job": ident,
                                 "name": str(job.get("subtask_name") or job.get("gcode_file") or "Print")[:80],
                                 "trays": _loaded(state), "pct": pct, "late": not new,
-                                "ask": _link_kind(dev_id) in _printers.ASK_ONLY}
+                                "ask": _link_kind(dev_id) in _printers.ASK_ONLY,
+                                # The Spoolman its tray spools belong to: booked only there (usage_finish).
+                                "origin": _spoolman_sync.origin_tag(_spoolman_sync.current_origin()[0])}
                 events.append(("start", dev_id, dict(state["run"])))
         if not same_job(state.get("last"), ident) and (ident["name"] or ident["file"]):
             state["last"] = ident
@@ -636,7 +640,8 @@ def _try_fetch(dev_id: str, job: dict) -> list[dict] | None:
             return _netprinters.moon_fetch_job(link, job)
         return fetch_job(link, job, dev_id)
     except _live_updates.CertChanged as exc:   # the card offers Printer replaced - trust new certificate
-        _live_updates._live["links"][dev_id] = "cert"
+        # Kept apart from the status link, whose next report would show it "live" again over the refusal.
+        _live_updates._cert_refused.add(dev_id)
         _core.log.warning("Could not read the job file from a printer: %s", exc)
         return None
     # A job file damaged in transfer raises zlib.error or EOFError, not BadZipFile; a cut-off download
@@ -668,6 +673,8 @@ def _job_fetch(dev_id: str, run_id: str) -> None:
         if job is None:
             return
         items = _try_fetch(dev_id, job)
+        if not items and dev_id in _live_updates._cert_refused:
+            return   # not tried again against a refused certificate: the card asks the user
         if items:
             with _live_updates._live_lock:
                 run = (_live_updates._live["printers"].get(dev_id) or {}).get("run")
@@ -714,10 +721,10 @@ def _end(dev_id: str, run: dict) -> None:
     # Not saved (another window held usage.json, or it couldn't be read or written): tried again here, with the run
     # as it ended, so a next print taking the printer's active slot can't lose it.
     if not run.get("file") and dev_id and run.get("job"):
-        # Read once: each try again would download the job file from the printer again.
+        # Read once: each try again would download the job file from the printer again (fetch=False below).
         run = {**run, "file": _try_fetch(dev_id, run["job"])}
     for attempt in range(END_TRIES):
-        if usage_finish(run, dev_id) is not False:
+        if usage_finish(run, dev_id, fetch=False) is not False:
             break
         if attempt + 1 < END_TRIES:
             time.sleep(END_RETRY)
@@ -786,14 +793,14 @@ def _spool_label(spool: dict) -> str:
     return word if word != _i18n.tr("(no name)") else _i18n.tr("Spool without a name")
 
 
-def usage_finish(run: dict, dev_id: str = "") -> bool | None:
+def usage_finish(run: dict, dev_id: str = "", fetch: bool = True) -> bool | None:
     """Work out each slot's spool and grams, then ask or book. Each run is booked once. False when nothing was
     saved (another OrcaSlicer window held usage.json, or it couldn't be read or written): the caller keeps the run
     to finish again."""
     with _netprinters._usage_lock.thread:   # a read: usage.json is replaced in one step
         if run["id"] in _netprinters.usage_load()["done"]:
             return
-    items = run.get("file") or (_try_fetch(dev_id, run["job"]) if dev_id and run.get("job") else None)
+    items = run.get("file") or (_try_fetch(dev_id, run["job"]) if fetch and dev_id and run.get("job") else None)
     src = "file" if items else "slice"
     # A print booked elsewhere is noted from its own job file only: the last slice may be another print.
     items = items or (None if run.get("record") else run.get("plan"))
@@ -801,7 +808,13 @@ def usage_finish(run: dict, dev_id: str = "") -> bool | None:
         _core.log.info("A print ended but its filament use is unknown")
         return
     url = _spoolman_sync.current_origin()[0]
-    spools = (_plate_check.plate_spools(url) if url and url != _sources.BAMBU_KEY else None) or []
+    origin = _spoolman_sync.origin_tag(url)
+    # Started under another Spoolman (Settings changed mid-print): its tray spools are that server's, so none is
+    # matched here and the entry keeps that server's origin, booked only there (usage_book refuses it elsewhere).
+    moved = isinstance(run.get("origin"), str) and run["origin"] != origin
+    if moved:
+        origin = run["origin"]
+    spools = (_plate_check.plate_spools(url) if url and url != _sources.BAMBU_KEY and not moved else None) or []
     by_id = {sp.get("id"): sp for sp in spools}
     share = run["pct"] / 100 if run["result"] == "cancelled" else 1.0
     rows = []
@@ -821,10 +834,10 @@ def usage_finish(run: dict, dev_id: str = "") -> bool | None:
                      "colour": item["colour"], "spool": spool["id"] if spool else None,
                      "how": how, "label": _spool_label(by_id[spool["id"]]) if spool else "",
                      "state": "open", "error": "", **{k: item[k] for k in ("ws", "wp") if k in item}})
-    late = bool(run.get("late")) or run["result"] == "unknown"
+    late = bool(run.get("late")) or run["result"] == "unknown" or moved
     entry = {"id": run["id"], "printer": run["printer"], "printer_id": run.get("printer_id") or "", "name": run["name"], "result": run["result"],
              "pct": run["pct"], "time": time.time(), "rows": rows, "late": late, "src": src, "state": "pending",
-             "origin": _spoolman_sync.origin_tag(url),  # the Spoolman these spool ids belong to; only booked there
+             "origin": origin,  # the Spoolman these spool ids belong to; only booked there
              "job": run.get("job") or {}, **({"start": run["start"]} if isinstance(run.get("start"), (int, float)) else {})}
     if run.get("record"):
         return _record(run, entry, by_id)

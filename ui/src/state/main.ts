@@ -273,7 +273,7 @@ function onMessage(d: any): void {
 }
 
 // ------------------------------------------------------------------ page actions (app bar and list toolbar)
-export function refresh(): void { bridge.postMain({ type: 'refresh' }); note('pending', t('list.refreshing'), 'refresh'); }
+export function refresh(): void { bridge.postMain({ type: 'refresh', manual: true }); note('pending', t('list.refreshing'), 'refresh'); }
 export function syncPresets(): void { note('pending', t('list.syncing'), 'send'); bridge.postMain({ type: 'sync_presets' }); }
 /** Send to Spoolman for one of a spool's OrcaSlicer presets (picked in its detail), never the one last opened in OrcaSlicer. */
 export function sendEdits(spool: number, preset: string): void { note('pending', t('list.sending'), 'send'); bridge.postMain({ type: 'send', spool, preset }); }

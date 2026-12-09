@@ -593,9 +593,10 @@ def usage_plan(slots: list[dict], host: str = "", preset: str = "") -> None:
         return
     used = [{key: slot[key] for key in ("n", "grams", "preset", "colour", "material")}
             for slot in slots if slot["grams"] > 0]
-    with _usage_lock.thread:   # memory only: no file, so not the other windows' lock
-        _usage["plan"] = {"slots": used, "time": time.time(), "printer": slice_map().get(preset, "") if preset else "",
-                          "host": _peers._hostname(host)} if used else None
+    # No lock: replaced whole in one assignment (take_plan reads it so too). OrcaSlicer's slicing thread calls this,
+    # and must never wait for a booking holding _usage_lock across Spoolman requests.
+    _usage["plan"] = {"slots": used, "time": time.time(), "printer": slice_map().get(preset, "") if preset else "",
+                      "host": _peers._hostname(host)} if used else None
     _live_updates._local_sync()
 
 

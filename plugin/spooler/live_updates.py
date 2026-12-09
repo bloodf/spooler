@@ -27,6 +27,9 @@ LIVE_DEAD = 35.0
 LIVE_JUMP = 10.0
 LIVE_RETRY = (2.0, 5.0, 15.0)
 _live: dict = {"seen": 0.0, "printers": {}, "links": {}, "keep": False}
+# Printers whose job-file (FTPS) certificate changed while their status link stays up: shown "cert" on the card over
+# the link's own state until Refresh or Printer replaced - trust new certificate.
+_cert_refused: set = set()
 _local: dict = {}
 _live_lock = threading.Lock()
 
@@ -533,7 +536,7 @@ def live_snapshot() -> dict:
                              "heads": bool(state.get("heads")), "unit_label": state.get("unit_label", ""),
                              "spool_set": bool(state.get("spool_set")), "hh": bool(state.get("hh")),
                              "bind": state.get("bind") or "", "via": state.get("via") or ""})
-        return {"links": dict(_live["links"]), "printers": printers}
+        return {"links": {**_live["links"], **{pid: "cert" for pid in list(_cert_refused)}}, "printers": printers}
 
 
 CODES_FILE = _core.DATA_DIR / "printer_codes.json"
@@ -943,6 +946,7 @@ def recheck_links() -> None:
     """The Refresh button: printers waiting for a login or not recognised are asked again now (#175). A printer refused
     for its certificate is tried again too (trusted in another window, say): a changed one is refused again at once."""
     _live["recheck"] = _live.get("recheck", 0) + 1
+    _cert_refused.clear()
     for pid in [pid for pid, state in list(_live["links"].items()) if state == "cert"]:
         _live["links"].pop(pid, None)
 
