@@ -375,7 +375,7 @@ export const pl: Record<MessageKey, string> = {
 
   'set.about': 'O wtyczce', 'set.hasError': 'zawiera wartość do poprawienia',
   'lang.title': 'Język', 'lang.label': 'Język strony', 'lang.auto': 'Automatycznie ({current})',
-  'lang.en': 'English', 'lang.pt-BR': 'Português (Brasil)', 'lang.es': 'Español', 'lang.de': 'Deutsch', 'lang.zh-CN': '简体中文', 'lang.pl': 'Polski',
+  'lang.en': 'English', 'lang.pt-BR': 'Português (Brasil)', 'lang.es': 'Español', 'lang.de': 'Deutsch', 'lang.zh-CN': '简体中文', 'lang.pl': 'Polski', 'lang.ru': 'Русский',
   'lang.help': 'Automatycznie oznacza język OrcaSlicer albo angielski, gdy Spooler go nie ma. Twój wybór jest zapisywany w ustawieniach Spoolera.',
 
 

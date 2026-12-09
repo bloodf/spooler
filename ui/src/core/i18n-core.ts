@@ -1,14 +1,14 @@
 // Locale resolution, kept free of Vue so the unit tests can import it directly.
-export const LOCALES = ['en', 'pt-BR', 'es', 'de', 'zh-CN', 'pl'] as const;
+export const LOCALES = ['en', 'pt-BR', 'es', 'de', 'zh-CN', 'pl', 'ru'] as const;
 export type Locale = typeof LOCALES[number];
 export type LangPref = 'auto' | Locale;
 export const isLocale = (value: unknown): value is Locale => (LOCALES as readonly unknown[]).includes(value);
 
-// By primary subtag: OrcaSlicer reports "pt_BR", "es", "de", "zh_CN", "zh_TW" or "pl_PL"; browsers "es-MX", "de-AT", "zh-Hans-CN".
+// By primary subtag: OrcaSlicer reports "pt_BR", "es", "de", "zh_CN", "zh_TW", "pl_PL" or "ru_RU"; browsers "es-MX", "de-AT", "zh-Hans-CN".
 // Traditional Chinese takes the Simplified page: closer to its reader than English.
-const BY_LANGUAGE: Record<string, Locale> = { en: 'en', pt: 'pt-BR', es: 'es', de: 'de', zh: 'zh-CN', pl: 'pl' };
+const BY_LANGUAGE: Record<string, Locale> = { en: 'en', pt: 'pt-BR', es: 'es', de: 'de', zh: 'zh-CN', pl: 'pl', ru: 'ru' };
 
-/** "pt_BR", "pt" → "pt-BR"; "es_ES" → "es"; "de-AT" → "de"; "zh_CN", "zh_TW" → "zh-CN"; "pl_PL" → "pl"; any English → "en"; anything else → null. */
+/** "pt_BR", "pt" → "pt-BR"; "es_ES" → "es"; "de-AT" → "de"; "zh_CN", "zh_TW" → "zh-CN"; "pl_PL" → "pl"; "ru_RU" → "ru"; any English → "en"; anything else → null. */
 export function normalizeLocale(value: unknown): Locale | null {
   if (typeof value !== 'string' || !value.trim()) return null;
   return BY_LANGUAGE[value.trim().toLowerCase().split(/[-_]/)[0]] ?? null;
@@ -25,13 +25,13 @@ export function interpolate(text: string, params?: Record<string, unknown>): str
   return text.replace(/\{(\w+)\}/g, (_, k: string) => (k in params ? String(params[k]) : `{${k}}`));
 }
 
-/** Money as the language writes it: the sign after the amount in German, Spanish and Polish ("41,20 €"), before it elsewhere. */
+/** Money as the language writes it: the sign after the amount in German, Spanish, Polish and Russian ("41,20 €"), before it elsewhere. */
 export function formatMoney(sign: string, amount: string, locale: Locale): string {
-  return locale === 'de' || locale === 'es' || locale === 'pl' ? `${amount}\u00a0${sign.trim()}`.trim() : sign + amount;
+  return locale === 'de' || locale === 'es' || locale === 'pl' || locale === 'ru' ? `${amount}\u00a0${sign.trim()}`.trim() : sign + amount;
 }
 
 /** The key of n's form among a base's plural texts: "<base>_<CLDR category>" when the language has that extra form
- * (Polish _few and _many), else "<base>_one" or "<base>_other". */
+ * (Polish and Russian _few and _many), else "<base>_one" or "<base>_other". */
 export function pluralKey(locale: string, base: string, n: number, extra: Record<string, string> = {}): string {
   const category = new Intl.PluralRules(locale).select(n);
   const key = `${base}_${category}`;

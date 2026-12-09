@@ -78,7 +78,7 @@ class Spec(GuideCase):
 
     def test_every_guide_text_is_translated(self):
         texts = sp._i18n._TEXTS
-        for lang in ("pt-BR", "es", "de", "zh-CN", "pl"):
+        for lang in ("pt-BR", "es", "de", "zh-CN", "pl", "ru"):
             with self.subTest(lang=lang), mock.patch.object(sp._tab, "text_language", return_value=lang):
                 english = json.dumps(guide.spec())
                 self.assertTrue(all(key in texts[lang] for key in guide.TEXTS), [k for k in guide.TEXTS if k not in texts[lang]])

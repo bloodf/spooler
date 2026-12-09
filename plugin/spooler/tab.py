@@ -105,10 +105,10 @@ def icon_path() -> str:
 # The UI: one compiled Vue 3 + PrimeVue page (ui/, shared Orca UI foundation), written by scripts/embed_ui.py to
 # app.html next to this file (spooler/app.html in the wheel); its hash, size and licences are at the end of this file. The native tab, the separate spool window and the separate Settings window all serve
 # it; the boot JSON says which surface it is and carries the saved settings.
-UI_LANGUAGES = ("auto", "en", "pt-BR", "es", "de", "zh-CN", "pl")
-# OrcaSlicer's language codes ("pt_BR", "es", "de", "zh_CN", "zh_TW", "pl_PL") by their language part. Traditional
+UI_LANGUAGES = ("auto", "en", "pt-BR", "es", "de", "zh-CN", "pl", "ru")
+# OrcaSlicer's language codes ("pt_BR", "es", "de", "zh_CN", "zh_TW", "pl_PL", "ru_RU") by their language part. Traditional
 # Chinese takes the Simplified texts: closer to its reader than English. The page maps them the same way.
-_LANGUAGE_OF = {"en": "en", "pt": "pt-BR", "es": "es", "de": "de", "zh": "zh-CN", "pl": "pl"}
+_LANGUAGE_OF = {"en": "en", "pt": "pt-BR", "es": "es", "de": "de", "zh": "zh-CN", "pl": "pl", "ru": "ru"}
 _lang: dict = {"value": None}
 
 
@@ -169,7 +169,7 @@ def save_ui_language(value: object) -> None:
 
 def normalize_language(value: object) -> str | None:
     """A language code as one of Spooler's languages: "pt_BR" → "pt-BR", "es_ES" → "es", "de" → "de",
-    "zh_CN" and "zh_TW" → "zh-CN", "pl_PL" → "pl", any English → "en"; None for the rest and for anything
+    "zh_CN" and "zh_TW" → "zh-CN", "pl_PL" → "pl", "ru_RU" → "ru", any English → "en"; None for the rest and for anything
     that isn't text."""
     if not isinstance(value, str):
         return None

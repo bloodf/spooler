@@ -56,4 +56,17 @@ export const primeLabels: Partial<Record<Locale, PrimeLabels>> = {
     aria: { close: 'Zamknij', previous: 'Poprzedni', next: 'Następny', firstPageLabel: 'Pierwsza strona', lastPageLabel: 'Ostatnia strona',
       nextPageLabel: 'Następna strona', prevPageLabel: 'Poprzednia strona', selectRow: 'Zaznacz wiersz', unselectRow: 'Odznacz wiersz' },
   },
+  ru: {
+    accept: 'Подтвердить', reject: 'Назад', choose: 'Выбрать', upload: 'Загрузить', cancel: 'Отмена',
+    emptyMessage: 'Нет элементов', emptyFilterMessage: 'Нет результатов по этим фильтрам',
+    emptySearchMessage: 'Ничего не найдено', searchMessage: 'Найдено результатов: {0}',
+    selectionMessage: 'Выбрано элементов: {0}', emptySelectionMessage: 'Ничего не выбрано',
+    dayNames: ['воскресенье', 'понедельник', 'вторник', 'среда', 'четверг', 'пятница', 'суббота'],
+    dayNamesShort: ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'], dayNamesMin: ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'],
+    monthNames: ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'],
+    monthNamesShort: ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'],
+    dateFormat: 'dd.mm.yy', firstDayOfWeek: 1,
+    aria: { close: 'Закрыть', previous: 'Назад', next: 'Далее', firstPageLabel: 'Первая страница', lastPageLabel: 'Последняя страница',
+      nextPageLabel: 'Следующая страница', prevPageLabel: 'Предыдущая страница', selectRow: 'Выбрать строку', unselectRow: 'Снять выбор строки' },
+  },
 };
