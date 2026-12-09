@@ -9,7 +9,7 @@ Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); 
 
 ### Added
 - **Assign a spool to a Bambu slot by hand** (asked for by Venari on Orca Cloud). With Live Link on, an AMS slot or the external spool of a Bambu printer now has Assign spool, for a spool without a Bambu RFID tag. Spooler sets the spool's Spoolman location to the printer's name and the slot, for example "My A1 mini A1" for the first AMS slot, and books that slot's prints to it when they end. A spool matched by its RFID tag always comes first, and its slot says "matched by RFID"; a slot you assigned says "assigned by you" and has Unassign. Recent bookings shows which spools were assigned by you. Nothing is sent to the printer.
-- A Bambu slot whose RFID spool is in Spoolman now shows that spool's grams left from Spoolman.
+- A Bambu slot whose RFID spool is in Spoolman now shows that spool's grams left from Spoolman, and with presets per spool that spool's presets are made for the Bambu printer it is loaded on, as for the other printers.
 
 ## [0.39.31] - 2026-12-08
 

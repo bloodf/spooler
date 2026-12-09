@@ -25,7 +25,8 @@ class Base(unittest.TestCase):
     def setUp(self):
         self.spools = [spool(1), spool(2, "My A1 A3"), spool(3, "Shelf"), spool(7, "My A1 A1", tag=TAG), spool(8, "My A1 A255")]
         for patch in (mock.patch.dict(sp._spool_cache, {"spools": self.spools}),
-                      mock.patch.object(sp, "printers_cfg", return_value=[dict(p) for p in CFG])):
+                      mock.patch.object(sp, "printers_cfg", return_value=[dict(p) for p in CFG]),
+                      mock.patch.object(sp, "source", return_value="spoolman")):
             patch.start()
             self.addCleanup(patch.stop)
         self.calls = []
@@ -88,6 +89,11 @@ class ShowTest(Base):
         trays = self.printer()["units"][0]["trays"]
         self.assertEqual([(t["spool"], t["linked"]) for t in trays], [(None, "")] * 3 + [(None, "")])
 
+    def test_bambu_cloud_as_the_source_matches_nothing(self):
+        with mock.patch.object(sp, "source", return_value="bambu"):
+            trays = self.printer()["units"][0]["trays"]
+        self.assertEqual([t["spool"] for t in trays], [None] * 4)
+
     def test_live_link_marks_the_printer_linkable(self):
         def fake_run(sock, user, code, topics, push, on_report, alive):
             on_report("DEV1", {"print": {"ams": {"ams": []}}})
@@ -128,6 +134,10 @@ class BookTest(Base):
     def test_external_spool(self):
         row = self.rows([{"key": 254, "tray_type": "PLA", "tray_color": "FF0000FF"}])[0]
         self.assertEqual(row["spool"], 8)
+
+    def test_an_empty_slot_is_not_booked_to_an_old_link(self):
+        row = self.rows([{"key": 2}])[0]
+        self.assertEqual((row["spool"], row["how"]), (None, ""))
 
     def test_nothing_linked_stays_open(self):
         row = self.rows([{"key": 1, "tray_type": "PLA", "tray_color": "FF0000FF"}])[0]

@@ -38,7 +38,8 @@ function pick(id: number) { ui.picking = null; moonSet(props.link, id); }
 const bindable = computed(() => !!props.lv.bind && m.source === 'spoolman');
 const slotOf = (u: LiveUnit, i: number) => linkSlot(props.lv, u, i);
 // A slot whose spool the printer names, or (Bambu) its RFID tag matches, keeps that spool: nothing to link by hand.
-const canBind = (tr: Tray) => bindable.value && !tr.empty && tr.linked !== 'printer' && tr.linked !== 'rfid';
+// A Bambu RFID spool not in Spoolman yet is added from its tag (New RFID spools), not linked by hand.
+const canBind = (tr: Tray) => bindable.value && !tr.empty && tr.linked !== 'printer' && tr.linked !== 'rfid' && !(props.lv.bind === 'A' && tr.rfid);
 const bound = (tr: Tray) => tr.spool != null && ['u1control', 'kobracontrol', 'spooler'].includes(tr.linked || '');
 const isBinding = (slot: number) => !!ui.picking?.bind && ui.picking.p === props.link && ui.picking.s === slot;
 const printing = computed(() => !!props.lv.job && PROG_LIVE.includes(props.lv.job.state));

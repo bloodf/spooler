@@ -764,7 +764,7 @@ def usage_finish(run: dict, dev_id: str = "") -> bool | None:
         tray = run_tray(run, item, len(items))
         spool = _netprinters.match_spool(tray, spools)
         how = "rfid" if spool else ""
-        if spool is None and tray and bambu:   # no RFID match: the spool linked to the slot by hand
+        if spool is None and bambu and tray and (tray.get("tray_type") or tray.get("tray_color")):   # no RFID match: the hand-linked spool
             spool = _live_updates.bambu_linked(spools, str(run.get("printer") or ""), _live_updates._int(tray.get("key")))
             how = "link" if spool else ""
         grams = round(item["grams"] * share, 1)

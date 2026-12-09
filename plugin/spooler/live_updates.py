@@ -513,7 +513,8 @@ def live_snapshot() -> dict:
         printers = []
         for dev_id, state in _live["printers"].items():
             units = []
-            spools = (_core._spool_cache["spools"] or []) if state.get("bind") == BAMBU_LINK else None
+            # ponytail: matches every tray against every spool per snapshot; index tags and locations if stock gets large.
+            spools = (_core._spool_cache["spools"] or []) if state.get("bind") == BAMBU_LINK and _sources.source() == "spoolman" else None
             for unit_id in sorted(state["units"]):
                 slots = state["units"][unit_id]
                 # Toolheads (U1, network printers) are one unit with as many slots as the printer has.

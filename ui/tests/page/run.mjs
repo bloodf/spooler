@@ -1235,10 +1235,10 @@ test('a Bambu slot on Live Link takes a spool by hand; an RFID spool keeps its s
   const show = (trays, ext) => post({type: 'live', live: {links: {[a1.id]: 'live'}, printers: [{id: a1.id, link: a1.id, name: a1.name, age: 0, bind: 'A',
     job: {state: 'RUNNING', name: 'Benchy', pct: 10}, units: [{id: 1, kind: 'ams', trays}], ext}]}});
   const loose = {...TRAY, spool: null, linked: '', rfid: false};
-  await show([{...TRAY, spool: 1, linked: 'rfid', rfid: true}, loose], {...loose, slot: 0});
+  await show([{...TRAY, spool: 1, linked: 'rfid', rfid: true}, loose, {...loose, rfid: true}], {...loose, slot: 0});
   const cards = () => qa('.tc');
   assert(text(cards()[0]).includes('matched by RFID'), 'the RFID slot says how it was matched: ' + text(cards()[0]));
-  eq(qa('[data-act="bind"]').length, 2, 'the RFID slot is not offered; the other AMS slot and the external spool are');
+  eq(qa('[data-act="bind"]').length, 2, 'the RFID slots (in Spoolman or not yet) are not offered; the other AMS slot and the external spool are');
   await click(qa('[data-act="bind"]')[0]);
   await pickId(2);
   await yes();
