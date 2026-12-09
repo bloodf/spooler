@@ -102,6 +102,8 @@ async function pickFilament(label) {
   await click(o);
 }
 async function edTab(name) { await click(q('[data-test="editor-tabs"] [data-tab="' + name + '"]')); await settle(); }
+// Spoolman's answer to a card action: the next one waits for it (one at a time).
+const answered = action => post({type: 'action_result', action, ok: true, text: ''});
 const swatchNames = (root = document) => qa('[data-test="picker"] [data-colour]', root).map(b => b.title.split(' · ')[0]);
 `;
 
@@ -382,6 +384,7 @@ test('card actions only for Spoolman; archived spool; move that unlinks a U1 too
   const mv = sentOf('spool_action').find(m => m.action === 'move');
   eq([mv.id, mv.location, mv.origin], [3, 'Shelf', 3], 'moves with the list origin');
   assert(toasts().includes('Sending to Spoolman'), 'pending shown');
+  await answered('move');
   await open(1);
   await more(1, 'Archive');
   assert(dialogText().includes('Archive Black'), 'archive asks');
@@ -470,6 +473,7 @@ test('dried chip and menu: mark, then clear only when marked', `
   assert(both.includes('Mark dried today') && both.includes('Clear dried date'), 'both: ' + both.join('|'));
   await closeMore();
   await more(1, 'Mark dried today');
+  await answered('dried');
   await open(2);
   const one = await moreItems(2);
   assert(one.includes('Mark dried today') && !one.includes('Clear dried date'), 'clear only when marked');
@@ -528,6 +532,7 @@ test('weights and grams fields validate before sending (no blank grams)', `
   await press('Enter');
   const use = sentOf('spool_action').find(m => m.action === 'use');
   eq(use.grams, '12.5', 'decimal comma accepted');
+  await answered('use');
   await open(1);
   await weightForm(1, 'Grams used');
   for (const bad of ['0', '-3', '100001']) {
@@ -548,6 +553,7 @@ test('grams left: set from the card, 0 allowed for an empty spool', `
   await press('Enter');
   const left = sentOf('spool_action').find(m => m.action === 'remaining');
   eq([left.id, left.grams, left.origin], [1, '0', 3], 'sent with the list origin');
+  await answered('remaining');
   await open(1);
   await weightForm(1, 'Grams left');
   await type(q('#sc-in-1'), '412,5');
@@ -562,6 +568,7 @@ test('a note is added, edited and removed from the card', `
   await type(q('#sc-in-1'), 'Dry before use');
   await click(q('[data-detail="1"] [data-act="sp-go"]'));
   eq(lastOf('spool_action'), {type: 'spool_action', action: 'comment', id: 1, origin: 3, comment: 'Dry before use'}, 'saved');
+  await answered('comment');
   await open(2);
   await click(btn('Note', panel(2)));
   eq(q('#sc-in-2').value, 'tangled <b>once</b>', 'starts from the current note');
@@ -580,12 +587,14 @@ test('add several spools of a filament at once', `
   await yes();
   const one = lastOf('spool_action');
   eq([one.action, one.filament, 'count' in one], ['add', SPOOLS[0].filament.id, false], 'one spool: no count sent');
+  await answered('add');
   await open(1);
   await more(1, 'Add a spool of this filament');
   await until(() => dialogOpen());
   await type(q('#dlg-input'), '4');
   await yes();
   eq(lastOf('spool_action').count, 4, 'four');
+  await answered('add');
   const before = sentOf('spool_action').length;
   await open(1);
   await more(1, 'Add a spool of this filament');
@@ -2466,6 +2475,83 @@ test('2000 spools: the inventory draws only the rows in view, a refresh redraws 
   await until(() => qa('[data-spool]').length === 1, 'with this many spools the list waits for a pause in the typing, then filters once');
   eq(qa('[data-spool]').map(e => e.dataset.spool), ['1999'], 'search reaches a spool far down');
   await click(byTest('view-table'));
+`);
+// ------------------------------------------------------------------ review round 1 (2026-12-09)
+test('review r1: an undone row is never booked again; the mode waits while a booking runs; an older print still owed stays listed', `
+  const now = Date.now() / 1000;
+  const done = i => ({id: 'd' + i, name: 'Done ' + i, printer: 'X1', result: 'finished', time: now - i, state: 'booked', rows: [{slot: 1, grams: 5, label: 'Acme Black', spool: 1, state: 'booked'}]});
+  const usage = {enabled: true, mode: 'ask', prints: [
+    {id: 'a', name: 'Benchy', printer: 'X1', result: 'finished', time: now, state: 'pending', rows: [
+      {slot: 1, grams: 10, label: 'Acme Black', spool: 1, material: 'PLA', state: 'undone'}, {slot: 2, grams: 4, label: 'Acme Black', spool: 2, material: 'PLA', state: 'open'}]},
+    done(1), done(2), done(3), done(4),
+    {id: 'old', name: 'Owed', printer: 'X1', result: 'finished', time: now - 99, state: 'pending', rows: [{slot: 1, grams: 3, label: 'Acme Black', spool: 1, material: 'PLA', state: 'open'}]}]};
+  await spools(SPOOLS, {usage});
+  await tab('printer');
+  if (!q('#us-list')) await click(q('.us-toggle summary'));
+  assert(q('[data-run="old"]'), 'the sixth print, still owed, is listed');
+  assert(!q('[data-run="a"] [data-slot="1"] .us-g') && q('[data-run="a"] [data-slot="2"] .us-g'), 'only the open row takes grams');
+  await click(q('[data-run="a"] [data-usage="book"]'));
+  eq(lastOf('usage_book').rows, [{slot: 2, grams: 4}], 'only the open row is sent');
+  assert(byTest('usage-mode').classList.contains('p-disabled'), 'the mode waits while the booking runs');
+  await post({type: 'usage', usage});
+  assert(!byTest('usage-mode').classList.contains('p-disabled'), 'answered: the mode can change again');
+`);
+test('review r1: spool actions one at a time while Spoolman answers; a confirmed archive never goes to another spool', `
+  await spools(SPOOLS, {display: {...DEFAULTS, group_same: false}});
+  await open(1);
+  await weightForm(1, 'Grams used');
+  await type(q('#sc-in-1'), '50');
+  await click(q('[data-detail="1"] [data-act="sp-go"]'));
+  eq(sentOf('spool_action').filter(m => m.action === 'use').length, 1, 'sent once');
+  assert(byTest('spool-actions').disabled, 'the actions wait for the answer');
+  await post({type: 'action_result', action: 'use', ok: true, text: 'Used 50 g.'});
+  assert(!byTest('spool-actions').disabled, 'answered: the actions are back');
+  await more(1, 'Archive');
+  await until(dialogOpen, 'archive asks');
+  await spools([SPOOLS[1]], {display: {...DEFAULTS, group_same: false}});   // archived in Spoolman meanwhile
+  await yes();
+  eq(sentOf('spool_action').filter(m => m.action === 'archive' && m.id !== 1), [], 'never archives the spool shown since');
+`);
+test('review r1: with Bambu Cloud saved, picking Spoolman asks for a Test instead of staying on Checking', `
+  await post({type: 'show_view', view: 'settings', url: 'http://spoolman:7912', source: 'bambu', low_stock: 100, display: DEFAULTS, drying: {}, progress: {}, stats: {}});
+  await post({type: 'test_result', source: 'bambu', ok: true, account: 'me', view: 'settings'});
+  await click(q('#src-spoolman'));
+  eq(text(byTest('conn-status')), 'Press Test to check the connection before saving.', 'waits for a Test');
+`, { mode: 'settings' });
+test('review r1: a number typed in Low stock counts before the field is left; the cost sample in the page language', `
+  await spools([{...SPOOLS[0], remaining_weight: 50}, {...SPOOLS[1], remaining_weight: 200}]);
+  await post({type: 'show_view', view: 'settings', url: 'http://spoolman:7912', source: 'spoolman', low_stock: 100, display: DEFAULTS, drying: {}, progress: {}, stats: {on: true, cur: 'spoolman'}, cur_code: 'EUR'});
+  await post({type: 'test_result', source: 'spoolman', ok: true, url: 'http://spoolman:7912', version: '0.22', view: 'settings'});
+  assert(byTest('save').disabled, 'nothing changed yet');
+  await type(q('#low-stock'), '250');
+  assert(document.activeElement === q('#low-stock'), 'still in the field');
+  assert(!byTest('save').disabled, 'typed: Save is on');
+  assert(text(q('#s-reorder').closest('section')).includes('250'), 'the preview follows: ' + text(q('#s-reorder').closest('section')));
+  assert(text(byTest('cost-sample')).includes('24,10'), 'German decimals: ' + text(byTest('cost-sample')));
+`, { lang: 'de_DE' });
+test('review r1: less than a week left, in Russian, takes its own wording', `
+  await spools(SPOOLS, {display: {...DEFAULTS, group_same: false}});
+  await open(1);
+  await post({type: 'spool_detail', detail: {id: 1, sign: '£', grams: 80, cost: 2.5, rate: 900, weeks: 0.4, prints: []}});
+  const d = text(panel(1));
+  assert(d.includes('< 1 нед.') && !d.includes('< 1 неделя'), 'genitive: ' + d);
+`, { lang: 'ru_RU' });
+test('review r1: a live message without offers keeps the RFID offer shown', RFID_PRELUDE + `
+  await offered();
+  await post({type: 'live', live: {links: {p1: 'live'}, printers: [X1]}});
+  await settle();
+  assert(byTest('rfid'), 'still offered');
+`);
+test('review r1: a calibration save answered with nothing to say ends Saving… without an empty toast', `
+  const ASK = {name: 'Acme PLA Black @U1', changes: [{key: 'adaptive_pressure_advance_overhangs', old: '0', new: '1'}, {key: 'chamber_temperature', old: '0', new: '40', unit: '°C'}]};
+  await spools(SPOOLS, {calibration: [ASK]});
+  await until(() => byTest('calibration'), 'prompt shown');
+  eq(qa('[data-test=calibration] tbody th').map(text), ['Adaptive pressure advance for overhangs', 'Chamber temperature'], 'named settings');
+  await click(byTest('cal-save'));
+  await post({type: 'sent', ok: true, text: ''});
+  await post({type: 'calibration', asks: []});
+  assert(!toasts().includes('Saving calibrated'), 'Saving… ended: ' + toasts());
+  assert(liveToasts().every(x => text(x).trim()), 'no empty toast');
 `);
 // ------------------------------------------------------------------ runner
 async function bounded(work, stage, ms = Number(process.env.PAGE_STALL_MS) || 30000) {   // PAGE_STALL_MS: a longer wait on a slow or busy machine

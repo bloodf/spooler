@@ -257,7 +257,7 @@ function onMessage(d: any): void {
       if (d.confirm) { quiet('moon:' + d.id); listeners.moonConfirm.forEach(h => h(d)); break; }
       settle('moon:' + d.id, !!d.ok, d.text || '');
       break;
-    case 'sent': settle('send', !!d.ok, d.text || ''); if (d.ok) listeners.actionOk.forEach(h => h()); break;  // the detail asks again what is left to send
+    case 'sent': if (d.ok && !d.text) quiet('send'); else settle('send', !!d.ok, d.text || ''); if (d.ok) listeners.actionOk.forEach(h => h()); break;  // the detail asks again what is left to send
     case 'live': {
       // Spooler changed the saved printers itself (a slice filled the toolheads): take them, or the next edit saves over it.
       if (typeof d.printers_rev === 'number' && d.printers_rev !== m.printersRev) { m.printersRev = d.printers_rev; if (Array.isArray(d.printers)) m.cfg = d.printers; if (Array.isArray(d.removed_printers)) m.removedPrinters = d.removed_printers; }
@@ -265,7 +265,7 @@ function onMessage(d: any): void {
       if (Array.isArray(d.printer_presets)) m.printerPresets = d.printer_presets;
       const key = liveSig(d.live);
       if (key !== m.liveKey) { m.liveKey = key; m.live = d.live; }
-      m.rfid = Array.isArray(d.rfid) ? d.rfid : [];
+      if (Array.isArray(d.rfid)) m.rfid = d.rfid;   // a live message without offers (a Moonraker spool change) keeps them
       if (d.usage) setUsage(d.usage, false);
       break;
     }

@@ -1,6 +1,6 @@
 import { reactive, watch } from 'vue';
 import * as bridge from '../core/bridge';
-import { m, note, on, setTab } from './main';
+import { m, note, on, pending, setTab } from './main';
 import { t } from '../core/i18n';
 import type { RfidOffer } from '../logic/rfid';
 
@@ -63,8 +63,10 @@ export function setMode(mode: MenuMode, val = ''): void {
   Object.assign(menu, { mode, val });
   if (mode === 'move') bridge.postMain({ type: 'spool_action', action: 'locations' });
 }
+/** One card action at a time: a second one before the first is answered (a Used typed twice against a slow Spoolman)
+ *  would write twice. `id` in extra: the spool the user confirmed, read before a dialog it may have changed under. */
 export function sendAction(action: string, extra: Record<string, unknown> = {}): void {
-  if (menu.shown == null) return;
+  if (menu.shown == null || pending('spool-action')) return;
   bridge.postMain({ type: 'spool_action', action, id: menu.shown, origin: m.origin, ...extra });
   note('pending', t('action.sending'), 'spool-action');
   Object.assign(menu, { mode: '', val: '' });

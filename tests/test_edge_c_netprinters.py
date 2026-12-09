@@ -366,7 +366,7 @@ class UsageFileTest(unittest.TestCase):
     def test_old_pending_and_odd_rows(self):
         sp.USAGE_FILE.write_text(json.dumps({"pending": [{"a": 1}, "junk"] * 6, "active": [], "done": {}}))
         out = sp.usage_load()
-        self.assertEqual(len(out["prints"]), sp.USAGE_PRINTS)
+        self.assertEqual(len(out["prints"]), 6)   # every old pending print is still owed: none dropped
         self.assertEqual((out["active"], out["done"]), ({}, []))
         sp.USAGE_FILE.write_text(json.dumps({"prints": ["junk", {"rows": "x"}, {"rows": ["r", {"state": "sending"}]}]}))
         out = sp.usage_load()
