@@ -193,6 +193,7 @@ class Mesh:
         self.started = clock()
         self._writes = False
         self._joined = False
+        self._left = False   # leave() ran: a beat already under way writes nothing more (until the next join)
         self._fields = {}
         self._beat = None
         self._stop = threading.Event()
@@ -205,19 +206,28 @@ class Mesh:
 
     def join(self, caps=None, printers=None, page=None, wizard=None, state="ready"):
         """Publish this plugin's entry. Every argument is plain data; a function or object raises TypeError."""
-        self._joined = True
-        self.update(caps=caps or {}, printers=printers or [], page=page or {"kind": "tab"}, wizard=wizard or {},
-                    state=state)
+        with _registry().lock:
+            self._publish(dict(caps=caps or {}, printers=printers or [], page=page or {"kind": "tab"},
+                               wizard=wizard or {}, state=state), claim=True)
+            self._joined, self._left = True, False   # after the entry: a bad argument leaves it unjoined
 
     def update(self, **fields):
         """Replace fields of the entry (caps, printers, page, wizard, state) and publish the whole entry again."""
         if not self._joined:
             raise RuntimeError("join() first")
+        self._publish(fields)
+
+    def _publish(self, fields, claim=False):
         unknown = set(fields) - {"caps", "printers", "page", "wizard", "state"}
         if unknown:
             raise ValueError("not entry fields: %s" % ", ".join(sorted(unknown)))
         reg = _registry()
         with reg.lock:   # the merge too: two threads updating different fields keep both
+            if not claim:
+                # leave() ran since the check above, or a reloaded instance of this plugin joined (or joined and
+                # left): the entry is not this instance's to write.
+                if not self._joined or reg.entries.get(self.id, {}).get("session") != self.session:
+                    return
             merged = plain({**self._fields, **fields})
             entry = {"mesh": ENTRY_VERSION, "id": self.id, "name": self.name, "version": self.version,
                      "foundation": self.foundation, "session": self.session, "started": self.started, "ts": self.clock(),
@@ -236,13 +246,14 @@ class Mesh:
     def leave(self):
         """Remove the entry and its mailbox, stop the beat, and mark the legacy presence stopped (if this window
         wrote it)."""
+        self._left = True
         self._stop.set()
         reg = _registry()
         with reg.lock:
             if reg.entries.get(self.id, {}).get("session") == self.session:
                 reg.entries = {k: v for k, v in reg.entries.items() if k != self.id}
                 reg.inbox = {k: v for k, v in reg.inbox.items() if k != self.id}
-        self._joined = False
+            self._joined = False   # under the lock: an update() already past its check sees it
         try:
             self.stop_legacy()
         except OSError as e:
@@ -311,10 +322,13 @@ class Mesh:
     def start(self, handle=None, every=5.0, legacy=None):
         """A beat thread of this plugin: touch(), sync_legacy(legacy()) when given, and handle(request) for each
         mailbox request. handle and legacy are this plugin's own functions, run on its own thread."""
+        self._stop.set()   # an older beat still inside beat() (a stop and restart) ends after it
+        stop = self._stop = threading.Event()   # each beat has its own stop
+
         def beat():
-            while not self._stop.wait(every):
+            while not stop.wait(every):
                 self.beat(handle, legacy)
-        self._stop.clear()
+        self._left = False
         self._beat = threading.Thread(target=beat, name="%s-mesh" % self.id, daemon=True)
         self._beat.start()
         return self._beat
@@ -326,7 +340,7 @@ class Mesh:
             if legacy is not None:
                 self.sync_legacy(legacy())
             for request in self.drain_inbox():
-                if handle is not None:
+                if handle is not None and not self._left:
                     handle(request)
         except Exception as e:
             self.log("mesh: beat failed (%r)" % (e,))
@@ -357,7 +371,7 @@ class Mesh:
                "started": int(self.started), "ts": now, "state": "active", "mesh": ENTRY_VERSION}
         try:
             with _file_lock(path, LOCK_WAIT):
-                if not self._leader(_read_json(path), now):
+                if self._left or not self._leader(_read_json(path), now):   # left: stop_legacy() has the last word
                     return False
                 _write_json(path, doc)
         except TimeoutError:

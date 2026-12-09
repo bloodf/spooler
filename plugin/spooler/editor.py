@@ -222,6 +222,9 @@ def _spool_write(action: str, sid: int, data: dict) -> dict:
                     raise
                 # Each POST is its own spool: say how many exist, so none is added twice by a retry.
                 _core.log.warning("Adding spool %d of %d failed: %s", len(made) + 1, count, exc)
+                if _rfid.maybe_applied(exc):   # the next one may exist too: checked before a retry adds it again
+                    return no(_i18n.tr(ADD_MAYBE, added=len(made), count=count, name=_new_spool_word(made[0].get("id"), made[0], fid),
+                                       error=_rfid._spoolman_error(exc)))
                 return no(_i18n.tr("Added {added} of {count} spools of {name}, then Spoolman refused the next one: {error}",
                                    added=len(made), count=count, name=_new_spool_word(made[0].get("id"), made[0], fid), error=_rfid._spoolman_error(exc)))
         name = _new_spool_word(made[0].get("id"), made[0], fid)
@@ -229,10 +232,12 @@ def _spool_write(action: str, sid: int, data: dict) -> dict:
             return {"ok": True, "text": _i18n.tr("Added a spool of {name}.", name=name)}
         return {"ok": True, "text": _i18n.tr("Added {count} spools of {name}.", count=count, name=name)}
     url = getattr(_spoolman_sync._op, "origin", None)[0] if getattr(_spoolman_sync._op, "origin", None) else _sources.clean_url(_core.get_settings().get("spoolman_url"))
+    # The plain address (owner, 2026-12-09): never a user name and password in it; the browser asks for the login.
+    url = _core.split_auth(url)[0]
     # Only a web address: a file:// or other scheme synced in as Spoolman's would launch whatever it names.
     if urllib.parse.urlsplit(url).scheme in ("http", "https") and _plate_check.open_url(f"{url}/spool/show/{sid}", notify=False):
         return {"ok": True, "text": _i18n.tr("Opened spool {spool} in Spoolman.", spool=_rfid.spool_word(sid))}
-    return no(_i18n.tr("Could not open {url}.", url=f"{_core.split_auth(url)[0]}/spool/show/{sid}"))   # never the password
+    return no(_i18n.tr("Could not open {url}.", url=f"{url}/spool/show/{sid}"))
 
 
 # --- Spool editor: Add Spool and Edit Spool ----------------------------------------------------
@@ -637,6 +642,9 @@ def editor_create(data: dict) -> dict:
             raise
         _core.log.warning("Adding a spool of new filament #%s failed: %s", made, exc)
         # The filament exists now: the page offers it as the existing filament, so a retry adds no second one.
+        if _rfid.maybe_applied(exc):   # the spool may exist too
+            return {**no(_i18n.tr(CREATE_MAYBE, filament=_rfid.spool_word(made, {"filament": new}), error=_error_text(exc))),
+                    "filament": made}
         return {**no(_i18n.tr("Created filament {filament}, but Spoolman refused the spool: {error}",
                         filament=_rfid.spool_word(made, {"filament": new}), error=_error_text(exc))), "filament": made}
     sid = (added or {}).get("id", "?") if isinstance(added, dict) else "?"
@@ -672,6 +680,10 @@ def stale_list(data: dict) -> bool:
 
 
 MAYBE_APPLIED = "Spoolman may have applied this anyway. Check the spool in Spoolman before you try again."
+CREATE_MAYBE = ("Created filament {filament}, but Spoolman may have added the spool anyway. Check Spoolman before you "
+                "try again. ({error})")
+ADD_MAYBE = ("Added {added} of {count} spools of {name}, but Spoolman may have added the next one anyway. Check "
+             "Spoolman before you try again. ({error})")
 
 
 def spool_action(data: object) -> dict:
@@ -714,7 +726,7 @@ def spool_action(data: object) -> dict:
             return _spool_write(action, sid, data)
     except Exception as exc:
         _core.log.warning("Spool action %s on #%s failed: %s", action, sid, exc)
-        if action in ("use", "add") and _rfid.maybe_applied(exc):
+        if action in ("use", "add", "create") and _rfid.maybe_applied(exc):
             # Not idempotent: a retry of a use Spoolman did apply deducts the grams twice, of an add makes another spool.
             return {"ok": False, "text": _i18n.tr("{text} ({detail})", text=_i18n.tr(MAYBE_APPLIED), detail=_error_text(exc))}
         return {"ok": False, "text": _error_text(exc)}
@@ -821,11 +833,17 @@ def usage_book(entry_id: str, chosen: list | None) -> str:
                     continue
                 if not isinstance(spool, int) or isinstance(spool, bool) or spool <= 0:
                     continue   # no spool picked, or no Spoolman id (0, -5): nothing is sent
-                row.update(spool=spool, grams=round(grams, 1))
+                picked = {key: row.get(key) for key in ("spool", "label")}
+                # Named before the request: a row left unknown says which spool to check in Spoolman.
+                label = (_rfid._spool_label(by_id[spool]) if spool in by_id else
+                         row.get("label") if spool == row["spool"] and row.get("label") else _rfid.spool_word(spool))
+                row.update(spool=spool, grams=round(grams, 1), label=label)
                 if not _send_row(data, row, "book", lambda: _rfid.spoolman_use(spool, grams)):
+                    if row["state"] == "open":   # certainly not applied: the slot's own spool or the picker again
+                        row.update(picked)
+                        _netprinters.usage_save(data)
                     continue
-                label = _rfid._spool_label(by_id[spool]) if spool in by_id else row.get("label") or _rfid.spool_word(spool)
-                row.update(state="booked", error="", label=label)
+                row.update(state="booked", error="")
                 _core.log.info("Booked %.1f g to Spoolman spool %s", grams, spool)
                 _netprinters.usage_save(data)
             entry["state"] = _book_state(entry)

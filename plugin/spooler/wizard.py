@@ -37,6 +37,8 @@ import base64
 import json
 import os
 import re
+import subprocess
+import sys
 import threading
 import time
 
@@ -48,6 +50,7 @@ TEXT_MAX = 2000
 READY_WAIT = 300.0              # s activate() waits for ready() before giving up
 OPEN_DELAY = 1.0                # s after ready() before the window opens: OrcaSlicer finishes loading the plugin first
 LISTING = "https://cloud.orcaslicer.com/p/"
+LOCAL_PAGE = re.compile(r"http://(127\.0\.0\.1|localhost)(:\d+)?/[^\s]*")   # a companion's own page
 HEADS_MAX = 32
 # The toolhead art (assets/toolhead in the package; a plugin copies these three files next to its code): original
 # illustrations made for this project from the owner's photo of the printer, not Snapmaker's or SnapSend's art.
@@ -58,7 +61,7 @@ LANGUAGES = {"en": "en", "pt": "pt-BR", "es": "es", "de": "de", "zh": "zh-CN", "
 TEXT = {
     "en": {"close": "Close", "back": "Back", "next": "Next", "skip": "Skip setup", "finish": "Finish", "step": "Step {n} of {m}",
            "again": "Check again", "rescan": "Search again", "anyway": "Continue without checking", "allow": "Allow", "allowed": "Allowed",
-           "open": "Open", "get": "Get", "sent": "Asked {name} to open.", "tab": "Open the {name} tab.",
+           "open": "Open", "get": "Get", "sent": "Asked {name} to open.", "unopened": "Couldn't open the browser. The address: {url}", "tab": "Open the {name} tab.",
            "working": "Working…", "none": "Nothing found. Type it in instead.", "required": "Fill this in.",
            "running": "Running", "stale": "Not answering", "other_process": "In another window",
            "update": "Update needed", "newer": "Newer",
@@ -66,7 +69,7 @@ TEXT = {
     "pt-BR": {"close": "Fechar", "back": "Voltar", "next": "Avançar", "skip": "Pular configuração", "finish": "Concluir",
               "step": "Etapa {n} de {m}", "again": "Verificar de novo", "rescan": "Buscar de novo", "anyway": "Continuar sem verificar",
               "allow": "Permitir", "allowed": "Permitido", "open": "Abrir", "get": "Obter",
-              "sent": "{name} foi chamado para abrir.", "tab": "Abra a aba {name}.", "working": "Trabalhando…",
+              "sent": "{name} foi chamado para abrir.", "unopened": "Não foi possível abrir o navegador. O endereço: {url}", "tab": "Abra a aba {name}.", "working": "Trabalhando…",
               "none": "Nada encontrado. Digite em vez disso.", "required": "Preencha este campo.",
               "running": "Em execução", "stale": "Sem resposta", "other_process": "Em outra janela",
               "update": "Precisa atualizar", "newer": "Mais novo",
@@ -74,7 +77,7 @@ TEXT = {
     "es": {"close": "Cerrar", "back": "Atrás", "next": "Siguiente", "skip": "Omitir configuración", "finish": "Terminar",
            "step": "Paso {n} de {m}", "again": "Comprobar de nuevo", "rescan": "Buscar de nuevo", "anyway": "Continuar sin comprobar",
            "allow": "Permitir", "allowed": "Permitido", "open": "Abrir", "get": "Obtener",
-           "sent": "Se pidió a {name} que se abra.", "tab": "Abre la pestaña {name}.", "working": "Trabajando…",
+           "sent": "Se pidió a {name} que se abra.", "unopened": "No se pudo abrir el navegador. La dirección: {url}", "tab": "Abre la pestaña {name}.", "working": "Trabajando…",
            "none": "No se encontró nada. Escríbelo.", "required": "Rellena este campo.", "running": "En marcha",
            "stale": "No responde", "other_process": "En otra ventana", "update": "Hay que actualizar",
            "newer": "Más reciente", "absent": "No está en marcha aquí",
@@ -82,20 +85,20 @@ TEXT = {
     "de": {"close": "Schließen", "back": "Zurück", "next": "Weiter", "skip": "Einrichtung überspringen", "finish": "Fertig",
            "step": "Schritt {n} von {m}", "again": "Erneut prüfen", "rescan": "Erneut suchen", "anyway": "Ohne Prüfung fortfahren",
            "allow": "Erlauben", "allowed": "Erlaubt", "open": "Öffnen", "get": "Holen",
-           "sent": "{name} wurde gebeten, sich zu öffnen.", "tab": "Öffne den Tab {name}.", "working": "Läuft…",
+           "sent": "{name} wurde gebeten, sich zu öffnen.", "unopened": "Der Browser ließ sich nicht öffnen. Die Adresse: {url}", "tab": "Öffne den Tab {name}.", "working": "Läuft…",
            "none": "Nichts gefunden. Gib es stattdessen ein.", "required": "Bitte ausfüllen.", "running": "Läuft",
            "stale": "Antwortet nicht", "other_process": "In einem anderen Fenster", "update": "Update nötig",
            "newer": "Neuer", "absent": "Läuft hier nicht",
            "on": "An", "incompatible": "Teilt keine Daten", "stopped": "Ausgeschaltet", "retry": "Erneut versuchen"},
     "zh-CN": {"close": "关闭", "back": "上一步", "next": "下一步", "skip": "跳过设置", "finish": "完成", "step": "第 {n} 步，共 {m} 步",
               "again": "重新检查", "rescan": "重新搜索", "anyway": "不检查直接继续", "allow": "允许", "allowed": "已允许", "open": "打开",
-              "get": "获取", "sent": "已请求 {name} 打开。", "tab": "请打开 {name} 标签页。", "working": "处理中…",
+              "get": "获取", "sent": "已请求 {name} 打开。", "unopened": "无法打开浏览器。地址：{url}", "tab": "请打开 {name} 标签页。", "working": "处理中…",
               "none": "未找到。请直接输入。", "required": "请填写此项。", "running": "运行中", "stale": "无响应",
               "other_process": "在另一个窗口中", "update": "需要更新", "newer": "版本较新", "absent": "未在此运行", "on": "开", "incompatible": "无法共享数据", "stopped": "已关闭", "retry": "重试"},
     "pl": {"close": "Zamknij", "back": "Wstecz", "next": "Dalej", "skip": "Pomiń konfigurację", "finish": "Zakończ",
            "step": "Krok {n} z {m}", "again": "Sprawdź ponownie", "rescan": "Szukaj ponownie", "anyway": "Kontynuuj bez sprawdzania",
            "allow": "Zezwól", "allowed": "Dozwolone", "open": "Otwórz", "get": "Pobierz",
-           "sent": "Poproszono {name} o otwarcie.", "tab": "Otwórz kartę {name}.", "working": "Trwa…",
+           "sent": "Poproszono {name} o otwarcie.", "unopened": "Nie udało się otworzyć przeglądarki. Adres: {url}", "tab": "Otwórz kartę {name}.", "working": "Trwa…",
            "none": "Nic nie znaleziono. Wpisz ręcznie.", "required": "Uzupełnij to pole.", "running": "Działa",
            "stale": "Nie odpowiada", "other_process": "W innym oknie", "update": "Wymaga aktualizacji",
            "newer": "Nowsza", "absent": "Nie działa tutaj",
@@ -103,13 +106,13 @@ TEXT = {
     "cs": {"close": "Zavřít", "back": "Zpět", "next": "Další", "skip": "Přeskočit nastavení", "finish": "Dokončit",
            "step": "Krok {n} z {m}", "again": "Zkontrolovat znovu", "rescan": "Hledat znovu", "anyway": "Pokračovat bez kontroly",
            "allow": "Povolit", "allowed": "Povoleno", "open": "Otevřít", "get": "Získat",
-           "sent": "{name} byl požádán o otevření.", "tab": "Otevřete kartu {name}.", "working": "Pracuji…",
+           "sent": "{name} byl požádán o otevření.", "unopened": "Prohlížeč se nepodařilo otevřít. Adresa: {url}", "tab": "Otevřete kartu {name}.", "working": "Pracuji…",
            "none": "Nic nenalezeno. Zadejte to ručně.", "required": "Vyplňte toto pole.", "running": "Běží",
            "stale": "Neodpovídá", "other_process": "V jiném okně", "update": "Nutná aktualizace", "newer": "Novější", "absent": "Zde neběží", "on": "Zap.", "incompatible": "Nesdílí data", "stopped": "Vypnuto", "retry": "Zkusit znovu"},
     "ru": {"close": "Закрыть", "back": "Назад", "next": "Далее", "skip": "Пропустить настройку", "finish": "Готово",
            "step": "Шаг {n} из {m}", "again": "Проверить снова", "rescan": "Искать снова", "anyway": "Продолжить без проверки",
            "allow": "Разрешить", "allowed": "Разрешено", "open": "Открыть", "get": "Получить",
-           "sent": "{name}: запрос на открытие отправлен.", "tab": "Откройте вкладку {name}.", "working": "Выполняется…",
+           "sent": "{name}: запрос на открытие отправлен.", "unopened": "Не удалось открыть браузер. Адрес: {url}", "tab": "Откройте вкладку {name}.", "working": "Выполняется…",
            "none": "Ничего не найдено. Введите вручную.", "required": "Заполните это поле.", "running": "Работает",
            "stale": "Не отвечает", "other_process": "В другом окне", "update": "Нужно обновление",
            "newer": "Новее", "absent": "Здесь не запущен",
@@ -240,6 +243,17 @@ def _fields(fields, where):
     return out
 
 
+def open_in_browser(url):
+    """The system browser: OrcaSlicer would load a link in the guide's own window, navigating the guide away."""
+    if sys.platform.startswith("win"):
+        os.startfile(url)   # noqa: S606 (an Orca Cloud listing or a 127.0.0.1 page, checked by the caller)
+    else:
+        # An AppImage's own libraries break the system's xdg-open: it gets the environment without them.
+        env = {k: v for k, v in os.environ.items() if k not in ("LD_LIBRARY_PATH", "LD_PRELOAD")} if "APPIMAGE" in os.environ else None
+        subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", url], env=env,
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
 def html_for(spec, lang="en", theme="light", art=None):
     """The guide page with its spec and words inside (any '<' in them escaped, so text can't end the script).
     theme: "light", "dark", or "auto" (the page follows the system's prefers-color-scheme: for a plugin with no host
@@ -256,7 +270,7 @@ def html_for(spec, lang="en", theme="light", art=None):
                "@media (prefers-color-scheme:dark){.auto .th{background-image:url(%s)}}"
                ".fl{-webkit-mask:url(%s) center/contain no-repeat;mask:url(%s) center/contain no-repeat}</style>"
                % (light, dark, dark, mask, mask))
-    return PAGE.replace("__THEME__", mode).replace("__ART__", css).replace("__BOOT__", data)
+    return PAGE.replace("__LANG__", language(lang)).replace("__THEME__", mode).replace("__ART__", css).replace("__BOOT__", data)
 
 
 class Wizard:
@@ -267,7 +281,7 @@ class Wizard:
     stops the action and the page shows the error, so a search step can be run again."""
 
     def __init__(self, spec, ui, state_path, actions=None, mesh=None, lang="en", theme="light", title="",
-                 log=None, width=640, height=560, art=None, before=None):
+                 log=None, width=640, height=560, art=None, before=None, open_url=None):
         self.actions = dict(actions or {})
         self.spec = validate(spec, self.actions)
         self.before = dict(before or {})
@@ -277,6 +291,7 @@ class Wizard:
         self.lang, self.theme, self.title = lang, theme, title or self.spec["title"]
         self.art = art
         self.log = log or (lambda text: None)
+        self.open_url = open_url or open_in_browser
         self.size = (width, height)
         self.window = None
         self._ready = threading.Event()
@@ -442,6 +457,16 @@ class Wizard:
             except ValueError as e:
                 self.log("wizard: %s" % e)
             self._post({"op": "opened", "id": msg["id"], "ok": bool(sent)})
+        elif op == "open_url" and isinstance(msg.get("url"), str):
+            url = msg["url"]
+            if not (url.startswith(LISTING) or LOCAL_PAGE.fullmatch(url)) or len(url) > TEXT_MAX or not re.fullmatch(r"[!-~]+", url):
+                self.log("wizard: not opened (not a listing or a local page)")
+                return
+            try:
+                self.open_url(url)
+            except Exception as e:   # OrcaSlicer may refuse it (its sandbox), or no xdg-open: the page shows the address
+                self.log("wizard: %s not opened (%r)" % (url, e))
+                self._post({"op": "unopened", "url": url})
 
     def _run(self, name, args, rid, window=None):
         try:
@@ -475,7 +500,7 @@ def _is_open(window):
         return False
 
 
-PAGE = """<!doctype html><html lang="en" class="__THEME__"><head><meta charset="utf-8">
+PAGE = """<!doctype html><html lang="__LANG__" class="__THEME__"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>Setup</title><style>
 :root{--bg:#f0f0f0;--sf:#fff;--in:#eee;--tx:#262e30;--mu:#5c5f61;--pr:#008172;--ph:#00675b;--op:#fff;--bd:#7c8282;
@@ -483,7 +508,7 @@ PAGE = """<!doctype html><html lang="en" class="__THEME__"><head><meta charset="
 .dark{--bg:#242428;--sf:#2d2d31;--in:#27272a;--tx:#efeff0;--mu:#b2b3b5;--pr:#00675b;--ph:#008172;--bd:#818183;
 --ct:#3e3e45;--ch:#4d4d54;--ok:#7fdbab;--okb:#17392a;--er:#ffaaa4;--erb:#4a2320;--wa:#f3cc70;--wab:#40321a;--ps:#223c3c}
 @media (prefers-color-scheme:dark){.auto{--bg:#242428;--sf:#2d2d31;--in:#27272a;--tx:#efeff0;--mu:#b2b3b5;--pr:#00675b;--ph:#008172;--bd:#818183;
---ct:#3e3e45;--ch:#4d4d54;--ok:#7fdbab;--okb:#17392a;--er:#ffaaa4;--erb:#4a2320;--wa:#f3cc70;--wab:#40321a;--ps:#223c3c}.auto a{color:#5eead4}}
+--ct:#3e3e45;--ch:#4d4d54;--ok:#7fdbab;--okb:#17392a;--er:#ffaaa4;--erb:#4a2320;--wa:#f3cc70;--wab:#40321a;--ps:#223c3c}.auto a,.auto button.lk{color:#5eead4}}
 *{box-sizing:border-box}html,body{margin:0;height:100%}body{background:var(--bg);color:var(--tx);
 font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Noto Sans","PingFang SC","Microsoft YaHei",sans-serif;
 display:flex;flex-direction:column}header{padding:16px 20px 8px}header small{color:var(--mu)}
@@ -503,7 +528,7 @@ margin:0 0 12px}.row{display:flex;gap:10px;align-items:center;padding:8px 12px;b
 .chip.ok{background:var(--okb);color:var(--ok)}.chip.er{background:var(--erb);color:var(--er)}
 .chip.wa{background:var(--wab);color:var(--wa)}.msg{padding:8px 12px;border-radius:6px;margin:0 0 12px}
 .msg.er{background:var(--erb);color:var(--er)}.msg.ok{background:var(--okb);color:var(--ok)}.mu{color:var(--mu)}
-a{color:var(--pr)}.dark a{color:#5eead4}
+a,button.lk{color:var(--pr)}.dark a,.dark button.lk{color:#5eead4}button.lk,button.lk:hover{border:0;background:none;padding:6px 4px;text-decoration:underline}
 .heads{display:flex;flex-wrap:wrap;gap:12px;margin:0 0 12px}.hd{position:relative;width:64px;text-align:center}
 .th,.fl{width:64px;height:64px;background:center/contain no-repeat}.fl{position:absolute;left:0;top:0}.hd small{display:block;color:var(--mu)}
 .dot{display:inline-block;width:18px;height:18px;border-radius:50%;border:1px solid var(--bd);margin:6px 0}
@@ -532,7 +557,7 @@ function next(){var s=step();if(busy)return;
  if(s.kind==="scan"){var p=pick[s.id]||{};var a=p.item?{item:p.item}:{typed:p.typed||""};
   return run(s.save,a,function(r){if(r.ok){var k=JSON.stringify(a);if(k!==sel[s.id]){sel[s.id]=k;
    for(var j=i+1;j<S.length;j++)if(S[j].kind==="check"||S[j].kind==="permission")delete ok[S[j].id]}go(1)}
-   else{ok[s.id]={err:r.text,items:(ok[s.id]||{}).items};show()}})}
+   else{var o=ok[s.id]||{};ok[s.id]={asked:true,err:r.text,items:o.items,heads:o.heads};show()}})}
  if(i===S.length-1){post({op:B.spec.panel?"close":"finish"});return}
  go(1)}
 function go(d){i=Math.max(0,Math.min(S.length-1,i+d));show()}
@@ -553,7 +578,7 @@ function field(s,f){var v=vals[s.id],w;
 function rows(list,mk){var l=el("div","list");list.forEach(function(r){l.appendChild(mk(r))});m.appendChild(l)}
 function show(){var s=step(),o=ok[s.id]||{};m.textContent="";$("t").textContent=s.title||B.spec.title;
  $("n").textContent=B.spec.panel?"":fmt(T.step,{n:i+1,m:S.length});body(s);
- if(s.kind==="form"){if(!vals[s.id]){vals[s.id]={};s.fields.forEach(function(f){vals[s.id][f.key]=f.value==null?(f.kind==="switch"?false:""):f.value});
+ if(s.kind==="form"){if(!vals[s.id]){vals[s.id]={};s.fields.forEach(function(f){vals[s.id][f.key]=f.value==null?(f.kind==="switch"?false:f.kind==="select"?f.options[0].value:""):f.value});
    if(s.load){return run(s.load,{},function(r){if(!r.ok){ok[s.id]={load:r.text||""};return show()}
     var x=(r.data||{}).values||{};Object.keys(x).forEach(function(k){if(k in vals[s.id])vals[s.id][k]=x[k]});show()})}}
   if("load" in o){msg("er",o.load);var a=el("button","again",T.retry);a.onclick=function(){delete vals[s.id];ok[s.id]={};show()};
@@ -562,10 +587,11 @@ function show(){var s=step(),o=ok[s.id]||{};m.textContent="";$("t").textContent=
  if(s.kind==="scan"){if(!o.items&&!o.asked){o.asked=true;ok[s.id]=o;return run(s.action,{},function(r){o.items=(r.data||{}).items||[];o.heads=(r.data||{}).heads;o.err=r.ok?"":r.text;show()})}
   var p=pick[s.id]=pick[s.id]||{};if(o.items&&!o.items.length)m.appendChild(el("p","mu",T.none));
   if(o.heads)heads(o.heads);if(o.items&&o.items.length)rows(o.items,function(it){var r=el("label","row"),c=el("input"),g=el("span","g",it.label);
-   c.type="radio";c.name="pick";c.checked=p.item&&p.item.id===it.id;c.onchange=function(){p.item=it;paint()};
+   c.type="radio";c.name="pick";c.checked=p.item&&p.item.id===it.id;c.onchange=function(){p.item=it;p.typed="";if(mi)mi.value="";paint()};
    if(it.detail)g.appendChild(el("small",null,it.detail));r.appendChild(c);r.appendChild(g);return r});
-  if(s.manual){var w=el("label","f"),c=el("input");w.appendChild(el("span",null,s.manual.label));c.type="text";
-   c.placeholder=s.manual.placeholder;c.value=p.typed||"";c.oninput=function(){p.typed=c.value;if(c.value)p.item=null;paint()};
+  var mi=null;if(s.manual){var w=el("label","f"),c=mi=el("input");w.appendChild(el("span",null,s.manual.label));c.type="text";
+   c.placeholder=s.manual.placeholder;c.value=p.typed||"";c.oninput=function(){p.typed=c.value;if(c.value){p.item=null;
+    m.querySelectorAll("input[name=pick]").forEach(function(r){r.checked=false})}paint()};
    w.appendChild(c);m.appendChild(w)}msg("er",o.err);
   if(o.asked&&(o.items||o.err)){var a=el("button","again",T.rescan);a.onclick=function(){ok[s.id]={};show()};m.appendChild(a)}}
  if(s.kind==="check"){if(!o.rows&&!o.asked){o.asked=true;ok[s.id]=o;return check(s)}
@@ -577,21 +603,23 @@ function show(){var s=step(),o=ok[s.id]||{};m.textContent="";$("t").textContent=
  if(s.kind==="permission"){var b=el("button",o.pass?null:"pr",o.pass?T.allowed:(s.button||T.allow));b.disabled=!!o.pass;
   b.onclick=function(){run(s.action,{},function(r){o.pass=r.ok;o.err=r.ok?"":r.text;ok[s.id]=o;show()})};m.appendChild(b);msg("er",o.err)}
  if(s.kind==="companions"){if(!cmp[s.id]){cmp[s.id]={rows:null};post({op:"companions",step:s.id})}
-  var c=cmp[s.id];if(c.rows)rows(c.rows,companion);if(c.note)msg("ok",c.note)}
+  var c=cmp[s.id];if(c.rows)rows(c.rows,companion);if(c.note)msg("ok",c.note);msg("er",c.fail)}
  paint()}
+function link(text,url){var b=el("button","lk",text);b.onclick=function(){post({op:"open_url",url:url})};return b}
 function companion(x){var r=el("div","row"),g=el("span","g",x.name),st=x.state;
  if(x.version)g.appendChild(el("small",null,x.version));r.appendChild(g);
  r.appendChild(el("span","chip "+(st==="running"?"ok":st==="absent"?"":"wa"),T[st]||st));
  if(x.open==="window"){var b=el("button",null,T.open);b.onclick=function(){post({op:"open_companion",id:x.id})};r.appendChild(b)}
- else if(x.open==="url"&&/^http:\\/\\/(127\\.0\\.0\\.1|localhost)(:\\d+)?\\//.test(x.page_url)){var a=el("a",null,T.open);a.href=x.page_url;a.target="_blank";r.appendChild(a)}
+ else if(x.open==="url"&&/^http:\\/\\/(127\\.0\\.0\\.1|localhost)(:\\d+)?\\//.test(x.page_url))r.appendChild(link(T.open,x.page_url))
  else if(x.open==="tab")r.appendChild(el("span","mu",fmt(T.tab,{name:x.name})));
- else if((st==="absent"||st==="update")&&x.url&&x.url.indexOf(B.listing)===0){var a=el("a",null,T.get);a.href=x.url;a.target="_blank";a.rel="noopener";r.appendChild(a)}
+ else if((st==="absent"||st==="update")&&x.url&&x.url.indexOf(B.listing)===0)r.appendChild(link(T.get,x.url))
  return r}
 function check(s){var o=ok[s.id]=ok[s.id]||{};run(s.action,{},function(r){o.rows=(r.data||{}).rows||[];o.heads=(r.data||{}).heads;
  o.pass=r.ok&&o.rows.every(function(x){return x.ok});o.err=r.ok?"":r.text;show()})}
 window.orca&&window.orca.onMessage(function(d){var x=d&&d.wizard;if(!x)return;
  if(x.op==="result"&&wait[x.id]){var cb=wait[x.id];delete wait[x.id];busy=false;cb(x)}
  else if(x.op==="companions"&&cmp[x.step]){cmp[x.step].rows=x.rows||[];if(step().id===x.step)show()}
+ else if(x.op==="unopened"){var s=step();if(cmp[s.id]){cmp[s.id].fail=fmt(T.unopened,{url:x.url});show()}}
  else if(x.op==="opened"){var s=step();if(cmp[s.id]){var n=(cmp[s.id].rows||[]).filter(function(r){return r.id===x.id})[0];
   cmp[s.id].note=x.ok&&n?fmt(T.sent,{name:n.name}):"";show()}}});
 $("skip").textContent=T.skip;$("back").textContent=T.back;$("skip").onclick=function(){post({op:"skip"})};

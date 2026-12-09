@@ -342,13 +342,13 @@ class FtpsTest(unittest.TestCase):
                  mock.patch.object(sp._Ftps, "prot_p"), mock.patch.object(sp._Ftps, "close") as close, \
                  mock.patch.object(sp._Ftps, step, side_effect=sp.ftplib.error_perm("530 Login incorrect")):
                 with self.assertRaises(sp.ftplib.error_perm):
-                    sp._ftp_open({"ip": "10.0.0.2", "code": "bad"})
+                    sp._ftp_open({"ip": "10.0.0.2", "code": "bad"}, "p")
                 close.assert_called_once()
 
     def test_open_logs_in(self):
         with mock.patch.object(sp._Ftps, "connect") as connect, mock.patch.object(sp._Ftps, "login") as login, \
              mock.patch.object(sp._Ftps, "prot_p") as prot:
-            sp._ftp_open({"ip": "10.0.0.2", "code": "1234"})
+            sp._ftp_open({"ip": "10.0.0.2", "code": "1234"}, "p")
         connect.assert_called_once_with("10.0.0.2", sp.FTP_PORT, 15)
         login.assert_called_once_with("bblp", "1234")
         prot.assert_called_once()
@@ -361,7 +361,7 @@ class JobFileTest(unittest.TestCase):
 
     def fetch(self, ftp, job):
         with mock.patch.object(sp, "_ftp_open", return_value=ftp), mock.patch.object(sp, "DATA_DIR", Path(self.tmp.name) / "d"):
-            return sp.fetch_job({}, job)
+            return sp.fetch_job({}, job, "p")
 
     def test_job_names(self):
         self.assertEqual(sp.job_names({}), [])

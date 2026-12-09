@@ -96,7 +96,7 @@ class OtherWindowHoldsTheUsageLock(unittest.TestCase):
         """usage_finish couldn't save, so _end must not drop the saved run: it is finished again later, not lost."""
         sp._store(lambda d: d["active"].__setitem__("p1", run()))
         other = self.held()
-        with self.assertLogs(core.log, "WARNING"):
+        with self.assertLogs(core.log, "WARNING"), mock.patch.object(sp, "END_TRIES", 1):
             sp._end("p1", run())
         free(other)
         data = sp.usage_load()
@@ -158,10 +158,11 @@ class NoPasswordInOpenItYourself(unittest.TestCase):
         self.assertNotIn("alice", shown[0])
         self.assertIn("spoolman.invalid:7912/spool/show/1", shown[0])
 
-    def test_the_browser_still_gets_the_address_it_needs(self):
+    def test_the_browser_gets_the_plain_address(self):
+        # Owner, 2026-12-09: the plain address; the browser asks for the login.
         with mock.patch.object(sp.webbrowser, "open", return_value=True) as browser, mock.patch.object(sp.sys, "platform", "linux"):
             sp.open_url("http://alice:s3cret@spoolman.invalid:7912/spool/show/1")
-        browser.assert_called_once_with("http://alice:s3cret@spoolman.invalid:7912/spool/show/1")
+        browser.assert_called_once_with("http://spoolman.invalid:7912/spool/show/1")
 
 
 if __name__ == "__main__":

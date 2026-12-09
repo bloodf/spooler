@@ -269,6 +269,18 @@ def get_settings() -> dict:
     return defaults
 
 
+def settings_readable() -> None:
+    """For a writer, before it builds on get_settings(): raises OSError when the settings file is there but can't be
+    read (get_settings() would answer the defaults, and saving those would lose every other setting, and the last good
+    copy with them). No file yet, or a damaged one with no good copy (kept aside), is fine."""
+    if SETTINGS_FILE in _denied_reads:
+        raise PermissionError(f"{SETTINGS_FILE.name} could not be read this session")
+    try:
+        _filament_profiles.read_json_kept(SETTINGS_FILE, mode=0o600, repair=False)
+    except (FileNotFoundError, ValueError):
+        pass
+
+
 def parse_low(value: object) -> float:
     try:
         grams = float(value)
@@ -590,6 +602,11 @@ def update_settings(changes) -> bool:
     one); every key it doesn't name stays as saved."""
     try:
         with _settings_lock:
+            try:
+                settings_readable()
+            except OSError as exc:   # there but unreadable: saving the defaults over it would lose every other setting
+                log.warning("Settings not saved: %s could not be read (%s)", SETTINGS_FILE.name, exc)
+                return False
             current = get_settings()
             return save_settings({**current, **(changes(current) if callable(changes) else changes)})
     except LockBusy:

@@ -245,10 +245,21 @@ def same_job(a: dict | None, b: dict | None) -> bool:
     return all(a[k] == b[k] for k in known)
 
 
-def _twin_run(dev_id: str, ident: dict) -> dict | None:
-    """The run another OrcaSlicer window saved for this printer's print, when it is this same print and not finished."""
-    with _netprinters._usage_lock.thread:   # a read, on the poll thread: never waits for another window
-        data = _netprinters.usage_load()
+def _peek_usage() -> dict | None:
+    """usage.json for the poll thread, which holds _live_lock: None at once while a booking holds the lock (it does
+    across Spoolman requests), so the page's live snapshot, which waits for _live_lock on the UI thread, never waits
+    for a booking."""
+    if not _netprinters._usage_lock.thread.acquire(blocking=False):
+        return None
+    try:
+        return _netprinters.usage_load()   # a read: never waits for another window
+    finally:
+        _netprinters._usage_lock.thread.release()
+
+
+def _twin_run(dev_id: str, ident: dict, data: dict) -> dict | None:
+    """The run another OrcaSlicer window saved (in usage.json's data) for this printer's print, when it is this
+    same print and not finished."""
     run = data["active"].get(dev_id)
     if isinstance(run, dict) and run.get("id") not in data["done"] and same_job(run.get("job"), ident):
         return run
@@ -295,10 +306,11 @@ def usage_track(dev_id: str, state: dict, has_state: bool) -> list[tuple]:
         return []
     events: list[tuple] = []
     if not state.get("loaded"):
+        store = _peek_usage()
+        if store is None:
+            return []   # a booking holds usage.json: read on a later report
         state["loaded"] = True
         state["fresh"] = True
-        with _netprinters._usage_lock.thread:   # a read, on the poll thread: never waits for another window
-            store = _netprinters.usage_load()
         state["run"] = store["active"].get(dev_id)
         state["last"] = store["last"].get(dev_id)
         if state["run"] and not state["run"].get("file"):
@@ -319,9 +331,13 @@ def usage_track(dev_id: str, state: dict, has_state: bool) -> list[tuple]:
         if gcode in ("IDLE", "FINISH", "FAILED"):
             state["idle_seen"] = True
         elif gcode in ("PREPARE", "RUNNING") and (state.get("idle_seen") or pct <= 2 or fresh):
+            store = _peek_usage()
+            if store is None:
+                state["fresh"] = fresh   # a booking holds usage.json: started on a later report
+                return events
             new = state.get("idle_seen") or pct <= 2
             state["idle_seen"] = False
-            twin = _twin_run(dev_id, ident)
+            twin = _twin_run(dev_id, ident, store)
             if twin is not None:
                 # Another OrcaSlicer window already tracks this print: the same run, so it is booked once.
                 state["run"] = dict(twin, pct=max(_live_updates._int(twin.get("pct"), 0), pct))
@@ -386,6 +402,8 @@ class _Ftps(ftplib.FTP_TLS):
         if self._prot_p:
             try:
                 conn = self.context.wrap_socket(conn, server_hostname=self.host, session=self.sock.session)
+                if getattr(self, "pin", None) and not conn.session_reused:
+                    _live_updates.check_pin(self.pin, FTP_PORT, conn)   # a new handshake on the data channel: checked too
             except BaseException:
                 conn.close()
                 raise
@@ -404,13 +422,15 @@ class _Ftps(ftplib.FTP_TLS):
         self.voidresp()
 
 
-def _ftp_open(link: dict) -> _Ftps:
+def _ftp_open(link: dict, pid: str) -> _Ftps:
     context = ssl.create_default_context()
     context.check_hostname = False
-    context.verify_mode = ssl.CERT_NONE
+    context.verify_mode = ssl.CERT_NONE   # self-signed: trusted on first use instead (check_pin)
     ftp = _Ftps(context=context, timeout=15)
     try:
         ftp.connect(link["ip"], FTP_PORT, 15)
+        ftp.pin = pid
+        _live_updates.check_pin(pid, FTP_PORT, ftp.sock)   # before the access code goes out
         ftp.login("bblp", link["code"])
         ftp.prot_p()
     except BaseException:
@@ -564,9 +584,9 @@ def add_waste(items: list[dict], box: zipfile.ZipFile, file: str) -> None:
     _core.log.info("Waste from %s: %s", name, {n: waste[n] for n in sorted(waste)})
 
 
-def fetch_job(link: dict, job: dict) -> list[dict] | None:
+def fetch_job(link: dict, job: dict, pid: str) -> list[dict] | None:
     """Download the printing job's file over FTPS and read its filament use."""
-    ftp = _ftp_open(link)
+    ftp = _ftp_open(link, pid)
     try:
         path = _find_job(ftp, job)
         if not path:
@@ -614,7 +634,11 @@ def _try_fetch(dev_id: str, job: dict) -> list[dict] | None:
             return _netprinters.net_fetch_job(link, job, dev_id)
         if link.get("kind") == "moonraker":
             return _netprinters.moon_fetch_job(link, job)
-        return fetch_job(link, job)
+        return fetch_job(link, job, dev_id)
+    except _live_updates.CertChanged as exc:   # the card offers Printer replaced - trust new certificate
+        _live_updates._live["links"][dev_id] = "cert"
+        _core.log.warning("Could not read the job file from a printer: %s", exc)
+        return None
     # A job file damaged in transfer raises zlib.error or EOFError, not BadZipFile; a cut-off download
     # IncompleteRead; a key changed mid-print NetAuthError.
     except (ftplib.Error, OSError, ValueError, KeyError, EOFError, zipfile.BadZipFile, zlib.error, ET.ParseError,
@@ -681,10 +705,25 @@ def _missed(dev_id: str, info: dict) -> None:
         _core.log.warning("A print that ended while Spooler was away could not be saved; book it in Spoolman by hand")
 
 
+END_TRIES = 60      # about half an hour of END_RETRY: another window's long booking, a file locked for a while
+END_RETRY = 30.0
+
+
 def _end(dev_id: str, run: dict) -> None:
     # Finish first: if Orca closes in between, the saved run is picked up and finished again.
-    if usage_finish(run, dev_id) is False:
-        return   # not saved (another window held usage.json): the run stays saved, to finish again later
+    # Not saved (another window held usage.json, or it couldn't be read or written): tried again here, with the run
+    # as it ended, so a next print taking the printer's active slot can't lose it.
+    if not run.get("file") and dev_id and run.get("job"):
+        # Read once: each try again would download the job file from the printer again.
+        run = {**run, "file": _try_fetch(dev_id, run["job"])}
+    for attempt in range(END_TRIES):
+        if usage_finish(run, dev_id) is not False:
+            break
+        if attempt + 1 < END_TRIES:
+            time.sleep(END_RETRY)
+    else:
+        _core.log.warning("A print ended but could not be saved; book it in Spoolman by hand")
+        return
 
     def drop(d):
         if (d["active"].get(dev_id) or {}).get("id") == run["id"]:

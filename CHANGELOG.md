@@ -10,6 +10,9 @@ Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); 
 
 ### Changed
 - Shared Orca UI foundation 5.24.0, which adds Russian to its shared parts.
+- Shared Orca UI foundation 5.25.0: the setup guide's Open and Get links and the Requirements install link open in the system browser instead of inside the plugin.
+- Bambu and Anycubic printers on the local network: the printer's certificate is trusted on first use, and a printer showing a different one is refused until you choose Printer replaced – trust new certificate on its card.
+- Open in Spoolman opens the plain address; the browser asks for the login.
 
 ## [0.40.0] - 2026-12-09
 

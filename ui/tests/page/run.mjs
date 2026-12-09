@@ -1773,8 +1773,9 @@ test('requirements: one block, the source row says why and how to install it; Ch
   eq(qa('.oui-req').length, 1, 'one requirement row on the page');
   assert(reqRow().dataset.status === 'missing' && text(reqRow()).includes('Missing') && text(reqRow()).includes('No Spoolman URL configured yet'), 'missing, with the reason');
   assert(['docker run', 'Sync Presets', 'macOS', 'Windows', 'Linux'].every(s => text(sec).includes(s)), 'why, and how per OS');
-  const link = q('a.oui-req-link', reqRow());
-  assert(link && link.href === 'https://github.com/Donkie/Spoolman', 'install link');
+  // foundation 5.25.0: a button the plugin opens in the system browser, never a link OrcaSlicer would load in the tab
+  const link = q('button.oui-req-link', reqRow());
+  assert(link && !q('a[href]', reqRow()) && text(link).trim().length > 0, 'install button, no link');
   await click(link);
   eq(sentOf('spoolman_help').length, 1, 'install guide opened by the plugin');
   assert(!btn('Check again', reqRow()), 'the row has no button of its own');
@@ -2541,6 +2542,21 @@ test('review r1: a live message without offers keeps the RFID offer shown', RFID
   await post({type: 'live', live: {links: {p1: 'live'}, printers: [X1]}});
   await settle();
   assert(byTest('rfid'), 'still offered');
+`);
+test('review r2: a printer whose certificate changed says so and offers Printer replaced - trust new certificate', `
+  const ac = {id: 'auto-ac', name: 'Kobra S1', auto: true, kind: 'moonraker', ip: 'http://192.0.2.11', units: [], has_code: true};
+  await spools(SPOOLS, {printers: [ac], live_ok: true});
+  await tab('printer');
+  assert(!byTest('trust-cert'), 'no trust action before the printer is refused');
+  await post({type: 'live', live: {links: {[ac.id]: 'cert'}, printers: []}});
+  await settle();
+  assert(text(q('.pp .oui-status')).includes('certificate changed'), 'the card says why: ' + text(q('.pp .oui-status')));
+  assert(text(byTest('trust-cert')).includes('Only if you replaced'), 'the card says when to trust it');
+  await click(q('[data-act="trust-cert"]'));
+  eq(lastOf('printer_trust'), {type: 'printer_trust', id: ac.id}, 'only the printer goes');
+  await post({type: 'live', live: {links: {[ac.id]: 'connecting'}, printers: []}});
+  await settle();
+  assert(!byTest('trust-cert'), 'gone once the printer is trusted again');
 `);
 test('review r1: a calibration save answered with nothing to say ends Saving… without an empty toast', `
   const ASK = {name: 'Acme PLA Black @U1', changes: [{key: 'adaptive_pressure_advance_overhangs', old: '0', new: '1'}, {key: 'chamber_temperature', old: '0', new: '40', unit: '°C'}]};

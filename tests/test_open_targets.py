@@ -79,9 +79,9 @@ class OpenTargets(unittest.TestCase):
                 out.write(listing if cmd.startswith("NLST /cache") else buf.getvalue() if cmd.startswith("RETR") else b"")
             def quit(self):
                 pass
-        with mock.patch.object(rfid, "_ftp_open", lambda link: FakeFtp()), \
+        with mock.patch.object(rfid, "_ftp_open", lambda link, pid: FakeFtp()), \
              mock.patch.object(core, "DATA_DIR", Path(self.tmp.name)):
-            items = rfid.fetch_job({}, {"file": "cube.gcode.3mf"})
+            items = rfid.fetch_job({}, {"file": "cube.gcode.3mf"}, "p")
         self._no_fd_opens()
         self.assertEqual([(i["n"], i["grams"]) for i in items], [(1, 12.5)])
         self.assertEqual(list(Path(self.tmp.name).iterdir()), [])

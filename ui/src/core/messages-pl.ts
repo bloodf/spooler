@@ -231,6 +231,8 @@ export const pl: Record<MessageKey, string> = {
 
   'link.button': 'Live Link', 'link.live': 'Na żywo', 'link.kobra': 'Na żywo przez Kobra Control', 'link.kobraWait': 'Kobra Control łączy się z tą drukarką; jej sloty pojawią się tutaj po połączeniu', 'link.stale': 'Brak aktualizacji od 3 min', 'link.auth': 'Błędny kod dostępu',
   'link.serial': 'Drukarka potrzebuje numeru seryjnego: dodaj go w Live Link',
+  'link.cert': 'To nie jest drukarka, z którą Spooler połączył się za pierwszym razem: jej certyfikat się zmienił', 'link.trustNew': 'Drukarka wymieniona – zaufaj nowemu certyfikatowi',
+  'link.certHelp': 'Tylko jeśli wymieniono lub zresetowano tę drukarkę. W przeciwnym razie pod jej adresem może odpowiadać inne urządzenie.',
   'link.none': '{ip} odpowiada, ale nie jako drukarka Moonraker ani Anycubic w trybie LAN ani Elegoo Centauri Carbon, więc Spooler jej nie odczytuje',
   'link.elegooCode': 'Wpisz poniżej kod dostępu drukarki', 'link.elegooBusy': 'Drukarka nie ma wolnego połączenia: zamknij inną połączoną z nią aplikację',
   'link.elegooHelp': 'Spooler przechowuje kod dostępu na tym komputerze i tylko odczytuje dane z drukarki. Kod jest przesyłany w sieci lokalnej bez szyfrowania.',

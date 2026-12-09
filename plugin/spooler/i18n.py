@@ -1357,6 +1357,22 @@ _TEXT_ROWS: dict[str, tuple[str, str, str, str, str, str]] = {
         "Spoolman mógł mimo to zastosować tę zmianę. Sprawdź szpulę w Spoolman, zanim spróbujesz ponownie.",
         "Возможно, Spoolman всё же применил это. Проверьте катушку в Spoolman, прежде чем пробовать снова.",
     ),
+    "Created filament {filament}, but Spoolman may have added the spool anyway. Check Spoolman before you try again. ({error})": (
+        "Filamento {filament} criado, mas o Spoolman pode ter adicionado a bobina mesmo assim. Confira no Spoolman antes de tentar de novo. ({error})",
+        "Se creó el filamento {filament}, pero puede que Spoolman haya añadido el carrete de todos modos. Revisa Spoolman antes de volver a intentarlo. ({error})",
+        "Filament {filament} angelegt, aber Spoolman hat die Spule vielleicht trotzdem hinzugefügt. Prüfe Spoolman, bevor du es erneut versuchst. ({error})",
+        "已创建耗材 {filament}，但 Spoolman 可能已经添加了该料盘。请先在 Spoolman 中检查，再重试。（{error}）",
+        "Utworzono filament {filament}, ale Spoolman mógł mimo to dodać szpulę. Sprawdź Spoolman, zanim spróbujesz ponownie. ({error})",
+        "Филамент {filament} создан, но Spoolman, возможно, всё же добавил катушку. Проверьте Spoolman, прежде чем пробовать снова. ({error})",
+    ),
+    "Added {added} of {count} spools of {name}, but Spoolman may have added the next one anyway. Check Spoolman before you try again. ({error})": (
+        "{added} de {count} bobinas de {name} adicionadas, mas o Spoolman pode ter adicionado a próxima mesmo assim. Confira no Spoolman antes de tentar de novo. ({error})",
+        "Se añadieron {added} de {count} carretes de {name}, pero puede que Spoolman haya añadido el siguiente de todos modos. Revisa Spoolman antes de volver a intentarlo. ({error})",
+        "{added} von {count} Spulen {name} hinzugefügt, aber Spoolman hat die nächste vielleicht trotzdem hinzugefügt. Prüfe Spoolman, bevor du es erneut versuchst. ({error})",
+        "已添加 {count} 个 {name} 料盘中的 {added} 个，但 Spoolman 可能已经添加了下一个。请先在 Spoolman 中检查，再重试。（{error}）",
+        "Dodano {added} z {count} szpul {name}, ale Spoolman mógł mimo to dodać następną. Sprawdź Spoolman, zanim spróbujesz ponownie. ({error})",
+        "Добавлено катушек {name}: {added} из {count}, но Spoolman, возможно, всё же добавил следующую. Проверьте Spoolman, прежде чем пробовать снова. ({error})",
+    ),
     "Spoolman has the change, but Spooler could not update its history file.": (
         "O Spoolman tem a alteração, mas o Spooler não conseguiu atualizar seu arquivo de histórico.",
         "Spoolman tiene el cambio, pero Spooler no pudo actualizar su archivo de historial.",

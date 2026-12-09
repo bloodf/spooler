@@ -123,10 +123,17 @@ def actions() -> dict:
     return {"spoolman_values": spoolman_values, "spoolman_save": spoolman_save, "spoolman_check": spoolman_check}
 
 
+def _open(url: str) -> None:
+    """A companion's Open or Get link (an Orca Cloud listing or a local page, checked by the wizard), in the system
+    browser through Spooler's own opener. Raises when nothing opened: the guide then shows the address."""
+    if not _plate_check.open_url(url, notify=False):
+        raise OSError("no browser could be launched")
+
+
 def _make() -> "_wizard.Wizard":
     w = _wizard.Wizard(spec(), orca.host.ui, str(_core.DATA_DIR / "wizard.json"), actions=actions(),
                        mesh=_peers._peer.get("mesh"), lang=_tab.text_language(), theme="auto",   # light or dark as the system is, like Spooler's page
-                       log=_core.log.warning, before=guide_asks())
+                       log=_core.log.warning, before=guide_asks(), open_url=_open)
     _guide["wizard"] = w
     return w
 
@@ -174,5 +181,6 @@ def attach(mesh) -> None:
 from . import core as _core  # noqa: E402
 from . import i18n as _i18n  # noqa: E402
 from . import peers as _peers  # noqa: E402
+from . import plate_check as _plate_check  # noqa: E402
 from . import sources as _sources  # noqa: E402
 from . import tab as _tab  # noqa: E402

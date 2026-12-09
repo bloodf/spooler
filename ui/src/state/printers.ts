@@ -83,6 +83,11 @@ export function saveCode(id: string, code: string): void {
   bridge.postMain({ type: 'printer_code', id, code });
   pollSoon();
 }
+// Printer replaced: the certificate kept from its first connection is forgotten and the next one is trusted.
+export function trustPrinter(id: string): void {
+  bridge.postMain({ type: 'printer_trust', id });
+  pollSoon();
+}
 function pollSoon(): void {
   m.liveKey = '';
   window.setTimeout(pollLive, 300);

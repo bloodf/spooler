@@ -300,6 +300,10 @@ class SpoolerWindow(orca.script.ScriptPluginCapabilityBase):
             _plate_check.open_search(data.get("query"))
         elif msg_type == "printers":
             _printers.save_printers(data.get("printers"))
+            _printers.ask_net_origins()
+        elif msg_type == "printer_trust":   # Printer replaced - trust new certificate
+            _live_updates.trust_printer(data.get("id"))
+            self._post(_printers.live_message())
         elif msg_type == "printer_remove":
             _printers.remove_auto(data.get("ip"), data.get("restore") is not True)
             self._post(_printers.live_message())
@@ -425,6 +429,7 @@ class SpoolerWindow(orca.script.ScriptPluginCapabilityBase):
             sys.platform + "-" + platform.machine(),  # platform.platform() opens files Orca's audit blocks
         )
         _core.sync_config(self)
+        _live_updates.resume_workers()
         _peers.start_presence()
         self._open()
 
@@ -533,6 +538,10 @@ if _core._PAGES:
                     _plate_check.open_search(data.get("query"))
                 elif msg_type == "printers":
                     _printers.save_printers(data.get("printers"))
+                    _printers.ask_net_origins()
+                elif msg_type == "printer_trust":   # Printer replaced - trust new certificate
+                    _live_updates.trust_printer(data.get("id"))
+                    self.post_message(_printers.live_message())
                 elif msg_type == "printer_remove":
                     _printers.remove_auto(data.get("ip"), data.get("restore") is not True)
                     self.post_message(_printers.live_message())
@@ -804,6 +813,7 @@ if _core._PAGES:
                 sys.platform + "-" + platform.machine(),  # platform.platform() opens files Orca's audit blocks
             )
             _core.sync_config(self)
+            _live_updates.resume_workers()
             _peers.start_presence()   # called on load even when the tab is disabled in the Plugins dialog
 
         def on_unload(self):

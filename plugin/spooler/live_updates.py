@@ -303,6 +303,8 @@ def _ws_run(url: str, stop: threading.Event) -> None:
 def ws_sync(post) -> None:
     """Match the live-updates socket to the settings; post tells the open page about changes.
     None stops it (the window closed). Called on the UI thread with every refresh."""
+    if post is not None and _live.get("stopped"):
+        return   # the plugin is unloading
     _ws["post"] = post
     url = ws_url(_core.get_settings().get("spoolman_url")) if post is not None and _sources.source() == "spoolman" else ""
     if url == _ws["url"]:
@@ -542,7 +544,9 @@ def _code_key(pid: str) -> str:
     return f"{_sources.source()}:{pid}"
 
 
-def read_codes() -> dict:
+def read_codes(strict: bool = False) -> dict:
+    """The saved access codes and keys. strict, for a writer: a file that is there but can't be read raises OSError,
+    so the other printers' codes are never written over."""
     try:
         data = _filament_profiles.read_json_kept(CODES_FILE, mode=0o600)
     except FileNotFoundError:
@@ -550,9 +554,90 @@ def read_codes() -> dict:
     except ValueError:
         return {}
     except OSError:
+        if strict:
+            raise
         _core.log.exception("Could not read %s", CODES_FILE)
         return {}
     return {str(k): str(v) for k, v in data.items()} if isinstance(data, dict) else {}
+
+
+# ---- Printer certificates: trust on first use ---------------------------------------------------------------------
+# Bambu (MQTT, FTPS) and Anycubic printers have self-signed certificates no CA can vouch for. The first one a printer
+# shows is kept (its SHA-256, per printer and port); a later connection showing another is refused before the access
+# code or anything else is sent. "Printer replaced - trust new certificate" on its card forgets the kept one.
+
+PINS_FILE = _core.DATA_DIR / "printer_pins.json"
+_pins_lock = _core.SharedLock(lambda: PINS_FILE)
+_session_pins: dict = {}   # (printer, port) -> certificate trusted while the pins file couldn't be written
+CERT_TEXT = ("the printer's certificate is not the one Spooler trusted when it first connected; if you replaced the "
+             "printer, choose Printer replaced - trust new certificate on its card")
+
+
+class CertChanged(ssl.SSLError):
+    """The printer showed another certificate than the one trusted on first use."""
+
+
+def _read_pins() -> dict:
+    """The kept certificates; empty when there are none. A file there but unreadable raises OSError: never a guess."""
+    try:
+        data = _filament_profiles.read_json_kept(PINS_FILE)
+    except FileNotFoundError:
+        return {}
+    except ValueError:   # damaged with no good copy (kept aside): trusted again on next use
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def check_pin(pid: str, port: int, sock) -> None:
+    """Called right after the TLS handshake, before anything is sent. Raises CertChanged for another certificate
+    than the kept one, OSError or LockBusy when the kept ones can't be read or saved. Only a real TLS socket is
+    checked (test fakes are not)."""
+    if not isinstance(sock, ssl.SSLSocket):
+        return
+    der = sock.getpeercert(binary_form=True)
+    if not der:
+        raise CertChanged("the printer showed no certificate")
+    seen, key = hashlib.sha256(der).hexdigest(), str(port)
+    kept = _session_pins.get((pid, key))
+    if kept is None:
+        with _pins_lock:
+            pins = _read_pins()
+            mine = pins.get(pid) if isinstance(pins.get(pid), dict) else {}
+            kept = mine.get(key)
+            if kept is None:
+                kept = seen
+                try:
+                    _filament_profiles._write_json(PINS_FILE, {**pins, pid: {**mine, key: seen}}, keep=True)
+                    _core.log.info("Trusted a printer's certificate on first use (port %s)", port)
+                except OSError as exc:   # a full or read-only folder: kept for this session, written next time
+                    _core.log.warning("Trusted a printer's certificate for this session only: %s", exc)
+                    _session_pins[(pid, key)] = seen
+    if kept != seen:
+        raise CertChanged(CERT_TEXT)
+
+
+def forget_pin(pid: str) -> None:
+    """The printer was replaced: its next connection is trusted on first use again. Raises OSError or LockBusy."""
+    for kept in [k for k in _session_pins if k[0] == pid]:
+        _session_pins.pop(kept, None)
+    with _pins_lock:
+        pins = _read_pins()
+        if pid in pins:
+            _filament_profiles._write_json(PINS_FILE, {k: v for k, v in pins.items() if k != pid}, keep=True)
+
+
+def trust_printer(pid: object) -> None:
+    """Printer replaced - trust new certificate: forget its kept certificates and connect again now."""
+    pid = str(pid or "")[:64]
+    try:
+        forget_pin(pid)
+    except (_core.LockBusy, OSError) as exc:
+        _core.log.warning("Could not forget a printer's certificate: %s", exc)
+        return
+    _core.log.info("A printer's certificate will be trusted again on its next connection")
+    _live["links"].pop(pid, None)
+    recheck_links()
+    _local_sync()
 
 
 def write_codes(codes: dict) -> None:
@@ -572,10 +657,12 @@ def save_printer_code(pid: object, code: object) -> None:
             _save_code(pid, code)
     except _core.LockBusy:
         _core.log.warning("Printer access code not saved: another OrcaSlicer window was saving codes")
+    except OSError as exc:
+        _core.log.warning("Printer access code not saved: %s could not be read (%s)", CODES_FILE.name, exc)
 
 
 def _save_code(pid: str, code: object) -> None:
-    codes = read_codes()
+    codes = read_codes(strict=True)
     kind = next((p.get("type") or p.get("kind") for p in _printers.printers_cfg() if p["id"] == pid), "bambu")
     # A Bambu access code is 8 characters; a PrusaLink password, an OctoPrint or a Moonraker API key is longer.
     code = str(code or "").strip()[:128] if kind in _printers.NET_KINDS else \
@@ -593,11 +680,14 @@ def prune_codes() -> None:
             _prune_codes()
     except _core.LockBusy:
         _core.log.info("Printer codes not pruned: another OrcaSlicer window was saving codes")
+    except OSError as exc:   # the codes or the saved printers unreadable: no code is taken on a guess
+        _core.log.warning("Printer codes not pruned: %s", exc)
 
 
 def _prune_codes() -> None:
+    _core.settings_readable()   # raises when the saved printers can't be read: they'd all look removed
     mine = {_code_key(p["id"]) for p in _printers.printers_cfg() if p.get("ip")}
-    codes = read_codes()
+    codes = read_codes(strict=True)
     source = f"{_sources.source()}:"
     # Until OrcaSlicer's presets are read, the printers found on them aren't listed: their codes stay.
     unread = () if _moonraker._presets_read["done"] else (source + "auto-",)
@@ -686,6 +776,7 @@ def _local_session(pid: str, link: dict, stop: threading.Event) -> None:
     context.verify_mode = ssl.CERT_NONE
     with socket.create_connection((link["ip"], LOCAL_PORT), timeout=8) as raw:
         with context.wrap_socket(raw, server_hostname=link["ip"]) as sock:
+            check_pin(pid, LOCAL_PORT, sock)   # before the access code goes out
             serial = link["serial"]
             if not serial:
                 try:
@@ -742,6 +833,10 @@ def _local_run(pid: str, link: dict, stop: threading.Event) -> None:
             _live["links"][pid] = "serial"
             _core.log.warning("A printer refused the status topic")
             return
+        except CertChanged as exc:   # not retried: the card asks the user (Printer replaced - trust new certificate)
+            _live["links"][pid] = "cert"
+            _core.log.warning("Live link to a printer refused: %s", exc)
+            return
         except Exception as exc:
             fails = 0 if time.monotonic() - start > LIVE_DEAD else fails + 1
             _live["links"][pid] = "unreachable" if fails else "connecting"
@@ -758,6 +853,8 @@ def _local_sync() -> bool:
     once; the lock keeps two callers from each starting a connection to the same printer (two Bambu MQTT
     sessions with one access code knock each other off)."""
     with _local_lock:
+        if _live.get("stopped"):   # the plugin is unloading: no link starts after stop_workers
+            return False
         return _local_sync_locked()
 
 
@@ -810,7 +907,7 @@ def _local_sync_locked() -> bool:
     for pid, link in wanted.items():
         entry = _local.get(pid)
         if entry and (entry["thread"].is_alive()
-                      or _live["links"].get(pid) in ("auth", "serial", "elegoo_code", "elegoo_auth")):
+                      or _live["links"].get(pid) in ("auth", "serial", "elegoo_code", "elegoo_auth", "cert")):
             continue
         stop = threading.Event()
         run = {"moonraker": _anycubic._moon_run, "prusalink": _netprinters._net_run, "octoprint": _netprinters._net_run}.get(link.get("kind"), _local_run)
@@ -828,17 +925,26 @@ def _local_sync_locked() -> bool:
 def stop_workers() -> None:
     """Stop every thread Spooler started for live links and the Spoolman socket (plugin unload).
     Only Spooler's own: each loop ends at its stop event, and nothing posts to a page after."""
-    _live.update(keep=False, seen=0.0)
-    for pid in list(_local):
-        entry = _local.pop(pid, None)
-        if entry:
-            entry["stop"].set()
+    with _local_lock:   # a _local_sync on a worker finishes first, and none starts a link after
+        _live.update(keep=False, seen=0.0, stopped=True)
+        for pid in list(_local):
+            entry = _local.pop(pid, None)
+            if entry:
+                entry["stop"].set()
     ws_sync(None)
 
 
+def resume_workers() -> None:
+    """Plugin load: links may start again (a reload in the same OrcaSlicer session keeps this module)."""
+    _live["stopped"] = False
+
+
 def recheck_links() -> None:
-    """The Refresh button: printers waiting for a login or not recognised are asked again now (#175)."""
+    """The Refresh button: printers waiting for a login or not recognised are asked again now (#175). A printer refused
+    for its certificate is tried again too (trusted in another window, say): a changed one is refused again at once."""
     _live["recheck"] = _live.get("recheck", 0) + 1
+    for pid in [pid for pid, state in list(_live["links"].items()) if state == "cert"]:
+        _live["links"].pop(pid, None)
 
 
 def live_poll() -> dict:
