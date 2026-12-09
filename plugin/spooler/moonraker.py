@@ -472,14 +472,14 @@ def moon_progress(status: dict, estimate: object = None) -> dict:
     sd = status.get("virtual_sdcard") if isinstance(status.get("virtual_sdcard"), dict) else {}
     frac = sd.get("progress")
     frac = float(frac) if isinstance(frac, (int, float)) and not isinstance(frac, bool) and 0 <= frac <= 1 else None
+    if frac is None:   # no file position: the slicer's M73 progress, for the booking share as for the time left
+        shown = (status.get("display_status") or {}).get("progress") if isinstance(status.get("display_status"), dict) else None
+        frac = float(shown) if isinstance(shown, (int, float)) and not isinstance(shown, bool) and 0 <= shown <= 1 else None
     file = str(stats.get("filename") or "")
     out = {"gcode_state": state, "gcode_file": file, "subtask_name": Path(file).stem if file else "",
            "mc_percent": round(frac * 100) if frac is not None else 0}
     took = stats.get("print_duration")
     has_est = isinstance(estimate, (int, float)) and not isinstance(estimate, bool) and 0 < estimate < math.inf
-    if frac is None:   # no file position: the slicer's M73 progress
-        shown = (status.get("display_status") or {}).get("progress") if isinstance(status.get("display_status"), dict) else None
-        frac = float(shown) if isinstance(shown, (int, float)) and not isinstance(shown, bool) and 0 <= shown <= 1 else None
     if state in ("RUNNING", "PAUSE") and frac is not None and has_est:
         # As the U1's screen and U1 Control: whole minutes, rounded up.
         out["mc_remaining_time"] = math.ceil(estimate * (1 - frac) / 60)

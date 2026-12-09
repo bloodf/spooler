@@ -289,7 +289,8 @@ class SpoolerWindow(orca.script.ScriptPluginCapabilityBase):
             _core.log_page_error(data)
         elif msg_type in ("ready", "refresh"):
             if msg_type == "refresh":
-                _live_updates.recheck_links()   # printers waiting for a login or not recognised: asked again now
+                if data.get("manual") is True:   # the Refresh button, not the timed read
+                    _live_updates.recheck_links()   # printers waiting for a login or not recognised: asked again now
             else:   # once a session, after the grants: booking files without the Spoolman password (Neon #9)
                 _filament_profiles.spawn(_stats.scrub_origins)
             _core.sync_config(self)
@@ -299,8 +300,7 @@ class SpoolerWindow(orca.script.ScriptPluginCapabilityBase):
         elif msg_type == "order":
             _plate_check.open_search(data.get("query"))
         elif msg_type == "printers":
-            _printers.save_printers(data.get("printers"))
-            _printers.ask_net_origins()
+            _printers.save_printers(data.get("printers"), ask=True)
         elif msg_type == "printer_trust":   # Printer replaced - trust new certificate
             _live_updates.trust_printer(data.get("id"))
             self._post(_printers.live_message())
@@ -525,7 +525,8 @@ if _core._PAGES:
                     _core.log_page_error(data)
                 elif msg_type in ("ready", "refresh"):
                     if msg_type == "refresh":
-                        _live_updates.recheck_links()   # printers waiting for a login or not recognised: asked again now
+                        if data.get("manual") is True:   # the Refresh button, not the timed read
+                            _live_updates.recheck_links()   # printers waiting for a login or not recognised: asked again now
                     else:   # once a session, after the grants: booking files without the Spoolman password (Neon #9)
                         _filament_profiles.spawn(_stats.scrub_origins)
                     _core.sync_config(self)
@@ -537,8 +538,7 @@ if _core._PAGES:
                 elif msg_type == "order":
                     _plate_check.open_search(data.get("query"))
                 elif msg_type == "printers":
-                    _printers.save_printers(data.get("printers"))
-                    _printers.ask_net_origins()
+                    _printers.save_printers(data.get("printers"), ask=True)
                 elif msg_type == "printer_trust":   # Printer replaced - trust new certificate
                     _live_updates.trust_printer(data.get("id"))
                     self.post_message(_printers.live_message())

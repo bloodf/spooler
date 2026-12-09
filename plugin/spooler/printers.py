@@ -164,17 +164,19 @@ def unique_names(printers: list[dict]) -> list[dict]:
     return out
 
 
-def save_printers(value: object) -> None:
+def save_printers(value: object, ask: bool = False) -> None:
     """Save the printers from the page (or a slice fill): the ones added by hand, and the slots set by hand on
     Klipper printers found from the presets. A Klipper printer missing from value keeps what it had."""
     with _printers_lock:
-        _save_printers(value)
+        _save_printers(value, ask)
 
 
-def _save_printers(value: object) -> None:
+def _save_printers(value: object, ask: bool = False) -> None:
     _core.update_settings(lambda settings: _printer_changes(settings, value))
     _moonraker.rename_auto(_core.get_settings())
     _live_updates.prune_codes()  # a printer removed takes its access code with it
+    if ask:   # on the UI thread, before _local_sync starts a link that would reach a new address first
+        ask_net_origins()
     _live_updates._local_sync()
 
 
