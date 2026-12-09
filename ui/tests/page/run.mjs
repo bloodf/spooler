@@ -1228,6 +1228,32 @@ test('a CANVAS slot takes a spool picked by hand, even while printing', `
   await yes();
   eq([lastOf('spool_action').action, lastOf('spool_action').slot], ['unbind', 4], 'and it can be taken off');
 `);
+test('a Bambu slot on Live Link takes a spool by hand; an RFID spool keeps its slot', `
+  const a1 = {id: 'b1', name: 'My A1', type: 'bambu', ip: '192.0.2.20', has_code: true, units: []};
+  await spools(SPOOLS, {printers: [a1], live_ok: true});
+  await tab('printer');
+  const show = (trays, ext) => post({type: 'live', live: {links: {[a1.id]: 'live'}, printers: [{id: a1.id, link: a1.id, name: a1.name, age: 0, bind: 'A',
+    job: {state: 'RUNNING', name: 'Benchy', pct: 10}, units: [{id: 1, kind: 'ams', trays}], ext}]}});
+  const loose = {...TRAY, spool: null, linked: '', rfid: false};
+  await show([{...TRAY, spool: 1, linked: 'rfid', rfid: true}, loose, {...loose, rfid: true}], {...loose, slot: 0});
+  const cards = () => qa('.tc');
+  assert(text(cards()[0]).includes('matched by RFID'), 'the RFID slot says how it was matched: ' + text(cards()[0]));
+  eq(qa('[data-act="bind"]').length, 2, 'the RFID slots (in Spoolman or not yet) are not offered; the other AMS slot and the external spool are');
+  await click(qa('[data-act="bind"]')[0]);
+  await pickId(2);
+  await yes();
+  eq(lastOf('spool_action'), {type: 'spool_action', action: 'bind', id: 2, printer: a1.id, slot: 5, origin: lastOf('spool_action').origin}, 'AMS 2 slot 2 is tray 5');
+  assert(text(cards()[1]).includes('assigned by you'), 'a hand link says so: ' + text(cards()[1]));
+  await click(qa('[data-act="bind"]')[1]);
+  await pickId(1);
+  await yes();
+  eq([lastOf('spool_action').action, lastOf('spool_action').slot], ['bind', 254], 'the external spool is tray 254');
+  await show([loose, {...loose, spool: 2, linked: 'spooler'}], loose);
+  await click(q('[data-act="unbind"]'));
+  await yes();
+  await yes();   // and, while printing, that the rest of the print books to the spool linked when it ends
+  eq([lastOf('spool_action').action, lastOf('spool_action').slot], ['unbind', 5], 'and it can be taken off');
+`);
 test('Klipper printer: hand-set gates, toolheads, slice fill switch and presets per printer', `
   const voron = {id: 'auto-v', name: 'Voron', auto: true, kind: 'moonraker', ip: 'http://10.0.0.9', units: [], has_code: true};
   const mk4 = {id: 'mk4', name: 'MK4', type: 'prusalink', ip: '10.0.0.5', has_code: true, units: [{kind: 'tool', slots: [null]}]};

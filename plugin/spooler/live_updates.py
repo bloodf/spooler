@@ -331,6 +331,28 @@ def vir_ext(slots: object) -> dict | None:
     return found.get(254) or found.get(255)
 
 
+# A spool linked by hand to a Bambu tray (Assign spool on a Live Link printer): its Spoolman location "<printer> A<n>",
+# n being the printer's tray number + 1 (AMS unit * 4 + slot, an AMS HT's unit id, 254 the external spool).
+BAMBU_LINK = "A"
+
+
+def bambu_linked(spools: list[dict], name: str, key: int) -> dict | None:
+    """The spool linked by hand to tray key of the Bambu printer called name, else None."""
+    return _moonraker.spool_at_slot(spools, (name,), BAMBU_LINK, key + 1) if 0 <= key <= 254 else None
+
+
+def _bambu_tray(tray: dict, key: int, name: str, spools: list[dict] | None) -> dict:
+    """A Bambu tray with the spool it holds: the one its RFID tag names (linked "rfid"), else the one linked
+    to it by hand (linked "spooler"). spools None: not a Bambu printer, the tray as reported."""
+    if spools is None or not tray:
+        return tray
+    found = _netprinters.match_spool(tray, spools)
+    if found is not None:
+        return dict(tray, spool_id=found["id"], linked="rfid")
+    found = bambu_linked(spools, name, key)
+    return dict(tray, spool_id=found["id"], linked="spooler") if found is not None else tray
+
+
 def live_apply(dev_id: str, name: str, doc: object, link: str = "", full: bool = False, track: bool = True) -> None:
     """Merge a printer report into the live state. A Bambu report is a delta: units, slots and the
     external spool it doesn't mention stay. full (Moonraker, Anycubic and Elegoo, which report everything
@@ -491,6 +513,8 @@ def live_snapshot() -> dict:
         printers = []
         for dev_id, state in _live["printers"].items():
             units = []
+            # ponytail: matches every tray against every spool per snapshot; index tags and locations if stock gets large.
+            spools = (_core._spool_cache["spools"] or []) if state.get("bind") == BAMBU_LINK and _sources.source() == "spoolman" else None
             for unit_id in sorted(state["units"]):
                 slots = state["units"][unit_id]
                 # Toolheads (U1, network printers) are one unit with as many slots as the printer has.
@@ -499,8 +523,9 @@ def live_snapshot() -> dict:
                 meta = state.get("meta", {}).get(unit_id) or {}
                 size = meta.get("size", size)
                 units.append({"id": unit_id, "kind": "ht" if unit_id >= 128 else "ams", **meta,
-                              "trays": [_live_tray(i, slots.get(i, {})) for i in range(size)]})
-            ext = _live_tray(0, state["ext"]) if state["ext"] else None
+                              "trays": [_live_tray(i, _bambu_tray(slots.get(i, {}), unit_id if unit_id >= 128 else unit_id * 4 + i,
+                                                                   state["name"], spools)) for i in range(size)]})
+            ext = _live_tray(0, _bambu_tray(state["ext"], 254, state["name"], spools)) if state["ext"] else None
             printers.append({"id": dev_id, "link": state.get("link", ""), "name": state["name"], "age": round(time.time() - state["time"]),
                              "units": units, "ext": ext, "job": _live_prog(state),
                              "heads": bool(state.get("heads")), "unit_label": state.get("unit_label", ""),
@@ -677,6 +702,9 @@ def _local_session(pid: str, link: dict, stop: threading.Event) -> None:
                     return None  # the printer was removed (or its link restarted) while this report was on its way
                 _live["links"][pid] = "live"
                 live_apply(pid, link["name"], doc, link=pid)
+                with _live_lock:
+                    if pid in _live["printers"]:
+                        _live["printers"][pid]["bind"] = BAMBU_LINK   # its slots take a spool by hand (slot_bind)
                 if not serial and dev_id and dev_id not in asked:
                     asked.add(dev_id)
                     return [(f"device/{dev_id}/request", PUSHALL)]

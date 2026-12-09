@@ -123,7 +123,7 @@ How each printer is read:
 | Anycubic Kobra X and other Anycubic printers | ACE slots and the external spool, matched by material and colour | LAN mode on, IP address in the printer preset's host field |
 | Elegoo Centauri Carbon 2 | CANVAS slots, matched by brand, material and colour or assigned with **Assign spool**; print progress | IP address in the printer preset's host field, then the printer's access code on its card |
 | Elegoo Centauri Carbon on Elegoo's firmware (not yet tried on a real printer) | The same | IP address in the printer preset's host field |
-| Bambu Lab | AMS slots and the external spool as the printer reports them | **Live Link** with IP address and access code, LAN mode on |
+| Bambu Lab | AMS slots and the external spool as the printer reports them; a spool without an RFID tag can be assigned to a slot by hand | **Live Link** with IP address and access code, LAN mode on |
 | PrusaLink, OctoPrint | Print progress; toolheads assigned by hand | **Live Link** with the printer's password or an application key |
 
 ## 🔒 Privacy and safety

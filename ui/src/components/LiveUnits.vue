@@ -8,7 +8,7 @@ import { m, spoolIn, words } from '../state/main';
 import { ui, moonSet, bindSlot } from '../state/printers';
 import { ask } from '../core/dialog';
 import { t } from '../core/i18n';
-import { linkSlot, liveUnitName, PROG_LIVE, WAIT_SLOTS_MS, type LivePrinter, type LiveUnit, type Tray } from '../logic/printers';
+import { BAMBU_EXT, linkSlot, liveUnitName, PROG_LIVE, WAIT_SLOTS_MS, type LivePrinter, type LiveUnit, type Tray } from '../logic/printers';
 
 // What a live printer reports: toolheads, AMS units, external spool — or, for a single-extruder Klipper printer
 // with Spoolman, the active spool Moonraker books usage to (Change Spool / Clear). A U1 toolhead or an Anycubic
@@ -37,13 +37,16 @@ function pick(id: number) { ui.picking = null; moonSet(props.link, id); }
 // Linking a slot: the 0-based slot U1 Control (toolhead), Kobra Control or a CANVAS (unit * 4 + slot) counts.
 const bindable = computed(() => !!props.lv.bind && m.source === 'spoolman');
 const slotOf = (u: LiveUnit, i: number) => linkSlot(props.lv, u, i);
-const canBind = (tr: Tray) => bindable.value && !tr.empty && tr.linked !== 'printer';
+// A slot whose spool the printer names, or (Bambu) its RFID tag matches, keeps that spool: nothing to link by hand.
+// A Bambu RFID spool not in Spoolman yet is added from its tag (New RFID spools), not linked by hand.
+const canBind = (tr: Tray) => bindable.value && !tr.empty && tr.linked !== 'printer' && tr.linked !== 'rfid' && !(props.lv.bind === 'A' && tr.rfid);
 const bound = (tr: Tray) => tr.spool != null && ['u1control', 'kobracontrol', 'spooler'].includes(tr.linked || '');
 const isBinding = (slot: number) => !!ui.picking?.bind && ui.picking.p === props.link && ui.picking.s === slot;
 const printing = computed(() => !!props.lv.job && PROG_LIVE.includes(props.lv.job.state));
 async function busyOk(): Promise<boolean> {
   // Nothing books a CANVAS print, so changing a slot while one runs costs nothing.
-  return !printing.value || props.lv.bind === 'C' || ask({ title: t('bind.busyTitle', { printer: props.lv.name }), text: t('bind.busyText', { printer: props.lv.name }),
+  return !printing.value || props.lv.bind === 'C' || ask({ title: t('bind.busyTitle', { printer: props.lv.name }),
+    text: t(props.lv.bind === 'A' ? 'bind.busyTextBambu' : 'bind.busyText', { printer: props.lv.name }),
     yes: t('bind.busyYes'), no: t('common.goBack'), danger: true });
 }
 async function bindPick(slot: number, id: number) { ui.picking = null; if (await busyOk()) bindSlot(props.link, slot, id, true); }
@@ -93,7 +96,17 @@ const warnLate = computed(() => late.value && (!!props.lv.heads || !!props.lv.hh
       </template>
       <template v-if="lv.ext && !lv.heads">
         <h3 class="oui-label">{{ t('printer.external') }}</h3>
-        <div class="oui-cards"><TrayCard :tray="lv.ext" label="E" :active="!!act && act.unit === 'ext'" /></div>
+        <div class="oui-cards">
+          <TrayCard :tray="lv.ext" label="E" :active="!!act && act.unit === 'ext'">
+            <SpoolPicker v-if="lv.bind === 'A' && canBind(lv.ext) && isBinding(BAMBU_EXT)" :label="t(bound(lv.ext) ? 'bind.change' : 'bind.assign')" :selected="lv.ext.spool == null ? null : Number(lv.ext.spool)" @pick="id => bindPick(BAMBU_EXT, id)" @close="ui.picking = null" />
+            <template v-if="lv.bind === 'A' && canBind(lv.ext)" #actions>
+              <Button severity="secondary" size="small" :label="isBinding(BAMBU_EXT) ? t('common.cancel') : t(bound(lv.ext) ? 'bind.change' : 'bind.assign')" :aria-expanded="isBinding(BAMBU_EXT)"
+                      :aria-label="t(bound(lv.ext) ? 'bind.changeLabel' : 'bind.assignLabel', { slot: t('printer.external'), printer: lv.name })"
+                      data-act="bind" @click="ui.picking = isBinding(BAMBU_EXT) ? null : { p: link, s: BAMBU_EXT, bind: true }" />
+              <Button v-if="bound(lv.ext)" severity="secondary" text size="small" :label="t('bind.clear')" data-act="unbind" @click="unbind(BAMBU_EXT, lv.ext)" />
+            </template>
+          </TrayCard>
+        </div>
       </template>
       <div v-if="waiting" class="lu-wait oui-well" role="status" data-test="waiting">
         <OuiStatus :state="warnLate ? 'warn' : 'connecting'">{{ warnLate ? t('printer.waitLate') : lv.heads ? t('printer.waitingHeads') : t('printer.waitingSlots') }}</OuiStatus>

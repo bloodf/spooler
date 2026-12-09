@@ -1,7 +1,7 @@
 // Klipper printers' hand-set gates, the printers a slice can fill, and the preset-to-printer choice.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addressProblem, fillable, linkSlot, nameTaken, liveUnitName, mapPresets, slotName, withGates, type LivePrinter, type ManualPrinter, type Words } from '../../src/logic/printers.ts';
+import { addressProblem, BAMBU_EXT, fillable, linkSlot, nameTaken, liveUnitName, mapPresets, slotName, withGates, type LivePrinter, type ManualPrinter, type Words } from '../../src/logic/printers.ts';
 
 const voron: ManualPrinter = { id: 'auto-v', name: 'Voron', auto: true, kind: 'moonraker', ip: 'http://v', units: [] };
 
@@ -45,6 +45,13 @@ test('link slots: holder after the ACE is S5, after ACE 2 it is S15, alone S1', 
   const alone: LivePrinter = { name: 'K', bind: 'S', units: [{ id: 0, kind: 'ams', source: 'holder', box: -1, trays }] };
   assert.equal(linkSlot(alone, alone.units[0], 0) + 1, 1);
   assert.equal(linkSlot({ name: 'U1', bind: 'T', units: [] }, { id: 0, kind: 'ams', trays }, 2), 2);
+});
+
+test('link slots: a Bambu tray is the printer\'s own number (AMS unit * 4 + slot, an HT its unit id)', () => {
+  const trays = [{}, {}, {}, {}];
+  const bambu: LivePrinter = { name: 'A1', bind: 'A', units: [{ id: 1, kind: 'ams', trays }, { id: 128, kind: 'ht', trays: [{}] }] };
+  assert.deepEqual([linkSlot(bambu, bambu.units[0], 2), linkSlot(bambu, bambu.units[1], 0)], [6, 128]);
+  assert.equal(BAMBU_EXT, 254);
 });
 
 test('presets: given to one printer, taken off another', () => {

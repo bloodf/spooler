@@ -96,23 +96,30 @@ def slot_bind(sid: int, pid: object, slot: object, on: bool) -> dict:
     """Link spool sid to a live printer's slot, or unlink it, as the spool's Spoolman location, read back by
     whoever shows the slot: "<printer name> T<n>" for a Snapmaker U1 toolhead (U1 Control), "<printer name> S<n>"
     for an Anycubic Kobra ACE or spool holder slot (Kobra Control) and "<printer name> C<n>" for an Elegoo CANVAS
-    slot (Spooler itself); n = unit id * 4 + slot + 1. Linking clears that location from any other spool that
+    slot (Spooler itself); n = unit id * 4 + slot + 1. "<printer name> A<n>" for a Bambu printer on Live Link
+    (Spooler itself), n = the printer's tray number + 1 (254 the external spool). Linking clears that location from any other spool that
     holds it, so one spool is in each slot. Nothing is sent to the printer. Refused for every other printer:
     their slots are the printer's own (Bambu, Happy Hare, AFC) or set on the printer's card."""
     no = lambda text: {"ok": False, "text": text}  # noqa: E731
-    number = slot + 1 if isinstance(slot, int) and not isinstance(slot, bool) and 0 <= slot < _moonraker.LANE_MAX else 0
-    printer = next((p for p in _moonraker._auto_printers if p["id"] == str(pid)), None)
     with _live_updates._live_lock:
         letter = (_live_updates._live["printers"].get(str(pid)) or {}).get("bind") or ""
-    if printer is None or letter not in ("T", "S", "C") or not number or (letter == "T" and number > _printers.MOON_TOOLS):
-        return no(_i18n.tr("Spooler can only link a spool to a Snapmaker U1 toolhead, an Anycubic Kobra ACE or spool holder slot, or an Elegoo CANVAS slot."))
-    # A CANVAS slot is Spooler's own: it links under the card's name. U1 and Kobra slots under the name the peer
-    # publishes for this address, else as before (the peer's name for the printer it shows, else the model).
-    target, own = _peers.target_for_host(printer["ip"]), printer["name"] if letter == "C" else ""
-    names = _peers.location_names(target, printer["ip"], own) or (printer["name"],)
-    others = _peers.location_others(printer["ip"], own)
-    exact = _peers.location_known(printer["ip"], own)
-    location = _moonraker.location_for(_peers.location_write(target, printer["ip"], own) or names[-1], letter, number)
+    bambu = letter == _live_updates.BAMBU_LINK   # slot: the printer's tray number, 254 the external spool
+    top = 255 if bambu else _moonraker.LANE_MAX
+    number = slot + 1 if isinstance(slot, int) and not isinstance(slot, bool) and 0 <= slot < top else 0
+    printer = next((p for p in (_printers.printers_cfg() if bambu else _moonraker._auto_printers) if p["id"] == str(pid)), None)
+    if printer is None or letter not in ("T", "S", "C", "A") or not number or (letter == "T" and number > _printers.MOON_TOOLS):
+        return no(_i18n.tr("Spooler can only link a spool to a Snapmaker U1 toolhead, an Anycubic Kobra ACE or spool holder slot, an Elegoo CANVAS slot, or a slot of a Bambu printer on Live Link."))
+    if bambu:   # Spooler's own link, under the card's name: no other plugin reads it
+        names, others, exact = (printer["name"],), (), True
+        location = _moonraker.location_for(printer["name"], letter, number)
+    else:
+        # A CANVAS slot is Spooler's own: it links under the card's name. U1 and Kobra slots under the name the peer
+        # publishes for this address, else as before (the peer's name for the printer it shows, else the model).
+        target, own = _peers.target_for_host(printer["ip"]), printer["name"] if letter == "C" else ""
+        names = _peers.location_names(target, printer["ip"], own) or (printer["name"],)
+        others = _peers.location_others(printer["ip"], own)
+        exact = _peers.location_known(printer["ip"], own)
+        location = _moonraker.location_for(_peers.location_write(target, printer["ip"], own) or names[-1], letter, number)
     spools = _core._spool_cache["spools"] or []
     spool = _moonraker._spool_by_id(sid, spools)
     if spool is None:
