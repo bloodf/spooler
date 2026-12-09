@@ -123,3 +123,31 @@ class OfdInstallTest(Settings):
             result = sp.editor_create({"filament_id": 9, "spool": {}, "ofd": "not-an-id"})
         self.assertTrue(result["ok"])
         self.assertIn("fits none of your printers", result["text"])
+
+    def test_a_matches_file_it_cannot_save_to_is_a_failed_save(self):
+        # filmatch.remember raises OSError for a matches file it couldn't read, or of another (a newer plugin's) version,
+        # and leaves it as it was: Change says the choice wasn't saved, never that it was, or that Spoolman is down.
+        matches = self.dir / "matches.json"
+        newer = json.dumps({"version": sp.filmatch.MATCHES_VERSION + 1, "entries": {"kept": {"default": "x"}}})
+        matches.write_text(newer, encoding="utf-8")
+        f = filament(1, "Panchroma Matte Red", "PLA", vendor="Polymaker")
+        result = sp.pick_parent(f, U1, None, OFD_ID)
+        self.assertEqual(result, {"ok": False, "text": sp.MATCH_NOT_SAVED})
+        self.assertEqual(matches.read_text(encoding="utf-8"), newer)
+        with mock.patch.object(sp.filmatch, "_remember", side_effect=PermissionError(13, "denied")):
+            self.assertEqual(sp.pick_parent(f, U1, None)["text"], sp.MATCH_NOT_SAVED)
+
+    def test_add_spool_says_when_the_pick_was_not_saved(self):
+        matches = self.dir / "matches.json"
+        newer = json.dumps({"version": sp.filmatch.MATCHES_VERSION + 1, "entries": {}})
+        matches.write_text(newer, encoding="utf-8")
+        f = filament(9, "Panchroma Matte Red", "PLA", vendor="Polymaker")
+
+        def spoolman(method, path, body=None):
+            return {"id": 44} if path == "spool" else f if path == "filament/9" else []
+        with mock.patch.object(sp, "spoolman_call", spoolman):
+            result = sp.editor_create({"filament_id": 9, "spool": {"remaining_weight": 750}, "ofd": OFD_ID})
+        self.assertTrue(result["ok"], result)   # the spool is added all the same
+        self.assertIn(sp.OFD_NOT_SAVED, result["text"])
+        self.assertNotIn("fits none of your printers", result["text"])
+        self.assertEqual(matches.read_text(encoding="utf-8"), newer)

@@ -712,6 +712,7 @@ def parent_configs(filaments, parents: list[dict], targets: set, cache: dict) ->
 # the scored pick while it is still one of the printer's system presets for the filament's material.
 MATCH_CHOICES = 5  # candidates Edit Spool offers per printer
 MATCH_REFUSED = "That preset can't be used for this filament on this printer."
+MATCH_NOT_SAVED = "Spooler couldn't save the preset choice, so nothing changed. Try again."
 
 
 def matches_path() -> Path:
@@ -864,7 +865,11 @@ def pick_parent(filament: object, target: object, name: object, ofd: object = No
             return refused
     elif name not in (None, ""):
         return refused
-    store = remember(matches_path(), {filament_key(filament["id"]): name or ""}, target)
+    try:
+        store = remember(matches_path(), {filament_key(filament["id"]): name or ""}, target)
+    except OSError as exc:   # unreadable, a newer plugin's, locked or not written: filmatch left the file as it was
+        _core.log.warning("Saving the preset choice failed: %s", exc)
+        return {"ok": False, "text": _i18n.tr(MATCH_NOT_SAVED)}
     return {"ok": True, "text": "", "match": preset_match(filament, snap, store)}
 
 
@@ -892,14 +897,22 @@ def ofd_pick_name(filament: dict, target: str, ofd: object, snap: dict) -> str |
 
 def remember_ofd(filament: dict, ofd: object) -> list[str]:
     """Add Spool: remember an OFD proposal as the parent of the new spool's filament on every printer it fits, as
-    Edit Spool's Change did per printer. Returns the printers' labels it was remembered for."""
+    Edit Spool's Change did per printer. Returns the printers' labels it was remembered for; OSError when it was saved
+    for none of the printers it fits (filmatch couldn't read or write the matches file)."""
     snap = _ui_snap
-    done = []
+    done, failed = [], None
     for printer in snap.get("printers") or []:
         name = ofd_pick_name(filament, printer["target"], ofd, snap)
         if isinstance(name, str):
-            remember(matches_path(), {filament_key(filament["id"]): name}, printer["target"])
+            try:
+                remember(matches_path(), {filament_key(filament["id"]): name}, printer["target"])
+            except OSError as exc:   # not saved for this printer; the ones before it keep theirs
+                _core.log.warning("Saving the OFD preset choice for %s failed: %s", printer["target"], exc)
+                failed = exc
+                continue
             done.append(printer.get("label") or printer["target"])
+    if failed is not None and not done:
+        raise failed
     return done
 
 

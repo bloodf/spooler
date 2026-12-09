@@ -1309,6 +1309,22 @@ _TEXT_ROWS: dict[str, tuple[str, str, str, str, str, str]] = {
         "Ten profil nie pasuje do tego filamentu na tej drukarce.",
         "Этот профиль нельзя использовать для этого филамента на этом принтере.",
     ),
+    "Spooler couldn't save the preset choice, so nothing changed. Try again.": (
+        "O Spooler não conseguiu salvar a escolha do perfil, então nada mudou. Tente de novo.",
+        "Spooler no pudo guardar la elección del perfil, así que nada cambió. Inténtalo de nuevo.",
+        "Spooler konnte die Profilwahl nicht speichern, daher hat sich nichts geändert. Versuchen Sie es erneut.",
+        "Spooler 无法保存预设选择，因此未做任何更改。请重试。",
+        "Spooler nie mógł zapisać wyboru profilu, więc nic się nie zmieniło. Spróbuj ponownie.",
+        "Spooler не смог сохранить выбор профиля, поэтому ничего не изменилось. Попробуйте ещё раз.",
+    ),
+    "Spooler couldn't save the Open Filament Database preset choice, so it picks the preset itself. Edit the spool and pick it again with Change under Based on.": (
+        "O Spooler não conseguiu salvar a escolha do perfil da Open Filament Database, então ele escolhe o perfil sozinho. Edite a bobina e escolha-o de novo com Trocar em Baseado em.",
+        "Spooler no pudo guardar la elección del perfil de la Open Filament Database, así que elige el perfil por sí mismo. Edita el carrete y vuelve a elegirlo con Cambiar en Basado en.",
+        "Spooler konnte die Wahl des Profils aus der Open Filament Database nicht speichern und wählt das Profil daher selbst. Bearbeiten Sie die Spule und wählen Sie es unter „Basiert auf“ mit „Ändern“ erneut.",
+        "Spooler 无法保存 Open Filament Database 预设的选择，因此会自行选择预设。请编辑料盘，在“基于”中点击“更改”重新选择。",
+        "Spooler nie mógł zapisać wyboru profilu z Open Filament Database, więc sam wybierze profil. Edytuj szpulę i wybierz go ponownie przyciskiem Zmień w sekcji Na podstawie.",
+        "Spooler не смог сохранить выбор профиля Open Filament Database, поэтому выберет профиль сам. Откройте правку катушки и снова выберите его кнопкой «Изменить» в разделе «За основу взят».",
+    ),
     "The Open Filament Database preset can't be used: {why}": (
         "O perfil da Open Filament Database não pode ser usado: {why}",
         "El perfil de la Open Filament Database no se puede usar: {why}",

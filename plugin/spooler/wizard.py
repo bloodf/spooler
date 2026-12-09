@@ -331,7 +331,7 @@ class Wizard:
             os.makedirs(folder or ".", exist_ok=True)
             with open(tmp, "w", encoding="utf-8") as f:
                 json.dump(state, f)
-            os.replace(tmp, self.state_path)
+            _replace(tmp, self.state_path)
         except OSError as e:
             self.log("wizard: state not saved (%s)" % e)
             try:
@@ -399,6 +399,8 @@ class Wizard:
         return self.ui.create_window(html_for(spec, self.lang, self.theme, self.art), **kwargs)
 
     def close(self):
+        """Close the guide from the plugin (on_unload, OrcaSlicer quitting): not a skip, it opens again next time."""
+        self._ended = True
         window = self.window
         if window is not None:
             try:
@@ -493,6 +495,17 @@ class Wizard:
                              for r in rows]}, window)
 
 
+def _replace(src, dst, tries=20):
+    """os.replace, retried briefly: on Windows it is refused while another window reads or replaces the same file."""
+    for n in range(tries):
+        try:
+            return os.replace(src, dst)
+        except PermissionError:
+            if n == tries - 1 or os.name != "nt":
+                raise
+            time.sleep(0.025)
+
+
 def _is_open(window):
     try:
         return bool(window.is_open())
@@ -553,13 +566,13 @@ function step(){return S[i]}
 function next(){var s=step();if(busy)return;
  if(s.kind==="form"){if("load" in (ok[s.id]||{}))return;var miss=s.fields.filter(function(f){return f.required&&(vals[s.id][f.key]===""||vals[s.id][f.key]==null)});
   if(miss.length){ok[s.id]={err:T.required};return show()}
-  return run(s.save,{values:vals[s.id]},function(r){if(r.ok){go(1)}else{ok[s.id]={err:r.text};show()}})}
+  return run(s.save,{values:vals[s.id]},function(r){if(r.ok){fwd()}else{ok[s.id]={err:r.text};show()}})}
  if(s.kind==="scan"){var p=pick[s.id]||{};var a=p.item?{item:p.item}:{typed:p.typed||""};
   return run(s.save,a,function(r){if(r.ok){var k=JSON.stringify(a);if(k!==sel[s.id]){sel[s.id]=k;
-   for(var j=i+1;j<S.length;j++)if(S[j].kind==="check"||S[j].kind==="permission")delete ok[S[j].id]}go(1)}
+   for(var j=i+1;j<S.length;j++)if(S[j].kind==="check"||S[j].kind==="permission")delete ok[S[j].id]}fwd()}
    else{var o=ok[s.id]||{};ok[s.id]={asked:true,err:r.text,items:o.items,heads:o.heads};show()}})}
- if(i===S.length-1){post({op:B.spec.panel?"close":"finish"});return}
- go(1)}
+ fwd()}
+function fwd(){if(i===S.length-1){post({op:B.spec.panel?"close":"finish"});return}go(1)}
 function go(d){i=Math.max(0,Math.min(S.length-1,i+d));show()}
 function can(){var s=step(),o=ok[s.id]||{};if(busy)return false;
  if(s.kind==="form")return !("load" in o);if(s.kind==="check")return !!(o.pass||o.anyway);if(s.kind==="permission")return !!o.pass;
@@ -581,7 +594,7 @@ function show(){var s=step(),o=ok[s.id]||{};m.textContent="";$("t").textContent=
  if(s.kind==="form"){if(!vals[s.id]){vals[s.id]={};s.fields.forEach(function(f){vals[s.id][f.key]=f.value==null?(f.kind==="switch"?false:f.kind==="select"?f.options[0].value:""):f.value});
    if(s.load){return run(s.load,{},function(r){if(!r.ok){ok[s.id]={load:r.text||""};return show()}
     var x=(r.data||{}).values||{};Object.keys(x).forEach(function(k){if(k in vals[s.id])vals[s.id][k]=x[k]});show()})}}
-  if("load" in o){msg("er",o.load);var a=el("button","again",T.retry);a.onclick=function(){delete vals[s.id];ok[s.id]={};show()};
+  if("load" in o){msg("er",o.load);var a=el("button","again",T.retry);a.onclick=function(){if(busy)return;delete vals[s.id];ok[s.id]={};show()};
    m.appendChild(a)}
   else{s.fields.forEach(function(f){m.appendChild(field(s,f))});msg("er",o.err)}}
  if(s.kind==="scan"){if(!o.items&&!o.asked){o.asked=true;ok[s.id]=o;return run(s.action,{},function(r){o.items=(r.data||{}).items||[];o.heads=(r.data||{}).heads;o.err=r.ok?"":r.text;show()})}
@@ -593,15 +606,15 @@ function show(){var s=step(),o=ok[s.id]||{};m.textContent="";$("t").textContent=
    c.placeholder=s.manual.placeholder;c.value=p.typed||"";c.oninput=function(){p.typed=c.value;if(c.value){p.item=null;
     m.querySelectorAll("input[name=pick]").forEach(function(r){r.checked=false})}paint()};
    w.appendChild(c);m.appendChild(w)}msg("er",o.err);
-  if(o.asked&&(o.items||o.err)){var a=el("button","again",T.rescan);a.onclick=function(){ok[s.id]={};show()};m.appendChild(a)}}
+  if(o.asked&&(o.items||o.err)){var a=el("button","again",T.rescan);a.onclick=function(){if(busy)return;ok[s.id]={};show()};m.appendChild(a)}}
  if(s.kind==="check"){if(!o.rows&&!o.asked){o.asked=true;ok[s.id]=o;return check(s)}
   if(o.heads)heads(o.heads);if(o.rows)rows(o.rows,function(x){var r=el("div","row"),g=el("span","g",x.label);if(x.detail)g.appendChild(el("small",null,x.detail));
    r.appendChild(g);r.appendChild(el("span","chip "+(x.ok?"ok":"er"),x.ok?"✓":"✕"));return r});
-  msg("er",o.err);var a=el("button",null,T.again);a.onclick=function(){check(s)};m.appendChild(a);
+  msg("er",o.err);var a=el("button",null,T.again);a.onclick=function(){if(busy)return;check(s)};m.appendChild(a);
   if(s.optional&&!o.pass){var w=el("label","sw"),c=el("input");c.type="checkbox";c.checked=!!o.anyway;
    c.onchange=function(){o.anyway=c.checked;paint()};w.appendChild(c);w.appendChild(el("span",null,T.anyway));m.appendChild(w)}}
  if(s.kind==="permission"){var b=el("button",o.pass?null:"pr",o.pass?T.allowed:(s.button||T.allow));b.disabled=!!o.pass;
-  b.onclick=function(){run(s.action,{},function(r){o.pass=r.ok;o.err=r.ok?"":r.text;ok[s.id]=o;show()})};m.appendChild(b);msg("er",o.err)}
+  b.onclick=function(){if(busy)return;run(s.action,{},function(r){o.pass=r.ok;o.err=r.ok?"":r.text;ok[s.id]=o;show()})};m.appendChild(b);msg("er",o.err)}
  if(s.kind==="companions"){if(!cmp[s.id]){cmp[s.id]={rows:null};post({op:"companions",step:s.id})}
   var c=cmp[s.id];if(c.rows)rows(c.rows,companion);if(c.note)msg("ok",c.note);msg("er",c.fail)}
  paint()}
