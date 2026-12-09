@@ -87,7 +87,7 @@ class HandEditedHistory(unittest.TestCase):
     def test_export_with_odd_times(self):
         self.save([{"id": "a", "time": float("1e300"), "rows": [{"spool": 1, "grams": 3}]},
                    {"id": "b", "time": True, "rows": [{"spool": 1, "grams": 3}]}])
-        with mock.patch.object(sp, "DATA_DIR", Path(self.dir.name)), mock.patch.object(sp, "open_url", lambda url: None):
+        with mock.patch.object(sp, "DATA_DIR", Path(self.dir.name)), mock.patch.object(sp, "open_url", lambda url, **_: None):
             result = sp.export_history("all")
         self.assertTrue(result["ok"], result)
 

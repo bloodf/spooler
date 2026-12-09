@@ -142,7 +142,8 @@ class AskTest(unittest.TestCase):
 
     def test_an_unknown_change_set_does_nothing(self):
         posted = self.answer("calibration_save")
-        self.assertEqual((self.sent, posted), ([], [{"type": "calibration", "asks": []}]))
+        # Saved or skipped in another window: nothing sent, and the page's Saving… is ended without a message.
+        self.assertEqual((self.sent, posted), ([], [{"type": "sent", "ok": True, "text": ""}, {"type": "calibration", "asks": []}]))
 
     def test_automatically_sends_without_asking(self):
         self.settings["save_calibration"] = "auto"

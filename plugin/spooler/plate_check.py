@@ -63,9 +63,8 @@ def get_release() -> dict:
 
 def open_url(url: str, notify: bool = True) -> bool:
     """Open url in the system browser (or file manager). notify=False on a worker thread: no OrcaSlicer dialog there,
-    the caller reports the failure itself. Never launched with a user name and password in it: they would land in
-    the browser's history and the process list; the browser asks for them instead."""
-    url = shown = _core.split_auth(url)[0]
+    the caller reports the failure itself."""
+    shown = _core.split_auth(url)[0]   # the address as logged and shown: never its user name and password
     _core.log.info("Opening %s", shown)
     try:
         if sys.platform == "win32":

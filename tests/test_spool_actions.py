@@ -89,7 +89,7 @@ class ActionTest(Settings):
         with mock.patch.object(sp, "open_url", return_value=True) as opened:
             result = sp.spool_action({"action": "open", "id": 12})
         self.assertTrue(result["ok"])
-        opened.assert_called_once_with("http://spoolman:7912/spool/show/12")
+        opened.assert_called_once_with("http://spoolman:7912/spool/show/12", notify=False)   # a worker thread: no dialog
 
     def test_bad_input_never_reaches_spoolman(self):
         bad = [

@@ -44,12 +44,6 @@ def row(slot, state, spool=None, grams=10.0):
 
 
 class PasswordTest(unittest.TestCase):
-    def test_open_url_launches_without_credentials(self):
-        with mock.patch.object(sp._plate_check.sys, "platform", "linux"), \
-                mock.patch.object(sp._plate_check.webbrowser, "open", return_value=True) as opened:
-            self.assertTrue(sp.open_url("http://user:secret@store.invalid:7912/spool/show/3"))
-        opened.assert_called_once_with("http://store.invalid:7912/spool/show/3")
-
     def test_connected_log_has_no_password(self):
         with mock.patch.object(sp, "_spoolman_open", return_value={"version": "0.22"}), \
                 mock.patch.object(sp._core.log, "info") as info:

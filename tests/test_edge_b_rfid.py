@@ -501,7 +501,7 @@ class StoreAndEventsTest(unittest.TestCase):
 
     def test_job_fetch(self):
         run = {"id": "r", "job": {"name": "cube"}}
-        store = _store()
+        store = _store(active={"p": {"id": "r"}})   # the run is saved while it lasts; the file is added to it
         with mock.patch.dict(sp._live, {"printers": {"p": {"run": run}}}), \
              mock.patch.object(sp, "_try_fetch", side_effect=[None, [{"n": 1}]]), mock.patch.object(sp.time, "sleep") as sleep, \
              mock.patch.object(sp, "usage_load", return_value=store), mock.patch.object(sp, "usage_save"):
@@ -619,7 +619,7 @@ class UsageFinishTest(unittest.TestCase):
         store = _store()
         entry = {"rows": [], "id": "r"}
         loads = iter([_store(), _store(done=["r"])])
-        with mock.patch.object(sp, "usage_load", side_effect=lambda: next(loads)), mock.patch.object(sp, "usage_save") as save:
+        with mock.patch.object(sp, "usage_load", side_effect=lambda **_: next(loads)), mock.patch.object(sp, "usage_save") as save:
             sp._record({"id": "r", "result": "finished", "pct": 100}, entry, {})
             sp._record({"id": "r", "result": "finished", "pct": 100}, entry, {})
         self.assertEqual(save.call_count, 1)
@@ -627,7 +627,7 @@ class UsageFinishTest(unittest.TestCase):
 
     def test_race_in_finish(self):
         loads = iter([_store(), _store(done=["r"])])
-        with mock.patch.object(sp, "usage_load", side_effect=lambda: next(loads)), mock.patch.object(sp, "usage_save") as save, \
+        with mock.patch.object(sp, "usage_load", side_effect=lambda **_: next(loads)), mock.patch.object(sp, "usage_save") as save, \
              mock.patch.object(sp, "current_origin", return_value=("", 1)):
             sp.usage_finish(self.RUN)
         save.assert_not_called()

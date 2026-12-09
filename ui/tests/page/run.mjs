@@ -102,6 +102,8 @@ async function pickFilament(label) {
   await click(o);
 }
 async function edTab(name) { await click(q('[data-test="editor-tabs"] [data-tab="' + name + '"]')); await settle(); }
+// Spoolman's answer to a card action: the next one waits for it (one at a time).
+const answered = action => post({type: 'action_result', action, ok: true, text: ''});
 const swatchNames = (root = document) => qa('[data-test="picker"] [data-colour]', root).map(b => b.title.split(' · ')[0]);
 `;
 
@@ -382,6 +384,7 @@ test('card actions only for Spoolman; archived spool; move that unlinks a U1 too
   const mv = sentOf('spool_action').find(m => m.action === 'move');
   eq([mv.id, mv.location, mv.origin], [3, 'Shelf', 3], 'moves with the list origin');
   assert(toasts().includes('Sending to Spoolman'), 'pending shown');
+  await answered('move');
   await open(1);
   await more(1, 'Archive');
   assert(dialogText().includes('Archive Black'), 'archive asks');
@@ -470,6 +473,7 @@ test('dried chip and menu: mark, then clear only when marked', `
   assert(both.includes('Mark dried today') && both.includes('Clear dried date'), 'both: ' + both.join('|'));
   await closeMore();
   await more(1, 'Mark dried today');
+  await answered('dried');
   await open(2);
   const one = await moreItems(2);
   assert(one.includes('Mark dried today') && !one.includes('Clear dried date'), 'clear only when marked');
@@ -528,6 +532,7 @@ test('weights and grams fields validate before sending (no blank grams)', `
   await press('Enter');
   const use = sentOf('spool_action').find(m => m.action === 'use');
   eq(use.grams, '12.5', 'decimal comma accepted');
+  await answered('use');
   await open(1);
   await weightForm(1, 'Grams used');
   for (const bad of ['0', '-3', '100001']) {
@@ -548,6 +553,7 @@ test('grams left: set from the card, 0 allowed for an empty spool', `
   await press('Enter');
   const left = sentOf('spool_action').find(m => m.action === 'remaining');
   eq([left.id, left.grams, left.origin], [1, '0', 3], 'sent with the list origin');
+  await answered('remaining');
   await open(1);
   await weightForm(1, 'Grams left');
   await type(q('#sc-in-1'), '412,5');
@@ -562,6 +568,7 @@ test('a note is added, edited and removed from the card', `
   await type(q('#sc-in-1'), 'Dry before use');
   await click(q('[data-detail="1"] [data-act="sp-go"]'));
   eq(lastOf('spool_action'), {type: 'spool_action', action: 'comment', id: 1, origin: 3, comment: 'Dry before use'}, 'saved');
+  await answered('comment');
   await open(2);
   await click(btn('Note', panel(2)));
   eq(q('#sc-in-2').value, 'tangled <b>once</b>', 'starts from the current note');
@@ -580,12 +587,14 @@ test('add several spools of a filament at once', `
   await yes();
   const one = lastOf('spool_action');
   eq([one.action, one.filament, 'count' in one], ['add', SPOOLS[0].filament.id, false], 'one spool: no count sent');
+  await answered('add');
   await open(1);
   await more(1, 'Add a spool of this filament');
   await until(() => dialogOpen());
   await type(q('#dlg-input'), '4');
   await yes();
   eq(lastOf('spool_action').count, 4, 'four');
+  await answered('add');
   const before = sentOf('spool_action').length;
   await open(1);
   await more(1, 'Add a spool of this filament');
