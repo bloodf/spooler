@@ -14,6 +14,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import types
 import unittest
@@ -236,6 +237,54 @@ class UnitTests(unittest.TestCase):
         self.assertRegex(out.stdout, r"(?m)^\S* ?pass [1-9]")
 
 
+def page_output_tail(value, limit=6000):
+    """Node writes UTF-8, independent of the Python host's console code page."""
+    if isinstance(value, bytes):
+        value = value.decode("utf-8", errors="backslashreplace")
+    return (value or "")[-limit:]
+
+
+class PageRunnerDiagnostics(unittest.TestCase):
+    def test_utf8_child_output_does_not_depend_on_windows_code_page(self):
+        # U+0101 contains 0x81, undefined in CP1252 (the Windows CI failure).
+        proc = subprocess.run([sys.executable, "-c",
+                               "import sys; sys.stdout.buffer.write(bytes([196,129])); "
+                               "sys.stderr.buffer.write(bytes([196,129])); sys.exit(7)"],
+                              capture_output=True, timeout=10)
+        self.assertEqual(proc.returncode, 7)
+        self.assertEqual(page_output_tail(proc.stdout), "ā")
+        self.assertEqual(page_output_tail(proc.stderr), "ā")
+
+    def test_missing_invalid_and_long_streams_are_safe_diagnostics(self):
+        self.assertEqual(page_output_tail(None), "")
+        self.assertEqual(page_output_tail(b"before\xffafter"), "before\\xffafter")
+        self.assertEqual(page_output_tail("12345", 3), "345")
+        self.assertEqual(page_output_tail(b"12345", 3), "345")
+
+    def test_page_wrapper_keeps_success_and_failure_checks_with_byte_streams(self):
+        for code in (0, 7):
+            with self.subTest(code=code):
+                def run(*args, **kwargs):
+                    self.assertNotIn("text", kwargs)
+                    Path(kwargs["env"]["RESULTS"]).write_text(
+                        json.dumps([{"ok": True}] * 37), encoding="utf-8")
+                    return subprocess.CompletedProcess(args[0], code, b"\xc4\x81", b"bad\xff")
+                with mock.patch.object(subprocess, "run", side_effect=run):
+                    case = BuiltPage("test_page_scenarios_in_headless_chrome")
+                    if code:
+                        with self.assertRaisesRegex(AssertionError, r"7 != 0.*") as caught:
+                            case.test_page_scenarios_in_headless_chrome()
+                        self.assertIn("ā", str(caught.exception))
+                        self.assertIn("bad\\xff", str(caught.exception))
+                    else:
+                        case.test_page_scenarios_in_headless_chrome()
+
+    def test_timeout_partial_streams_use_the_same_decoder(self):
+        exc = subprocess.TimeoutExpired("node", 900, output=b"\xc4\x81", stderr=None)
+        self.assertEqual(page_output_tail(exc.stdout), "ā")
+        self.assertEqual(page_output_tail(exc.stderr), "")
+
+
 class BuiltPage(unittest.TestCase):
     def test_page_scenarios_in_headless_chrome(self):
         need_node(self)
@@ -244,14 +293,12 @@ class BuiltPage(unittest.TestCase):
             page.write_text(sp.ui_page(), encoding="utf-8")   # exactly what the plugin serves
             results = Path(tmp) / "results.json"
             try:
-                proc = subprocess.run([NODE, str(UI / "tests" / "page" / "run.mjs")], capture_output=True, text=True, timeout=900,
+                proc = subprocess.run([NODE, str(UI / "tests" / "page" / "run.mjs")], capture_output=True, timeout=900,
                                       env={**os.environ, "PAGE": str(page), "RESULTS": str(results)}, cwd=str(UI))
             except subprocess.TimeoutExpired as exc:
-                def output(value):
-                    return value.decode("utf-8", errors="replace") if isinstance(value, bytes) else (value or "")
-                self.fail(f"Page runner timed out after {exc.timeout}s\n{output(exc.stdout)}\n{output(exc.stderr)}")
+                self.fail(f"Page runner timed out after {exc.timeout}s\n{page_output_tail(exc.stdout)}\n{page_output_tail(exc.stderr, 2000)}")
             failed = [r for r in json.loads(results.read_text(encoding="utf-8")) if not r.get("ok")] if results.exists() else []
-            self.assertEqual(proc.returncode, 0, "FAILED RESULTS: " + json.dumps(failed, indent=1)[-4000:] + "\n" + proc.stdout[-6000:] + proc.stderr)
+            self.assertEqual(proc.returncode, 0, "FAILED RESULTS: " + json.dumps(failed, indent=1)[-4000:] + "\n" + page_output_tail(proc.stdout) + "\n" + page_output_tail(proc.stderr, 2000))
             done = json.loads(results.read_text(encoding="utf-8"))
             self.assertGreaterEqual(len(done), 37)
             self.assertTrue(all(r["ok"] for r in done))
