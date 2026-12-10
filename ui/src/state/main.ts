@@ -179,6 +179,7 @@ function render(p: any): void {
     if (pending('refresh')) note('error', t('list.readFailedAt', { error: m.loadError }), 'refresh');
     // The last list stays, marked as old, only when it came from the same spool source (F10).
     if (typeof p.origin !== 'number' || p.origin !== m.origin) { m.spools = []; m.origin = null; }
+    if (Array.isArray(p.printers)) m.cfg = p.printers;   // as saved for the spool source in Settings now
     return;
   }
   m.loadError = ''; m.loadDetail = ''; m.errorCode = '';

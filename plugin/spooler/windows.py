@@ -300,7 +300,7 @@ class SpoolerWindow(orca.script.ScriptPluginCapabilityBase):
         elif msg_type == "order":
             _plate_check.open_search(data.get("query"))
         elif msg_type == "printers":
-            _printers.save_printers(data.get("printers"), ask=True)
+            _printers.save_printers(data.get("printers"), ask=True, stale=_editor.stale_list(data))
         elif msg_type == "printer_trust":   # Printer replaced - trust new certificate
             _live_updates.trust_printer(data.get("id"))
             self._post(_printers.live_message())
@@ -538,7 +538,7 @@ if _core._PAGES:
                 elif msg_type == "order":
                     _plate_check.open_search(data.get("query"))
                 elif msg_type == "printers":
-                    _printers.save_printers(data.get("printers"), ask=True)
+                    _printers.save_printers(data.get("printers"), ask=True, stale=_editor.stale_list(data))
                 elif msg_type == "printer_trust":   # Printer replaced - trust new certificate
                     _live_updates.trust_printer(data.get("id"))
                     self.post_message(_printers.live_message())

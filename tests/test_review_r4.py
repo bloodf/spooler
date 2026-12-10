@@ -62,6 +62,9 @@ class ResolveOtherServerTest(unittest.TestCase):
     def test_same_server(self):
         self.assertIn(5, self.resolve(B))
 
+    def test_not_noted_as_usage_book_treats_it(self):
+        self.assertEqual(self.resolve(""), {})
+
 
 # --- the stock read is bound to the Spoolman asked for ---------------------------------------------------------------
 
@@ -132,6 +135,23 @@ class SlotOriginTest(unittest.TestCase):
         self.assertEqual(self.slots(), [None], "server B's spool 5 is another spool")
         self.settings = dict(self.settings, spoolman_url=A + "/")
         self.assertEqual(self.slots(), ["5"], "back on A: still there")
+
+    def test_page_showing_the_old_list_saves_empty_slots(self):
+        sp._printers.save_printers([self.PRINTER], stale=True)
+        self.assertEqual(self.slots(), [None])
+        self.assertEqual([p["name"] for p in sp._printers.printers_cfg()], ["MK4"])
+
+    def test_window_passes_the_list_origin(self):
+        with mock.patch.object(sp._spoolman_sync, "current_origin", return_value=(A, 3)):
+            self.assertTrue(sp._editor.stale_list({"origin": 2}))
+            self.assertFalse(sp._editor.stale_list({"origin": None}))
+
+    def test_slice_pick_from_another_server_refused(self):
+        pick = {"printer": "p1", "n": 1, "slice": 1, "unit": 0, "slot": 0, "spools": [5, 6], "gen": 1}
+        with mock.patch.object(sp._spoolman_sync, "current_origin", return_value=(B, 2)), \
+                mock.patch.object(sp._printers, "save_printers") as save:
+            self.assertFalse(sp._netprinters.apply_pick(pick, {"spool": 5}))
+        save.assert_not_called()
 
     def test_saved_before_origins_were_noted(self):
         self.settings["printers"] = {"spoolman": [self.PRINTER]}

@@ -10,7 +10,8 @@ export const ui = reactive({ picking: null as null | { p: string; u?: number; s?
 
 export function savePrinters(next: ManualPrinter[]): void {
   m.cfg = next;
-  bridge.postMain({ type: 'printers', printers: JSON.parse(JSON.stringify(next)) });
+  // With the list origin its slots were picked from: saved from another Spoolman's list, the plugin keeps them empty.
+  bridge.postMain({ type: 'printers', printers: JSON.parse(JSON.stringify(next)), origin: m.origin });
 }
 const update = (id: string, fn: (p: ManualPrinter) => ManualPrinter) => savePrinters(m.cfg.map(p => (p.id === id ? fn(p) : p)));
 

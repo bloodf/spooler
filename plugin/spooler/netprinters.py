@@ -297,7 +297,7 @@ def net_fetch_job(link: dict, job: dict, pid: str = "") -> list[dict] | None:
         state = _live_updates._live["printers"].get(pid) or {}
         # Only the recorded print's own file: the printer may have another one selected by now. No path (an
         # OctoPrint SD-card job, a PrusaLink job without a download ref) leaves the slice plan to be used.
-        path = state.get("download") or "" if _rfid.same_job(state.get("download_job"), job) else ""
+        path = (state.get("download") or "") if _rfid.same_job(state.get("download_job"), job) else ""
     return _gcode_tail_items(link, path, _net_request) if path else None
 
 
@@ -427,7 +427,7 @@ def _slice_fill(used: list[dict], host: str, spools: list[dict], preset: str) ->
         _core.log.info("Slice uses filament %d but %s has %d slots to fill; not filling them",
                  max(s["n"] for s in used), printer["name"], len(places))
         return False
-    changed, picks = False, []
+    changed, picks, gen = False, [], _spoolman_sync.current_origin()[1]
     _slice_count["n"] += 1  # under _printers_lock: tells this slice's questions from an earlier one's
     token = _slice_count["n"]
     for slot in used:
@@ -438,7 +438,7 @@ def _slice_fill(used: list[dict], host: str, spools: list[dict], preset: str) ->
         if len(found) > 1 and here not in ids:
             picks.append({"printer": printer["id"], "name": printer["name"], "n": slot["n"], "unit": unit, "slice": token,
                           "slot": index, "material": str(slot.get("material") or ""),
-                          "colour": str(slot.get("colour") or ""), "spools": [s["id"] for s in found][:12]})
+                          "colour": str(slot.get("colour") or ""), "spools": [s["id"] for s in found][:12], "gen": gen})
             _core.log.info("Filament %d matches %d spools; asking which one goes on %s", slot["n"], len(found), printer["name"])
         if len(found) != 1 or here == ids[0]:
             continue
@@ -472,6 +472,8 @@ def apply_pick(pick: dict | None, data: object) -> bool:
     if pick is None or spool is None or str(spool) not in {str(s) for s in pick["spools"]}:
         return False
     with _printers._printers_lock:
+        if pick.get("gen", _spoolman_sync.current_origin()[1]) != _spoolman_sync.current_origin()[1]:
+            return False   # its spools are another Spoolman's: Settings moved on since the slice
         printers = _printers.printers_cfg()
         printer = next((p for p in fill_printers(printers) if p["id"] == pick["printer"]), None)
         if printer is None or (pick["unit"], pick["slot"]) not in fill_places(printer):
