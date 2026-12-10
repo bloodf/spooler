@@ -147,7 +147,7 @@ onMounted(follow);
           <div class="oui-row" role="radiogroup" :aria-label="t('set.weightsLabel')"><span v-for="o in weights" :key="o.v" class="oui-row set-opt">
             <RadioButton v-model="form.weight_display" :input-id="`w-${o.v}`" name="weight-display" :value="o.v" /><label :for="`w-${o.v}`">{{ o.label }}</label></span></div>
         </OuiFormRow>
-        <OuiFormRow :label="t('set.preview')"><span class="set-sample"><OuiSwatch color="#1a1a1a" /><span>PLA Matte - Black</span><strong class="oui-num">{{ sample }}</strong></span></OuiFormRow>
+        <OuiFormRow :label="t('set.preview')"><span class="set-sample"><OuiSwatch color="#1a1a1a" /><span>{{ t('set.previewSpool') }}</span><strong class="oui-num">{{ sample }}</strong></span></OuiFormRow>
       </OuiFormSection>
       <OuiFormSection id="s-layout" :icon="layers" :title="t('set.layout')" :description="t('set.layoutHelp')">
         <OuiFormRow :label="t('set.layoutLabel')">

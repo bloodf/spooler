@@ -866,7 +866,7 @@ def pick_parent(filament: object, target: object, name: object, ofd: object = No
     elif name not in (None, ""):
         return refused
     try:
-        store = remember(matches_path(), {filament_key(filament["id"]): name or ""}, target)
+        store = remember(str(matches_path()), {filament_key(filament["id"]): name or ""}, target)
     except OSError as exc:   # unreadable, a newer plugin's, locked or not written: filmatch left the file as it was
         _core.log.warning("Saving the preset choice failed: %s", exc)
         return {"ok": False, "text": _i18n.tr(MATCH_NOT_SAVED)}
@@ -905,7 +905,7 @@ def remember_ofd(filament: dict, ofd: object) -> list[str]:
         name = ofd_pick_name(filament, printer["target"], ofd, snap)
         if isinstance(name, str):
             try:
-                remember(matches_path(), {filament_key(filament["id"]): name}, printer["target"])
+                remember(str(matches_path()), {filament_key(filament["id"]): name}, printer["target"])
             except OSError as exc:   # not saved for this printer; the ones before it keep theirs
                 _core.log.warning("Saving the OFD preset choice for %s failed: %s", printer["target"], exc)
                 failed = exc

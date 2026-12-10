@@ -202,10 +202,8 @@ class Ipv6Test(unittest.TestCase):
 
 class FileNameTest(unittest.TestCase):
     def test_octoprint_download(self):
-        seen = []
-        with mock.patch.object(sp, "_gcode_tail_items", side_effect=lambda link, path, op: seen.append(path)):
-            sp.net_fetch_job({"kind": "octoprint"}, {"file": "benchy 50%&test?v=2.gcode"}, "")
-        self.assertEqual(seen, ["/downloads/files/local/benchy%2050%25%26test%3Fv%3D2.gcode"])
+        job = sp.octoprint_job({"state": "Printing", "job": {"file": {"path": "benchy 50%&test?v=2.gcode", "origin": "local"}}})
+        self.assertEqual(job["download"], "/downloads/files/local/benchy%2050%25%26test%3Fv%3D2.gcode")
 
 
 # --- #37: an odd Bambu frame reads nothing and keeps the link -----------------------------------------------------

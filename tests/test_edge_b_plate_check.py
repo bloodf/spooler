@@ -241,7 +241,7 @@ class PlateFlowTest(unittest.TestCase):
         with mock.patch.dict(sp._spool_cache, {"url": "other", "time": 0.0}), \
              mock.patch.object(sp, "load_spools", return_value={"ok": False}):
             self.assertIsNone(sp.plate_spools("u"))
-        with mock.patch.dict(sp._spool_cache, {"url": "other", "time": 0.0}), \
+        with mock.patch.dict(sp._spool_cache, {"url": "other", "time": 0.0}), mock.patch.object(sp, "current_origin", return_value=("u", 1)), \
              mock.patch.object(sp, "load_spools", return_value={"ok": True, "spools": [spool(1, 5), spool(2, 5, archived=True)]}):
             self.assertEqual([s["id"] for s in sp.plate_spools("u")], [1])
 

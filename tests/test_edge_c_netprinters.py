@@ -275,11 +275,16 @@ class FetchJobTest(unittest.TestCase):
         self.assertIsNone(sp.net_fetch_job(PRUSA, {"file": "a.gcode"}, "p1"))   # PrusaLink needs its download ref
         self.assertIsNone(sp.net_fetch_job(OCTO, {"file": ""}, "p1"))
         with mock.patch.object(sp, "_gcode_tail_items", return_value=[{"n": 1}]) as tail:
-            sp.net_fetch_job(OCTO, {"file": "/sub/a.gcode"}, "p1")
-            self.assertEqual(tail.call_args[0][1], "/downloads/files/local/sub/a.gcode")
-            self.live["printers"]["p1"] = {"download": "/usb/A.GCO"}
-            sp.net_fetch_job(PRUSA, {}, "p1")
+            self.assertIsNone(sp.net_fetch_job(OCTO, sp.job_ident({"gcode_file": "/sub/a.gcode"}), "p1"))   # no live path
+            self.live["printers"]["p1"] = {"download": "/usb/A.GCO", "download_job": sp.job_ident({"gcode_file": "A.GCO"})}
+            sp.net_fetch_job(PRUSA, sp.job_ident({"gcode_file": "A.GCO"}), "p1")
             self.assertEqual(tail.call_args[0][1], "/usb/A.GCO")
+            tail.reset_mock()
+            # Another file selected since the print: never its weights; an SD-card job has no path at all.
+            self.assertIsNone(sp.net_fetch_job(PRUSA, sp.job_ident({"gcode_file": "B.GCO"}), "p1"))
+            self.live["printers"]["p1"] = {"download": "", "download_job": sp.job_ident({"gcode_file": "sd.gcode"})}
+            self.assertIsNone(sp.net_fetch_job(OCTO, sp.job_ident({"gcode_file": "sd.gcode"}), "p1"))
+            tail.assert_not_called()
 
     def test_moon_fetch(self):
         link = {"ip": "10.0.0.7:7125"}
