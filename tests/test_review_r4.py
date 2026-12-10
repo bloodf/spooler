@@ -136,10 +136,13 @@ class SlotOriginTest(unittest.TestCase):
         self.settings = dict(self.settings, spoolman_url=A + "/")
         self.assertEqual(self.slots(), ["5"], "back on A: still there")
 
-    def test_page_showing_the_old_list_saves_empty_slots(self):
-        sp._printers.save_printers([self.PRINTER], stale=True)
-        self.assertEqual(self.slots(), [None])
+    def test_page_showing_the_old_list_saves_nothing(self):
+        sp._printers.save_printers([self.PRINTER])
+        rev = sp._printers._printers_rev["n"]
+        sp._printers.save_printers([dict(self.PRINTER, name="Renamed", units=[{"kind": "tool", "slots": ["9"]}])], stale=True)
+        self.assertEqual(self.slots(), ["5"], "the saved assignments are kept, never wiped")
         self.assertEqual([p["name"] for p in sp._printers.printers_cfg()], ["MK4"])
+        self.assertGreater(sp._printers._printers_rev["n"], rev, "the page is sent the saved printers")
 
     def test_window_passes_the_list_origin(self):
         with mock.patch.object(sp._spoolman_sync, "current_origin", return_value=(A, 3)):
