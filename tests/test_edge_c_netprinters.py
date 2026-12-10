@@ -325,10 +325,11 @@ class SliceFillTest(unittest.TestCase):
     def test_spools_read_from_origin_when_not_given(self):
         printer = {"id": "p", "name": "P", "type": "octoprint", "ip": "10.0.0.6", "units": [{"kind": "tool", "slots": [None]}]}
         with mock.patch.object(sp._printers, "printers_cfg", return_value=[printer]), \
-             mock.patch.object(sp._spoolman_sync, "current_origin", return_value=("bambu",)), \
+             mock.patch.object(sp._sources, "source", return_value="spoolman"), \
+             mock.patch.object(sp._spoolman_sync, "current_origin", return_value=("bambu", 1)), \
              mock.patch.object(sp._plate_check, "plate_spools") as plate, \
              mock.patch.object(sp._plate_check, "match_spools", return_value=[]):
-            self.assertFalse(sp._slice_fill([{"n": 1, "grams": 3}], "10.0.0.6", None, ""))
+            self.assertFalse(sp.slice_fill([{"n": 1, "grams": 3}], "10.0.0.6"))
         plate.assert_not_called()
 
     def test_apply_pick_printer_gone(self):
