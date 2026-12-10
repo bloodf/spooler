@@ -78,18 +78,29 @@ def _config_root() -> Path:
     return Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
 
 
+def _orca_root(path: Path) -> Path | None:
+    """OrcaSlicer's data folder above `path`: the parent of the nearest orca_plugins folder, only when it holds the
+    system/ preset folder OrcaSlicer makes at startup before any plugin loads. A source checkout that merely sits in a
+    folder named orca_plugins has none, so it is never taken for one."""
+    for parent in path.parents:
+        if parent.name == "orca_plugins":
+            return parent.parent if os.path.isdir(parent.parent / "system") else None
+    return None
+
+
 def _data_dir(plugin_dir: Path = PLUGIN_DIR) -> Path:
     """Settings, log and tab-icon folder, inside OrcaSlicer's data folder.
 
     Not the plugin folder: updates would reset it, and OrcaSlicer expects that folder to
     hold only the plugin file. OrcaSlicer installs plugins under <data folder>/orca_plugins
     (and only that data folder is open to them), so the folder above orca_plugins is the data
-    folder, also when OrcaSlicer runs with --datadir; the same rule as Kobra Control and U1
-    Control use. The default location is only a fallback for a plugin loaded from elsewhere.
+    folder (when it holds OrcaSlicer's system/ folder: a source checkout doesn't), also when OrcaSlicer runs with
+    --datadir; the same rule as Kobra Control and U1 Control use. The default
+    location is only a fallback for a plugin loaded from elsewhere.
     """
-    for parent in plugin_dir.parents:
-        if parent.name == "orca_plugins":
-            return parent.parent / "spooler"
+    root = _orca_root(plugin_dir)
+    if root:
+        return root / "spooler"
     for parent in plugin_dir.parents:
         if parent.name == "OrcaSlicer":
             return parent / "spooler"

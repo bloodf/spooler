@@ -30,6 +30,14 @@ class Folders(unittest.TestCase):
         self.assertEqual(sp._data_dir(plugin), PureWindowsPath(r"C:\Users\a\AppData\Roaming\OrcaSlicer\spooler"))
         portable = PureWindowsPath(r"D:\Apps\OrcaSlicer\plugins\spooler")
         self.assertEqual(sp._data_dir(portable), PureWindowsPath(r"D:\Apps\OrcaSlicer\spooler"))
+        # A --datadir folder of another name: its system/ folder (made by OrcaSlicer at startup) marks it.
+        data = PureWindowsPath(r"D:\data\orca_plugins\spooler\spooler")
+        with mock.patch.object(sp.os.path, "isdir", lambda p: str(p) == r"D:\data\system"):
+            self.assertEqual(sp._data_dir(data), PureWindowsPath(r"D:\data\spooler"))
+        # A source checkout in a folder named orca_plugins, with no OrcaSlicer system/ folder above it: the default.
+        checkout = PureWindowsPath(r"D:\src\orca_plugins\spooler\plugin\spooler")
+        with mock.patch.object(sp, "_config_root", lambda: PureWindowsPath(r"C:\Users\a\AppData\Roaming")):
+            self.assertEqual(sp._data_dir(checkout), PureWindowsPath(r"C:\Users\a\AppData\Roaming\OrcaSlicer\spooler"))
 
 
 class Log(unittest.TestCase):
