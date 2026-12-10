@@ -92,6 +92,7 @@ class Activation(unittest.TestCase):
             data = Path(tmp).resolve() / "data"
             shutil.copytree(PACKAGE, data / "orca_plugins" / "spooler",
                             ignore=shutil.ignore_patterns("__pycache__"))
+            (data / "system").mkdir()   # OrcaSlicer makes it at startup, before any plugin loads
             env = {**os.environ, "HOME": tmp, "APPDATA": tmp, "XDG_CONFIG_HOME": tmp, "TMPDIR": tmp, "TEMP": tmp,
                    "TMP": tmp, "PYTHONDONTWRITEBYTECODE": "1"}
             out = subprocess.run([sys.executable, "-c", SCRIPT, str(data), str(TESTS)], capture_output=True,
