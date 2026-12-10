@@ -190,11 +190,11 @@ def unique_names(printers: list[dict]) -> list[dict]:
 def save_printers(value: object, ask: bool = False, stale: bool = False) -> None:
     """Save the printers from the page (or a slice fill): the ones added by hand, and the slots set by hand on
     Klipper printers found from the presets. A Klipper printer missing from value keeps what it had. stale: the page
-    still showed another Spoolman's spools, so its slots are saved empty (the printers and their names are kept)."""
-    if stale and isinstance(value, list):
-        value = [dict(p, units=[dict(u, slots=[None] * len(u["slots"])) if isinstance(u, dict) and isinstance(u.get("slots"), list)
-                                else u for u in p["units"]]) if isinstance(p, dict) and isinstance(p.get("units"), list) else p
-                 for p in value]
+    held a list from before the spool source last changed (another server, or the same one with new credentials):
+    nothing is saved, and the page is sent the saved printers to redraw from."""
+    if stale:
+        bump_printers_rev()
+        return
     with _printers_lock:
         _save_printers(value, ask)
 
