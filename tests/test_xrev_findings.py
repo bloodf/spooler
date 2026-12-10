@@ -57,6 +57,7 @@ class F1ImportWritesNothing(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             data = Path(tmp).resolve() / "data"
             shutil.copytree(PACKAGE, data / "orca_plugins" / "spooler", ignore=shutil.ignore_patterns("__pycache__"))
+            (data / "system").mkdir()    # OrcaSlicer makes it at startup, before any plugin loads
             (data / "spooler").mkdir()   # an existing install: the folder is there, still no write before
             env = {**os.environ, "HOME": tmp, "APPDATA": tmp, "XDG_CONFIG_HOME": tmp, "TMPDIR": tmp,
                    "PYTHONDONTWRITEBYTECODE": "1"}

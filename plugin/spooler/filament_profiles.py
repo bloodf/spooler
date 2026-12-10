@@ -973,9 +973,9 @@ def profile_files(spools: list[dict], snapshot: dict, opts: dict | None = None,
 
 
 def _orca_data_dir() -> Path | None:
-    for parent in _core.PLUGIN_DIR.parents:
-        if parent.name == "orca_plugins":
-            return parent.parent
+    root = _core._orca_root(_core.PLUGIN_DIR)
+    if root:
+        return root
     return _core.DATA_DIR.parent if _core.DATA_DIR.parent.name == "OrcaSlicer" else None
 
 

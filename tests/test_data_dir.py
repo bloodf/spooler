@@ -6,6 +6,7 @@ OrcaSlicer installs plugins under <data folder>/orca_plugins, so that is where t
 """
 
 import json
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -17,10 +18,28 @@ sp, orca = load()
 
 class DataDirTest(unittest.TestCase):
     def test_the_folder_above_orca_plugins_is_the_data_folder(self):
-        plugin = Path("/work/orca-test-data/orca_plugins/cloud/u1/__whl_extracted__/spooler")
-        self.assertEqual(sp._data_dir(plugin), Path("/work/orca-test-data/spooler"))
-        default = Path("/example/user/Library/Application Support/OrcaSlicer/orca_plugins/__whl_extracted__/spooler")
-        self.assertEqual(sp._data_dir(default), Path("/example/user/Library/Application Support/OrcaSlicer/spooler"))
+        """A real data folder has OrcaSlicer's system/ preset folder (made at startup, before any plugin loads)."""
+        with tempfile.TemporaryDirectory() as tmp:
+            data = Path(tmp) / "orca-test-data"
+            (data / "system").mkdir(parents=True)
+            for plugin in (data / "orca_plugins" / "spooler",
+                           data / "orca_plugins" / "__whl_extracted__" / "spooler",
+                           data / "orca_plugins" / "_subscribed" / "user" / "key" / "__whl_extracted__" / "spooler"):
+                self.assertEqual(sp._data_dir(plugin), data / "spooler")
+                with mock.patch.object(sp, "PLUGIN_DIR", plugin):
+                    self.assertEqual(sp._orca_data_dir(), data)
+
+    def test_a_checkout_inside_a_folder_named_orca_plugins_is_no_data_folder(self):
+        """Without system/ above it, orca_plugins is a source checkout's folder: the fallbacks apply."""
+        with tempfile.TemporaryDirectory() as tmp:
+            plugin = Path(tmp) / "src" / "orca_plugins" / "spooler" / "plugin" / "spooler"
+            plugin.mkdir(parents=True)
+            self.assertIsNone(sp._orca_root(plugin))
+            with mock.patch.object(sp, "_config_root", lambda: Path(tmp) / "config"):
+                self.assertEqual(sp._data_dir(plugin), Path(tmp) / "config" / "OrcaSlicer" / "spooler")
+            with mock.patch.object(sp, "PLUGIN_DIR", plugin), \
+                    mock.patch.object(sp, "DATA_DIR", Path(tmp) / "config" / "OrcaSlicer" / "spooler"):
+                self.assertEqual(sp._orca_data_dir(), Path(tmp) / "config" / "OrcaSlicer")
 
     def test_the_default_location_is_only_a_fallback(self):
         with mock.patch.object(sp, "_config_root", lambda: Path("/example/user/.config")):
