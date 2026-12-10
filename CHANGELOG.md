@@ -5,6 +5,8 @@ Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); 
 
 ## [Unreleased]
 
+## [0.41.0] - 2026-12-10
+
 ### Added
 - Russian translation: the page, the setup guide and every text Spooler words itself, with Russian plural forms and number formatting. Spooler follows OrcaSlicer's language (ru, ru_RU), or pick Русский in Settings > Language.
 
@@ -14,6 +16,21 @@ Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); 
 - Shared Orca UI foundation 5.26.0: a preset choice is never saved over a matches file Spooler couldn't read or a newer Spooler wrote; Change says the choice wasn't saved instead.
 - Bambu and Anycubic printers on the local network: the printer's certificate is trusted on first use, and a printer showing a different one is refused until you choose Printer replaced – trust new certificate on its card.
 - Open in Spoolman opens the plain address; the browser asks for the login.
+
+### Fixed
+- **Bookings:** an undone booking is never booked again, and undoing or resolving one slot of a print leaves its other slots bookable. Bookings still owed are kept and listed beyond the last five prints.
+- **A print that ended while its result couldn't be saved** is finished again later instead of being lost, and a quick reprint of the same file is no longer taken for the same print.
+- **A print started under one Spoolman and finished after you switched to another** is no longer booked on the new server.
+- **Klipper printers with more than four toolheads:** toolheads past the fourth book to their own spools instead of the first one's.
+- **A cancelled Moonraker print** counts the share it printed when the printer reports progress only through M73.
+- **Settings, history and printer codes** are never saved over a file Spooler couldn't read.
+- **When Spoolman's answer is lost**, Grams used and Add spool say the change may have gone through, instead of inviting a retry that would apply it twice.
+- **The Spoolman user name and password** no longer appear in the log.
+- **Settings:** with Bambu Cloud saved, the Spoolman banner no longer stays on Checking, and Low stock and Margin count while you type.
+
+### Please test
+- Bambu Lab and Anycubic printers on the local network: the first connection trusts the printer's certificate, and after a printer is replaced, **Printer replaced – trust new certificate** on its card connects to it again.
+- **Open in Spoolman** with a Spoolman that needs a login: the browser asks for the user name and password.
 
 ## [0.40.0] - 2026-12-09
 
