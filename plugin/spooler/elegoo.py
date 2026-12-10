@@ -262,7 +262,7 @@ def _apply(pid: str, link: dict, canvas: dict, task: dict, stop: threading.Event
     # The names slot_bind writes a location with: this card's own name first, then the model's while no other
     # card shares its preset (links written under the model name), never another card's name.
     names = _peers.location_names(target, link["ip"], link["name"]) or (link["name"],)
-    doc = report(canvas, task, _core._spool_cache["spools"] or [], target, names)
+    doc = report(canvas, task, _core.current_spools(), target, names)
     # Not tracked: the printer reports no filament used per tray, so there is nothing to book.
     _live_updates.live_apply(pid, link["name"], doc, link=pid, full=True, track=False)
     with _live_updates._live_lock:

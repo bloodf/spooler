@@ -648,6 +648,15 @@ def config_view(settings: dict) -> dict:
     return {key: settings[key] for key in CONFIG_KEYS if key in settings}
 
 
+def public_config(settings: dict) -> dict:
+    """The plugin manager's copy: the Spoolman address without its user name and password, which stay only in
+    Spooler's own settings file (readable by this user only)."""
+    view = config_view(settings)
+    if isinstance(view.get("spoolman_url"), str):
+        view["spoolman_url"] = split_auth(view["spoolman_url"])[0]
+    return view
+
+
 def sync_config(capability) -> None:
     """Keep the plugin manager's copy and the settings file the same. A change made in the
     plugin manager since the last sync wins; otherwise the file is copied there. Never raises."""
@@ -660,20 +669,25 @@ def sync_config(capability) -> None:
                 and not parse_flag(raw["send_saved_copies"], True):
             stored = {**stored, "save_calibration": "never"}  # an older config's "don't send saved copies"
         settings = get_settings()
-        if stored and stored != _config["last"] and stored != config_view(settings):
+        here, last = public_config(settings), _config["last"]
+        if stored and stored != last and stored != here:
             changed = {}
             for key, value in stored.items():
+                # Only what was changed there since the last sync: the other keys may have been saved in Spooler since.
+                if (last is not None and last.get(key) == value) or here.get(key) == value:
+                    continue
                 try:
                     if value is not None:
                         changed[key] = CONFIG_KEYS[key](value)
                 except Exception:
                     log.warning("Ignored %s=%r from OrcaSlicer's plugin manager", key, value)
             if changed:
-                update_settings(changed)
+                if not update_settings(changed):
+                    return   # not saved: tried again on the next sync
                 settings = {**settings, **changed}
                 log.info("Took %s from OrcaSlicer's plugin manager", ", ".join(sorted(changed)))
                 _capabilities.auto_keep_check()
-        current = config_view(settings)
+        current = public_config(settings)
         if current != stored and not capability.save_config(json.dumps(current)):
             log.warning("OrcaSlicer did not store Spooler's settings in the plugin manager")
         _config["last"] = current
@@ -687,8 +701,15 @@ def default_config() -> dict:
     defaults = {**settings, "low_stock_grams": LOW_DEFAULT, "plate_check": True,
                 "plate_margin_percent": DEFAULT_MARGIN, "weight_display": "both", "show_cart": False,
                 "spool_columns": 1, "auto_send": True, "save_calibration": "ask",
-                "auto_keep_slots": False}
-    return config_view(defaults)  # The Spoolman address and source stay: they are yours.
+                "auto_keep_slots": False, "spoolman_refresh_s": REFRESH_DEFAULT}
+    return public_config(defaults)  # The Spoolman address and source stay: they are yours.
+
+
+def current_spools() -> list[dict]:
+    """The cached spool list of the source in Settings now; [] while the cache holds another one's (Settings moved,
+    maybe in another OrcaSlicer window, and nothing was read since): spool ids are only unique within one server."""
+    key = _spoolman_sync.current_origin()[0]   # a move drops the old source's cache
+    return (_spool_cache["spools"] or []) if _spool_cache["url"] == key else []
 
 
 def get_spools(spoolman_url: str) -> dict:

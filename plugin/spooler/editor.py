@@ -751,8 +751,8 @@ def start_spool_action(data: object, post) -> None:
     def work():
         result = spool_action(data)
         if action not in ("locations", "editor", "ofd_suggest"):
-            _core._spool_cache["time"] = 0.0
-            _rfid._archived_tags["time"] = 0.0  # an archive or unarchive changes them
+            _core._spool_cache["time"] = float("-inf")
+            _rfid._archived_tags["time"] = float("-inf")  # an archive or unarchive changes them
         ref = data.get("ref") if isinstance(data, dict) else None  # the editor's own count: its answer finds the right editor
         post({"type": "action_result", "action": action, **result,
               **({"ref": ref} if isinstance(ref, int) and not isinstance(ref, bool) else {})})

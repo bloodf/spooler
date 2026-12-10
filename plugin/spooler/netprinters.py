@@ -208,16 +208,21 @@ def _net_run(pid: str, link: dict, stop: threading.Event) -> None:
                 break
             busy = job.get("gcode_state") in _rfid.LIVE_STATES
             printer = next((p for p in _printers.printers_cfg() if p["id"] == pid), {"units": []})
-            doc, heads = net_doc(job, printer, _core._spool_cache["spools"] or [], _peers.target_for_host(net_base(link)))
+            doc, heads = net_doc(job, printer, _core.current_spools(), _peers.target_for_host(net_base(link)))
             with _live_updates._live_lock:
                 state = _live_updates._live["printers"].setdefault(pid, {"name": link["name"], "units": {}, "ext": {},
                                                            "time": 0.0, "link": pid})
-                state["download"] = job.get("download") or ""
-                state["download_job"] = _rfid.job_ident(job)   # the print that path is the file of
+                if job.get("download") or job.get("gcode_file"):
+                    # A finished PrusaLink print drops its job: the last one's file stays, for its end to read
+                    # (net_fetch_job takes it only for that same print).
+                    state["download"] = job.get("download") or ""
+                    state["download_job"] = _rfid.job_ident(job)   # the print that path is the file of
+                if fails:
+                    state["fresh"] = True   # back after a dropped link: a print may have ended and another begun meanwhile
             _live_updates.live_apply(pid, link["name"], doc, link=pid, full=True)
             with _live_updates._live_lock:
                 if stop.is_set():
-                    _live_updates._live["printers"].pop(pid, None)
+                    _live_updates.drop_stopped(pid, stop)
                 elif pid in _live_updates._live["printers"]:
                     _live_updates._live["printers"][pid]["heads"] = heads
                     _live_updates._live["printers"][pid]["head_count"] = len(doc["print"]["ams"]["ams"][0]["tray"]) if heads else 0
@@ -414,6 +419,7 @@ def slice_fill(slots: list[dict], host: str, spools: list[dict] | None = None, p
 
 
 def _slice_fill(used: list[dict], host: str, spools: list[dict], preset: str) -> bool:
+    key = _spoolman_sync.current_origin()[0]   # the source spools were read for (slice_fill checked it under the lock)
     printers = _printers.printers_cfg()
     printer = fill_target(printers, host, preset)
     if printer is None:
@@ -448,7 +454,7 @@ def _slice_fill(used: list[dict], host: str, spools: list[dict], preset: str) ->
     with _slice_lock:
         _slice_picks.extend(picks)
     if changed:
-        _printers.save_printers(printers)
+        _printers.save_printers(printers, origin=key)
         _printers.bump_printers_rev()
     return changed
 
@@ -479,7 +485,7 @@ def apply_pick(pick: dict | None, data: object) -> bool:
         if printer is None or (pick["unit"], pick["slot"]) not in fill_places(printer):
             return False  # the printer or its slot is gone since the slice
         place_spool(printers, printer, pick["unit"], pick["slot"], str(spool))
-        _printers.save_printers(printers)
+        _printers.save_printers(printers, origin=_spoolman_sync.current_origin()[0])
         _printers.bump_printers_rev()
     return True
 
