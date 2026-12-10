@@ -499,7 +499,9 @@ def _live_prog(state: dict) -> dict | None:
 
     tray = None
     t = tray_key(p)
-    if 0 <= t < 128:
+    if 0 <= t < 128 and state.get("heads"):   # toolheads are one unit with up to MOON_TOOLS slots
+        tray = {"unit": 0, "slot": t}
+    elif 0 <= t < 128:
         tray = {"unit": t // 4, "slot": t % 4}
     elif 128 <= t < 254:
         tray = {"unit": t, "slot": 0}

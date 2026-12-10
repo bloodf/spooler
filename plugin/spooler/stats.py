@@ -32,7 +32,10 @@ def usage_resolve(entry_id: str, slot: object, outcome: object) -> str:
         row.update(state=("undone" if applied else "booked") if undo else ("booked" if applied else "open"), error="")
         entry["state"] = _editor._book_state(entry)
         _netprinters.usage_save(data)
-        return _editor._hist_after(entry, by_id)
+        # A row from another Spoolman (or one not noted, as usage_book treats it) keeps its history as it was: the
+        # same spool id there may be another spool.
+        mine = bool(url) and _spoolman_sync.origin_tag(entry.get("origin")) == _spoolman_sync.origin_tag(url)
+        return _editor._hist_after(entry, by_id if mine else {})
 
 
 def usage_action(data: dict) -> dict:

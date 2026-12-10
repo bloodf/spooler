@@ -24,9 +24,11 @@ for (const [lang, dict] of Object.entries(dicts)) {
     assert.deepEqual(Object.keys(dict).sort(), Object.keys(en).sort());
   });
   test(`${lang}: the same placeholders as English`, () => {
-    // Russian _one also covers 21, 31…, so it takes the count like _other does.
+    // Russian _one also covers 21, 31…, and Portuguese _one covers 0, so they take the count like _other does.
     const want = (k: string) => params(english[lang === 'ru' && k.endsWith('_one') ? `${k.slice(0, -4)}_other` : k]).join();
-    assert.deepEqual(Object.keys(en).filter(k => want(k) !== params(dict[k]).join()), []);
+    const other = (k: string) => params(english[k.endsWith('_one') ? `${k.slice(0, -4)}_other` : k]).join();
+    const ok = (k: string) => want(k) === params(dict[k]).join() || (lang === 'pt-BR' && other(k) === params(dict[k]).join());
+    assert.deepEqual(Object.keys(en).filter(k => !ok(k)), []);
   });
   test(`${lang}: no text is empty`, () => {
     for (const [k, v] of Object.entries(dict)) assert.ok(v.trim(), `${lang} ${k} is empty`);
@@ -211,5 +213,12 @@ test('ru: every plural pair has a _few and a _many form, with the same placehold
   assert.deepEqual(Object.keys(ruPlurals).sort(), bases.flatMap(b => [`${b}_few`, `${b}_many`]).sort());
   for (const b of bases) {
     for (const form of ['few', 'many']) assert.equal(params(ruPlurals[`${b}_${form}`]).join(), params(english[`${b}_other`]).join(), `${b}_${form}`);
+  }
+});
+
+test('pt-BR: zero takes the _one form, so counts that can be 0 show it, never a fixed 1', () => {
+  assert.equal(pluralKey('pt-BR', 'stats.printsN', 0), 'stats.printsN_one');
+  for (const k of ['stats.printsN', 'stats.materialsN', 'stats.unpriced', 'usage.toBook', 'progress.layers', 'linked.count', 'set.previewCount']) {
+    assert.match(interpolate(ptBR[`${k}_one` as keyof typeof ptBR], { n: 0, g: 100 }), /^0 /, k);
   }
 });

@@ -108,14 +108,35 @@ def parse_moon_slots(value: object, seen: set) -> dict:
     return out
 
 
+def _slots_origin(settings: dict) -> str:
+    """The spool source the slot assignments are for now: the Spoolman address (as origin_tag keeps it) or "bambu"."""
+    return _spoolman_sync.origin_tag(_spoolman_sync._origin_key(settings))
+
+
+def _foreign(settings: dict) -> bool:
+    """The saved assignments were made for another Spoolman: its spool ids are other spools here. Saves from
+    before Spooler noted the Spoolman (no origin) count as this one's."""
+    noted = settings.get("slots_origin")
+    noted = noted.get(_sources.source()) if isinstance(noted, dict) else None
+    return isinstance(noted, str) and noted != _slots_origin(settings)
+
+
+def _cleared(units: list[dict]) -> list[dict]:
+    return [dict(u, slots=[None] * len(u["slots"])) for u in units]
+
+
 def moon_saved(settings: dict | None = None) -> dict:
     """The saved hand assignments of the Klipper printers (parse_moon_slots), for this spool source."""
-    saved = (settings or _core.get_settings()).get("moon_slots")
+    settings = settings or _core.get_settings()
+    saved = settings.get("moon_slots")
     mine = saved.get(_sources.source()) if isinstance(saved, dict) else None
     items = [dict(v, id=k, units=[{"kind": "tool", "slots": [s]} for s in v.get("tools") or []]
                   + [{"kind": "gate", "slots": v.get("gates") or []}])
              for k, v in (mine.items() if isinstance(mine, dict) else ()) if isinstance(v, dict)]
-    return parse_moon_slots(items, set())
+    out = parse_moon_slots(items, set())
+    if _foreign(settings):   # set by hand again for this Spoolman
+        out = {k: dict(v, tools=[None] * len(v["tools"]), gates=[None] * len(v["gates"])) for k, v in out.items()}
+    return out
 
 
 def moon_entry(printer: dict, saved: dict | None) -> dict:
@@ -141,6 +162,8 @@ def printers_cfg() -> list[dict]:
     settings = _core.get_settings()
     saved = settings.get("printers")
     printers = parse_printers(saved.get(_sources.source())) if isinstance(saved, dict) else []
+    if _foreign(settings):   # the printers stay; their spools are set by hand again for this Spoolman
+        printers = [dict(p, units=_cleared(p["units"])) for p in printers]
     moon = moon_saved(settings)
     return unique_names(printers + [moon_entry(p, moon.get(p["id"])) for p in _moonraker._auto_printers])
 
@@ -164,9 +187,14 @@ def unique_names(printers: list[dict]) -> list[dict]:
     return out
 
 
-def save_printers(value: object, ask: bool = False) -> None:
+def save_printers(value: object, ask: bool = False, stale: bool = False) -> None:
     """Save the printers from the page (or a slice fill): the ones added by hand, and the slots set by hand on
-    Klipper printers found from the presets. A Klipper printer missing from value keeps what it had."""
+    Klipper printers found from the presets. A Klipper printer missing from value keeps what it had. stale: the page
+    still showed another Spoolman's spools, so its slots are saved empty (the printers and their names are kept)."""
+    if stale and isinstance(value, list):
+        value = [dict(p, units=[dict(u, slots=[None] * len(u["slots"])) if isinstance(u, dict) and isinstance(u.get("slots"), list)
+                                else u for u in p["units"]]) if isinstance(p, dict) and isinstance(p.get("units"), list) else p
+                 for p in value]
     with _printers_lock:
         _save_printers(value, ask)
 
@@ -238,7 +266,9 @@ def _printer_changes(settings: dict, value: object) -> dict:
     kept = {k: dict(v, tools=free(v["tools"]), gates=free(v["gates"])) for k, v in old.items()
             if k not in new}
     moon[_sources.source()] = {**kept, **new}
-    return {"printers": saved, "moon_slots": moon, "printer_names": _name_changes(settings, value)}
+    noted = dict(settings["slots_origin"]) if isinstance(settings.get("slots_origin"), dict) else {}
+    noted[_sources.source()] = _slots_origin(settings)
+    return {"printers": saved, "moon_slots": moon, "printer_names": _name_changes(settings, value), "slots_origin": noted}
 
 
 def _name_changes(settings: dict, value: object) -> dict:
@@ -294,3 +324,4 @@ from . import moonraker as _moonraker  # noqa: E402
 from . import netprinters as _netprinters  # noqa: E402
 from . import rfid as _rfid  # noqa: E402
 from . import sources as _sources  # noqa: E402
+from . import spoolman_sync as _spoolman_sync  # noqa: E402

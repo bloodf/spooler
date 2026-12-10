@@ -155,7 +155,7 @@ def octoprint_job(answer: dict) -> dict:
     if left is not None and state in _rfid.LIVE_STATES:
         out["mc_remaining_time"] = round(left / 60)
     if path and str(file.get("origin") or "local") == "local":
-        out["download"] = "/downloads/files/local/" + path.lstrip("/")
+        out["download"] = "/downloads/files/local/" + urllib.parse.quote(path.lstrip("/"), safe="/")   # % ? & stay in the name
     return out
 
 
@@ -213,6 +213,7 @@ def _net_run(pid: str, link: dict, stop: threading.Event) -> None:
                 state = _live_updates._live["printers"].setdefault(pid, {"name": link["name"], "units": {}, "ext": {},
                                                            "time": 0.0, "link": pid})
                 state["download"] = job.get("download") or ""
+                state["download_job"] = _rfid.job_ident(job)   # the print that path is the file of
             _live_updates.live_apply(pid, link["name"], doc, link=pid, full=True)
             with _live_updates._live_lock:
                 if stop.is_set():
@@ -293,13 +294,11 @@ def _gcode_tail_items(link: dict, path: str, opener) -> list[dict] | None:
 def net_fetch_job(link: dict, job: dict, pid: str = "") -> list[dict] | None:
     """Grams per slot of a PrusaLink or OctoPrint print, from the end of its G-code file."""
     with _live_updates._live_lock:
-        path = (_live_updates._live["printers"].get(pid) or {}).get("download") or ""
-    if not path:
-        file = str(job.get("file") or "")
-        if link.get("kind") != "octoprint" or not file:
-            return None
-        path = "/downloads/files/local/" + urllib.parse.quote(file.lstrip("/"), safe="/")   # % ? & stay in the name
-    return _gcode_tail_items(link, path, _net_request)
+        state = _live_updates._live["printers"].get(pid) or {}
+        # Only the recorded print's own file: the printer may have another one selected by now. No path (an
+        # OctoPrint SD-card job, a PrusaLink job without a download ref) leaves the slice plan to be used.
+        path = (state.get("download") or "") if _rfid.same_job(state.get("download_job"), job) else ""
+    return _gcode_tail_items(link, path, _net_request) if path else None
 
 
 def _moon_open(link: dict, path: str, headers: dict | None = None):
@@ -405,11 +404,16 @@ def slice_fill(slots: list[dict], host: str, spools: list[dict] | None = None, p
     used = [s for s in slots if s.get("grams", 0) > 0]
     if not used or not (host or preset) or _sources.source() != "spoolman":
         return False
+    url = _spoolman_sync.current_origin()[0]
+    if spools is None:   # read before the lock: a save from the Printer tab waits on it, on the UI thread
+        spools = (_plate_check.plate_spools(url) if url and url != _sources.BAMBU_KEY else None) or []
     with _printers._printers_lock:
+        if _spoolman_sync.current_origin()[0] != url:
+            return False   # Settings moved to another Spoolman while the list was read: its ids are other spools
         return _slice_fill(used, host, spools, preset)
 
 
-def _slice_fill(used: list[dict], host: str, spools: list[dict] | None, preset: str) -> bool:
+def _slice_fill(used: list[dict], host: str, spools: list[dict], preset: str) -> bool:
     printers = _printers.printers_cfg()
     printer = fill_target(printers, host, preset)
     if printer is None:
@@ -423,10 +427,7 @@ def _slice_fill(used: list[dict], host: str, spools: list[dict] | None, preset: 
         _core.log.info("Slice uses filament %d but %s has %d slots to fill; not filling them",
                  max(s["n"] for s in used), printer["name"], len(places))
         return False
-    if spools is None:
-        url = _spoolman_sync.current_origin()[0]
-        spools = (_plate_check.plate_spools(url) if url and url != _sources.BAMBU_KEY else None) or []
-    changed, picks = False, []
+    changed, picks, gen = False, [], _spoolman_sync.current_origin()[1]
     _slice_count["n"] += 1  # under _printers_lock: tells this slice's questions from an earlier one's
     token = _slice_count["n"]
     for slot in used:
@@ -437,7 +438,7 @@ def _slice_fill(used: list[dict], host: str, spools: list[dict] | None, preset: 
         if len(found) > 1 and here not in ids:
             picks.append({"printer": printer["id"], "name": printer["name"], "n": slot["n"], "unit": unit, "slice": token,
                           "slot": index, "material": str(slot.get("material") or ""),
-                          "colour": str(slot.get("colour") or ""), "spools": [s["id"] for s in found][:12]})
+                          "colour": str(slot.get("colour") or ""), "spools": [s["id"] for s in found][:12], "gen": gen})
             _core.log.info("Filament %d matches %d spools; asking which one goes on %s", slot["n"], len(found), printer["name"])
         if len(found) != 1 or here == ids[0]:
             continue
@@ -471,6 +472,8 @@ def apply_pick(pick: dict | None, data: object) -> bool:
     if pick is None or spool is None or str(spool) not in {str(s) for s in pick["spools"]}:
         return False
     with _printers._printers_lock:
+        if pick.get("gen", _spoolman_sync.current_origin()[1]) != _spoolman_sync.current_origin()[1]:
+            return False   # its spools are another Spoolman's: Settings moved on since the slice
         printers = _printers.printers_cfg()
         printer = next((p for p in fill_printers(printers) if p["id"] == pick["printer"]), None)
         if printer is None or (pick["unit"], pick["slot"]) not in fill_places(printer):

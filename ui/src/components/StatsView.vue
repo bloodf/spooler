@@ -63,6 +63,7 @@ const date = (unix: number) => {
   if (d.getTime() >= day - 86400000) return t('when.yesterday', { time: hm });
   return new Intl.DateTimeFormat(locale.value, { day: 'numeric', month: 'short', ...(d.getFullYear() !== now.getFullYear() ? { year: 'numeric' } : {}) }).format(d) + ' ' + hm;
 };
+const matsLine = computed(() => (data.value ? t('stats.materialsAria', { w: w(data.value.grams), n: data.value.mats.length, m: tn('stats.materialsN', data.value.mats.length) }) : ''));
 const since = computed(() => (data.value?.since ? new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium' }).format(new Date(data.value.since * 1000)) : ''));
 const sum = (parts: any[]) => parts.reduce((a, p) => a + p.g, 0);
 const weekMax = computed(() => Math.max(0, ...(data.value?.weeks ?? []).map((wk: any) => sum(wk.parts))));
@@ -131,10 +132,10 @@ const soonLabel = (s: any) => {
               </div>
             </div>
           </template></OuiPanel>
-        <OuiPanel :title="t('stats.materials')" :icon="layers" tone="magenta" :meta="mats.length ? t('stats.materialsAria', { w: w(data.grams), n: data.mats.length }) : undefined">
+        <OuiPanel :title="t('stats.materials')" :icon="layers" tone="magenta" :meta="mats.length ? matsLine : undefined">
           <p v-if="!mats.length" class="oui-muted">{{ t('stats.nothing') }}</p>
           <template v-else>
-            <div class="stv-seg" role="img" :aria-label="t('stats.materialsAria', { w: w(data.grams), n: data.mats.length })"><i v-for="s in mats" :key="s.name" :data-tone="s.tone" :style="{ flex: s.g }" :title="`${s.name}: ${w(s.g)}`" /></div>
+            <div class="stv-seg" role="img" :aria-label="matsLine"><i v-for="s in mats" :key="s.name" :data-tone="s.tone" :style="{ flex: s.g }" :title="`${s.name}: ${w(s.g)}`" /></div>
             <ul class="stv-leg"><li v-for="s in mats" :key="s.name"><span class="stv-k" :data-tone="s.tone" /><span>{{ s.name }}</span>
               <span class="oui-num">{{ w(s.g) }} · {{ Math.round(s.g / data.grams * 100) }}%</span></li></ul>
           </template></OuiPanel>

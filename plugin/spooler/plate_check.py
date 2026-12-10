@@ -492,7 +492,11 @@ def plate_spools(url: str) -> list[dict] | None:
         hit = cached()
         if hit is not None:
             return hit
-        result = _sources.load_spools()
+        # Read from url only: Settings may have moved to another Spoolman, whose spool ids are other spools.
+        with _spoolman_sync.pinned_origin() as origin:
+            if origin[0] != _sources.clean_url(url):
+                return None
+            result = _sources.load_spools()
     return _core.active_spools(result["spools"]) if result["ok"] else None
 
 
@@ -612,5 +616,6 @@ from . import live_updates as _live_updates  # noqa: E402
 from . import printers as _printers  # noqa: E402
 from . import rfid as _rfid  # noqa: E402
 from . import sources as _sources  # noqa: E402
+from . import spoolman_sync as _spoolman_sync  # noqa: E402
 from . import stats as _stats  # noqa: E402
 from . import tab as _tab  # noqa: E402
