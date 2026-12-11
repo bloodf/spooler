@@ -365,7 +365,7 @@ class SliceFillTest(unittest.TestCase):
         ]}}
         self.saved = []
         patches = [mock.patch.object(sp, "get_settings", lambda: self.settings), mock.patch.object(sp, "source", return_value="spoolman"),
-                   mock.patch.object(sp, "save_printers", side_effect=self.saved.append)]
+                   mock.patch.object(sp, "save_printers", side_effect=lambda value, **_: self.saved.append(value))]
         for p in patches:
             p.start()
             self.addCleanup(p.stop)

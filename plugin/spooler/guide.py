@@ -88,7 +88,7 @@ def spoolman_save(args: dict) -> dict:
         return {"ok": False, "text": _i18n.tr("Type Spoolman's address, like http://192.0.2.10:7912.")}
     if not _core.update_settings({"spool_source": "spoolman", "spoolman_url": url}):
         return {"ok": False, "text": _i18n.tr("Could not save the settings.")}
-    _core._spool_cache["time"] = 0.0   # the open tab reads the new source at once
+    _core._spool_cache["time"] = float("-inf")   # the open tab reads the new source at once
     return {"ok": True}
 
 

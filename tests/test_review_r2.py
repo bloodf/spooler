@@ -320,7 +320,7 @@ class NetOriginAskedTest(unittest.TestCase):
         window = sp.SpoolerWindow()
         with mock.patch.object(sp._printers, "save_printers") as save:
             window.on_message({"type": "printers", "printers": []})
-        save.assert_called_once_with([], ask=True, stale=False)   # asked inside, before the link starts (review r3)
+        save.assert_called_once_with([], ask=True, stale=False, origin=mock.ANY)   # asked inside, before the link starts (review r3)
 
 
 # --- Bambu MQTT and FTPS, Anycubic MQTT: the printer's certificate is trusted on first use --------------------------

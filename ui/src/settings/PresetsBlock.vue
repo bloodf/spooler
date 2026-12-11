@@ -29,7 +29,8 @@ const revokeOfd = () => { bridge.postSettings({ type: 'ofd', revoke: true }); of
 
 const mat = ref('PLA');
 const mats = computed(() => tuneMaterials(form.presets.materials).map(name => ({ name, label: form.presets.materials[name] ? t('presets.tunedMark', { name }) : name })));
-const pickMat = (v: unknown) => { const name = matName(String(v ?? '')); if (name) mat.value = name; };
+// The editable input shows an option's label ("PLA · tuned"): a blur hands that back, which is the option, not a new material.
+const pickMat = (v: unknown) => { const raw = String(v ?? ''); const name = mats.value.find(o => o.label === raw)?.name ?? matName(raw); if (name) mat.value = name; };
 const row = computed(() => form.presets.materials[mat.value] ?? {});
 const bases = computed(() => [{ name: '', label: t('presets.baseAuto') }, ...basesFor(form.parents ?? [], mat.value).map(p => ({ name: p.name, label: p.name }))]);
 const value = (key: TuneKey) => (typeof row.value[key] === 'number' ? (row.value[key] as number) : null);

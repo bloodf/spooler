@@ -274,7 +274,7 @@ def _ws_listen(sock, stop: threading.Event) -> None:
                 text, parts = b"".join(parts), []
                 # Spooler's own write comes back as an event: the page already has its result (and reads again after it).
                 if _ws_change(text) and time.monotonic() - _core._own_write["at"] > _core.ECHO_SECS:
-                    _core._spool_cache["time"] = 0.0
+                    _core._spool_cache["time"] = float("-inf")
                     due = due or time.monotonic() + WS_DEBOUNCE
 
 
@@ -516,12 +516,13 @@ def _live_prog(state: dict) -> dict | None:
 
 
 def live_snapshot() -> dict:
+    here = _core.current_spools() if _sources.source() == "spoolman" else None   # read once, before the lock
     with _live_lock:
         printers = []
         for dev_id, state in _live["printers"].items():
             units = []
             # ponytail: matches every tray against every spool per snapshot; index tags and locations if stock gets large.
-            spools = (_core._spool_cache["spools"] or []) if state.get("bind") == BAMBU_LINK and _sources.source() == "spoolman" else None
+            spools = here if state.get("bind") == BAMBU_LINK else None
             for unit_id in sorted(state["units"]):
                 slots = state["units"][unit_id]
                 # Toolheads (U1, network printers) are one unit with as many slots as the printer has.
@@ -813,6 +814,14 @@ def _local_session(pid: str, link: dict, stop: threading.Event) -> None:
             _core.log.info("Live link to a printer on the local network connected")
             _mqtt_run(sock, "bblp", link["code"], topics, push, on_report,
                       lambda: _live_active() and not stop.is_set())
+
+
+def drop_stopped(pid: str, stop: threading.Event) -> None:
+    """Under _live_lock, a stopped link's poll ending: drop the printer's live state it may have just written back,
+    unless a newer link for the printer has taken over (an edit restarted it), whose state it is now."""
+    entry = _local.get(pid)
+    if entry is None or entry["stop"] is stop:
+        _live["printers"].pop(pid, None)
 
 
 def _link_done(pid: str, stop: threading.Event) -> None:

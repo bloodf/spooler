@@ -25,6 +25,8 @@ export const m = reactive({
   received: false,
   spools: [] as Spool[],
   origin: null as number | null,
+  /** The source generation the printers (m.cfg) were drawn for: a save of them from an older one is refused. */
+  cfgOrigin: null as number | null,
   source: 'spoolman' as string,
   loadError: '',
   /** The error's own text, when the plugin had no words for it: shown behind Details. */
@@ -164,6 +166,12 @@ function renderCached(p: any): void {
   if (typeof p.source === 'string') m.source = p.source;
 }
 
+function takeCfg(p: any): void {
+  if (!Array.isArray(p.printers)) return;
+  m.cfg = p.printers;
+  m.cfgOrigin = typeof p.printers_origin === 'number' ? p.printers_origin : null;
+}
+
 function render(p: any): void {
   if (p.cached) { renderCached(p); return; }
   m.received = true;
@@ -171,6 +179,7 @@ function render(p: any): void {
   answered?.(!!p.ok || p.error_code === 'no_url');   // no address yet is not Spoolman being unreachable
   m.peers = { u1control: !!p.peers?.u1control };
   m.readFails = p.ok ? 0 : m.readFails + 1;
+  if (typeof p.source === 'string') m.source = p.source;   // a failed read too: the error names the source it is about
   if (!p.ok) {
     m.loadError = p.error || t('common.unknownError');
     m.loadDetail = typeof p.detail === 'string' ? p.detail : '';
@@ -179,7 +188,7 @@ function render(p: any): void {
     if (pending('refresh')) note('error', t('list.readFailedAt', { error: m.loadError }), 'refresh');
     // The last list stays, marked as old, only when it came from the same spool source (F10).
     if (typeof p.origin !== 'number' || p.origin !== m.origin) { m.spools = []; m.origin = null; }
-    if (Array.isArray(p.printers)) m.cfg = p.printers;   // as saved for the spool source in Settings now
+    takeCfg(p);   // as saved for the spool source in Settings now
     return;
   }
   m.loadError = ''; m.loadDetail = ''; m.errorCode = '';
@@ -190,7 +199,6 @@ function render(p: any): void {
   const next = p.spools || [], sig = JSON.stringify(next);
   if (sig !== spoolsSig || !m.spools.length) { m.spools = next; spoolsSig = sig; }
   m.origin = typeof p.origin === 'number' ? p.origin : null;
-  if (typeof p.source === 'string') m.source = p.source;
   if (p.profiles) m.profiles = p.profiles;
   if (typeof p.low_stock_grams === 'number') m.low = p.low_stock_grams;
   if (typeof p.weight_display === 'string') m.wMode = p.weight_display;
@@ -205,7 +213,7 @@ function render(p: any): void {
     if (m.listView && v !== m.listView) setListView(null);   // a new default in Settings wins over the old pick
     m.listView = v;
   }
-  if (Array.isArray(p.printers)) m.cfg = p.printers;
+  takeCfg(p);
   if (typeof p.printers_rev === 'number') m.printersRev = p.printers_rev;
   if (Array.isArray(p.slice_picks)) m.slicePicks = p.slice_picks;
   if (p.slice_map && typeof p.slice_map === 'object') m.sliceMap = p.slice_map;
@@ -261,7 +269,7 @@ function onMessage(d: any): void {
     case 'sent': if (d.ok && !d.text) quiet('send'); else settle('send', !!d.ok, d.text || ''); if (d.ok) listeners.actionOk.forEach(h => h()); break;  // the detail asks again what is left to send
     case 'live': {
       // Spooler changed the saved printers itself (a slice filled the toolheads): take them, or the next edit saves over it.
-      if (typeof d.printers_rev === 'number' && d.printers_rev !== m.printersRev) { m.printersRev = d.printers_rev; if (Array.isArray(d.printers)) m.cfg = d.printers; if (Array.isArray(d.removed_printers)) m.removedPrinters = d.removed_printers; }
+      if (typeof d.printers_rev === 'number' && d.printers_rev !== m.printersRev) { m.printersRev = d.printers_rev; takeCfg(d); if (Array.isArray(d.removed_printers)) m.removedPrinters = d.removed_printers; }
       if (Array.isArray(d.slice_picks)) m.slicePicks = d.slice_picks;
       if (Array.isArray(d.printer_presets)) m.printerPresets = d.printer_presets;
       const key = liveSig(d.live);
@@ -277,7 +285,7 @@ function onMessage(d: any): void {
 export function refresh(): void { bridge.postMain({ type: 'refresh', manual: true }); note('pending', t('list.refreshing'), 'refresh'); }
 export function syncPresets(): void { note('pending', t('list.syncing'), 'send'); bridge.postMain({ type: 'sync_presets' }); }
 /** Send to Spoolman for one of a spool's OrcaSlicer presets (picked in its detail), never the one last opened in OrcaSlicer. */
-export function sendEdits(spool: number, preset: string): void { note('pending', t('list.sending'), 'send'); bridge.postMain({ type: 'send', spool, preset }); }
+export function sendEdits(spool: number, preset: string): void { note('pending', t('list.sending'), 'send'); bridge.postMain({ type: 'send', spool, preset, origin: m.origin }); }
 /** Waiting calibrated values; a new one is also announced in the status region (the panel itself isn't a live region). */
 function setCalibration(asks: CalibAsk[]): void {
   const known = new Set(m.calibration.map(a => a.name));

@@ -38,12 +38,12 @@ const canAct = computed(() => m.source === 'spoolman');
 const money = (v: unknown) => (typeof v === 'number' ? fmt.money(detail.value?.sign ?? '', v) : '—');
 // A booking made by mistake (one print booked twice, say) is taken back from this spool only: its grams go back in Spoolman.
 // Every confirmed action reads its spool before the dialog: a refresh meanwhile (spool_changed) may show another spool.
-const still = (id: number) => menu.shown === id;
+const still = (id: number, org: number | null) => menu.shown === id && menu.org === org;
 async function undoPrint(p: Detail['prints'][number]) {
   if (!p.run || usageState.undoing || usageState.booking) return;
-  const id = s.value.id;
+  const id = s.value.id, org = menu.org;
   if (!await ask({ title: t('usage.undoTitle'), text: t('detail.undoText', { name: p.name || t('stats.print'), g: `${fmt.number(p.grams, 1)} g` }),
-    yes: t('usage.addBack'), no: t('common.goBack') }) || !still(id) || usageState.undoing || usageState.booking) return;
+    yes: t('usage.addBack'), no: t('common.goBack') }) || !still(id, org) || usageState.undoing || usageState.booking) return;
   usageState.undoing = true;
   bridge.postMain({ type: 'usage_undo', run: p.run, spool: id });
 }
@@ -135,16 +135,16 @@ watch(() => menu.mode, async (mode, was) => {   // the keyboard goes to the form
 function cancel() { const from = menu.mode; setMode(''); void nextTick(() => (panel.value?.querySelector(`[data-focus-key="act:${actKey(from)}"]`) as HTMLElement | null)?.focus()); }
 
 async function archive() {
-  const id = s.value.id, filament = f.value.id;
-  if (!await ask({ title: t('menu.archive'), text: t('confirm.archive', { name: name.value }), yes: t('menu.archive'), no: t('common.goBack') }) || !still(id)) return;
+  const id = s.value.id, filament = f.value.id, org = menu.org;
+  if (!await ask({ title: t('menu.archive'), text: t('confirm.archive', { name: name.value }), yes: t('menu.archive'), no: t('common.goBack') }) || !still(id, org)) return;
   sendAction('archive', { id, filament });
 }
 // One or several (a multi-pack): the count is asked in the same confirmation.
 async function addSpool() {
-  const id = s.value.id, filament = f.value.id;
+  const id = s.value.id, filament = f.value.id, org = menu.org;
   const answer = await prompt({ title: t('menu.add'), text: t('confirm.add', { name: name.value }), yes: t('menu.addYes'), no: t('common.goBack'),
     input: { label: t('menu.addCount'), value: '1' } });
-  if (answer === null || !still(id)) return;
+  if (answer === null || !still(id, org)) return;
   const count = Number(answer.trim());
   if (!Number.isInteger(count) || count < 1 || count > 20) { note('error', t('menu.addCountInvalid')); return; }
   sendAction('add', { id, filament, ...(count > 1 ? { count } : {}) });
@@ -164,8 +164,8 @@ async function save() {
   if (menu.mode === 'note') { sendAction('comment', { comment: menu.val }); return; }
   if (menu.mode === 'remain') { sendAction('remaining', { grams: menu.val.replace(',', '.') }); return; }
   if (menu.mode !== 'move') { sendAction(menu.mode, { grams: menu.val.replace(',', '.') }); return; }
-  const id = s.value.id, location = menu.val;
-  if (s.value.u1_bound && (!await ask({ title: t('menu.move'), text: t('confirm.unlink', { location: s.value.location }), yes: t('confirm.unlinkYes'), no: t('common.goBack'), danger: true }) || !still(id))) return;
+  const id = s.value.id, location = menu.val, org = menu.org;
+  if (s.value.u1_bound && (!await ask({ title: t('menu.move'), text: t('confirm.unlink', { location: s.value.location }), yes: t('confirm.unlinkYes'), no: t('common.goBack'), danger: true }) || !still(id, org))) return;
   sendAction('move', { id, location });
 }
 </script>

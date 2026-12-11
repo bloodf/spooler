@@ -327,6 +327,8 @@ def _one_value(key: str, value: object) -> bool:
     if isinstance(value, bool) or not isinstance(value, (str, int, float)):
         return False
     if key == "adaptive_pressure_advance_model":   # what OrcaSlicer's model reads, and nothing else
+        if not isinstance(value, str):
+            return False
         lines = [line for line in str(value).replace("\r", "").split("\n") if line.strip()]
         return bool(lines) and len(value) <= 4000 and all(_PA_MODEL_LINE.fullmatch(line) for line in lines)
     return key in TEXT_KEYS or not isinstance(value, str) or value == "nil" or _number(value) is not None

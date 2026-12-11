@@ -247,6 +247,13 @@ def same_job(a: dict | None, b: dict | None) -> bool:
     return all(a[k] == b[k] for k in known)
 
 
+def _other_job(a: dict, b: dict) -> bool:
+    """A different print for sure: a name, file or id both know, with different values. A value one side doesn't
+    know yet (a report filling the file name in after the start) says nothing."""
+    return any(a.get(k) not in ("", "0", None) and b.get(k) not in ("", "0", None) and a[k] != b[k]
+               for k in ("name", "file", "task_id", "subtask_id"))   # not gcode_start_time: may be set late
+
+
 def _peek_usage() -> dict | None:
     """usage.json for the poll thread, which holds _live_lock: None at once while a booking holds the lock (it does
     across Spoolman requests), so the page's live snapshot, which waits for _live_lock on the UI thread, never waits
@@ -321,12 +328,17 @@ def usage_track(dev_id: str, state: dict, has_state: bool) -> list[tuple]:
     pct = max(0, min(100, _live_updates._int(job.get("mc_percent"), 0)))
     ident = job_ident(job)
     run = state.get("run")
-    if fresh and run and not same_job(run["job"], ident):
+    # Another named print running where a named one was tracked: the tracked one ended between two reports (a
+    # dropped link, a sleep, a printer queue). It is closed apart, not merged into the new one's booking.
+    named = bool(ident["name"] or ident["file"])   # a finished PrusaLink print, a restarted Moonraker: no job named
+    switched = run is not None and gcode in LIVE_STATES and _other_job(run["job"], ident)
+    if ((fresh and named) or switched) and run and not same_job(run["job"], ident):
         # The tracked print ended while the link was down and another one has run since.
         events.append(("end", dev_id, {**_ended(run, state["name"], "unknown", run["pct"], dev_id), "record": record}))
         state["run"] = run = None
+        fresh = True   # the new print is picked up below, however far along it is
     if run is None:
-        if fresh and gcode in ("FINISH", "FAILED") and state.get("last") and not same_job(state["last"], ident):
+        if fresh and named and gcode in ("FINISH", "FAILED") and state.get("last") and not same_job(state["last"], ident):
             events.append(("missed", dev_id, {"job": ident, "printer": state["name"],
                                               "result": "finished" if gcode == "FINISH" else "cancelled",
                                               "pct": pct, "link": state["link"], "record": record}))
@@ -904,14 +916,14 @@ def _record(run: dict, entry: dict, by_id: dict) -> bool | None:
 
 def spoolman_use(spool_id: int, grams: float) -> None:
     _spoolman_sync.spoolman_call("PUT", f"spool/{int(spool_id)}/use", {"use_weight": round(grams, 1)})
-    _core._spool_cache["time"] = 0.0
+    _core._spool_cache["time"] = float("-inf")
 
 
 def spoolman_unuse(spool_id: int, grams: float) -> None:
     """Add grams back in one step on Spoolman's side (used_weight + -grams, clamped at 0), so use
     booked meanwhile by anything else isn't lost. Only for SPOOLMAN_ATOMIC_USE and newer."""
     _spoolman_sync.spoolman_call("PUT", f"spool/{int(spool_id)}/use", {"use_weight": -round(grams, 1)})
-    _core._spool_cache["time"] = 0.0
+    _core._spool_cache["time"] = float("-inf")
 
 
 def maybe_applied(exc: Exception) -> bool:

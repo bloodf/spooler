@@ -855,7 +855,7 @@ test('S03: Send acts on the preset picked in the spool detail, and explains itse
   assert(!/@|_local|PLA #1/.test(text(byTest('preset-pick'))), 'never by the raw name of the preset: ' + text(byTest('preset-pick')));
   eq(text(q('label', byTest('detail-preset'))), 'Send settings from', 'the field says what it is for');
   await click(byTest('send'));
-  eq(lastOf('send'), {type: 'send', spool: 1, preset: '_local/spooler/PLA #1 @Snapmaker U1'}, 'sent with the spool and the picked preset');
+  eq(lastOf('send'), {type: 'send', spool: 1, preset: '_local/spooler/PLA #1 @Snapmaker U1', origin: 3}, 'sent with the spool, the picked preset and the list origin');
   await post({type: 'spool_detail', detail: {id: 1, sign: '£', grams: 0, cost: null, rate: null, weeks: null, prints: [],
     presets: [{name: 'My PLA', label: 'Snapmaker U1', linked: true}]}});
   await until(() => text(byTest('preset-pick')).includes('My PLA · your preset'), 'a linked preset is named as yours');
@@ -1231,6 +1231,7 @@ test('a CANVAS slot takes a spool picked by hand, even while printing', `
   await click(q('[data-act="bind"]'));
   await pickId(2);
   eq(lastOf('spool_action'), {type: 'spool_action', action: 'bind', id: 2, printer: cc.id, slot: 4, origin: lastOf('spool_action').origin}, 'the second CANVAS counts on from the first');
+  await answered('bind');   // one slot write at a time (r5)
   assert(text(q('.tc')).includes('assigned by you'), 'the slot says it was picked by hand: ' + text(q('.tc')));
   await show([{...loose, spool: 2, linked: 'spooler'}]);
   await click(q('[data-act="unbind"]'));
@@ -1252,11 +1253,13 @@ test('a Bambu slot on Live Link takes a spool by hand; an RFID spool keeps its s
   await pickId(2);
   await yes();
   eq(lastOf('spool_action'), {type: 'spool_action', action: 'bind', id: 2, printer: a1.id, slot: 5, origin: lastOf('spool_action').origin}, 'AMS 2 slot 2 is tray 5');
+  await answered('bind');   // one slot write at a time (r5)
   assert(text(cards()[1]).includes('assigned by you'), 'a hand link says so: ' + text(cards()[1]));
   await click(qa('[data-act="bind"]')[1]);
   await pickId(1);
   await yes();
   eq([lastOf('spool_action').action, lastOf('spool_action').slot], ['bind', 254], 'the external spool is tray 254');
+  await answered('bind');   // one slot write at a time (r5)
   await show([loose, {...loose, spool: 2, linked: 'spooler'}], loose);
   await click(q('[data-act="unbind"]'));
   await yes();
@@ -1354,11 +1357,13 @@ test('assign spool: a Kobra ACE slot and a U1 toolhead take a spool from a searc
   await click(q('.oui-spick-list [data-spool="2"]'));
   await until(() => sentOf('spool_action').length, 'picked once the dialog closed');
   eq(lastOf('spool_action'), {type: 'spool_action', action: 'bind', id: 2, printer: 'auto-k', slot: 1, origin: 3}, 'ACE slot 2 linked, with the list origin');
+  await answered('bind');   // one slot write at a time (r5)
   await click(qa('[data-act="bind"]', u)[0]);
   await until(() => q('[data-test="picker"]', u), 'the U1 picker');
   assert(q('[data-colour][aria-current="true"]', u), 'the colour of the spool in the slot now is marked');
   await pickId(1, u);
   eq(lastOf('spool_action'), {type: 'spool_action', action: 'bind', id: 1, printer: 'auto-u', slot: 0, origin: 3}, 'U1 T1 linked');
+  await answered('bind');   // one slot write at a time (r5)
   await click(q('[data-act="unbind"]', u));
   await until(dialogOpen, 'unassign asks'); await no();
   eq(sentOf('spool_action').filter(m => m.action === 'unbind').length, 0, 'going back sends nothing');
@@ -1376,6 +1381,9 @@ test('a picked spool shows in its slot at once; a refused write puts the slot ba
   assert(!slot2().includes('Shelf B'), 'put back when refused: ' + slot2());
   eq(lastOf('refresh'), {type: 'refresh'}, 'a refusal reads Spoolman as before');
   await click(qa('[data-act="bind"]', k)[1]); await pickId(2, k);
+  const binds = sentOf('spool_action').length;
+  await click(qa('[data-act="bind"]', k)[2]); await pickId(1, k);
+  eq(sentOf('spool_action').length, binds, 'a second slot write waits for the answer to the first: its undo stays right (r5)');
   await post({type: 'action_result', ok: true, patched: true, action: 'bind', text: 'linked'});
   assert(slot2().includes('Shelf B'), 'kept when it worked: ' + slot2());
   eq(lastOf('refresh'), {type: 'refresh', cached: true}, 'the list the plugin already changed comes first');
@@ -2021,6 +2029,27 @@ test('editor: edit sends only changes, says the filament is shared, and keeps a 
   await until(() => !dialogOpen(), 'closed');
   assert(text(document.body).includes('Nothing changed'), 'and it says so');
 `);
+test('another Spoolman meanwhile: the open editor, the detail and a send keep the list they were opened on (r5)', `
+  await spools(SPOOLS, {display: {...DEFAULTS, group_same: false}});
+  await open(1);
+  await click(q('[data-edit="1"]'));
+  await loaded(RAW1);
+  await spools(SPOOLS, {origin: 4, display: {...DEFAULTS, group_same: false}});
+  await type(q('#se-loc'), 'Dry box');
+  await click(byTest('editor-save'));
+  eq([lastOf('spool_action').action, lastOf('spool_action').origin], ['save', 3], 'saved with the origin it opened on: the plugin refuses it');
+  await post({type: 'action_result', action: 'save', ok: false, text: 'refused', ref: editorRef()});
+  await press('Escape'); await until(() => !dialogOpen(), 'editor closed');
+  await open(1);
+  await click(btn('Note', panel(1)));
+  await spools(SPOOLS, {origin: 5, display: {...DEFAULTS, group_same: false}});
+  assert(!q('#sc-in-1'), 'the form for the other server\\'s spool 1 closed');
+  await open(1);
+  await click(btn('Note', panel(1)));
+  await type(q('#sc-in-1'), 'x');
+  await click(q('[data-detail="1"] [data-act="sp-go"]'));
+  eq(lastOf('spool_action').origin, 5, 'a form opened now carries the new list origin');
+`);
 test('editor: Save opens the tab that holds the problem', `
   await spools(SPOOLS, {display: {...DEFAULTS, group_same: false}});
   await click(q('[data-edit="1"]'));
@@ -2231,6 +2260,12 @@ test('settings: presets per spool and Advanced tuning, off by default, saved wit
   await click(byTest('save'));
   eq(lastOf('save').presets, {per_spool: true, tuning: true, materials: {PLA: {parent: 'Generic PLA Silk', filament_flow_ratio: 0.95,
     pressure_advance: 0.035, fan_max_speed: 80}}}, 'saved');
+  // The material field shows the tuned one's label: leaving it keeps PLA, not a new material named after the label (r5).
+  const mat = q('#tune-mat');
+  mat.focus(); await settle(); mat.blur(); await settle();
+  eq(q('#tune-filament_flow_ratio').value, '0,95', 'PLA still shown with its values after a blur of ' + mat.value);
+  await click(byTest('save'));
+  eq(Object.keys(lastOf('save').presets.materials), ['PLA'], 'no material named after the label');
 `, { lang: 'de' });
 
 test('settings: the Open Filament Database consent is shown, not a toggle, with Revoke; nothing about its kept list, and nothing asked of it', `

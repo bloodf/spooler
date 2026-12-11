@@ -141,8 +141,20 @@ class SpoolerWindow(orca.script.ScriptPluginCapabilityBase):
 
         def worker():
             try:
+                _test_answer()
+            except Exception:
+                _core.log.exception("Connection test failed")
+            finally:   # whatever failed after the ping, _testing never stays set: every later Test would wait behind it
+                with _test_lock:
+                    queued, self._queued_test = self._queued_test, None
+                    self._testing = False
+            if queued:
+                self._check_connection(*queued, asked=True)
+
+        def _test_answer():
+            try:
                 info = _sources.bambu_ping() if src == "bambu" else _sources.ping(url)
-            except Exception as exc:  # never leave _testing set: every later Test would wait behind it
+            except Exception as exc:
                 _core.log.exception("Connection test failed")
                 info = _sources.unread(exc)
             _sources.heard(_sources.BAMBU_KEY if src == "bambu" else url, info.get("ok"),
@@ -151,15 +163,18 @@ class SpoolerWindow(orca.script.ScriptPluginCapabilityBase):
                 self._verified_bambu = bool(info.get("ok"))
             elif info.get("ok"):
                 self._verified_url = _sources.clean_url(url)
-            if window.is_open():
-                window.post({"type": "test_result", "source": src, "url": url, **info, "requirements": _sources.requirements()})
-            with _test_lock:
-                queued, self._queued_test = self._queued_test, None
-                self._testing = False
-            if queued:
-                self._check_connection(*queued, asked=True)
+            try:
+                if window.is_open():
+                    window.post({"type": "test_result", "source": src, "url": url, **info, "requirements": _sources.requirements()})
+            except Exception as exc:   # closed between the check and the post
+                _core.log.debug("Could not post the test result: %s", exc)
 
-        _filament_profiles.spawn(worker)
+        try:
+            _filament_profiles.spawn(worker)
+        except BaseException:
+            with _test_lock:
+                self._testing = False   # no thread: never testing for good
+            raise
 
     def _bambu_sign_in(self, data, window):
         if data.get("action") == "sign_out":
@@ -300,7 +315,8 @@ class SpoolerWindow(orca.script.ScriptPluginCapabilityBase):
         elif msg_type == "order":
             _plate_check.open_search(data.get("query"))
         elif msg_type == "printers":
-            _printers.save_printers(data.get("printers"), ask=True, stale=_editor.stale_list(data))
+            if not _printers.save_from_page(data):   # refused: the page redraws from the saved printers now
+                self._post(_printers.live_message())
         elif msg_type == "printer_trust":   # Printer replaced - trust new certificate
             _live_updates.trust_printer(data.get("id"))
             self._post(_printers.live_message())
@@ -355,7 +371,7 @@ class SpoolerWindow(orca.script.ScriptPluginCapabilityBase):
                 "type": "spools",
                 "ok": False,
                 "error": _i18n.tr("No Spoolman URL configured yet - click Settings to set one."),
-                "error_code": "no_url", **_peers.peer_context(),
+                "error_code": "no_url", "source": "spoolman", **_printers.printer_state(), **_peers.peer_context(),
             })
             return
         with _refresh_lock:   # the worker ends its read under it too: no request falls between
@@ -538,7 +554,8 @@ if _core._PAGES:
                 elif msg_type == "order":
                     _plate_check.open_search(data.get("query"))
                 elif msg_type == "printers":
-                    _printers.save_printers(data.get("printers"), ask=True, stale=_editor.stale_list(data))
+                    if not _printers.save_from_page(data):   # refused: the page redraws from the saved printers now
+                        self.post_message(_printers.live_message())
                 elif msg_type == "printer_trust":   # Printer replaced - trust new certificate
                     _live_updates.trust_printer(data.get("id"))
                     self.post_message(_printers.live_message())
@@ -599,7 +616,7 @@ if _core._PAGES:
                     "type": "spools",
                     "ok": False,
                     "error": _i18n.tr("No Spoolman URL configured yet - click Settings to set one."),
-                "error_code": "no_url", **_peers.peer_context(),
+                "error_code": "no_url", "source": "spoolman", **_printers.printer_state(), **_peers.peer_context(),
                 })
                 return
             with _refresh_lock:   # the worker ends its read under it too: no request falls between
@@ -696,8 +713,20 @@ if _core._PAGES:
 
             def worker():
                 try:
+                    _test_answer()
+                except Exception:
+                    _core.log.exception("Connection test failed")
+                finally:   # whatever failed after the ping, _testing never stays set: every later Test would wait behind it
+                    with _test_lock:
+                        queued, self._queued_test = self._queued_test, None
+                        self._testing = False
+                if queued:
+                    self._check_connection(*queued, asked=True)
+
+            def _test_answer():
+                try:
                     info = _sources.bambu_ping() if src == "bambu" else _sources.ping(url)
-                except Exception as exc:  # never leave _testing set: every later Test would wait behind it
+                except Exception as exc:
                     _core.log.exception("Connection test failed")
                     info = _sources.unread(exc)
                 _sources.heard(_sources.BAMBU_KEY if src == "bambu" else url, info.get("ok"),
@@ -706,15 +735,18 @@ if _core._PAGES:
                     self._verified_bambu = bool(info.get("ok"))
                 elif info.get("ok"):
                     self._verified_url = _sources.clean_url(url)
-                if window.is_open():
-                    window.post({"type": "test_result", "source": src, "url": url, **info, "requirements": _sources.requirements()})
-                with _test_lock:
-                    queued, self._queued_test = self._queued_test, None
-                    self._testing = False
-                if queued:
-                    self._check_connection(*queued, asked=True)
+                try:
+                    if window.is_open():
+                        window.post({"type": "test_result", "source": src, "url": url, **info, "requirements": _sources.requirements()})
+                except Exception as exc:   # closed between the check and the post
+                    _core.log.debug("Could not post the test result: %s", exc)
 
-            _filament_profiles.spawn(worker)
+            try:
+                _filament_profiles.spawn(worker)
+            except BaseException:
+                with _test_lock:
+                    self._testing = False   # no thread: never testing for good
+                raise
 
         def _bambu_sign_in(self, data, window):
             if data.get("action") == "sign_out":

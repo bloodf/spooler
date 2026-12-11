@@ -247,7 +247,7 @@ class ChosenTest(unittest.TestCase):
         bundle = sp.orca.host.preset_bundle
         sp.orca.host.preset_bundle = lambda: reads.append(threading.current_thread()) or bundle()
 
-        def send(name, changes, snapshot, where=None):
+        def send(name, changes, snapshot, where=None, origin=None):
             return f"{where} {threading.current_thread() is not main}"
 
         with mock.patch.object(sp, "source", lambda: "spoolman"), mock.patch.object(sp, "refresh_snapshot", lambda: {}), \

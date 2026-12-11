@@ -98,7 +98,7 @@ class WindowMain(Base):
         self.win.on_message({"type": "order", "query": "PLA ü 中文"})
         self.m["open_search"].assert_called_once_with("PLA ü 中文")
         self.win.on_message({"type": "printers", "printers": None})
-        self.m["save_printers"].assert_called_once_with(None, ask=True, stale=False)
+        self.m["save_printers"].assert_called_once_with(None, ask=True, stale=False, origin=mock.ANY)
         self.win.on_message({"type": "printer_remove"})
         self.m["remove_auto"].assert_called_once_with(None, True)
         self.win.on_message({"type": "live"})

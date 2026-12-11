@@ -157,7 +157,7 @@ class SessionTest(unittest.TestCase):
         frames = frame(1, event("added")) + frame(1, event("updated")) + frame(1, event("deleted"))
         _, posts = self.run_session(frames)
         self.assertEqual(posts, [{"type": "spool_changed"}])
-        self.assertEqual(sp._spool_cache["time"], 0.0)
+        self.assertEqual(sp._spool_cache["time"], float("-inf"))
 
     def test_fragmented_and_long_events_are_joined(self):
         text = event()
