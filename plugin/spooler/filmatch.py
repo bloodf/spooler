@@ -562,6 +562,7 @@ def recall(stores, keys, printer=""):
 def remember(path, choices, printer="", now=None):
     """Store choices ({key: preset name}, "" forgets) for printer, or as the default when printer is "", in path
     (read again first, under its lock, and written in one step). Returns the store as written."""
+    path = os.fspath(path)   # a Path too: a damaged file is set aside as path + ".bad"
     with _file_lock(path):
         return _remember(path, choices, printer, now)
 
@@ -859,13 +860,18 @@ _WINDOWS_RESERVED = re.compile(r"(CON|PRN|AUX|NUL|COM\d|LPT\d)(\..*)?", re.I)
 _DENIED_WORDS = re.compile(r"(?i)secret|cert|conf")
 
 
+# A file name is at most 255 bytes on most file systems; this leaves room for ".json" (and ".info") and the "_" prefix.
+_NAME_BYTES = 200
+
+
 def safe_preset_name(text, limit=100):
     """A preset name that is also a safe file name: no path or reserved characters, not a Windows device name, at most
-    limit characters, and no word OrcaSlicer blocks in plugin paths."""
+    limit characters and _NAME_BYTES bytes of UTF-8 (whole characters), and no word OrcaSlicer blocks in plugin paths."""
     name = re.sub(r'[\x00-\x1f\u200b\\/:*?"<>|;@]', " ", unicodedata.normalize("NFC", str(text or "")))
-    name = re.sub(r"\s+", " ", name).strip(" .")[:limit].strip(" .")
-    name = "_" + name if _WINDOWS_RESERVED.fullmatch(name) else name
-    return _DENIED_WORDS.sub(lambda m: m.group(0)[0] + "\u200b" + m.group(0)[1:], name)
+    name = re.sub(r"\s+", " ", name).strip(" .")[:limit]
+    name = _DENIED_WORDS.sub(lambda m: m.group(0)[0] + "\u200b" + m.group(0)[1:], name)
+    name = name.encode("utf-8")[:_NAME_BYTES].decode("utf-8", "ignore").strip(" .\u200b")
+    return "_" + name if _WINDOWS_RESERVED.fullmatch(name) else name
 
 
 def ofd_values(preset):
