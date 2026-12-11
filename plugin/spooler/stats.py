@@ -45,10 +45,10 @@ def usage_action(data: dict) -> dict:
         _live_updates._local_sync()
     notice, tone = "", "warn"   # "error" only when Spooler had to stop; the rest asks the user to check or retry
     try:
-        if kind == "usage_book" and _editor.stale_list(data):
-            notice = _i18n.tr(_editor.STALE_LIST)
-        elif kind == "usage_book":
-            notice = _editor.usage_book(str(data.get("run") or ""), data.get("rows"))
+        if kind == "usage_book":
+            with _spoolman_sync.pinned_origin():   # checked against the server the booking then writes to
+                notice = _i18n.tr(_editor.STALE_LIST) if _editor.stale_list(data) else \
+                    _editor.usage_book(str(data.get("run") or ""), data.get("rows"))
         elif kind == "usage_undo":
             spool = data.get("spool")
             notice = _editor.usage_undo(str(data.get("run") or ""),

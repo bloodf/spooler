@@ -667,6 +667,15 @@ class BundleTest(unittest.TestCase):
         self.assertEqual(sorted(p.name for p in (self.dst / "filament").iterdir()), ["new.json"])
         self.assertEqual(sp.synced_digest(self.dst), "new-hash")
 
+    def test_a_bundle_another_window_wrote_is_still_loaded_here(self):
+        files = {"new.json": {"name": "new"}}
+        sp.write_profiles(self.dst, files)
+        sp._write_json(self.dst / sp.PROFILE_STATE, {"hash": "new-hash"})   # another OrcaSlicer wrote and loaded it
+        with mock.patch.object(orca.host.preset.bundles, "reload_local") as reload:
+            sp._install_profiles(self.root, {"folder": "default"}, files, "new-hash")
+            sp._install_profiles(self.root, {"folder": "default"}, files, "new-hash")
+        reload.assert_called_once_with(sp.PROFILE_BUNDLE)
+
     def test_refused_bundle_does_not_reach_profiles_json(self):
         with tempfile.TemporaryDirectory() as data, \
                 mock.patch.object(sp, "_orca_data_dir", lambda: self.root), \

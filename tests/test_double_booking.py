@@ -98,6 +98,49 @@ class DoubleBookingTest(unittest.TestCase):
         self.assertEqual(mine["run"]["id"], other["run"]["id"])
         self.assertEqual(sp.usage_load()["active"][self.DEV]["plan"], plan)
 
+    def test_a_window_back_from_a_drop_adds_no_second_copy(self):
+        # Both windows saw print A end; the second one's link dropped while the first saw print B run and end. Back,
+        # the second window finds B finished, a print it never saw: the first window already noted it.
+        first, second = self.print_seen_by(1000.0, 1004.0)
+        job = {"subtask_name": "vase", "gcode_file": "vase.gcode"}
+        self.step(self.DEV, first, {**job, "gcode_state": "RUNNING", "mc_percent": 1}, 6000.0)
+        self.step(self.DEV, first, {**job, "gcode_state": "FINISH", "mc_percent": 100}, 9600.0)
+        second["fresh"] = True
+        events = self.step(self.DEV, second, {**job, "gcode_state": "FINISH", "mc_percent": 100}, 9700.0)
+        missed = [data for kind, _, data in events if kind == "missed"]
+        self.assertTrue(missed, events)
+        with mock.patch.object(sp, "_try_fetch", return_value=ITEMS):
+            sp._missed(self.DEV, missed[0])
+        vases = [e for e in sp.usage_load()["prints"] if (e.get("job") or {}).get("name") == "vase"]
+        self.assertEqual(len(vases), 1, "one entry for print B")
+
+    def test_a_print_missed_by_the_only_window_is_noted(self):
+        # One window: its link dropped while print B ran and ended. Its own note of B as the last print must not
+        # make B look noted by another window (the events run in order, the job file read after them).
+        (only,) = self.print_seen_by(1000.0)
+        only["fresh"] = True
+        job = {"subtask_name": "vase", "gcode_file": "vase.gcode"}
+        spawned = []
+        with mock.patch.object(sp._filament_profiles, "spawn", side_effect=lambda fn, *args: spawned.append((fn, args))):
+            self.step(self.DEV, only, {**job, "gcode_state": "FINISH", "mc_percent": 100}, 9700.0)
+        with mock.patch.object(sp, "_try_fetch", return_value=ITEMS):
+            for fn, args in spawned:
+                fn(*args)
+        vases = [e for e in sp.usage_load()["prints"] if (e.get("job") or {}).get("name") == "vase"]
+        self.assertEqual(len(vases), 1, "print B is noted once")
+        self.assertEqual(sp.usage_load()["last"][self.DEV]["name"], "vase", "and is the printer's last print")
+
+    def test_a_print_missed_after_the_last_one_ended_elsewhere_is_noted_once(self):
+        # The other window's entry was already pruned, but usage.json names print B as the printer's last print.
+        store = sp.usage_load()
+        ident = sp.job_ident({"subtask_name": "vase", "gcode_file": "vase.gcode"})
+        store["last"][self.DEV] = ident
+        sp.usage_save(store)
+        info = {"job": ident, "printer": "X1C", "result": "finished", "pct": 100, "link": self.DEV, "record": False}
+        with mock.patch.object(sp, "_try_fetch", return_value=ITEMS):
+            sp._missed(self.DEV, info)
+        self.assertEqual(sp.usage_load()["prints"], [])
+
     def test_a_reprint_of_the_same_file_is_booked_again(self):
         self.print_seen_by(1000.0)
         state = window(self.DEV)

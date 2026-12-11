@@ -253,6 +253,27 @@ class KeepRunSteps(KeepBase):
         run.step()
         self.assertEqual(self.commits, [])
 
+    def test_a_failed_slot_is_tried_again_next_pass(self):
+        run = self.start()
+        self.fail[1] = RuntimeError("busy")
+        with self.assertLogs(sp.log, "WARNING"):
+            run.step()
+        del self.fail[1]
+        run.step()
+        self.assertIn((1, "A"), self.commits, "not marked seen while it failed")
+
+    def test_context_changed_mid_pass_plans_again_with_the_rest_unseen(self):
+        run = self.start()
+
+        def begin(slot, name):
+            sp._ui_snap["project"] = 2
+            return self._begin(slot, name)
+        orca.host.preset.filament.begin_update = begin
+        self.assertFalse(run.step(), "plans again at once")
+        orca.host.preset.filament.begin_update = self._begin
+        run.step()
+        self.assertEqual(sorted(self.commits), [(1, "A"), (2, "B")], "the slots it never reached are still to do")
+
     def test_manual_failure_continues(self):
         run = self.start()
         self.fail[1] = RuntimeError("busy")

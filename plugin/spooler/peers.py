@@ -720,7 +720,8 @@ def load_spools_synced(snapshot: dict | None, force: bool = False) -> dict:
     snapshot the presets were already built from skip the build (about a second with 2000 spools)."""
     with _spoolman_sync.pinned_origin() as origin:
         result = _sources.load_spools()
-        if result.get("ok") and snapshot:
+        # Spoolman's spools only: a refresh that outlived a switch to Bambu Cloud must not rebuild the presets from them.
+        if result.get("ok") and snapshot and origin[0] not in ("", _sources.BAMBU_KEY):
             live = _core.active_spools(result["spools"])
             # Everything profile_files reads (the spools' PRESET_SPOOL_FIELDS). gen and project count reads, not content: the same presets read twice differ in them.
             seen = {key: value for key, value in snapshot.items() if key not in ("gen", "project")}

@@ -700,7 +700,9 @@ def sync_config(capability) -> None:
                 _capabilities.auto_keep_check()
         current = public_config(settings)
         if current != stored and not capability.save_config(json.dumps(current)):
+            # Not stored: the last synced copy stays, so its old values aren't taken for an edit made there.
             log.warning("OrcaSlicer did not store Spooler's settings in the plugin manager")
+            return
         _config["last"] = current
     except Exception:
         log.exception("Could not sync the plugin manager's settings")

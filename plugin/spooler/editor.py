@@ -551,10 +551,16 @@ def editor_save(sid: int, data: dict) -> dict:
     else:
         f_patch, f_kept, f_extra = _merge_edit(fil_changes, was_fil, filament)
         kept += f_kept
+    keep_left = 0.0
     if "initial_weight" in s_patch and "remaining_weight" not in s_patch and now.get("remaining_weight") is not None:
-        # Spoolman keeps the used grams and works out what is left, so a new starting weight alone would
-        # move the grams left: they go along as Spoolman has them now, use booked meanwhile included.
-        s_patch["remaining_weight"] = now["remaining_weight"]
+        # Spoolman keeps the used grams and works out what is left, so a new starting weight alone would move the
+        # grams left. The difference is booked as use in one step on Spoolman's side after the patch, so use booked
+        # by a print meanwhile is never undone (an absolute remaining_weight would write over it). Taking grams
+        # back needs SPOOLMAN_ATOMIC_USE; an older Spoolman gets the grams left as read.
+        base = _filament_profiles._num(now.get("initial_weight") if now.get("initial_weight") is not None else filament.get("weight"))
+        keep_left = round(s_patch["initial_weight"] - base, 1) if base is not None else 0.0
+        if base is None or (keep_left < 0 and not _spoolman_sync.spoolman_at_least(_spoolman_sync.SPOOLMAN_ATOMIC_USE)):
+            s_patch["remaining_weight"], keep_left = now["remaining_weight"], 0.0
     if s_extra or f_extra:
         version = _spoolman_sync.spoolman_version(fresh=True)
         if s_extra:
@@ -574,6 +580,19 @@ def editor_save(sid: int, data: dict) -> dict:
         if "location" in s_patch:   # a location may link or unlink a printer slot, as Move does
             _peers.links_changed()
             _elegoo.redraw_all()
+        if keep_left:
+            try:
+                _rfid.spoolman_use(sid, keep_left)
+            except Exception as exc:
+                _core.log.warning("Keeping the grams left of spool #%s after a new starting weight failed: %s", sid, exc)
+                # Existing texts only (i18n.py is at Orca Cloud's size limit): saved, but check its grams left.
+                return no(_i18n._sentences([_i18n.tr("Saved spool {spool}.", spool=_rfid.spool_word(sid)),
+                                            _i18n.tr("{text} ({detail})", text=_i18n.tr(MAYBE_APPLIED), detail=_error_text(exc))]))
+            dates = {key: now.get(key) for key in ("first_used", "last_used")}
+            try:   # the use above is no print: the spool's use dates stay as they were
+                _spoolman_sync.spoolman_call("PATCH", f"spool/{sid}", dates)
+            except Exception as exc:   # dates only: the grams are right
+                _core.log.warning("Could not put back the use dates of spool #%s: %s", sid, exc)
     names = {f.get("key"): f.get("name") or f.get("key") for f in fields["spool"] + fields["filament"]}
     notes = []
     if f_patch:
@@ -678,9 +697,12 @@ STALE_LIST = "The spool source changed since this list was read; nothing was wri
 
 def stale_list(data: dict) -> bool:
     """Whether a page message carries the origin of a list read from a source the settings left.
-    No origin (null) means the page has no list yet, so nothing in it was picked from an old one."""
+    No origin (null) means the page has no list yet, so nothing in it was picked from an old one.
+    Inside a pinned_origin block it is checked against that pin, the server the block's writes go to: a check
+    made before the pin could pass for one server and the writes go to the next."""
     origin = data.get("origin")
-    return isinstance(origin, int) and not isinstance(origin, bool) and origin != _spoolman_sync.current_origin()[1]
+    pinned = getattr(_spoolman_sync._op, "origin", None) or _spoolman_sync.current_origin()
+    return isinstance(origin, int) and not isinstance(origin, bool) and origin != pinned[1]
 
 
 MAYBE_APPLIED = "Spoolman may have applied this anyway. Check the spool in Spoolman before you try again."
@@ -705,10 +727,10 @@ def spool_action(data: object) -> dict:
     sid = _pos_int(data.get("id"))
     if sid is None and action not in ("locations", "editor", "create", "match_parent", "ofd_suggest"):
         return {"ok": False, "text": _i18n.tr("No spool chosen.")}
-    if action not in ("locations", "editor", "ofd_suggest") and stale_list(data):
-        return {"ok": False, "text": _i18n.tr(STALE_LIST)}
     try:
         with _spoolman_sync.pinned_origin():
+            if action not in ("locations", "editor", "ofd_suggest") and stale_list(data):
+                return {"ok": False, "text": _i18n.tr(STALE_LIST)}
             if action == "locations":
                 found = _spoolman_sync.spoolman_call("GET", "location")
                 return {"ok": True, "text": "",

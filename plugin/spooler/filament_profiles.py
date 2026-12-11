@@ -1306,18 +1306,26 @@ def _install_profiles(root: Path, snapshot: dict, files: dict, digest: str, forc
         _install_locked(root, snapshot, files, digest, force)
 
 
+# {bundle folder: digest} this OrcaSlicer process loaded. The digest on disk says what was written, maybe by another
+# window: a bundle that window wrote is on disk but not loaded here until this one reloads it too.
+_loaded_here: dict = {}
+
+
 def _install_locked(root: Path, snapshot: dict, files: dict, digest: str, force: bool) -> None:
     last = None
     for folder in profile_folders(root, snapshot):
         target = root / "user" / folder / "_local" / PROFILE_BUNDLE
-        if not force and synced_digest(target) == digest:
+        written = not force and synced_digest(target) == digest
+        if written and _loaded_here.get(str(target)) == digest:
             return
-        saved = bundle_files(target)  # the last bundle OrcaSlicer took, to put back if this fails
+        saved = None if written else bundle_files(target)  # the last bundle OrcaSlicer took, to put back if this fails
         try:
-            write_profiles(target, files)
+            if not written:
+                write_profiles(target, files)
             orca.host.preset.bundles.reload_local(PROFILE_BUNDLE)
         except Exception as exc:
-            restore_bundle(target, saved)
+            if saved is not None:
+                restore_bundle(target, saved)
             if not isinstance(exc, RuntimeError):
                 raise
             last = exc
@@ -1327,7 +1335,9 @@ def _install_locked(root: Path, snapshot: dict, files: dict, digest: str, force:
                 raise
             continue  # Not the signed-in account's folder.
         # Only after OrcaSlicer accepted the bundle, so a refused one is tried again.
-        _write_json(target / PROFILE_STATE, {"hash": digest})
+        if not written:
+            _write_json(target / PROFILE_STATE, {"hash": digest})
+        _loaded_here[str(target)] = digest
         _core.log.info("Synced %d filament profiles from Spoolman into %s", len(files), folder)
         return
     raise last or RuntimeError(_i18n.tr("No OrcaSlicer user folder accepted the presets"))

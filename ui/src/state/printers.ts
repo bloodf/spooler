@@ -94,12 +94,13 @@ function pollSoon(): void {
   window.setTimeout(pollLive, 300);
 }
 
-/** Link a spool to a U1 toolhead, an Anycubic Kobra ACE or spool holder slot, a CANVAS slot or a Bambu tray (on), or unlink it: the plugin writes the spool's Spoolman location. */
-export function bindSlot(link: string, slot: number, spool: number, on: boolean): void {
+/** Link a spool to a U1 toolhead, an Anycubic Kobra ACE or spool holder slot, a CANVAS slot or a Bambu tray (on), or unlink it: the plugin writes the spool's Spoolman location.
+ *  origin: the list the spool was picked from, read before any question the caller awaited (Settings may move meanwhile). */
+export function bindSlot(link: string, slot: number, spool: number, on: boolean, origin: number | null = m.origin): void {
   // One at a time, as every card action: a second optimistic bind would overwrite the first one's undo.
   if (sourceOff.value || pending('spool-action')) return;
   showBound(link, slot, spool, on);
-  bridge.postMain({ type: 'spool_action', action: on ? 'bind' : 'unbind', id: spool, printer: link, slot, origin: m.origin });
+  bridge.postMain({ type: 'spool_action', action: on ? 'bind' : 'unbind', id: spool, printer: link, slot, origin });
   note('pending', t('action.sending'), 'spool-action');
 }
 
@@ -127,8 +128,8 @@ on('actionDone', d => {
   }
 });
 
-export function moonSet(link: string, spool: number | null, confirm = false): void {
-  const msg: Record<string, unknown> = spool === null ? { type: 'moon_spool', id: link, spool: null } : { type: 'moon_spool', id: link, spool, origin: m.origin };
+export function moonSet(link: string, spool: number | null, confirm = false, origin: number | null = m.origin): void {
+  const msg: Record<string, unknown> = spool === null ? { type: 'moon_spool', id: link, spool: null } : { type: 'moon_spool', id: link, spool, origin };
   bridge.postMain(confirm ? { ...msg, confirm: true } : msg);
   note('pending', spool === null ? t('moon.clearing') : t('moon.setting', { name: spoolIn(spool) }), 'moon:' + link);
 }
@@ -138,7 +139,10 @@ export function moonSet(link: string, spool: number | null, confirm = false): vo
 on('moonConfirm', async d => {
   const printer = m.live.printers.find(p => p.id === d.id)?.name || String(d.id);
   const spool = typeof d.spool === 'number' ? d.spool : null;
+  // The list the spool was first picked from (echoed by the plugin), never the one shown after the question.
+  // null: the page had no list then, so nothing was picked from an old one (the plugin skips the check).
+  const origin = typeof d.origin === 'number' || d.origin === null ? d.origin : m.origin;
   const yes = await ask({ title: t('moon.busyTitle', { printer }), text: t(d.state === 'PAUSE' ? 'moon.busyPaused' : 'moon.busyText', { printer }),
     yes: spool === null ? t('moon.busyClear') : t('moon.busyChange', { name: spoolIn(spool) }), no: t('common.goBack'), danger: true });
-  if (yes) moonSet(String(d.id), spool, true);
+  if (yes) moonSet(String(d.id), spool, true, origin);
 });

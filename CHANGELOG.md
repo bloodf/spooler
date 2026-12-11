@@ -5,6 +5,16 @@ Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); 
 
 ## [Unreleased]
 
+### Changed
+- AMS: when two trays match a print's filament equally (same material and colour), Spooler no longer guesses by slot position. The print waits in Recent bookings for you to pick the spool; nothing is booked until then.
+
+### Fixed
+- Card actions, bookings and printer slot changes go only to the Spoolman they were picked from, even when Settings move to another server while one runs or while a confirmation is open.
+- A print is no longer booked twice after a restart whose first report names the print before its file, or when a window reconnects to a print another window already noted.
+- A new starting weight no longer undoes filament use booked while the spool was saved.
+- Another OrcaSlicer window's preset update is loaded in this window too.
+- A just-added or archived RFID spool is no longer offered again before the list is re-read; a Klipper printer already printing at start keeps its link with the tab closed; Keep Slots Synced retries a slot it couldn't change; a switch to Bambu Cloud mid-refresh never rebuilds the Spoolman presets; a refused plugin-manager save no longer reverts settings.
+
 ## [0.41.0] - 2026-12-10
 
 ### Added

@@ -688,9 +688,11 @@ def start_moon_spool(data: object, post) -> None:
     data = data if isinstance(data, dict) else {}
 
     def work():
-        result = {"ok": False, "text": _i18n.tr(_editor.STALE_LIST)} if data.get("spool") is not None and _editor.stale_list(data) \
-            else moon_set_spool(data.get("id"), data.get("spool"), data.get("confirm") is True)
-        post({"type": "moon_spool", "id": data.get("id"), "spool": data.get("spool"), **result})
+        with _spoolman_sync.pinned_origin():   # the list check and the spool lookup against one server
+            result = {"ok": False, "text": _i18n.tr(_editor.STALE_LIST)} if data.get("spool") is not None and _editor.stale_list(data) \
+                else moon_set_spool(data.get("id"), data.get("spool"), data.get("confirm") is True)
+        # The origin goes back with it: a confirmed resend names the list the spool was picked from.
+        post({"type": "moon_spool", "id": data.get("id"), "spool": data.get("spool"), "origin": data.get("origin"), **result})
         post({"type": "live", "live": _live_updates.live_snapshot(), "usage": _netprinters.usage_state()})
     _filament_profiles.spawn(work)
 
@@ -721,3 +723,4 @@ from . import peers as _peers  # noqa: E402
 from . import plate_check as _plate_check  # noqa: E402
 from . import rfid as _rfid  # noqa: E402
 from . import sources as _sources  # noqa: E402
+from . import spoolman_sync as _spoolman_sync  # noqa: E402

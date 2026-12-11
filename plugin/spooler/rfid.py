@@ -154,7 +154,8 @@ def rfid_offers() -> list[dict]:
     last write, so a spool just added, or archived, is never offered. A spool put in the AMS shows
     with the next list read (every REFRESH_SECS while the page is open)."""
     url = _spoolman_sync.current_origin()[0]
-    if _sources.source() != "spoolman" or not url or _core._spool_cache["url"] != url or not _core._spool_cache["time"]:
+    if _sources.source() != "spoolman" or not url or _core._spool_cache["url"] != url \
+            or not _core._spool_cache["time"] > 0:   # 0 or -inf: dropped by a write, not read again yet
         return []
     known, checked = _core._spool_cache.get("rfid_known") or set(), _core._spool_cache.get("rfid_checked") or set()
     skipped, out, seen = _rfid_skipped(), [], set()
@@ -206,22 +207,28 @@ def _fits(item: dict, tray: dict) -> bool:
     return gap is None or gap <= _core.COLOUR_TOLERANCE
 
 
-def run_tray(run: dict, item: dict, count: int) -> dict | None:
-    """The tray a filament slot printed from: the trays seen feeding the print come first."""
+def _run_fit(run: dict, item: dict, count: int) -> tuple[dict | None, int]:
+    """(the tray a filament slot printed from, how many trays fit it). The trays seen feeding the print come first.
+    Two or more fitting trays (the same material and colour) are a tie: never guessed, not even by slot position
+    (owner, 2026-12-11), so the slot waits for the user to pick its spool."""
     trays = run.get("trays") or []
     keyed = {tr["key"]: tr for tr in trays if "key" in tr}
     used = [keyed[k] for k in run.get("used") or [] if k in keyed]
     if count == 1 and len(used) == 1:
-        return used[0]
+        return used[0], 1
     slots = [tr for tr in trays if not tr.get("spare")]
     pos = slots[item["n"] - 1] if 0 < item["n"] <= len(slots) else None
-    pool = used or trays
-    fit = [tr for tr in pool if _fits(item, tr)]
+    fit = [tr for tr in used or trays if _fits(item, tr)]
     if len(fit) == 1:
-        return fit[0]
-    if pos is not None and (not used or pos in used) and (not fit or pos in fit):
-        return pos
-    return None
+        return fit[0], 1
+    if not fit and pos is not None and (not used or pos in used):
+        return pos, 0
+    return None, len(fit)
+
+
+def run_tray(run: dict, item: dict, count: int) -> dict | None:
+    """The tray a filament slot printed from, or None when it can't be told (a tie included)."""
+    return _run_fit(run, item, count)[0]
 
 
 JOB_KEYS = ("task_id", "subtask_id", "gcode_start_time")
@@ -294,6 +301,18 @@ def _twin_in(entries: list, run: dict, dev_id: str) -> bool:
                for e in entries if isinstance(e, dict) and e.get("id") != run["id"])
 
 
+def _noted_elsewhere(data: dict, run: dict, dev_id: str) -> bool:
+    """Whether a print found ended after a dropped link or a restart (no start time: Spooler never saw it run) is one
+    another window tracked: the printer's last print, its newest entry, or a run still active there."""
+    if isinstance(run.get("start"), (int, float)) or not dev_id or not run.get("job"):
+        return False
+    job = run["job"]
+    newest = next((e for e in data["prints"] if isinstance(e, dict) and e.get("printer_id") == dev_id), None)
+    active = data["active"].get(dev_id)
+    return same_job(data["last"].get(dev_id), job) or same_job((newest or {}).get("job"), job) or \
+        (isinstance(active, dict) and active.get("id") not in data["done"] and same_job(active.get("job"), job))
+
+
 def _ended(run: dict, printer: str, result: str, pct: int, pid: str = "") -> dict:
     return {**run, "printer": printer, "printer_id": pid, "result": result, "pct": 100 if result == "finished" else pct}
 
@@ -331,8 +350,13 @@ def usage_track(dev_id: str, state: dict, has_state: bool) -> list[tuple]:
     # Another named print running where a named one was tracked: the tracked one ended between two reports (a
     # dropped link, a sleep, a printer queue). It is closed apart, not merged into the new one's booking.
     named = bool(ident["name"] or ident["file"])   # a finished PrusaLink print, a restarted Moonraker: no job named
-    switched = run is not None and gcode in LIVE_STATES and _other_job(run["job"], ident)
-    if ((fresh and named) or switched) and run and not same_job(run["job"], ident):
+    # Only a name, file or id both sides know, with different values: a first report after a restart may name the
+    # print before its file, and that is still the saved run, not another print to book again.
+    # A reprint of the same file while OrcaSlicer was closed shows only in its start time (Bambu LAN ids are "0").
+    restarted = fresh and named and run is not None and \
+        "" != run["job"].get("gcode_start_time", "") != ident["gcode_start_time"] != ""
+    switched = run is not None and (gcode in LIVE_STATES or (fresh and named)) and (_other_job(run["job"], ident) or restarted)
+    if switched:
         # The tracked print ended while the link was down and another one has run since.
         events.append(("end", dev_id, {**_ended(run, state["name"], "unknown", run["pct"], dev_id), "record": record}))
         state["run"] = run = None
@@ -371,12 +395,17 @@ def usage_track(dev_id: str, state: dict, has_state: bool) -> list[tuple]:
                 events.append(("start", dev_id, dict(state["run"])))
         if not same_job(state.get("last"), ident) and (ident["name"] or ident["file"]):
             state["last"] = ident
-            events.append(("last", dev_id, ident))
+            # A missed print's "last" is written by _missed after its check: written now, the check would read this
+            # window's own note as another window's and drop the print.
+            if not any(e[0] == "missed" for e in events):
+                events.append(("last", dev_id, ident))
         return events
     if gcode in LIVE_STATES:
-        step = pct // 5 != run["pct"] // 5 or run["job"] != ident
+        # A report that leaves a field out (a file name not given yet, or no more) keeps what the run knew.
+        merged = {**run["job"], **{k: v for k, v in ident.items() if v not in ("", "0")}}
+        step = pct // 5 != run["pct"] // 5 or run["job"] != merged
         run["pct"] = max(run["pct"], pct)
-        run["job"] = ident
+        run["job"] = merged
         if step:
             events.append(("save", dev_id, dict(run)))
         return events
@@ -714,7 +743,7 @@ def _missed(dev_id: str, info: dict) -> None:
     items = _try_fetch(dev_id, ident)
     if not items:
         _core.log.info("A print ended while Spooler was away and its job file couldn't be read")
-        return
+        return   # not noted as last: a later start may read the file again (this session's state already has it)
     with _live_updates._live_lock:
         state = _live_updates._live["printers"].get(dev_id)
         trays = _loaded(state) if state else []
@@ -722,6 +751,8 @@ def _missed(dev_id: str, info: dict) -> None:
            "name": (ident["name"] or ident["file"] or "Print")[:80], "pct": info["pct"]}
     if usage_finish(_ended(run, info["printer"], info["result"], info["pct"], dev_id), dev_id) is False:
         _core.log.warning("A print that ended while Spooler was away could not be saved; book it in Spoolman by hand")
+        return
+    _store(lambda d: d["last"].__setitem__(dev_id, ident))   # after usage_finish's check, as _end does
 
 
 END_TRIES = 60      # about half an hour of END_RETRY: another window's long booking, a file locked for a while
@@ -832,8 +863,9 @@ def usage_finish(run: dict, dev_id: str = "", fetch: bool = True) -> bool | None
     rows = []
     bambu = any(p["id"] == run.get("printer_id") and not p.get("auto") and (p.get("type") or "bambu") == "bambu"
                 for p in _printers.printers_cfg())
+    tied = False
     for item in items:
-        tray = run_tray(run, item, len(items))
+        tray, fits = _run_fit(run, item, len(items))
         spool = _netprinters.match_spool(tray, spools)
         how = "rfid" if spool else ""
         if spool is None and bambu and tray and (tray.get("tray_type") or tray.get("tray_color")):   # no RFID match: the hand-linked spool
@@ -842,6 +874,7 @@ def usage_finish(run: dict, dev_id: str = "", fetch: bool = True) -> bool | None
         grams = round(item["grams"] * share, 1)
         if grams <= 0:
             continue
+        tied = tied or (tray is None and fits > 1)   # only a slot that used filament holds the print
         rows.append({"slot": item["n"], "grams": grams, "preset": item["preset"], "material": item["material"],
                      "colour": item["colour"], "spool": spool["id"] if spool else None,
                      "how": how, "label": _spool_label(by_id[spool["id"]]) if spool else "",
@@ -859,7 +892,7 @@ def usage_finish(run: dict, dev_id: str = "", fetch: bool = True) -> bool | None
             if run["id"] in data["done"]:
                 return
             data["done"] = [run["id"]] + data["done"][:USAGE_DONE - 1]
-            if _twin_entry(data, run, entry["printer_id"]):
+            if _noted_elsewhere(data, run, entry["printer_id"]) or _twin_entry(data, run, entry["printer_id"]):
                 _netprinters.usage_save(data)
                 _core.log.info("A print ended that another OrcaSlicer window already noted; not booked again")
                 return
@@ -878,7 +911,9 @@ def usage_finish(run: dict, dev_id: str = "", fetch: bool = True) -> bool | None
     _core.log.info("A print ended (%s, %d%%, grams from the %s): %d slots to book", run["result"], run["pct"],
              "job file" if src == "file" else "last slice", len(rows))
     ask_only = bool(run.get("ask")) or (bool(dev_id) and _link_kind(dev_id) in _printers.ASK_ONLY)
-    if _netprinters.usage_mode() == "auto" and run["result"] == "finished" and not late and not ask_only:
+    if tied:   # a slot two trays fit equally: the whole print waits for the user's pick, nothing booked before
+        _core.log.info("Two trays match a slot of %s; it waits for a spool to be picked", entry["id"])
+    elif _netprinters.usage_mode() == "auto" and run["result"] == "finished" and not late and not ask_only:
         try:
             notice = _editor.usage_book(entry["id"], None)
         except (_core.LockBusy, OSError) as exc:   # saved above: it waits in Recent bookings for the user to book

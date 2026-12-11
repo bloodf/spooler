@@ -49,10 +49,12 @@ async function busyOk(): Promise<boolean> {
     text: t(props.lv.bind === 'A' ? 'bind.busyTextBambu' : 'bind.busyText', { printer: props.lv.name }),
     yes: t('bind.busyYes'), no: t('common.goBack'), danger: true });
 }
-async function bindPick(slot: number, id: number) { ui.picking = null; if (await busyOk()) bindSlot(props.link, slot, id, true); }
+// The list origin is read before any question: Settings may move to another server while one is open.
+async function bindPick(slot: number, id: number) { ui.picking = null; const org = m.origin; if (await busyOk()) bindSlot(props.link, slot, id, true, org); }
 async function unbind(slot: number, tr: Tray) {
+  const org = m.origin;
   if (!await ask({ title: t('bind.clearTitle'), text: t('bind.clearText', { name: spoolIn(tr.spool) }), yes: t('bind.clear'), no: t('common.goBack') })) return;
-  if (await busyOk()) bindSlot(props.link, slot, Number(tr.spool), false);
+  if (await busyOk()) bindSlot(props.link, slot, Number(tr.spool), false, org);
 }
 
 // A printer that hasn't reported a slot yet: a turning mark while it may still come, then why it may not.
