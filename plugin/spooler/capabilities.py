@@ -198,10 +198,14 @@ class KeepRun:
                 return True
             if keep_context(_filament_profiles._ui_snap) != context:
                 return False  # the printer, its slots or the project changed: plan again
-            for slot, name in keep_plan(trays, snap["slots"], self.names, snap.get("current") or [],
-                                        snap.get("gen", 0), self.seen):
-                if not self.live() or keep_context(_filament_profiles._ui_snap) != context:
-                    break
+            changes = keep_plan(trays, snap["slots"], self.names, snap.get("current") or [], snap.get("gen", 0), self.seen)
+            for i, (slot, name) in enumerate(changes):
+                if not self.live():
+                    return True
+                if keep_context(_filament_profiles._ui_snap) != context:
+                    for left, _ in changes[i:]:   # never changed: planned again, not taken as done
+                        self.seen.pop(left, None)
+                    return False
                 try:
                     orca.host.preset.filament.begin_update(slot, name).commit()
                     # The selection refreshed the snapshot before the slot changed, so it
@@ -210,6 +214,7 @@ class KeepRun:
                     if self.auto:
                         _core._report(f"Keep Slots Synced slot {slot}", None)
                 except Exception as exc:
+                    self.seen.pop(slot, None)   # not changed: the next pass tries it again
                     if not self.auto:
                         _core.log.warning("Could not load %s into slot %d: %s", name, slot, exc)
                         continue

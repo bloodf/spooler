@@ -224,7 +224,8 @@ class LoadedAndTrayTest(unittest.TestCase):
         item = {"n": 2, "material": "PLA", "colour": "0000FF"}
         self.assertIs(sp.run_tray({"trays": [red, blue], "used": [0]}, item, 1), red)   # the one tray seen feeding
         self.assertIs(sp.run_tray({"trays": [red, blue]}, item, 2), blue)              # the one fitting colour
-        self.assertIs(sp.run_tray({"trays": [red, dict(red, key=1)]}, dict(item, colour="FF0000"), 2)["key"], 1)  # by position
+        self.assertIsNone(sp.run_tray({"trays": [red, dict(red, key=1)]}, dict(item, colour="FF0000"), 2))  # a tie: never guessed
+        self.assertEqual(sp.run_tray({"trays": [red, dict(red, key=1)]}, dict(item, material="ABS"), 2)["key"], 1)  # none fits: by position
         self.assertIsNone(sp.run_tray({"trays": [red, dict(red, key=1)]}, dict(item, n=5, colour="FF0000"), 2))
         self.assertIsNone(sp.run_tray({}, dict(item, n=0), 1))
         self.assertIsNone(sp.run_tray({"trays": [red, blue], "used": [0, 9]}, dict(item, material="ABS"), 2))
@@ -273,7 +274,7 @@ class UsageTrackTest(unittest.TestCase):
     def test_missed_finish_while_away(self):
         last = sp.job_ident({"subtask_name": "before"})
         events = self.track(self.state("FINISH", 100), {"active": {}, "last": {"p1": last}, "prints": [], "done": []})
-        self.assertEqual([e[0] for e in events], ["missed", "last"])
+        self.assertEqual([e[0] for e in events], ["missed"], "its last print is noted by _missed, after its check")
         self.assertEqual(events[0][2]["result"], "finished")
 
     def test_live_steps_and_unknown_states(self):

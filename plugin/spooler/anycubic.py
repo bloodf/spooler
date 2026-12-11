@@ -566,8 +566,9 @@ def _moon_run(pid: str, link: dict, stop: threading.Event) -> None:
             if stop.is_set():
                 break
             busy = doc["print"].get("gcode_state") in _rfid.LIVE_STATES
-            if time.monotonic() - checked > 60 and not busy:
-                # Re-checked while idle only, so a booking rule can't change in the middle of a print.
+            if time.monotonic() - checked > 60 and (not busy or checked == float("-inf")):
+                # Re-checked while idle only, so a booking rule can't change in the middle of a print; read once
+                # even mid-print, so a printer already printing at start isn't left unknown (and unlinked).
                 checked = time.monotonic()
                 with _live_updates._live_lock:
                     last = (_live_updates._live["printers"].get(pid) or {}).get("book_ok")

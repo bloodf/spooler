@@ -156,6 +156,10 @@ class OffersTest(Settings):
             self.cache(**sp.rfid_known("http://spoolman:7912", [LINKED], False))
         self.assertEqual(sp.rfid_offers(), [])
 
+    def test_nothing_is_offered_after_a_write_dropped_the_list(self):
+        self.cache(time=float("-inf"))   # what an add or an archive leaves until the list is read again
+        self.assertEqual(sp.rfid_offers(), [])
+
     def test_a_spool_put_in_after_the_list_was_read_shows_with_the_next_read(self):
         sp.live_apply("p2", "P1S", {"print": {"ams": {"ams": [{"id": "0", "tray": [{**TRAYS["0"], "tray_uuid": "AB" * 16}]}]}}}, link="p2")
         self.assertNotIn("AB" * 16, [o["tag"] for o in sp.rfid_offers()], "not checked against Spoolman yet")

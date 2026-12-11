@@ -1032,6 +1032,22 @@ test('changing the active spool while printing asks again, naming the consequenc
   await yes();
   eq(lastOf('moon_spool'), {type: 'moon_spool', id: 'auto-sv', spool: null, confirm: true}, 'confirmed clear');
 `);
+test('a confirmed spool change keeps the list the spool was picked from (r6)', `
+  const sv = {id: 'auto-sv', link: 'auto-sv', name: 'SV06', heads: false, units: [], ext: {...TRAY, spool: 7}, spool_set: true, age: 0};
+  const list = [{id: 7, remaining_weight: 100, filament: {id: 1, name: 'PLA Black'}}, {id: 8, remaining_weight: 900, filament: {id: 2, name: 'PETG Red'}}];
+  const extra = {printers: [{id: 'auto-sv', name: 'SV06', auto: true, ip: '10.0.0.7', units: []}], live_ok: true};
+  await spools(list, extra);
+  await tab('printer');
+  await post({type: 'live', live: {links: {'auto-sv': 'live'}, printers: [sv]}});
+  await click(btn('Change spool'));
+  await pickId(8);
+  await post({type: 'moon_spool', id: 'auto-sv', spool: 8, origin: 3, ok: false, confirm: true, state: 'RUNNING', text: 'x'});
+  await until(() => dialogOpen(), 'asks');
+  await spools(list, {...extra, origin: 4});
+  assert(dialogOpen(), 'still asking');
+  await yes();
+  eq(lastOf('moon_spool'), {type: 'moon_spool', id: 'auto-sv', spool: 8, origin: 3, confirm: true}, 'the list it was picked from');
+`);
 test('change spool is hidden for the U1, filament changers and Bambu Cloud', `
   const u1 = {id: 'auto-u1', link: 'auto-u1', name: 'U1', heads: true, ext: null, spool_set: false, age: 0, units: [{id: 0, kind: 'ams', trays: [TRAY]}]};
   await spools(SPOOLS, {printers: [{id: 'auto-u1', name: 'U1', auto: true, ip: '1.1.1.1', units: []}, {id: 'auto-afc', name: 'AFC', auto: true, ip: '1.1.1.2', units: []}], live_ok: true});
@@ -1404,6 +1420,16 @@ test('assign spool while the printer prints asks first', LIVE_SLOTS + `
   eq(sentOf('spool_action').length, 0, 'nothing sent when going back');
   await click(qa('[data-act="bind"]', k)[1]); await pickId(2, k); await yes();
   eq(lastOf('spool_action').action, 'bind', 'sent once confirmed');
+`);
+test('a slot write asked about keeps the list its spool was picked from (r6)', LIVE_SLOTS + `
+  await three({state: 'RUNNING', name: 'plate', pct: 10});
+  const k = panelOf('Anycubic Kobra X');
+  await click(qa('[data-act="bind"]', k)[1]); await pickId(2, k);
+  await until(dialogOpen, 'printing asks');
+  await spools(SPOOLS, {origin: 4, printers: [auto('auto-k', 'Anycubic Kobra X'), auto('auto-u', 'Snapmaker U1'), auto('auto-s', 'Sovol SV06')], live_ok: true});
+  assert(dialogOpen(), 'still asking');
+  await yes();
+  eq(lastOf('spool_action').origin, 3, 'the list it was picked from, not the one read while asking');
 `);
 test('printer notes once at the top, one true chip per printer, no made-up printer percentage, one plus on Add printer', LIVE_SLOTS + `
   await three();

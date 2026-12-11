@@ -45,6 +45,12 @@ class Spoolman:
                 rules.patch_filament(self.spool["filament"], body, self.version)
             elif path == "spool/7":
                 rules.patch_spool(self.spool, body, self.version)
+            elif path == "spool/7/use":   # Spoolman adds to the used grams in one step
+                rules.patch_spool(self.spool, {}, self.version)
+                self.spool["used_weight"] += body["use_weight"]
+                self.spool["remaining_weight"] = self.spool["initial_weight"] - self.spool["used_weight"]
+                self.spool["last_used"] = "now"   # Spoolman stamps a use
+                self.spool["first_used"] = self.spool.get("first_used") or "now"
             return {"id": {"vendor": 3, "filament": 21, "spool": 44}.get(path, 0)}
         if path.startswith("field/"):
             return FIELDS[path[6:]]
@@ -186,7 +192,8 @@ class EditorTest(Settings):
         result, writes = self.run_action({"action": "save", "id": 7, "spool": {"initial_weight": 1200, "remaining_weight": 500},
                                      "was": {"spool": {"initial_weight": 1000.0, "remaining_weight": 500.0}}}, server)
         self.assertTrue(result["ok"], result)
-        self.assertEqual(writes, [("PATCH", "spool/7", {"initial_weight": 1200.0, "remaining_weight": 500.0})])
+        self.assertEqual(writes, [("PATCH", "spool/7", {"initial_weight": 1200.0}), ("PUT", "spool/7/use", {"use_weight": 200.0}),
+                                  ("PATCH", "spool/7", {"first_used": None, "last_used": None})])
         self.assertEqual(server.spool["remaining_weight"], 500.0, "Spoolman still has the grams left the form showed")
 
     def test_a_new_starting_weight_keeps_use_booked_meanwhile(self):
@@ -196,9 +203,51 @@ class EditorTest(Settings):
         result, writes = self.run_action({"action": "save", "id": 7, "spool": {"initial_weight": 1200, "remaining_weight": 500},
                                           "was": {"spool": {"initial_weight": 1000.0, "remaining_weight": 500.0}}}, server)
         self.assertTrue(result["ok"], result)
-        self.assertEqual(writes, [("PATCH", "spool/7", {"initial_weight": 1200.0, "remaining_weight": 470.0})])
+        self.assertEqual(writes, [("PATCH", "spool/7", {"initial_weight": 1200.0}), ("PUT", "spool/7/use", {"use_weight": 200.0}),
+                                  ("PATCH", "spool/7", {"first_used": None, "last_used": None})])
         self.assertEqual(server.spool["remaining_weight"], 470.0)
         self.assertNotIn("Kept", result["text"])
+
+    def test_a_new_starting_weight_keeps_use_booked_while_it_saves(self):
+        # A print books 30 g after the save read the spool and before its write: those 30 g stay used.
+        class Racing(Spoolman):
+            def __call__(self, method, path, body=None):
+                if method == "PATCH" and path == "spool/7" and not getattr(self, "raced", False):
+                    self.raced = True
+                    rules.patch_spool(self.spool, {}, self.version)
+                    self.spool["used_weight"] += 30.0
+                    self.spool["remaining_weight"] -= 30.0
+                return super().__call__(method, path, body)
+        server = Racing()
+        result, _ = self.run_action({"action": "save", "id": 7, "spool": {"initial_weight": 1200, "remaining_weight": 500},
+                                     "was": {"spool": {"initial_weight": 1000.0, "remaining_weight": 500.0}}}, server)
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(server.spool["initial_weight"], 1200.0)
+        self.assertEqual(server.spool["remaining_weight"], 470.0, "the 30 g booked meanwhile are not given back")
+
+    def test_a_new_starting_weight_leaves_the_use_dates(self):
+        server = Spoolman(spool={**SPOOL, "first_used": "2026-01-01T00:00:00", "last_used": "2026-02-01T00:00:00"})
+        self.run_action({"action": "save", "id": 7, "spool": {"initial_weight": 1200, "remaining_weight": 500},
+                         "was": {"spool": {"initial_weight": 1000.0, "remaining_weight": 500.0}}}, server)
+        self.assertEqual((server.spool["first_used"], server.spool["last_used"]), ("2026-01-01T00:00:00", "2026-02-01T00:00:00"))
+
+    def test_a_lower_starting_weight_on_an_old_spoolman_sends_the_grams_left(self):
+        server = Spoolman(version="0.17.0")   # can't take grams back in one step
+        _, writes = self.run_action({"action": "save", "id": 7, "spool": {"initial_weight": 900, "remaining_weight": 500},
+                                     "was": {"spool": {"initial_weight": 1000.0, "remaining_weight": 500.0}}}, server)
+        self.assertEqual(writes, [("PATCH", "spool/7", {"initial_weight": 900.0, "remaining_weight": 500.0})])
+        self.assertEqual(server.spool["remaining_weight"], 500.0)
+
+    def test_a_refused_keep_of_the_grams_left_says_so(self):
+        class Refusing(Spoolman):
+            def __call__(self, method, path, body=None):
+                if path == "spool/7/use":
+                    raise rules.refuse(500, "down")
+                return super().__call__(method, path, body)
+        result, _ = self.run_action({"action": "save", "id": 7, "spool": {"initial_weight": 1200, "remaining_weight": 500},
+                                     "was": {"spool": {"initial_weight": 1000.0, "remaining_weight": 500.0}}}, Refusing())
+        self.assertFalse(result["ok"])
+        self.assertIn("Check the spool in Spoolman", result["text"])
 
     def test_filament_changes_never_land_on_a_filament_the_spool_moved_to(self):
         moved = {**SPOOL, "filament": {**FILAMENT, "id": 12}}
