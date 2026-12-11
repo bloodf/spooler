@@ -458,7 +458,7 @@ def _kx_session(pid: str, link: dict, stop: threading.Event) -> None:
             else:
                 continue
             # Every slot is in each report (empty ones as {"id": n}), so nothing goes stale.
-            report = kx_report(state["boxes"] or [], state["external"], _core._spool_cache["spools"] or [],
+            report = kx_report(state["boxes"] or [], state["external"], _core.current_spools(),
                                _peers.target_for_host(base), base)
             if stop.is_set():
                 return  # removed while this report was on its way
@@ -475,7 +475,7 @@ def _kx_from_kobra(pid: str, link: dict, held: dict, stop: threading.Event | Non
     if not held["connected"]:
         _live_updates._live["links"][pid] = "kobra_wait"
         return
-    report = kx_report(held["boxes"], None, _core._spool_cache["spools"] or [], _peers.target_for_host(link["ip"]), link["ip"])
+    report = kx_report(held["boxes"], None, _core.current_spools(), _peers.target_for_host(link["ip"]), link["ip"])
     if stop is not None and stop.is_set():
         return  # removed while Kobra Control's report was read
     _live_updates.live_apply(pid, link["name"], report, link=pid, full=True)
@@ -530,7 +530,9 @@ def _moon_run(pid: str, link: dict, stop: threading.Event) -> None:
     kind = None
     _moonraker.set_saved_key(link["ip"], link.get("code"))   # the API key saved on its card, if any (#175)
     checked = float("-inf")  # the first idle poll checks the booking rule: monotonic() may be under 60 s after boot
-    while _live_updates._live_active() and not stop.is_set():
+    first = True   # one poll even with the tab closed: it tells whether Spooler books this printer (book_ok)
+    while (first or _live_updates._live_active()) and not stop.is_set():
+        first = False
         busy = False
         try:
             if kind is None:
@@ -574,11 +576,17 @@ def _moon_run(pid: str, link: dict, stop: threading.Event) -> None:
                     state = _live_updates._live["printers"].setdefault(pid, {"name": link["name"], "units": {}, "ext": {},
                                                                "time": 0.0, "link": pid})
                     state["book_ok"] = book_ok
+                if book_ok != last:
+                    _live_updates._local_sync()   # Spooler books it now (or no longer): its link stays up with the tab closed
+            if fails:
+                with _live_updates._live_lock:   # back after a dropped link: a print may have ended and another begun
+                    if pid in _live_updates._live["printers"]:
+                        _live_updates._live["printers"][pid]["fresh"] = True
             _live_updates.live_apply(pid, link["name"], doc, link=pid, full=True)
             with _live_updates._live_lock:
                 if stop.is_set():
                     # Removed while this poll ran: don't leave it behind.
-                    _live_updates._live["printers"].pop(pid, None)
+                    _live_updates.drop_stopped(pid, stop)
                 else:
                     _moonraker.moon_mark(pid, doc, heads)
             _live_updates._live["links"][pid] = "live"

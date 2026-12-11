@@ -231,7 +231,7 @@ class AskBeforeLinkTest(unittest.TestCase):
         window = sp.SpoolerWindow()
         with mock.patch.object(sp._printers, "save_printers") as save, mock.patch.object(sp._printers, "ask_net_origins"):
             window.on_message({"type": "printers", "printers": []})
-        save.assert_called_once_with([], ask=True, stale=False)
+        save.assert_called_once_with([], ask=True, stale=False, origin=mock.ANY)
 
 
 if __name__ == "__main__":

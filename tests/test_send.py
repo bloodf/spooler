@@ -216,7 +216,7 @@ class StartTest(unittest.TestCase):
         orca.host.preset_bundle = lambda: bundle({"filament_flow_ratio": "0.95"})
         sent = threading.Event()
         posted = []
-        sp.send_changes = lambda name, changes, snapshot, where=None: f"{name}: {sorted(changes)} {threading.current_thread() is not main}"
+        sp.send_changes = lambda name, changes, snapshot, where=None, origin=None: f"{name}: {sorted(changes)} {threading.current_thread() is not main}"
         main = threading.current_thread()
         sp.start_send(lambda data: (posted.append(data), sent.set()))
         self.assertTrue(sent.wait(5))

@@ -134,7 +134,7 @@ class OffersTest(Settings):
             self.assertEqual(server.call_count, 3, "another Spoolman: its own")
         with mock.patch.object(sp, "spoolman_call"), mock.patch.object(sp, "spawn", lambda f, *a, **k: f(*a)):
             sp.start_spool_action({"action": "unarchive", "id": 8}, lambda msg: None)
-        self.assertEqual(sp._archived_tags["time"], 0.0, "an archive or unarchive drops them")
+        self.assertEqual(sp._archived_tags["time"], float("-inf"), "an archive or unarchive drops them")
 
     def test_the_spool_list_read_in_both_display_modes_feeds_the_offers(self):
         archived = {"id": 8, "archived": True, "extra": {"tag": json.dumps(MATTE)}, "filament": {"id": 1}}

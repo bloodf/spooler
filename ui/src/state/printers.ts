@@ -1,6 +1,6 @@
 import { reactive } from 'vue';
 import * as bridge from '../core/bridge';
-import { m, note, on, pollLive, spoolIn } from './main';
+import { m, note, on, pending, pollLive, sourceOff, spoolIn } from './main';
 import { t } from '../core/i18n';
 import { ask } from '../core/dialog';
 import { addUnit, BAMBU_EXT, linkSlot, mapPresets, newPrinterId, withGates, type LivePrinter, type ManualPrinter, type PrinterType, type SlicePick, type Tray, type UnitKind } from '../logic/printers';
@@ -11,7 +11,7 @@ export const ui = reactive({ picking: null as null | { p: string; u?: number; s?
 export function savePrinters(next: ManualPrinter[]): void {
   m.cfg = next;
   // With the list origin its slots were picked from: saved from another Spoolman's list, the plugin keeps them empty.
-  bridge.postMain({ type: 'printers', printers: JSON.parse(JSON.stringify(next)), origin: m.origin });
+  bridge.postMain({ type: 'printers', printers: JSON.parse(JSON.stringify(next)), origin: m.origin, cfg_origin: m.cfgOrigin });
 }
 const update = (id: string, fn: (p: ManualPrinter) => ManualPrinter) => savePrinters(m.cfg.map(p => (p.id === id ? fn(p) : p)));
 
@@ -96,6 +96,8 @@ function pollSoon(): void {
 
 /** Link a spool to a U1 toolhead, an Anycubic Kobra ACE or spool holder slot, a CANVAS slot or a Bambu tray (on), or unlink it: the plugin writes the spool's Spoolman location. */
 export function bindSlot(link: string, slot: number, spool: number, on: boolean): void {
+  // One at a time, as every card action: a second optimistic bind would overwrite the first one's undo.
+  if (sourceOff.value || pending('spool-action')) return;
   showBound(link, slot, spool, on);
   bridge.postMain({ type: 'spool_action', action: on ? 'bind' : 'unbind', id: spool, printer: link, slot, origin: m.origin });
   note('pending', t('action.sending'), 'spool-action');

@@ -37,7 +37,10 @@ def moon_base(host: object) -> str:
         return ""
     if "://" not in text:
         text = "http://" + text
-    parts = urllib.parse.urlsplit(text)
+    try:
+        parts = urllib.parse.urlsplit(text)
+    except ValueError:   # "[::1", "printer[1]": not an address, and one preset like that must not stop the scan
+        return ""
     if parts.scheme not in ("http", "https") or not re.fullmatch(r"[A-Za-z0-9.\-]+(:\d{1,5})?", parts.netloc) \
             or not _printers.port_ok(parts.netloc):
         return ""
@@ -449,7 +452,7 @@ def moon_estimate(base: str, file: str) -> float | None:
             est = _moon_get(base, "/server/files/metadata?filename=" + urllib.parse.quote(file)).get("estimated_time")
         except (OSError, ValueError, AttributeError):   # URLError is an OSError; a reply that isn't a dict
             est = None
-        if len(_estimates) >= ESTIMATES_KEPT:
+        if len(_estimates) >= ESTIMATES_KEPT:   # ponytail: unlocked; a lost estimate is read again next poll
             _estimates.clear()
         _estimates[key] = (est, time.monotonic())
     return est
@@ -457,7 +460,7 @@ def moon_estimate(base: str, file: str) -> float | None:
 
 def forget_estimates(base: str) -> None:
     """The printer isn't printing: a file uploaded again under the same name may have another estimate."""
-    for key in [k for k in _estimates if k[0] == base]:
+    for key in [k for k in list(_estimates) if k[0] == base]:   # a copy: another printer's poll thread may add one
         _estimates.pop(key, None)
 
 
@@ -563,7 +566,7 @@ def moon_poll(base: str) -> tuple[dict, bool]:
             except urllib.error.HTTPError as exc:
                 # Moonraker without its Spoolman integration (404): the spool is set here. Any other error says nothing.
                 active, solo = None, exc.code == 404
-    spools, target = _core._spool_cache["spools"] or [], _peers.target_for_host(base)
+    spools, target = _core.current_spools(), _peers.target_for_host(base)
     doc, heads = moon_report(status, active, spools, target, lanes, base)
     # The Snapmaker U1's toolheads are booked by u1control, so its prints never are here (_moon_run).
     # Happy Hare ("mmu" object) reports its gates and books them through its own Spoolman integration:
@@ -640,7 +643,7 @@ def moon_set_spool(pid: object, spool_id: object, confirmed: bool = False) -> di
         return {"ok": False, "text": _i18n.tr("Setting a printer's spool needs Spoolman as the spool source.")}
     if spool_id is not None:
         number = spool_id if isinstance(spool_id, int) and not isinstance(spool_id, bool) else -1
-        if number <= 0 or _spool_by_id(number, _core._spool_cache["spools"] or []) is None:
+        if number <= 0 or _spool_by_id(number, _core.current_spools()) is None:
             return {"ok": False, "text": _i18n.tr("That spool isn't in Spoolman, or it is archived.")}
     entry = _live_updates._local.get(str(pid))
     link = entry["link"] if entry else None

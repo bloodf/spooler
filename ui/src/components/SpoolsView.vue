@@ -143,8 +143,8 @@ const stackSpools = computed<Spool[] | null>(() => {
   return list.length ? list : null;
 });
 const backN = computed(() => (menu.stack && selected.value && menu.stack.includes(selected.value.id) ? menu.stack.length : 0));
-// Keyed on the source too: the same id from another source is another spool, shown afresh.
-watch(() => [selected.value?.id ?? null, m.source] as const, ([id]) => shownSpool(id), { immediate: true });
+// Keyed on the source and its server too: the same id from another one is another spool, shown afresh.
+watch(() => [selected.value?.id ?? null, m.source, m.origin] as const, ([id]) => shownSpool(id), { immediate: true });
 // Narrow: the detail takes the list's place, with a way back. An explicit pick takes the keyboard and the eye to its heading.
 const instead = computed(() => !beside.value && (!!selected.value || !!stackSpools.value));
 async function backToList() {

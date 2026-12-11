@@ -346,12 +346,25 @@ def merge_settings(base: dict, local: dict, remote: dict, target: str) -> tuple[
     return merged, conflicts
 
 
-def send_changes(name: str, changes: dict, snapshot: dict, where: tuple | None = None) -> str:
+def send_changes(name: str, changes: dict, snapshot: dict, where: tuple | None = None, origin: tuple | None = None) -> str:
     """Write a Spooler preset's changed settings into its filament's orca_settings field, in the
     section for the preset's printer, and rebuild the presets. Returns what happened, for the user.
     where, (filament id, printer preset), is for a preset that isn't Spooler's (one linked to a spool).
-    Runs on a worker thread. Every request goes to the Spoolman the presets were built from."""
+    Runs on a worker thread. Every request goes to the Spoolman the presets were built from.
+    origin: the source the edits were read for (on the UI thread); a change since stops the send."""
+    outer = getattr(_op, "origin", None)
+    if origin is not None:
+        _op.origin = origin   # pinned_origin below shares it: no request reaches a server the edits weren't read for
+    try:
+        return _send_pinned(name, changes, snapshot, where)
+    finally:
+        _op.origin = outer
+
+
+def _send_pinned(name: str, changes: dict, snapshot: dict, where: tuple | None) -> str:
     with pinned_origin() as origin:
+        if not origin_live(origin):
+            raise OriginChanged()
         if _filament_profiles._profiles.get("gen") not in (None, origin[1]):
             raise OriginChanged()
         return _send_changes(name, changes, snapshot, where)
@@ -588,12 +601,24 @@ def save_calibration_mode(value: object) -> None:
         _core.update_settings({"save_calibration": value})
 
 
-def _asks() -> dict:
+def _ask_origins(settings: dict) -> dict:
+    """{preset name: the spool source its waiting change set is for} (calibration_origin; a name missing there
+    was saved before sources were noted, and counts as the current one's)."""
+    saved = settings.get("calibration_origin")
+    return {str(k): v for k, v in saved.items() if isinstance(v, str)} if isinstance(saved, dict) else {}
+
+
+def _asks(foreign: bool = False) -> dict:
     """Change sets waiting for Save or Skip, kept in the settings file so a restart doesn't lose
-    them: {Spooler preset name: {setting: (new, old)}}, oldest first."""
-    saved = _core.get_settings().get("calibration_asks")
+    them: {Spooler preset name: {setting: (new, old)}}, oldest first. Only the current spool source's:
+    another server's preset of the same name is another filament (foreign: only the other sources')."""
+    settings = _core.get_settings()
+    saved = settings.get("calibration_asks")
+    origins, here = _ask_origins(settings), origin_tag(current_origin()[0])
     asks = {}
     for name, changes in (saved.items() if isinstance(saved, dict) else ()):
+        if (origins.get(str(name), here) != here) != foreign:
+            continue
         if isinstance(changes, dict):
             asks[str(name)] = {str(key): (str(pair[0]), str(pair[1])) for key, pair in changes.items()
                                if isinstance(pair, (list, tuple)) and len(pair) == 2 and key in _filament_profiles.ORCA_SETTINGS_KEYS}
@@ -601,8 +626,15 @@ def _asks() -> dict:
 
 
 def _save_asks(asks: dict) -> None:
-    _core.update_settings({"calibration_asks": {
-        name: {key: list(pair) for key, pair in changes.items()} for name, changes in asks.items()}})
+    """Save the current spool source's waiting change sets; the other sources' stay as they are."""
+    # ponytail: one entry per preset name, so a set for a same-named preset on another server replaces it; key by
+    # (source, name) if people keep calibrating on two servers at once.
+    here = origin_tag(current_origin()[0])
+    kept = {name: changes for name, changes in _asks(foreign=True).items() if name not in asks}
+    _core.update_settings({
+        "calibration_asks": {name: {key: list(pair) for key, pair in changes.items()} for name, changes in {**kept, **asks}.items()},
+        "calibration_origin": {**{name: tag for name, tag in _ask_origins(_core.get_settings()).items() if name in kept},
+                               **{name: here for name in asks}}})
 
 
 def calibration_asks() -> list[dict]:
@@ -686,12 +718,16 @@ def answer_calibration(data: dict, post) -> None:
         post({"type": "calibration", "asks": calibration_asks()})
         return
 
+    tag = origin_tag(current_origin()[0])
+
     def done(result: dict) -> None:
         # On the worker thread, while the UI thread may be adding a prompt: hence the lock.
         with _calib_lock:
             if not result.get("ok"):
                 asks = _asks()
-                if name not in asks:  # not written: still waiting, unless a newer set replaced it
+                # Not written: still waiting, unless a newer set replaced it, or Settings moved to another server
+                # (it would be kept as that server's).
+                if name not in asks and origin_tag(current_origin()[0]) == tag:
                     _save_asks({**asks, name: changes})
             elif name in _skipped(_core.get_settings()):
                 _core.update_settings(lambda now: {"calibration_skipped": {
@@ -709,6 +745,7 @@ def start_send(post, edits: tuple | None = None, auto: bool = False, chosen: dic
     "ok": ..., "text": ...} when it is done."""
     where = None
     try:
+        origin = current_origin()   # the source the edits and the spool are read for, here on the UI thread
         if _auto["busy"]:
             raise RuntimeError(_i18n.tr("Already sending to Spoolman; try again in a moment."))
         if _sources.source() != "spoolman":
@@ -717,6 +754,8 @@ def start_send(post, edits: tuple | None = None, auto: bool = False, chosen: dic
         if snapshot is None:
             raise RuntimeError(_i18n.tr("Could not read OrcaSlicer's presets."))
         if chosen is not None:
+            if _editor.stale_list(chosen):   # picked from a list of the source Settings left: its spool is another one
+                raise RuntimeError(_i18n.tr(_editor.STALE_LIST))
             name, changes, where = chosen_changes(chosen)
             if not changes:
                 text = _i18n.tr("{name} has no unsaved changes, and its saved settings match Spoolman: nothing to send.", name=name) \
@@ -736,7 +775,7 @@ def start_send(post, edits: tuple | None = None, auto: bool = False, chosen: dic
 
     def worker():
         try:
-            text, ok = send_changes(name, changes, snapshot, where), True
+            text, ok = send_changes(name, changes, snapshot, where, origin), True
         except Exception as exc:
             _core.log.exception("Sending %s to Spoolman failed", name)
             text, ok = _rfid._spoolman_error(exc), False

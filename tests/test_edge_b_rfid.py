@@ -647,7 +647,7 @@ class SpoolWordsTest(unittest.TestCase):
         with mock.patch.object(sp, "spoolman_call") as call, mock.patch.dict(sp._spool_cache, {"time": 5.0}):
             sp.spoolman_use("4", 1.26)
             sp.spoolman_unuse(4, 1.26)
-            self.assertEqual(sp._spool_cache["time"], 0.0)
+            self.assertEqual(sp._spool_cache["time"], float("-inf"))
         self.assertEqual([c[0] for c in call.call_args_list],
                          [("PUT", "spool/4/use", {"use_weight": 1.3}), ("PUT", "spool/4/use", {"use_weight": -1.3})])
 

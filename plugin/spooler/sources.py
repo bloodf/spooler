@@ -492,7 +492,9 @@ def get_bambu_spools() -> dict:
         return {"ok": False, "error": error}
     _core._report("Spool list", None)
     heard(BAMBU_KEY, True, result["auth"]["account"])
-    _core._spool_cache.update(url=BAMBU_KEY, time=time.monotonic(), spools=result["spools"])
+    pinned = getattr(_spoolman_sync._op, "origin", None)
+    if pinned is None or _spoolman_sync.origin_live(pinned):   # as get_spools: a read of a source Settings left isn't cached
+        _core._spool_cache.update(url=BAMBU_KEY, time=time.monotonic(), spools=result["spools"])
     return {"ok": True, "spools": result["spools"]}
 
 

@@ -308,10 +308,11 @@ def publish_source(origin: tuple, rows: list | None, limit: float, error: str = 
     if m is None:
         return
     last = _peer["caps"].get("spool_source") or {}
-    if rows is None and (last.get("gen"), last.get("origin")) == (origin[1], public_url(origin[0])):
+    kept = rows is None   # no read now: the last one's time stays, so peers see how old the rows are
+    if kept and (last.get("gen"), last.get("origin")) == (origin[1], public_url(origin[0])):
         rows, error = last.get("rows"), error or last.get("error") or ""
     cap = source_cap(origin, rows, limit, error)
-    if rows is None and last.get("ts") and (last.get("gen"), last.get("origin")) == (cap["gen"], cap["origin"]):
+    if kept and last.get("ts") and (last.get("gen"), last.get("origin")) == (cap["gen"], cap["origin"]):
         cap = {**cap, "ts": last["ts"]}
     if cap == last:
         return
@@ -447,7 +448,7 @@ def watch_peer_links() -> None:
             moved = moved or (plugin in _peer["seen"] and _peer["seen"][plugin] != links)
             _peer["seen"][plugin] = links
     if moved:
-        _core._spool_cache["time"] = 0.0
+        _core._spool_cache["time"] = float("-inf")
         _live_updates._ws_notify()
 
 
@@ -546,7 +547,7 @@ def mesh_request(request: dict) -> None:
     again now. Spooler is a tab, which OrcaSlicer 2.5.3 can't bring forward, so "open_window" and "wizard" are only
     logged."""
     if request.get("action") == "refresh":
-        _core._spool_cache["time"] = 0.0
+        _core._spool_cache["time"] = float("-inf")
         _live_updates._ws_notify()
     else:
         _core.log.info("Plugin mesh: %s asked for %s, which Spooler's tab can't do", request.get("from"),
@@ -680,8 +681,13 @@ def profile_sync(spools: list[dict], snapshot: dict | None, force: bool = False)
         return dict(_filament_profiles._profiles)
     with _filament_profiles._profile_lock:
         root = _filament_profiles._orca_data_dir()
-        files, by_key = _filament_profiles.profile_files(spools, snapshot)
-        digest = _filament_profiles.profile_digest(files)
+        try:   # Never raises: a filament Spooler can't make presets of must not stop the spool list
+            files, by_key = _filament_profiles.profile_files(spools, snapshot)
+            digest = _filament_profiles.profile_digest(files)
+        except Exception as exc:
+            _filament_profiles._profiles.update(error=str(exc))
+            _core._report("Profile sync", str(exc), exc_info=True)
+            return dict(_filament_profiles._profiles)
         failed, when = _filament_profiles._profiles["failed"]
         if not force and digest == failed and time.monotonic() - when < _filament_profiles.PROFILE_RETRY:
             return dict(_filament_profiles._profiles)

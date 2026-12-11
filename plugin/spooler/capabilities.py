@@ -381,6 +381,8 @@ def request_permissions() -> None:
         request(**targets)
     except Exception:
         _core.log.exception("Could not declare permissions")
+        return
+    _core._denied_reads.clear()   # a read refused before the grant is allowed now: not left refused all session
 
 
 class SpoolerSetupGuide(orca.script.ScriptPluginCapabilityBase):

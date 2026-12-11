@@ -173,7 +173,7 @@ const toolOf = (u: ManualUnit) => { const n = u.kind === 'tool' ? p.value.units.
       <Button v-if="ui.renaming !== p.id" severity="secondary" text size="small" :aria-label="t('printer.rename', { name: p.name })" :title="t('printer.rename', { name: p.name })" data-act="rename" @click="ui.renaming = p.id">
         <template #icon><OuiIcon :icon="edit" :size="14" /></template></Button>
       <template v-if="!p.auto">
-        <Button v-if="editable" severity="secondary" size="small" :label="t('link.button')" :aria-expanded="ui.linkOpen === p.id" data-act="link" @click="toggleLink"><template #icon><OuiIcon :icon="linkIcon" :size="14" /></template></Button>
+        <Button severity="secondary" size="small" :label="t('link.button')" :aria-expanded="ui.linkOpen === p.id" data-act="link" @click="toggleLink"><template #icon><OuiIcon :icon="linkIcon" :size="14" /></template></Button>
         <Button severity="secondary" text size="small" :label="t('printer.layout')" aria-haspopup="menu" data-act="layout" @click="e => layout?.open(e, layoutItems)"><template #icon><OuiIcon :icon="chevronDown" :size="14" /></template></Button>
         <OuiMenu ref="layout" />
       </template>

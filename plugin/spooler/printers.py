@@ -187,20 +187,40 @@ def unique_names(printers: list[dict]) -> list[dict]:
     return out
 
 
-def save_printers(value: object, ask: bool = False, stale: bool = False) -> None:
+def save_printers(value: object, ask: bool = False, stale: bool = False, origin: str | None = None) -> None:
     """Save the printers from the page (or a slice fill): the ones added by hand, and the slots set by hand on
     Klipper printers found from the presets. A Klipper printer missing from value keeps what it had. stale: the page
     held a list from before the spool source last changed (another server, or the same one with new credentials):
-    nothing is saved, and the page is sent the saved printers to redraw from."""
+    nothing is saved, and the page is sent the saved printers to redraw from. origin: the source key the slots were
+    chosen for; checked again in the locked write, so a Settings change just before it saves nothing either."""
     if stale:
         bump_printers_rev()
         return
     with _printers_lock:
-        _save_printers(value, ask)
+        _save_printers(value, ask, origin)
 
 
-def _save_printers(value: object, ask: bool = False) -> None:
-    _core.update_settings(lambda settings: _printer_changes(settings, value))
+def save_from_page(data: dict) -> bool:
+    """The Printer tab's save. Refused (False) when the list its spools were picked from, or the printers it edited,
+    came from a source Settings left since: their spool ids are another server's."""
+    key, gen = _spoolman_sync.current_origin()
+    stale = any(isinstance(o, int) and not isinstance(o, bool) and o != gen for o in (data.get("origin"), data.get("cfg_origin")))
+    save_printers(data.get("printers"), ask=True, stale=stale, origin=key)
+    return not stale
+
+
+def _save_printers(value: object, ask: bool = False, origin: str | None = None) -> None:
+    moved = []
+
+    def changes(settings: dict) -> dict:
+        if origin is not None and _spoolman_sync._origin_key(settings) != origin:
+            moved.append(True)
+            return {}
+        return _printer_changes(settings, value)
+    _core.update_settings(changes)
+    if moved:   # Settings moved to another source meanwhile: nothing saved; the page redraws from what is
+        bump_printers_rev()
+        return
     _moonraker.rename_auto(_core.get_settings())
     _live_updates.prune_codes()  # a printer removed takes its access code with it
     if ask:   # on the UI thread, before _local_sync starts a link that would reach a new address first
@@ -300,7 +320,7 @@ def printer_state() -> dict:
     printers = [dict(p, has_code=p.get("kind") == "moonraker" or bool(codes.get(_live_updates._code_key(p["id"]))))
                 for p in printers_cfg()]
     live = any(p["ip"] and p["has_code"] for p in printers)
-    return {"printers": printers, "removed_printers": removed_printers(), "live_ok": live, "usage": _netprinters.usage_state(), "progress": _core.progress_settings(),
+    return {"printers": printers, "printers_origin": _spoolman_sync.current_origin()[1], "removed_printers": removed_printers(), "live_ok": live, "usage": _netprinters.usage_state(), "progress": _core.progress_settings(),
             "stats": _core.stats_settings(), "printers_rev": _printers_rev["n"], "slice_picks": list(_netprinters._slice_picks),
             "slice_map": _netprinters.slice_map(), "printer_presets": list(_filament_profiles._ui_snap.get("presets") or [])}
 
@@ -311,7 +331,8 @@ def live_message() -> dict:
     msg = {"type": "live", "live": _live_updates.live_poll(), "usage": _netprinters.usage_state(), "printers_rev": _printers_rev["n"],
            "slice_picks": list(_netprinters._slice_picks), "printer_presets": list(_filament_profiles._ui_snap.get("presets") or []), "rfid": _rfid.rfid_offers()}
     if _printers_rev["n"]:
-        msg["printers"] = printer_state()["printers"]
+        state = printer_state()
+        msg["printers"], msg["printers_origin"] = state["printers"], state["printers_origin"]
         msg["removed_printers"] = removed_printers()
     return msg
 

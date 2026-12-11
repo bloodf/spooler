@@ -254,7 +254,7 @@ class UnknownVersionTest(unittest.TestCase):
     def ticks(self, error):
         calls, posted = [], []
 
-        def send(name, changes, snapshot, where=None):
+        def send(name, changes, snapshot, where=None, origin=None):
             calls.append(changes)
             raise error
 

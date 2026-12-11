@@ -154,7 +154,7 @@ class ReadsCompanionsFromTheMesh(MeshCase):
         sp._core._spool_cache["time"] = 99.0
         with mock.patch.object(sp, "_ws_notify") as notify:
             sp.peer_tick()
-        self.assertEqual(sp._core._spool_cache["time"], 0.0)
+        self.assertEqual(sp._core._spool_cache["time"], float("-inf"))
         notify.assert_called_once()
 
 

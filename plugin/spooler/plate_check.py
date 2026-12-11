@@ -479,8 +479,10 @@ def push_notice(kind: str, text: str) -> bool:
 
 def plate_spools(url: str) -> list[dict] | None:
     """The spool list, from the cache when it is fresh; None if Spoolman can't be reached."""
+    asked = {url, _sources.clean_url(url)}   # a trailing slash is the same Spoolman
+
     def cached():
-        if _core._spool_cache["url"] == url and time.monotonic() - _core._spool_cache["time"] < _core.CACHE_SECS:
+        if _core._spool_cache["url"] in asked and time.monotonic() - _core._spool_cache["time"] < _core.CACHE_SECS:
             return _core._spool_cache["spools"]
         return None
     hit = cached()

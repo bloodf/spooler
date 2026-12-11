@@ -9,7 +9,7 @@ import type { RfidOffer } from '../logic/rfid';
 // Every action is sent with the list origin it was chosen from, so the plugin refuses it if the source changed.
 // `stack`: the spools of a stack (×n) whose list is open in the detail; a spool picked from it keeps it for "Back".
 export type MenuMode = '' | 'weigh' | 'use' | 'remain' | 'note' | 'move';
-export const menu = reactive({ stack: null as number[] | null, id: null as number | null, picks: 0, auto: true, shown: null as number | null, from: '', mode: '' as MenuMode, val: '', detail: null as any });
+export const menu = reactive({ stack: null as number[] | null, id: null as number | null, picks: 0, auto: true, shown: null as number | null, from: '', org: null as number | null, mode: '' as MenuMode, val: '', detail: null as any });
 on('detail', d => { if (d && menu.shown === d.id) menu.detail = d; });
 
 export function pickSpool(id: number, fromStack = false): void {
@@ -48,10 +48,10 @@ export function refreshDetail(): void {
 }
 on('actionOk', refreshDetail);
 watch(() => m.loadedAt, refreshDetail);
-/** Ids are only unique within one source: a spool shown for another source is a different spool. */
+/** Ids are only unique within one source (and server): a spool shown for another one is a different spool. */
 export function shownSpool(id: number | null): void {
-  if (menu.shown === id && menu.from === m.source) return;
-  Object.assign(menu, { shown: id, from: m.source, mode: '', val: '', detail: null });
+  if (menu.shown === id && menu.from === m.source && menu.org === m.origin) return;
+  Object.assign(menu, { shown: id, from: m.source, org: m.origin, mode: '', val: '', detail: null });
   clearTimeout(settle);
   waiting = null;
   if (id == null || m.source !== 'spoolman') return;
@@ -59,6 +59,13 @@ export function shownSpool(id: number | null): void {
   waiting = id;
   settle = setTimeout(() => askDetail(id), DETAIL_SETTLE_MS);
 }
+// Another server's list (Settings moved): the spool picked and the stack open are its ids, other spools here.
+let listOrigin: number | null = null;
+watch(() => m.origin, now => {
+  if (now === null) return;   // a failed read: the next good one says which server it is
+  if (listOrigin !== null && now !== listOrigin) Object.assign(menu, { stack: null, id: null, auto: false, mode: '', val: '' });
+  listOrigin = now;
+});
 export function setMode(mode: MenuMode, val = ''): void {
   Object.assign(menu, { mode, val });
   if (mode === 'move') bridge.postMain({ type: 'spool_action', action: 'locations' });
@@ -67,7 +74,7 @@ export function setMode(mode: MenuMode, val = ''): void {
  *  would write twice. `id` in extra: the spool the user confirmed, read before a dialog it may have changed under. */
 export function sendAction(action: string, extra: Record<string, unknown> = {}): void {
   if (menu.shown == null || pending('spool-action')) return;
-  bridge.postMain({ type: 'spool_action', action, id: menu.shown, origin: m.origin, ...extra });
+  bridge.postMain({ type: 'spool_action', action, id: menu.shown, origin: menu.org, ...extra });
   note('pending', t('action.sending'), 'spool-action');
   Object.assign(menu, { mode: '', val: '' });
 }
@@ -75,7 +82,7 @@ export function sendAction(action: string, extra: Record<string, unknown> = {}):
 // ------------------------------------------------------------------ spool editor (Add Spool, Edit Spool)
 // The plugin answers "editor" with Spoolman's extra-field definitions, filaments, vendors and (for an edit) the spool as
 // Spoolman has it now; a save or create answers like any card action. The editor stays open on a refusal, showing why.
-export const editor = reactive({ open: false, id: null as number | null, data: null as any, busy: false, error: '', made: null as number | null, ref: 0,
+export const editor = reactive({ open: false, id: null as number | null, origin: null as number | null, data: null as any, busy: false, error: '', made: null as number | null, ref: 0,
   rfid: null as null | { offer: RfidOffer; where: string },
   /** Add Spool > Find a community preset: the lookup for `key` (manufacturer|material), its proposals, or why there are none. */
   ofd: null as null | { key: string; busy: boolean; list: OfdProposal[]; error: string } });
@@ -83,12 +90,13 @@ export interface OfdProposal { id: string; name: string }
 // Each editor opened gets its own ref, which the plugin sends back: an answer for an editor closed since never touches the next one.
 // rfid: Add Spool for a new RFID spool in a printer slot, pre-filled from the printer; its tag goes with the create.
 export function openEditor(id: number | null, rfid: { offer: RfidOffer; where: string } | null = null): void {
-  Object.assign(editor, { open: true, id, data: null, busy: false, error: '', made: null, ref: editor.ref + 1, rfid: id == null ? rfid : null, ofd: null });
-  bridge.postMain({ type: 'spool_action', action: 'editor', ...(id == null ? {} : { id }), origin: m.origin, ref: editor.ref });
+  // The list origin it opened on goes with every save: a Settings move meanwhile makes the plugin refuse it.
+  Object.assign(editor, { open: true, id, origin: m.origin, data: null, busy: false, error: '', made: null, ref: editor.ref + 1, rfid: id == null ? rfid : null, ofd: null });
+  bridge.postMain({ type: 'spool_action', action: 'editor', ...(id == null ? {} : { id }), origin: editor.origin, ref: editor.ref });
 }
 export function submitEditor(message: Record<string, unknown>): void {
   Object.assign(editor, { busy: true, error: '' });
-  bridge.postMain({ type: 'spool_action', origin: m.origin, ...(editor.id == null ? {} : { id: editor.id }), ...message, ref: editor.ref });
+  bridge.postMain({ type: 'spool_action', origin: editor.origin, ...(editor.id == null ? {} : { id: editor.id }), ...message, ref: editor.ref });
   note('pending', t('action.sending'), 'spool-action');
 }
 // Edit Spool > Based on > Change: the plugin remembers the parent preset for the filament on that printer (null forgets it)
@@ -96,7 +104,7 @@ export function submitEditor(message: Record<string, unknown>): void {
 export function pickParent(filament: number | null, target: string, name: string | null, ofd?: string): void {
   if (filament == null) return;
   Object.assign(editor, { busy: true, error: '' });
-  bridge.postMain({ type: 'spool_action', action: 'match_parent', filament, target, name, ...(ofd ? { ofd } : {}), origin: m.origin, ref: editor.ref });
+  bridge.postMain({ type: 'spool_action', action: 'match_parent', filament, target, name, ...(ofd ? { ofd } : {}), origin: editor.origin, ref: editor.ref });
 }
 /**
  * Add Spool > Find a community preset: the plugin contacts the Open Filament Database only after this (consent: the user's click,
@@ -106,7 +114,7 @@ export function pickParent(filament: number | null, target: string, name: string
 export function ofdSuggest(vendor: string, material: string, name: string, consent: boolean, retry = false): void {
   const key = `${vendor.trim()}|${material.trim()}`.toLowerCase();
   editor.ofd = { key, busy: true, list: [], error: '' };
-  bridge.postMain({ type: 'spool_action', action: 'ofd_suggest', vendor, material, name, key, ...(consent ? { consent: true } : {}), ...(retry ? { retry: true } : {}), origin: m.origin, ref: editor.ref });
+  bridge.postMain({ type: 'spool_action', action: 'ofd_suggest', vendor, material, name, key, ...(consent ? { consent: true } : {}), ...(retry ? { retry: true } : {}), origin: editor.origin, ref: editor.ref });
 }
 on('editor', d => {
   if (!editor.open || d.ref !== editor.ref) return;
