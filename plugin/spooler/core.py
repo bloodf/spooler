@@ -34,7 +34,7 @@ except (ImportError, AttributeError):
 _SLICING = hasattr(getattr(orca, "slicing", None), "SlicingPipelineCapabilityBase")
 
 PLUGIN_NAME = "Spooler"
-PLUGIN_VERSION = "0.41.0"
+PLUGIN_VERSION = "0.42.0"
 # The build target the log reports: one wheel for every operating system.
 BUILD_TARGET = "any"
 

@@ -295,6 +295,8 @@ class Wizard:
         self.size = (width, height)
         self.window = None
         self._ready = threading.Event()
+        self._woken = threading.Condition()   # ready() or close(): a waiting activate() looks again
+        self._cancel = threading.Event()      # set by close(): a pending activate() opens nothing
         self._lock = threading.Lock()
         self._ended = False
         self._named = {s[k] for s in self.spec["steps"] for k in ACTION_KEYS if k in s}
@@ -304,6 +306,8 @@ class Wizard:
     def ready(self):
         """The plugin finished loading and asked for its permissions: the guide may write its state and open."""
         self._ready.set()
+        with self._woken:
+            self._woken.notify_all()
 
     def state(self):
         """{"done", "skipped", "version"} as stored ({} before the first run or when unreadable)."""
@@ -351,29 +355,40 @@ class Wizard:
     def activate(self, needs_setup=None, wait=READY_WAIT, delay=OPEN_DELAY):
         """Right after install: on a thread of its own, wait for ready(), then open the guide when this version
         wasn't finished or skipped and needs_setup() (the plugin's own test, e.g. no printer saved yet) is true.
-        Returns the thread. Call it at activation (register_capabilities or on_load)."""
+        Returns the thread. Call it at activation (register_capabilities or on_load). close() (on_unload) cancels it."""
+        self._cancel.set()   # one pending activation at a time: a newer one replaces it
+        cancel = self._cancel = threading.Event()
         def run():
-            if not self._ready.wait(wait):
-                self.log("wizard: not opened (the plugin never became ready)")
+            with self._woken:
+                if not self._woken.wait_for(lambda: self._ready.is_set() or cancel.is_set(), wait):
+                    self.log("wizard: not opened (the plugin never became ready)")
+                    return
+            if cancel.wait(delay):
                 return
-            time.sleep(delay)
             try:
                 if self.should_show() and (needs_setup is None or needs_setup()):
-                    self.open()
+                    self.open(cancel)
             except Exception as e:
                 self.log("wizard: not opened (%r)" % (e,))
         thread = threading.Thread(target=run, name="%s-wizard" % (self.spec["id"] or "plugin"), daemon=True)
         thread.start()
         return thread
 
-    def open(self):
+    def open(self, _cancel=None):
         """Show the guide (Plugins > Run, Settings, activate()). False when it is already open."""
         with self._lock:
-            if self.window is not None and _is_open(self.window):
+            if self.window is not None and _is_open(self.window) or _cancel is not None and _cancel.is_set():
                 return False
             self._ended = False
-            self.window = self._create(self.spec, self.title)
-            return True
+            window = self.window = self._create(self.spec, self.title)
+        if _cancel is not None and _cancel.is_set():   # close() ran while the window was being made: close only this one
+            self._ended = True
+            try:
+                window.close()
+            except Exception as e:
+                self.log("wizard: close failed (%r)" % (e,))
+            return False
+        return True
 
     def open_companions(self, title=""):
         """Show only the guide's companions step, as a panel with a Close button (a plugin whose page has no room for
@@ -401,6 +416,9 @@ class Wizard:
     def close(self):
         """Close the guide from the plugin (on_unload, OrcaSlicer quitting): not a skip, it opens again next time."""
         self._ended = True
+        self._cancel.set()
+        with self._woken:
+            self._woken.notify_all()
         window = self.window
         if window is not None:
             try:
@@ -566,12 +584,15 @@ function step(){return S[i]}
 function next(){var s=step();if(busy)return;
  if(s.kind==="form"){if("load" in (ok[s.id]||{}))return;var miss=s.fields.filter(function(f){return f.required&&(vals[s.id][f.key]===""||vals[s.id][f.key]==null)});
   if(miss.length){ok[s.id]={err:T.required};return show()}
-  return run(s.save,{values:vals[s.id]},function(r){if(r.ok){fwd()}else{ok[s.id]={err:r.text};show()}})}
- if(s.kind==="scan"){var p=pick[s.id]||{};var a=p.item?{item:p.item}:{typed:p.typed||""};
-  return run(s.save,a,function(r){if(r.ok){var k=JSON.stringify(a);if(k!==sel[s.id]){sel[s.id]=k;
-   for(var j=i+1;j<S.length;j++)if(S[j].kind==="check"||S[j].kind==="permission")delete ok[S[j].id]}fwd()}
+  var v={values:vals[s.id]},k=JSON.stringify(v);return run(s.save,v,function(r){if(r.ok){delete ok[s.id];saved(s,k);fwd()}else{ok[s.id]={err:r.text};show()}})}
+ if(s.kind==="scan"){var p=pick[s.id]||{};var a=p.item?{item:p.item}:{typed:p.typed||""},k=JSON.stringify(a);
+  return run(s.save,a,function(r){if(r.ok){if(ok[s.id])ok[s.id].err="";saved(s,k);fwd()}
    else{var o=ok[s.id]||{};ok[s.id]={asked:true,err:r.text,items:o.items,heads:o.heads};show()}})}
  fwd()}
+// A step's saved input changed: the checks and permissions after it run again, and forms after it that load their values
+// (they may depend on it) load again.
+function saved(s,k){if(k===sel[s.id])return;sel[s.id]=k;
+ for(var j=i+1;j<S.length;j++){var x=S[j];if(x.kind==="check"||x.kind==="permission"||x.kind==="form"&&x.load){delete ok[x.id];if(x.kind==="form")delete vals[x.id]}}}
 function fwd(){if(i===S.length-1){post({op:B.spec.panel?"close":"finish"});return}go(1)}
 function go(d){i=Math.max(0,Math.min(S.length-1,i+d));show()}
 function can(){var s=step(),o=ok[s.id]||{};if(busy)return false;
@@ -597,7 +618,8 @@ function show(){var s=step(),o=ok[s.id]||{};m.textContent="";$("t").textContent=
   if("load" in o){msg("er",o.load);var a=el("button","again",T.retry);a.onclick=function(){if(busy)return;delete vals[s.id];ok[s.id]={};show()};
    m.appendChild(a)}
   else{s.fields.forEach(function(f){m.appendChild(field(s,f))});msg("er",o.err)}}
- if(s.kind==="scan"){if(!o.items&&!o.asked){o.asked=true;ok[s.id]=o;return run(s.action,{},function(r){o.items=(r.data||{}).items||[];o.heads=(r.data||{}).heads;o.err=r.ok?"":r.text;show()})}
+ if(s.kind==="scan"){if(!o.items&&!o.asked){o.asked=true;ok[s.id]=o;return run(s.action,{},function(r){o.items=(r.data||{}).items||[];o.heads=(r.data||{}).heads;o.err=r.ok?"":r.text;
+   var p=pick[s.id];if(r.ok&&p&&p.item)p.item=o.items.filter(function(x){return x&&x.id===p.item.id})[0]||null;show()})}
   var p=pick[s.id]=pick[s.id]||{};if(o.items&&!o.items.length)m.appendChild(el("p","mu",T.none));
   if(o.heads)heads(o.heads);if(o.items&&o.items.length)rows(o.items,function(it){var r=el("label","row"),c=el("input"),g=el("span","g",it.label);
    c.type="radio";c.name="pick";c.checked=p.item&&p.item.id===it.id;c.onchange=function(){p.item=it;p.typed="";if(mi)mi.value="";paint()};
