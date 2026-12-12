@@ -2294,6 +2294,18 @@ test('settings: presets per spool and Advanced tuning, off by default, saved wit
   eq(Object.keys(lastOf('save').presets.materials), ['PLA'], 'no material named after the label');
 `, { lang: 'de' });
 
+test('settings: G-code from Spoolman is off by default, says it runs on the printer, and is saved when turned on (GitHub #202)', `
+  await post({type: 'show_view', view: 'settings', url: 'http://spoolman:7912', source: 'spoolman', low_stock: 100, display: DEFAULTS, drying: {}, progress: {}, stats: {},
+    presets: {per_spool: false, tuning: false, materials: {}}, parents: []});
+  await until(() => q('#gcode-on'), 'the G-code toggle');
+  assert(!q('#gcode-on').checked, 'off by default');
+  assert(text(q('#gcode-help')).includes('runs on your printer'), 'the help names the risk: ' + text(q('#gcode-help')));
+  await post({type: 'test_result', source: 'spoolman', ok: true, url: 'http://spoolman:7912', version: '0.26', view: 'settings'});
+  await click(q('#gcode-on'));
+  await click(byTest('save'));
+  eq(lastOf('save').presets.gcode, true, 'turned on, saved on');
+`);
+
 test('settings: the Open Filament Database consent is shown, not a toggle, with Revoke; nothing about its kept list, and nothing asked of it', `
   const show = ofd => post({type: 'show_view', view: 'settings', url: 'http://spoolman:7912', source: 'spoolman', low_stock: 100, display: DEFAULTS, drying: {}, progress: {}, stats: {},
     presets: {per_spool: false, tuning: false, materials: {}, ofd}, parents: []});

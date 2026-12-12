@@ -382,7 +382,8 @@ def _send_changes(name: str, changes: dict, snapshot: dict, where: tuple | None 
                               "fix it in Spoolman, then send again.", field=_filament_profiles.ORCA_SETTINGS_FIELD, name=name))
     # What Spoolman gives this printer now; a setting that differs from what the preset was made
     # from was changed in Spoolman meanwhile, and Spoolman's value is kept.
-    now = _filament_profiles.profile_preset(filament, name, "", target)
+    # With the G-code setting as the presets use it: the preset's notices (a key skipped) say what a sync says.
+    now = _filament_profiles.profile_preset(filament, name, "", target, gcode=bool(_filament_profiles.presets_settings().get("gcode")))
     section, native, sent, kept, other = {}, {}, [], [], []
     for key, (text, saved) in sorted(changes.items()):
         if key not in _filament_profiles.ORCA_SETTINGS_KEYS:

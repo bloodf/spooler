@@ -71,10 +71,40 @@ after part of a printer preset's name, `*` for all:
 
 Supported: flow ratio, max volumetric speed, pressure advance, retraction length and speeds, Z hop,
 ironing flow, speed, spacing and inset, nozzle and plate temperatures, the nozzle temperature range,
-chamber temperature, fan speeds (also overhang and auxiliary fan, layers with the fan off and the
-full-speed layer), slow-down settings, minimal purge on the wipe tower, shrinkage (also in Z),
-softening temperature, density, diameter, cost and notes. Other keys are ignored (Spooler's log
-names each one once), and so is text that isn't one number (say `"0,95"`) for a number setting.
+chamber temperature and minimal chamber temperature (`chamber_minimal_temperature`, a whole number
+from 0 to 1500), fan speeds (also overhang and auxiliary fan, layers with the fan off and the
+full-speed layer), the overhang fan threshold (`overhang_fan_threshold`: one of `0%`, `10%`, `25%`,
+`50%`, `75%`, `95%`), the layer time the fan ramps up below (`fan_cooling_layer_time`, 0 to 1000 s),
+slow-down settings (also `dont_slow_down_outer_wall`: `1`/`0` or `true`/`false`), minimal purge on
+the wipe tower, shrinkage (also in Z), softening temperature, density, diameter, cost and notes.
+Other keys are ignored, and so is a value OrcaSlicer doesn't take (text that isn't one number, say
+`"0,95"`, for a number setting, a threshold not in the list, a number out of range). Spooler says
+each one once, in OrcaSlicer's notifications and in its log, naming the filament and the key.
+
+#### Filament start and end G-code
+
+`filament_start_gcode` and `filament_end_gcode` in `orca_settings` are used only when **Settings >
+Presets > G-code from Spoolman** is on. It is off by default. Spoolman may be shared or reachable
+by other people, and this text runs on your printer every time the filament is used, so turn it on
+only if you trust everyone who can edit your Spoolman. Off, those keys are ignored and Spooler says
+so once per filament.
+
+```json
+{"*": {"filament_start_gcode": "SET_PA_NONLINEAR OFFSET=0.11 VELOCITY=1.5 TIME_OFFSET=0"},
+ "0.6 nozzle": {"filament_start_gcode": ["M400", "SET_PRESSURE_ADVANCE ADVANCE=0.03"],
+                "filament_start_gcode_mode": "replace"}}
+```
+
+- A value is text or a list of lines (joined with line breaks), up to 4000 characters per key.
+  Longer text, or anything else, is ignored. Control characters (other than tab and line breaks)
+  and invisible formatting characters are removed.
+- By default the text is added after the inherited preset's own G-code, so the vendor's lines stay.
+  `"filament_start_gcode_mode": "replace"` (or `filament_end_gcode_mode`) replaces them instead.
+  When Spooler couldn't read the parent's settings, the text is used alone.
+- Per-printer and per-nozzle sections work as for the other keys.
+- The first time a preset gets G-code from a filament (or the text changes), Spooler says so in
+  OrcaSlicer's notifications, naming the filament.
+- G-code is only read from Spoolman. Editing it in OrcaSlicer never sends it back.
 
 Spooler adds three number fields to Spoolman's filament form, **Flow ratio**, **Pressure advance**
 and **Max volumetric speed**, for the values people calibrate most. They apply to every printer; a

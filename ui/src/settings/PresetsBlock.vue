@@ -19,6 +19,8 @@ const mode = computed({ get: () => (form.presets.per_spool ? 'spool' : 'filament
 // Said only while the mode differs from the saved one: that save renames every Spooler preset.
 const switching = computed(() => form.presets.per_spool !== !!saved.value.presets?.per_spool);
 const tuning = computed({ get: () => form.presets.tuning, set: v => { form.presets = { ...form.presets, tuning: !!v }; } });
+// G-code from Spoolman (GitHub #202): off by default; Spoolman may be shared, and this text runs on the printer.
+const gcode = computed({ get: () => !!form.presets.gcode, set: v => { form.presets = { ...form.presets, gcode: !!v }; } });
 
 // Open Filament Database: contacted only from Add Spool, once the user agreed there (Find a community preset; the old
 // toggle, when it was on, counts as that). Here the consent is shown and can be revoked, and nothing on this page contacts
@@ -56,6 +58,8 @@ function set(key: TuneKey | 'parent', v: number | string | null): void {
       <Button v-if="ofdSaved" severity="secondary" size="small" :label="t('ofd.revoke')" data-test="ofd-revoke" @click="revokeOfd" />
       <OuiHint :label="t('ofd.title')" data-test="ofd-help"><span class="sp-hint-p">{{ t('ofd.help') }}</span><span class="sp-hint-p">{{ t('ofd.credit') }}</span></OuiHint>
     </OuiFormRow>
+    <OuiFormRow :label="t('presets.gcode')" for="gcode-on" :hint="t('presets.gcodeHelp')">
+      <Checkbox v-model="gcode" input-id="gcode-on" binary aria-describedby="gcode-help" data-test="gcode-on" /><span id="gcode-help" class="oui-sr">{{ t('presets.gcodeHelp') }}</span></OuiFormRow>
     <OuiFormRow :label="t('presets.tuning')" for="tune-on" :hint="t('presets.tuningHelp')">
       <Checkbox v-model="tuning" input-id="tune-on" binary aria-describedby="tune-help" data-test="tune-on" /><span id="tune-help" class="oui-sr">{{ t('presets.tuningHelp') }}</span></OuiFormRow>
     <template v-if="tuning">
