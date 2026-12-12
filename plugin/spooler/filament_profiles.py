@@ -83,10 +83,26 @@ ORCA_SETTINGS_KEYS = frozenset({
     # Adaptive pressure advance (OrcaSlicer 2.5.3): on/off, the measurements, overhangs, bridges.
     "adaptive_pressure_advance", "adaptive_pressure_advance_model", "adaptive_pressure_advance_overhangs",
     "adaptive_pressure_advance_bridges",
+    # GitHub #202: outer walls at full speed while slowing down, when the overhang fan starts, the layer time the
+    # fan ramps up below, and the chamber temperature the start G-code waits for ([chamber_minimal_temperature]).
+    "dont_slow_down_outer_wall", "overhang_fan_threshold", "fan_cooling_layer_time", "chamber_minimal_temperature",
 })
-_ignored_keys: set = set()  # orca_settings keys already reported as not used, so the log says it once
+# (filament id, key) already reported as not used, so the log and the notice say it once per session
+_ignored_keys: set = set()
 # The listed settings OrcaSlicer holds as text; every other is a number, a percentage or on/off.
-TEXT_KEYS = frozenset({"filament_notes", "adaptive_pressure_advance_model"})
+# The G-code keys are text too (never in ORCA_SETTINGS_KEYS: they are only read from Spoolman, never sent back).
+TEXT_KEYS = frozenset({"filament_notes", "adaptive_pressure_advance_model", "filament_start_gcode", "filament_end_gcode"})
+# Settings with a fixed shape (PrintConfig.cpp): on/off (written "1"/"0"), one of OrcaSlicer's choices, a number in range.
+BOOL_KEYS = frozenset({"dont_slow_down_outer_wall"})
+ENUM_KEYS = {"overhang_fan_threshold": frozenset({"0%", "10%", "25%", "50%", "75%", "95%"})}
+RANGE_KEYS = {"fan_cooling_layer_time": (0.0, 1000.0, False), "chamber_minimal_temperature": (0.0, 1500.0, True)}  # low, high, whole
+# Filament start/end G-code from orca_settings, only with Settings > Presets > "G-code from Spoolman" on (off by default):
+# Spoolman may be shared or remote, and this text runs on the printer. Each is capped, control characters are
+# removed, and it goes into its own key only. "<key>_mode": "append" (default: after the parent's G-code) or "replace".
+GCODE_KEYS = frozenset({"filament_start_gcode", "filament_end_gcode"})
+GCODE_MODES = frozenset({"append", "replace"})
+GCODE_MAX = 4000  # characters per key, as Spoolman gave it
+_gcode_said: set = set()  # (filament id, key, text) already announced as applied
 # Adaptive pressure advance measurements: "PA,flow,acceleration" numbers, one set per line.
 _PA_MODEL_LINE = re.compile(r"\s*-?[\d.]+(?:[eE][-+]?\d+)?\s*(,\s*-?[\d.]+(?:[eE][-+]?\d+)?\s*){2}")
 # Spoolman extra fields Spooler adds to every filament for the calibration values people set most,
@@ -205,12 +221,13 @@ def bed_temps(bed: float, parent_config: dict | None) -> dict:
 
 def profile_preset(filament: dict, name: str, parent: str, target: str,
                    spool_cost: float | None = None, tune: dict | None = None,
-                   parent_config: dict | None = None) -> dict:
+                   parent_config: dict | None = None, gcode: bool = False) -> dict:
     """The preset JSON for one Spoolman filament on one printer. Values are lists of strings,
     as OrcaSlicer stores them; one value applies to every nozzle variant of the parent.
     spool_cost is the price per kg from the filament's spools, used when the filament has none.
     tune is the material's Advanced tuning row; the filament's own Spoolman values win over it.
-    parent_config is the parent's settings ({key: serialized text}), when read, for bed_temps."""
+    parent_config is the parent's settings ({key: serialized text}), when read, for bed_temps and G-code "append".
+    gcode: Settings > Presets lets orca_settings' filament start/end G-code through."""
     vendor = str((filament.get("vendor") or {}).get("name") or "").strip()
     preset = {
         "type": "filament", "name": name, "from": "User", "instantiation": "true",
@@ -248,7 +265,7 @@ def profile_preset(filament: dict, name: str, parent: str, target: str,
             preset[key] = [_fmt(value)]
             if key == "pressure_advance":
                 preset["enable_pressure_advance"] = ["1"]
-    preset.update(orca_settings(filament, target))
+    preset.update(orca_settings(filament, target, parent_config, gcode))
     return preset
 
 
@@ -321,9 +338,33 @@ def _number(text: str) -> float | None:
         return None
 
 
+def _bool_text(value: object) -> str | None:
+    """An on/off setting as OrcaSlicer writes it ("1"/"0"), from true/false, 1/0 or their text; else None."""
+    if isinstance(value, bool) or (isinstance(value, (int, float)) and value in (0, 1)):
+        return "1" if value else "0"
+    return {"1": "1", "0": "0", "true": "1", "false": "0"}.get(value.strip().lower()) if isinstance(value, str) else None
+
+
+def _shaped_value(key: str, value: object) -> str | None:
+    """A BOOL_KEYS, ENUM_KEYS or RANGE_KEYS value as OrcaSlicer's text, or None when it isn't one it takes."""
+    if key in BOOL_KEYS:
+        return _bool_text(value)
+    if isinstance(value, bool) or not isinstance(value, (str, int, float)):
+        return None
+    if key in ENUM_KEYS:
+        return value.strip() if isinstance(value, str) and value.strip() in ENUM_KEYS[key] else None
+    low, high, whole = RANGE_KEYS[key]
+    number = (None if "%" in value else _number(value.strip())) if isinstance(value, str) else float(value)
+    if number is None or not math.isfinite(number) or not low <= number <= high or (whole and number != int(number)):
+        return None
+    return _fmt(number)
+
+
 def _one_value(key: str, value: object) -> bool:
     """A value OrcaSlicer can take for the setting: text holding one number, percentage or "nil"
     for a number setting, since "0,95" would reach it as the two values 0 and 95."""
+    if key in BOOL_KEYS or key in ENUM_KEYS or key in RANGE_KEYS:
+        return _shaped_value(key, value) is not None
     if isinstance(value, bool) or not isinstance(value, (str, int, float)):
         return False
     if key == "adaptive_pressure_advance_model":   # what OrcaSlicer's model reads, and nothing else
@@ -334,24 +375,86 @@ def _one_value(key: str, value: object) -> bool:
     return key in TEXT_KEYS or not isinstance(value, str) or value == "nil" or _number(value) is not None
 
 
-def orca_settings(filament: dict, target: str) -> dict:
+def _skip(filament: dict, key: str, why: str, said: str) -> None:
+    """Say once per filament and key, in the log (why, English) and on screen (said, translated), that an
+    orca_settings key isn't applied."""
+    if (filament.get("id"), key) in _ignored_keys:
+        return
+    _ignored_keys.add((filament.get("id"), key))
+    name = str(filament.get("name") or filament.get("id"))
+    _core.log.warning("orca_settings of filament %s (%s): %s: %s; ignored", filament.get("id"), name, key, why)
+    _plate_check.push_notice("warning", _i18n.tr("Spooler: {key} in the orca_settings of {name} is not applied: {why}",
+                                                 key=key, name=name, why=said))
+
+
+def _gcode_text(value: object) -> str | None:
+    """G-code from Spoolman (text, or a list of lines) as one text: line ends made \\n, NUL and every other control
+    or invisible formatting character but tab removed; None when it isn't text, is empty or is over GCODE_MAX."""
+    if isinstance(value, list) and value and all(isinstance(v, str) for v in value):
+        value = "\n".join(value)
+    if not isinstance(value, str) or len(value) > GCODE_MAX:
+        return None
+    text = value.replace("\r\n", "\n").replace("\r", "\n")
+    text = "".join(c for c in text if c in "\n\t" or not unicodedata.category(c).startswith("C"))
+    return text if text.strip() else None
+
+
+def _parent_gcode(parent_config: dict | None, key: str) -> list[str]:
+    """The parent's G-code items for key (its serialized text read back), blank ones dropped."""
+    text = (parent_config or {}).get(key)
+    items = _spoolman_sync.orca_items(text, key) if isinstance(text, str) and text.strip() else []
+    return [item for item in items if item.strip()]
+
+
+# Why a key isn't applied (said through _skip, translated there).
+SKIP_UNKNOWN = "it is not a setting Spooler applies"
+SKIP_VALUE = "the value is not one OrcaSlicer takes for it"
+SKIP_GCODE_OFF = "G-code from Spoolman is turned off in Settings > Presets"
+SKIP_GCODE_TEXT = "it is not G-code text Spooler takes (text up to 4000 characters)"
+
+
+def orca_settings(filament: dict, target: str, parent_config: dict | None = None, gcode: bool = False) -> dict:
     """The allowed keys of the filament's orca_settings extra field that apply to one printer,
-    as preset values. A field that isn't a JSON object is ignored."""
+    as preset values. A field that isn't a JSON object is ignored. gcode: Settings > Presets lets the
+    G-code keys through; parent_config (the parent's serialized settings) is what "append" adds to."""
     data = orca_settings_data(filament)
     if not data:
         return {}
     low = target.lower()
     sections = [data.get("*")] + [v for k, v in data.items() if k != "*" and k.lower() in low]
-    out = {}
+    out, codes, modes = {}, {}, {}
     for section in sections:
         for key, value in (section.items() if isinstance(section, dict) else ()):
             values = value if isinstance(value, list) else [value]
-            if key in ORCA_SETTINGS_KEYS and values and all(_one_value(key, v) for v in values):
-                out[key] = [v if isinstance(v, str) else _fmt(v) for v in values]
-            elif key not in ORCA_SETTINGS_KEYS and key not in _ignored_keys:
-                _ignored_keys.add(key)
-                _core.log.warning("orca_settings of filament %s: %s is not a setting Spooler applies; ignored",
-                            filament.get("id"), key)
+            if key in GCODE_KEYS:
+                codes[key] = value
+            elif key.endswith("_mode") and key[:-5] in GCODE_KEYS:
+                modes[key[:-5]] = value
+            elif key in ORCA_SETTINGS_KEYS and values and all(_one_value(key, v) for v in values):
+                shaped = key in BOOL_KEYS or key in ENUM_KEYS or key in RANGE_KEYS
+                out[key] = [_shaped_value(key, v) if shaped else v if isinstance(v, str) else _fmt(v) for v in values]
+            else:
+                if key in ORCA_SETTINGS_KEYS:
+                    _skip(filament, key, SKIP_VALUE, _i18n.tr(SKIP_VALUE))
+                else:
+                    _skip(filament, key, SKIP_UNKNOWN, _i18n.tr(SKIP_UNKNOWN))
+    for key, value in sorted(codes.items()):
+        mode, text = modes.get(key, "append"), _gcode_text(value)
+        if not gcode:
+            _skip(filament, key, SKIP_GCODE_OFF, _i18n.tr(SKIP_GCODE_OFF))
+        elif text is None:
+            _skip(filament, key, SKIP_GCODE_TEXT, _i18n.tr(SKIP_GCODE_TEXT))
+        elif mode not in GCODE_MODES:
+            _skip(filament, f"{key}_mode", SKIP_VALUE, _i18n.tr(SKIP_VALUE))
+        else:
+            parent = _parent_gcode(parent_config, key) if mode == "append" else []
+            out[key] = [item.rstrip("\n") + "\n" + text for item in parent] or [text]
+            if (filament.get("id"), key, text) not in _gcode_said:
+                _gcode_said.add((filament.get("id"), key, text))
+                name = str(filament.get("name") or filament.get("id"))
+                _core.log.info("orca_settings of filament %s (%s): %s from Spoolman written (%s)", filament.get("id"), name, key, mode)
+                _plate_check.push_notice("info", _i18n.tr("Spooler: the presets of {name} now run G-code from Spoolman ({key}).",
+                                                          name=name, key=key))
     return out
 
 
@@ -456,7 +559,8 @@ def parse_presets(value: object) -> dict:
         if clean:
             table[name] = clean
     return {"per_spool": _core.parse_flag(value.get("per_spool"), False), "tuning": _core.parse_flag(value.get("tuning"), False),
-            "materials": table, "ofd": _core.parse_flag(value.get("ofd"), False)}
+            "materials": table, "ofd": _core.parse_flag(value.get("ofd"), False),
+            "gcode": _core.parse_flag(value.get("gcode"), False)}  # G-code from Spoolman (GitHub #202): off unless turned on
 
 
 def presets_settings() -> dict:
@@ -627,7 +731,7 @@ def spool_profile_names(spools: list[dict], printers: list[dict], loaded: dict) 
 PRESET_META = frozenset({"type", "name", "from", "instantiation", "inherits", "version", "filament_id",
                          "description"})
 PRESET_KEYS = frozenset({"compatible_printers", "compatible_printers_condition", "filament_settings_id",
-                         "default_filament_colour", "filament_vendor", *ORCA_SETTINGS_KEYS})
+                         "default_filament_colour", "filament_vendor", *ORCA_SETTINGS_KEYS, *GCODE_KEYS})
 PRESET_TEXT = frozenset({"compatible_printers", "filament_settings_id", "default_filament_colour",
                          "filament_vendor", *TEXT_KEYS})
 
@@ -930,7 +1034,8 @@ def build_preset(filament: dict, name: str, key: tuple, snapshot: dict, opts: di
     if not parent:
         return None
     config = (snapshot.get("configs") or {}).get(parent)
-    preset = with_ofd(profile_preset(filament, name, parent, target, spool_cost_per_kg(filament["id"], spools), tune, config), ofd)
+    preset = with_ofd(profile_preset(filament, name, parent, target, spool_cost_per_kg(filament["id"], spools), tune, config,
+                                     bool(opts.get("gcode"))), ofd)
     if config:
         flat = flat_preset(preset, config, key)
         if ofd:

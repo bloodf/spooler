@@ -54,6 +54,14 @@ Knowing this helps judge a report:
   any `user:password@` removed and secret-looking values masked, so it can be attached to a
   bug report.
 
+- **G-code from Spoolman** (off by default, Settings > Presets > G-code from Spoolman): when on,
+  `filament_start_gcode` and `filament_end_gcode` from a filament's `orca_settings` field go into
+  its OrcaSlicer presets and so run on your printer. Anyone who can edit your Spoolman can then put
+  commands in your prints. Spooler caps each text at 4000 characters, removes control and invisible
+  formatting characters, writes it only into those two keys, says in OrcaSlicer's notifications
+  which filament's presets carry it, and never sends G-code back to Spoolman. It doesn't judge
+  what the G-code does: leave the setting off unless you trust everyone who can edit your Spoolman.
+
 Spooler downloads no code and starts no programs, except your web browser when you open a link. It declares its folder, threads and fixed addresses
 to OrcaSlicer when it loads, and OrcaSlicer asks before it reaches anything else.
 

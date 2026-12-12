@@ -10,6 +10,7 @@ import re
 import sys
 
 from . import core as _core
+from .i18n_presets import TEXT_ROWS as _MORE
 
 
 def tr(text: str, /, **values: object) -> str:
@@ -2278,6 +2279,7 @@ _TEXT_ROWS: dict[str, tuple[str, str, str, str, str, str]] = {
         "Пауза: засор сопла",
     ),
 }
+_TEXT_ROWS = {**_TEXT_ROWS, **_MORE}  # i18n_presets.py: files stay under 150 kB
 _TEXTS = {lang: {en: row[i] for en, row in _TEXT_ROWS.items()} for i, lang in enumerate(_TEXT_LANGS)}
 
 
