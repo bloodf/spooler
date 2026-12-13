@@ -106,6 +106,7 @@ Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); 
 - G-code from Spoolman in "append" mode is skipped with a notice, and the inherited G-code kept, when the parent preset's settings couldn't be read (SPL-066).
 - The setup guide takes an address typed without `http://`, and leaves Bambu Cloud as the source for a Bambu Cloud user (SPL-068).
 - Up to 16 printers can be added by hand (was 8) (SPL-008).
+- Behind the scenes: both Settings hosts (the native tab and the separate window used by OrcaSlicer builds without plugin pages) now share one save path: the source check first, then one helper that writes the other setting groups (SPL-106, first part).
 
 ### Changed
 - An `orca_settings` key Spooler doesn't apply, or a value OrcaSlicer wouldn't take, is now said once in OrcaSlicer's notifications, naming the filament and the key, not only in the log (GitHub #202, thanks @Anarhyst266).
