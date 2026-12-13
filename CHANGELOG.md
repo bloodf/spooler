@@ -12,6 +12,8 @@ Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); 
 ### Changed
 - An `orca_settings` key Spooler doesn't apply, or a value OrcaSlicer wouldn't take, is now said once in OrcaSlicer's notifications, naming the filament and the key, not only in the log (GitHub #202, thanks @Anarhyst266).
 
+- Behind the scenes: the translation table moved out of `i18n.py` into two data modules (`i18n_rows_a.py`, `i18n_rows_b.py`), so every module is far under Orca Cloud's 150 kB per-file limit; the wheel test now fails at 140,000 bytes to leave a margin (SPL-015).
+
 ### Please test
 - Put the four new keys in a filament's `orca_settings` (also in a `"0.6 nozzle"` section) and check the generated preset shows them.
 - With G-code from Spoolman off, add `filament_start_gcode` and check the notification says it is turned off; turn it on, sync, and check the preset's filament start G-code has the parent's lines followed by yours.
