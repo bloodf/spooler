@@ -102,7 +102,7 @@ function toggleLink() { ui.linkOpen = ui.linkOpen === p.value.id ? '' : p.value.
 // The address is checked where it is typed: one the plugin can't use, or another printer's, is never saved.
 const tried = ref(false);
 const addrError = computed(() => {
-  const why = tried.value ? addressProblem(m.cfg, p.value.id, form.type, form.ip) : '';
+  const why = tried.value ? addressProblem(m.cfg, p.value.id, form.type, form.ip, m.live.links) : '';
   return why === 'bad' ? t('link.badAddress') : why === 'taken' ? t('link.addressTaken') : '';
 });
 function linkSave(remove: boolean) {

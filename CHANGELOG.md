@@ -32,6 +32,11 @@ Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); 
 - The Undo dialog shows only the grams that come back for a spool that is not in the list, not "0 g + …" (SPL-119).
 - Settings previews write their sample weight and time the way the page language does (SPL-121).
 - Accessibility: "Match a colour" shows its keyboard focus; the spool list is no longer one big live region; slot Remove and Remove printer buttons name their slot and printer; calibration Save and Skip name their preset; the editor's error mark on a tab is also said in words; drying-table field ids no longer come from material names; the access code, API key and Bambu password fields carry their autocomplete hint on the input itself (SPL-078, SPL-079, SPL-080, SPL-122, SPL-127).
+- A PrusaLink or OctoPrint printer can be added for an address that is on an OrcaSlicer printer preset: the card found from the preset, which can't link it, no longer blocks the address and goes once the printer is saved (SPL-014).
+- Add Spool and Edit Spool ask "Discard your changes?" before Escape, the close button or Cancel throw away edits; with nothing changed they close at once (SPL-076).
+- The filament colour takes a typed or pasted hex code next to the colour picker, and a single colour can be removed with No colour (SPL-081).
+- The setup guide no longer shows a password kept in the Spoolman address: it is masked, and the saved one stays when the field is left as shown (SPL-116).
+- Settings > Source has a switch for sending preset edits to Spoolman by themselves (on by default); before it could only be turned off in the settings file (SPL-118).
 
 ### Changed
 - An `orca_settings` key Spooler doesn't apply, or a value OrcaSlicer wouldn't take, is now said once in OrcaSlicer's notifications, naming the filament and the key, not only in the log (GitHub #202, thanks @Anarhyst266).

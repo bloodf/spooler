@@ -75,6 +75,10 @@ test('addressProblem: a Bambu IP or host, a network host[:port] with http(s); ty
   assert.equal(addressProblem(cfg, 'p1', 'bambu', 'V'), 'taken', 'a printer found from the presets too, case ignored');
   assert.equal(addressProblem(cfg, 'p1', 'prusalink', '10.0.0.6:8080'), 'taken');
   assert.equal(addressProblem(cfg, 'p1', 'prusalink', '10.0.0.6:8081'), '', 'another port is another printer');
+  // SPL-014: a preset's card that no link reached yields its address to a PrusaLink or OctoPrint printer, not to Bambu
+  assert.equal(addressProblem(cfg, 'p2', 'octoprint', 'http://v', { 'auto-v': 'none' }), '');
+  assert.equal(addressProblem(cfg, 'p2', 'octoprint', 'http://v', { 'auto-v': 'live' }), 'taken');
+  assert.equal(addressProblem(cfg, 'p1', 'bambu', 'v', { 'auto-v': 'none' }), 'taken');
 });
 
 test('nameTaken: another printer\'s name, case ignored; its own and an empty name are free', () => {

@@ -129,8 +129,10 @@ export function addUnit(p: ManualPrinter, kind: UnitKind): ManualPrinter {
 /** host[:port] with no scheme, in lower case: two printers with the same key are one printer typed twice. */
 export const hostKey = (ip?: string) => (ip || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/+$/, '');
 /** Why this address can't be saved for printer id ('bad': the plugin would drop it, see printers.clean_host;
- *  'taken': another printer has it), or '' when it can. An empty address unlinks the printer. */
-export function addressProblem(cfg: ManualPrinter[], id: string, type: PrinterType, ip: string): '' | 'bad' | 'taken' {
+ *  'taken': another printer has it), or '' when it can. An empty address unlinks the printer. A printer found from a
+ *  preset that no link reached (links[id] 'none') doesn't hold its address against a PrusaLink or OctoPrint printer:
+ *  saved, that one takes the address over (SPL-014). */
+export function addressProblem(cfg: ManualPrinter[], id: string, type: PrinterType, ip: string, links: Record<string, string> = {}): '' | 'bad' | 'taken' {
   const text = ip.trim();
   if (!text) return '';
   const net = type === 'prusalink' || type === 'octoprint';
@@ -138,7 +140,8 @@ export function addressProblem(cfg: ManualPrinter[], id: string, type: PrinterTy
   const ok = net ? text.length <= 96 && /^[A-Za-z0-9.-]+(:\d{1,5})?$/.test(hostKey(text)) && port >= 1 && port <= 65535
     : text.length <= 64 && /^[A-Za-z0-9.-]+$/.test(text);
   if (!ok) return 'bad';
-  return cfg.some(p => p.id !== id && hostKey(p.ip) === hostKey(text)) ? 'taken' : '';
+  const yields = (p: ManualPrinter) => net && !!p.auto && links[p.id] === 'none';
+  return cfg.some(p => p.id !== id && hostKey(p.ip) === hostKey(text) && !yields(p)) ? 'taken' : '';
 }
 /** Whether another printer already has this name (case ignored). */
 export const nameTaken = (cfg: ManualPrinter[], id: string, name: string) =>

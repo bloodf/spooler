@@ -134,6 +134,19 @@ class Actions(GuideCase):
         self.settings.update(spoolman_url="http://192.0.2.10:7912")
         self.assertEqual(guide.actions()["spoolman_values"]({}), {"ok": True, "data": {"values": {"url": "http://192.0.2.10:7912"}}})
 
+    def test_a_saved_password_is_masked_and_kept_when_left_as_shown(self):
+        """SPL-116"""
+        self.settings.update(spoolman_url="http://me:s3cret@192.0.2.10:7912")
+        shown = guide.actions()["spoolman_values"]({})["data"]["values"]["url"]
+        self.assertNotIn("s3cret", shown)
+        self.assertTrue(guide.actions()["spoolman_save"]({"values": {"url": shown}})["ok"])
+        self.assertEqual(self.settings["spoolman_url"], "http://me:s3cret@192.0.2.10:7912")
+        moved = shown.replace("192.0.2.10", "192.0.2.11")
+        self.assertTrue(guide.actions()["spoolman_save"]({"values": {"url": moved}})["ok"])
+        self.assertEqual(self.settings["spoolman_url"], "http://me:s3cret@192.0.2.11:7912")
+        self.assertTrue(guide.actions()["spoolman_save"]({"values": {"url": "http://me:new@192.0.2.11:7912"}})["ok"])
+        self.assertEqual(self.settings["spoolman_url"], "http://me:new@192.0.2.11:7912")
+
     def test_saving_an_address(self):
         save = guide.actions()["spoolman_save"]
         for bad in ("", "  ", "192.0.2.10:7912", "file:///etc", "http://"):

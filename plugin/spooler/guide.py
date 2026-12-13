@@ -71,14 +71,36 @@ def spec() -> dict:
     ]}
 
 
+MASK = "••••••"   # stands for the saved password in the guide's address field (SPL-116)
+
+
+def _masked(url: str) -> str:
+    """The address with its password replaced by MASK: the field never shows it in clear (screen sharing, screenshots)."""
+    try:
+        parts = urllib.parse.urlsplit(url)
+        if parts.password is None:
+            return url
+    except ValueError:
+        return url
+    user, _, host = parts.netloc.rpartition("@")
+    return urllib.parse.urlunsplit(parts._replace(netloc=f"{user.partition(':')[0]}:{MASK}@{host}"))
+
+
 def spoolman_values(args: dict) -> dict:
-    return {"ok": True, "data": {"values": {"url": _core.get_settings().get("spoolman_url") or ""}}}
+    return {"ok": True, "data": {"values": {"url": _masked(_core.get_settings().get("spoolman_url") or "")}}}
 
 
 def spoolman_save(args: dict) -> dict:
     """Save the typed address as the spool source: http or https, with a host. Nothing is sent to it here."""
     values = args.get("values") if isinstance(args.get("values"), dict) else {}
     url = _sources.clean_url(values.get("url") if isinstance(values.get("url"), str) else "")
+    saved = _core.get_settings().get("spoolman_url") or ""
+    if MASK in url:   # the password left as shown (host or user maybe edited): the saved one stands
+        try:
+            password = urllib.parse.urlsplit(saved).password
+        except ValueError:
+            password = None
+        url = url.replace(MASK, password or "", 1)
     try:
         parts = urllib.parse.urlsplit(url)
         usable = parts.scheme in ("http", "https") and bool(parts.hostname)
