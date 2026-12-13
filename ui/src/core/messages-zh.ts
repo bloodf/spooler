@@ -129,7 +129,7 @@ export const zhCN: Record<MessageKey, string> = {
   'confirm.unlink': '{location} 将此料盘关联到 U1 的一个工具头。移动它会解除该工具头的关联。要继续吗？', 'confirm.unlinkYes': '移动并解除关联',
 
   'detail.none': '此料盘还没有登记过打印。', 'detail.prints_one': '1 次打印', 'detail.prints_other': '{n} 次打印',
-  'detail.noRate': '最近 4 周没有使用', 'detail.lessWeek': '剩余不足一周', 'detail.latest': '共 {n} 条，显示最近 20 条。',
+  'detail.noRate': '最近 4 周没有使用', 'detail.latest': '共 {n} 条，显示最近 20 条。',
   'app.read': '已更新：{ago}', 'app.readAt': '{time} 的列表', 'list.col.spool': '料盘', 'list.col.state': '状态', 'list.col.left': '剩余',
   'stack.toggle': '显示或隐藏 {name} 的 {n} 卷料盘', 'printer.openSpool': '查看料盘', 'usage.none': '还没有完成的打印。',
   'detail.close': '关闭详情', 'detail.title': '料盘', 'detail.lasts': '大约可用', 'detail.weeks_one': '周', 'detail.weeks_other': '周',
@@ -239,8 +239,8 @@ export const zhCN: Record<MessageKey, string> = {
 
   'progress.title': '打印进度', 'progress.idle': '空闲', 'progress.noPrint': '没有正在进行的打印', 'progress.inUseSlot': '正从这里打印',
   'progress.hm': '{h} 小时 {m} 分钟', 'progress.m': '{m} 分钟', 'progress.layer': '第 {n} 层，共 {total} 层', 'progress.layers_one': '1 层', 'progress.layers_other': '{n} 层',
-  'progress.about': '大约 {d}', 'progress.left': '剩余 {d}', 'progress.done': '预计 {time} 完成', 'progress.took': '用时 {d}',
-  'progress.finishedAt': '{time} 完成', 'progress.stoppedAt': '在第 {n} 层停止', 'progress.bar': '{name} 的进度',
+  'progress.left': '剩余 {d}', 'progress.done': '预计 {time} 完成',
+  'progress.stoppedAt': '在第 {n} 层停止', 'progress.bar': '{name} 的进度',
   'progress.state.RUNNING': '打印中', 'progress.state.PREPARE': '准备中', 'progress.state.SLICING': '准备中', 'progress.state.PAUSE': '已暂停',
   'progress.state.FINISH': '完成', 'progress.state.FAILED': '失败',
 
@@ -280,7 +280,7 @@ export const zhCN: Record<MessageKey, string> = {
   'stats.col.date': '日期', 'stats.col.print': '打印', 'stats.col.material': '使用的材料', 'stats.col.weight': '重量', 'stats.col.waste': '浪费', 'stats.col.cost': '成本',
   'stats.print': '打印', 'stats.failedAt': '在 {pct}% 失败 · 损耗 {g} g', 'stats.more': '显示更多', 'stats.export': '导出为 CSV',
 
-  'set.title': 'Spooler 设置', 'set.feedback': '发送反馈或报告问题', 'set.source': '选择来源', 'set.guide': '设置向导',
+  'set.title': 'Spooler 设置', 'set.feedback': '发送反馈或报告问题', 'set.source': '选择来源',
   'set.guideText': 'Spooler 把 Spoolman 中的料盘变成 OrcaSlicer 耗材丝预设，并显示打印机每个槽位装的是什么。',
   'set.openGuide': '打开设置向导',
   'set.reorder': '耗材丝补货', 'set.cart': '为余量不足的料盘显示购物车按钮，方便补货', 'set.lowStock': '余量不足提醒（克）',
@@ -299,7 +299,7 @@ export const zhCN: Record<MessageKey, string> = {
   'set.matPh': '材料，例如 HIPS', 'set.matLabel': '要添加的材料', 'set.addMat': '添加材料',
   'set.dryNote': '在料盘标签页中通过料盘的操作把它标记为已烘干（仅限 Spoolman）。',
   'set.check': '耗材丝检查', 'set.checkOn': '显示耗材丝检查通知', 'set.margin': '安全余量（%）',
-  'set.marginHelp': '当一个盘所需的耗材丝超过料盘剩余量，或用后剩余低于此余量时发出警告。', 'set.beforeStart': '开始之前',
+  'set.marginHelp': '当一个盘所需的耗材丝超过料盘剩余量，或用后剩余低于此余量时发出警告。',
   'set.checkHint': 'OrcaSlicer 也需要运行这项检查：请在工艺设置的 其他 > 切片流水线插件 中开启 Spooler Filament Check。',
   'set.printer': '打印机', 'set.progressOn': '在打印机标签页显示打印进度', 'set.finish': '显示预计完成时间',
   'set.slot': '高亮正在使用的 AMS 槽位', 'set.idle': '没有正在进行的打印时：', 'set.idle.line': '保持显示打印进度',
@@ -321,9 +321,9 @@ export const zhCN: Record<MessageKey, string> = {
   'disp.head_bar': '剩余量进度条', 'disp.head_spool': '料盘编号和位置', 'disp.head_preset': 'OrcaSlicer 预设', 'disp.head_rfid': 'RFID 标记',
   'settings.checking': '正在检查连接…', 'settings.pressTest': '保存前请点击测试以检查连接。', 'settings.testing': '正在测试连接…',
   'settings.connected': '已连接：Spoolman v{version}', 'settings.failed': '连接失败', 'settings.needTest': 'Spoolman 地址通过测试后才能保存。',
-  'settings.needBambu': 'Bambu Cloud 连接正常后才能保存。', 'settings.checkingUpdate': '正在检查…', 'settings.upToDate': '已是最新版本。',
+  'settings.needBambu': 'Bambu Cloud 连接正常后才能保存。', 'settings.upToDate': '已是最新版本。',
   'src.question': 'Spooler 应从哪里读取您的料盘？', 'src.url': '您自托管的 Spoolman 服务器的 URL', 'src.test': '测试',
-  'src.fields': '读取 Spoolman 时，Spooler 会添加它使用的额外字段：耗材上的 Flow ratio、Pressure advance 和 Max volumetric speed，以及料盘上的 Dried。它从不删除字段。',
+  'src.fields': '读取 Spoolman 时，Spooler 会添加它使用的额外字段：耗材上的 Flow ratio、Pressure advance 和 Max volumetric speed，以及料盘上的 Dried。使用 RFID 料盘或预设关联时，还会添加 RFID tag、orca_filament_preset 和 use_with。它从不删除字段。',
   'bambu.account': 'Bambu Cloud 账号', 'bambu.test': '测试连接', 'bambu.signOut': '退出登录', 'bambu.signInTitle': '使用您的 Bambu Cloud 账号登录',
   'bambu.email': '邮箱', 'bambu.password': '密码', 'bambu.region': '地区', 'bambu.global': '全球', 'bambu.china': '中国', 'bambu.signIn': '登录', 'bambu.enterCode': '请输入 Bambu Lab 验证码',
   'bambu.verify': '验证', 'bambu.resend': '发送新的验证码', 'bambu.connecting': '正在连接 Bambu Cloud…', 'bambu.signingIn': '正在登录…',
@@ -379,5 +379,5 @@ export const zhCN: Record<MessageKey, string> = {
   'editor.tabs': '此料盘的各部分', 'editor.tabFilament': '耗材丝', 'editor.pickSearch': '搜索耗材丝', 'editor.sameAsStart': '与初始重量相同', 'editor.ownFields': '你的 Spoolman 字段', 'editor.more': '打印与重量详情', 'editor.linkSpool': '此料盘的预设', 'editor.linkFil': '此耗材丝所有料盘的预设', 'ofd.start': '起始预设', 'ofd.setTitle': '社区预设（Open Filament Database）', 'presets.tunedMark': '{name} · 已调校', 'presets.inherited': '继承',
   'set.calibrationHelp': '校准 Spooler 预设时，将新值保存到 Spoolman。', 'set.refreshHelp': 'Spooler 打开时重新读取 Spoolman 的频率。', 'set.page.source': '来源', 'set.page.general': '常规', 'set.displayShown': '每个料盘显示的内容', 'set.displayBadges': '标记', 'set.displayBehaviour': '行为', 'set.showLog': '显示日志文件', 'set.logLabel': '日志文件',
   'spool.onPlateShort': '当前盘使用',
-  'match.review': '另一个预设也很接近，建议看一下。', 'list.presetsStale': 'OrcaSlicer 预设未更新', 'common.details': '详情',
+  'match.review': '另一个预设也很接近，建议看一下。', 'list.presetsStale': 'OrcaSlicer 预设未更新',
 };

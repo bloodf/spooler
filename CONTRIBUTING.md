@@ -41,11 +41,11 @@ make a real difference.
 
 ## Setting up
 
-You need Python 3.12 or newer. There are no runtime dependencies. Development also needs Node.js 24, npm and Chrome/Chromium
+You need Python 3.12 or newer. There are no runtime dependencies. Development also needs Node.js 26, npm and Chrome/Chromium
 for the offline Vue build and browser tests, plus [ruff](https://docs.astral.sh/ruff/) for Python lint.
 
 ```sh
-WORKERS=1 python -m unittest discover -s tests   # every test (page tests need Node.js 22.6+ and Chrome or Chromium)
+WORKERS=1 python -m unittest discover -s tests   # every test (page tests need Node.js 26 and Chrome or Chromium)
 npm --prefix ui ci && npm --prefix ui run build       # after changing the page: rebuilds it into plugin/spooler/app.html
 ruff check plugin scripts tests        # lint
 python scripts/check_version.py        # the two version numbers agree
@@ -94,6 +94,6 @@ home or worktree paths, private network details, service ports or hostnames,
 thread and task IDs, personal email or provider accounts, quota or credit data,
 device identifiers, Wi-Fi names, or secrets.
 
-Use RFC 5737 addresses such as `192.0.2.10`, example domains, `printer-1`,
+Use example addresses such as `192.0.2.10` or `10.0.0.5` (never the address of your own network), example domains, `printer-1`,
 `<serial>`, and `$HOME/...`. Keep hardware findings and redact the identifying
 details. Run `sh scripts/check-privacy.sh` before submitting changes.

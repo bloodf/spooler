@@ -49,7 +49,7 @@ Por arquivo:
 
 [docs/install.md](docs/install.md) mostra cada passo com uma figura (em inglês).
 
-O Spooler é um fork do [Spoolio](https://github.com/danm1989/spoolio-orcaslicer), de Dan J Moore, que acrescenta um guia de configuração. É um projeto independente, sem vínculo com Spoolman, OrcaSlicer, Snapmaker, Sovol, Anycubic, Elegoo ou Bambu Lab e sem o endosso deles.
+O Spooler é um fork do [Spoolio](https://github.com/danm1989/spoolio-orcaslicer), de Dan J Moore, que acrescenta um guia de configuração, perfis por filamento e impressora, os slots das impressoras, o lançamento de uso e estatísticas. É um projeto independente, sem vínculo com Spoolman, OrcaSlicer, Snapmaker, Sovol, Anycubic, Elegoo ou Bambu Lab e sem o endosso deles.
 
 ## 🧰 Recursos
 
@@ -78,16 +78,16 @@ O Spooler é um fork do [Spoolio](https://github.com/danm1989/spoolio-orcaslicer
 
 | | Recurso | O que você tem |
 |---|---|---|
-| | Perfis por impressora | Cada perfil é uma cópia independente do perfil mais próximo que o OrcaSlicer já tem para aquela impressora (atualizada no Sync Presets) e soma cor, fabricante, temperaturas de bico e mesa, densidade, diâmetro e custo do Spoolman. Exemplo: `3D Procer PLA Pérola @Snapmaker U1`. |
+| | Perfis por impressora | Cada perfil é uma cópia independente do perfil mais próximo que o OrcaSlicer já tem para aquela impressora (atualizada em **Sincronizar perfis**) e soma cor, fabricante, temperaturas de bico e mesa, densidade, diâmetro e custo do Spoolman. Exemplo: `3D Procer PLA Pérola @Snapmaker U1`. |
 | | Ajustes calibrados | Um campo JSON `orca_settings` no filamento do Spoolman, por impressora ou `*` para todas, mais os campos **Flow ratio**, **Pressure advance** e **Max volumetric speed** no formulário de filamento do Spoolman. |
 | | As edições voltam | Altere um perfil do Spooler no OrcaSlicer e ele é enviado ao Spoolman em alguns segundos, ou na hora com **Enviar ao Spoolman** nos detalhes da bobina. |
 | | Busca e filtros | A busca encontra nome, local, lote e comentário, e `#12` acha a bobina 12. Filtros de material e cor, agrupamento, ordenação e **Cor mais próxima**, que lista as 12 bobinas mais parecidas. |
 | | Ações da bobina | **Atualizar peso** (pela balança, pelas gramas restantes ou pelas gramas usadas), **Mover**, **Nota** e, em **Mais**: **Marcar como secada hoje**, **Adicionar bobina deste filamento** (de 1 a 20) e **Arquivar**; **Editar** e **Abrir no Spoolman** no cabeçalho do detalhe. |
-| | Detalhe da bobina | O que resta, quanto tempo dura, as impressões que usaram a bobina, gramas e custo lançados e o uso por semana nas últimas 4 semanas. |
+| | Detalhe da bobina | O que resta, quanto tempo dura, as impressões que usaram a bobina, gramas e custo lançados e o uso por semana nas últimas 8 semanas. |
 | | Estoque baixo | Um aviso quando a bobina cruza o seu limite (100 g por padrão) e o selo **Usar primeiro** na bobina aberta mais antiga de um filamento. |
 | | Lembrete de secagem | Há quantos dias a bobina foi secada, em âmbar depois dos dias definidos por material: PETG 30, TPU 14, PA 7, PVA 7, PC 14. |
 | | Slots na mesa | **Plugins > Run > Spooler: Load Printer Filaments** coloca o perfil de cada slot na mesa. **Keep Slots Synced** repete isso quando uma bobina muda. |
-| | Lançamento de uso | Com o Spoolman e um Live Link Bambu, os gramas que a impressão usou são lançados na bobina de cada slot: **Perguntar antes de lançar**, **Lançar automaticamente** ou **Não acompanhar**. |
+| | Lançamento de uso | Com o Spoolman, os gramas que a impressão usou em um Live Link Bambu, PrusaLink, OctoPrint ou em uma impressora Klipper são lançados na bobina de cada slot: **Perguntar antes de lançar**, **Lançar automaticamente** ou **Não acompanhar**. |
 | | Estatísticas | Uso, custo e histórico de impressões, filamento perdido em suportes, purga e falhas, o valor na prateleira e **Exportar para CSV**. |
 | | Funciona com o U1 Control | Os dois plugins escolhem o mesmo perfil para uma cabeça, e o U1 Control lança o filamento usado na U1. |
 
@@ -97,19 +97,19 @@ O [guia do usuário](docs/guide.md) (em inglês) tem todos os ajustes, as chaves
 
 ## 🛠️ Como usar
 
-1. Abra a aba **Spooler**. Na primeira vez, o guia de configuração abre sobre os Ajustes.
-2. Em **Escolha a origem**, informe o endereço do Spoolman, por exemplo `http://raspberrypi.local:7912`, e clique em **Testar**. **Próximo** fica disponível quando a conexão funciona.
+1. Na primeira vez, o guia de configuração abre em uma janela própria quando o OrcaSlicer carrega o Spooler. Dá para abri-lo de novo em **Plugins > Run > Spooler: Setup guide** ou em **Abrir o guia de configuração**, nos Ajustes.
+2. Em **Conectar o Spoolman**, informe o endereço do Spoolman, por exemplo `http://raspberrypi.local:7912`, e clique em **Avançar**. A etapa seguinte, **Verificar o Spoolman**, pergunta a versão ao Spoolman e mostra se ele respondeu; nada é alterado no Spoolman.
 3. Aceite os pedidos de permissão. O OrcaSlicer pergunta na primeira vez que o Spooler acessa o Spoolman ou uma impressora e na primeira vez que grava perfis. Conceder acesso total uma vez evita as repetições.
-4. Clique em **Salvar e concluir**. A aba **Bobinas** lista o seu estoque.
+4. Siga por **Impressoras** e **Outras impressoras** até **Tudo pronto** e clique em **Concluir** (**Pular configuração** fecha o guia em qualquer etapa). A aba **Bobinas** lista o seu estoque.
 5. No seletor de filamento da barra lateral, escolha um filamento em **Perfis do usuário**. O slot fica na cor do filamento.
-6. Abra a aba **Impressora**. As impressoras cujo perfil tem endereço de host já estão lá. Para uma Bambu, clique em **+ Adicionar impressora** e em **Live Link**.
+6. Abra a aba **Impressora**. As impressoras cujo perfil tem endereço de host já estão lá. Para uma Bambu, clique em **Adicionar impressora** e em **Live Link**.
 7. Rode **Plugins > Run > Spooler: Load Printer Filaments** para colocar na mesa o que a impressora tem carregado.
 8. Para ser avisado antes de imprimir, ligue **Spooler Filament Check** nos ajustes de processo, em **Others > Slicing Pipeline Plugin**. O resultado aparece como aviso e em **Esta placa**, na aba Impressora.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/readme/spooler-screen-setup-dark-pt-BR.png">
-    <img alt="Passo 2 do guia de configuração: o campo do endereço do Spoolman, o botão Testar e a resposta Conectado: Spoolman v0.27.1" src="assets/readme/spooler-screen-setup-light-pt-BR.png" width="100%">
+    <img alt="Uma versão anterior do guia de configuração: o campo do endereço do Spoolman, o botão Testar e a resposta Conectado: Spoolman v0.27.1" src="assets/readme/spooler-screen-setup-light-pt-BR.png" width="100%">
   </picture>
 </p>
 
@@ -132,13 +132,14 @@ O Spooler não tem telemetria nem conta. Ele fala com os servidores que você in
 
 | Onde | O que o Spooler lê | O que o Spooler grava |
 |---|---|---|
-| Seu servidor Spoolman | Bobinas, filamentos, locais e a versão do servidor | Os campos extras de que precisa (`orca_settings`, `dried` e os três campos de calibração; nunca apaga um campo), as edições de perfil que você envia, as ações que você faz nas bobinas (atribuir uma bobina a um slot define o local dela) e os gramas lançados |
-| Suas impressoras, na rede local | Relatórios de estado pelo Moonraker, pelo modo LAN da Anycubic, pelos protocolos da Elegoo Centauri Carbon e pelo Live Link Bambu | Só a bobina ativa do Moonraker, quando você usa **Trocar bobina** ou **Limpar** |
+| Seu servidor Spoolman | Bobinas, filamentos, locais e a versão do servidor | Os campos extras de que precisa (`orca_settings`, `dried`, os três campos de calibração e `tag`, `use_with` e `orca_filament_preset` quando você usa bobinas RFID ou vínculos de perfil; nunca apaga um campo), as edições de perfil que você envia, as ações que você faz nas bobinas e o que salva em Adicionar bobina e Editar bobina (atribuir uma bobina a um slot define o local dela) e os gramas lançados |
+| Suas impressoras, na rede local | Relatórios de estado pelo Moonraker (com chave de API, se ele exigir login), PrusaLink, OctoPrint, pelo modo LAN da Anycubic, pelos protocolos da Elegoo Centauri Carbon e pelo Live Link Bambu | Só a bobina ativa do Moonraker, quando você usa **Trocar bobina** ou **Limpar** |
+| Open Filament Database, se você permitir | Uma lista comunitária e gratuita de perfis de filamento em `api.openfilamentdatabase.org`, só depois de você clicar em **Buscar um perfil da comunidade** em Adicionar bobina. Nada sobre suas bobinas ou impressoras é enviado | Nada. Revogue em Ajustes > Perfis |
 | Bambu Cloud, se você escolher | Sua biblioteca de filamentos | Nada. O token de acesso fica no seu computador, a senha nunca |
 | GitHub | O número da última versão, ao verificar atualizações | Nada |
 | Seu computador | Os perfis do OrcaSlicer e o uso de filamento da mesa fatiada | Os perfis dele na pasta de usuário do OrcaSlicer, e ajustes, log, histórico e exportações CSV em `<pasta de dados do OrcaSlicer>/spooler/` |
 
-Os códigos de acesso das impressoras ficam nessa pasta e só vão para a própria impressora. As conexões com impressoras Bambu e Anycubic não verificam o certificado da impressora, porque elas usam certificados autoassinados, então confiam na sua rede local. As conexões com impressoras Elegoo não são criptografadas, então o código de acesso da Centauri Carbon 2 trafega em texto puro na sua rede. O carrinho de recompra abre uma busca do filamento no seu navegador, só quando você clica. O Spooler não baixa código nem inicia programas. [SECURITY.md](SECURITY.md) (em inglês) tem a lista completa e como relatar um problema.
+Os códigos e chaves de acesso das impressoras ficam nessa pasta e só vão para a própria impressora. As conexões com impressoras Bambu e Anycubic usam certificados autoassinados: o Spooler confia no certificado de uma impressora na primeira conexão e recusa um certificado diferente depois, até você escolher **Impressora substituída – confiar no novo certificado** no cartão dela. As conexões com impressoras Elegoo não são criptografadas, então o código de acesso da Centauri Carbon 2 trafega em texto puro na sua rede. O carrinho de recompra abre uma busca do filamento no seu navegador, só quando você clica. O Spooler não baixa código nem inicia programas. [SECURITY.md](SECURITY.md) (em inglês) tem a lista completa e como relatar um problema.
 
 ## ❓ Perguntas frequentes
 
@@ -181,7 +182,7 @@ As atualizações ao vivo usam o WebSocket do Spoolman em <code>/api/v1/spool</c
 <details>
 <summary>Quais impressões o Spooler lança no Spoolman?</summary>
 
-As impressões Bambu pelo Live Link. As de Klipper, PrusaLink e OctoPrint sempre pedem confirmação, e as de Klipper só quando a integração do próprio Moonraker com o Spoolman não está configurada, para nada contar duas vezes. A Snapmaker U1 é lançada pelo U1 Control. As impressões Anycubic ainda não são lançadas; <a href="docs/kobra-booking.md">docs/kobra-booking.md</a> (em inglês) explica o que falta. As impressões das duas Elegoo Centauri Carbon com o firmware da Elegoo não são lançadas.
+As impressões Bambu pelo Live Link. As de Klipper, PrusaLink e OctoPrint sempre pedem confirmação, e as de Klipper só quando a integração do próprio Moonraker com o Spoolman não está configurada, para nada contar duas vezes. A Snapmaker U1 é lançada pelo U1 Control. As impressões da Anycubic Kobra são lançadas pelo Kobra Control, não pelo Spooler; o Spooler as mostra no histórico. As impressões das duas Elegoo Centauri Carbon com o firmware da Elegoo não são lançadas.
 </details>
 
 <details>
