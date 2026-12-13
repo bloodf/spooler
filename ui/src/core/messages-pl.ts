@@ -335,6 +335,7 @@ export const pl: Record<MessageKey, string> = {
   'set.slot': 'Wyróżniaj używany slot AMS', 'set.idle': 'Gdy nic się nie drukuje:', 'set.idle.line': 'Pozostaw postęp druku widoczny',
   'set.idle.hide': 'Ukryj postęp druku', 'set.liveNeeded': 'Postęp druku wymaga połączenia Live Link z drukarką (drukarkami).',
   'set.autoKeep': 'Automatycznie synchronizuj sloty filamentu płyty',
+  'set.autoSend': 'Wysyłaj zmiany profilu do Spoolmana automatycznie', 'set.autoSendHelp': 'Niezapisane zmiany profilu Spoolera są wysyłane do Spoolmana, gdy przestaną się zmieniać. Wyłączone: wyślij je przyciskiem Wyślij do Spoolmana.',
   'set.autoKeepHelp': 'Sam uruchamia Keep Slots Synced przy otwarciu OrcaSlicer, dla drukarek Klipper. Nowość, domyślnie wyłączone: uruchomienie Wtyczki > Uruchom > Spooler: Keep Slots Synced zatrzymuje to do ponownego uruchomienia OrcaSlicer.',
   'set.progressHidden': 'Postęp druku jest ukryty. Karta Drukarka zaczyna się od twoich drukarek.',
   'set.stats': 'Statystyki', 'set.statsOn': 'Pokazuj kartę Statystyki', 'set.currency': 'Pokazuj koszty filamentu w:',
@@ -345,6 +346,8 @@ export const pl: Record<MessageKey, string> = {
   'set.version': 'Wersja wtyczki {v}', 'set.checkUpdate': 'Sprawdź aktualizacje', 'set.newer': 'Dostępna jest wersja {v}: zobacz wydanie',
  'set.unsaved': 'Niezapisane zmiany', 'set.save': 'Zapisz i zamknij', 'set.discardTitle': 'Odrzucić zmiany?',
   'set.discardText': 'Ustawienia mają niezapisane zmiany. Wyjście teraz je odrzuci.', 'set.discard': 'Odrzuć zmiany', 'set.keepEditing': 'Edytuj dalej',
+  'editor.hexN': 'Kod hex koloru {n}', 'editor.noColour': 'Bez koloru',
+  'editor.discardText': 'Ta szpula ma niezapisane zmiany. Zamknięcie teraz je odrzuci.',
 
   'disp.group_same': 'Grupuj szpule tego samego filamentu', 'disp.in_use': 'Pokazuj, gdzie szpula jest załadowana', 'disp.vendor': 'Producent',
   'disp.material': 'Materiał', 'disp.colour_code': 'Kod koloru', 'disp.diameter': 'Średnica', 'disp.rfid': 'Plakietka RFID', 'disp.bar': 'Pasek pozostałej ilości',

@@ -14,6 +14,7 @@ export interface SettingsBoot {
   /** New RFID spools the user chose not to add (Printer tab), all printers. */ rfid_skipped?: number;
   presets: PresetSettings; parents: ParentBase[];
   save_calibration: 'ask' | 'auto' | 'never';
+  /** Send unsaved edits of a Spooler preset to Spoolman by themselves (SPL-118). */ auto_send: boolean;
 }
 export interface Boot {
   mode: 'tab' | 'main' | 'settings';
@@ -53,7 +54,7 @@ export const boot: Boot = {
     url: '', verified_url: '', default_url: 'http://localhost:7912', source: 'spoolman', low_stock: 100, plate_check: true,
     plate_margin: 10, weight_display: 'both', show_cart: false, spool_columns: 1, spool_view: 'table',
     progress: { on: true, finish: true, slot: true, idle: 'line' }, stats: { on: true, cur: 'spoolman' },
-    display: { ...DEFAULT_DISPLAY }, drying: {}, cur_code: 'EUR', log_path: '', auto_keep_slots: false, save_calibration: 'ask',
+    display: { ...DEFAULT_DISPLAY }, drying: {}, cur_code: 'EUR', log_path: '', auto_keep_slots: false, save_calibration: 'ask', auto_send: true,
     presets: { ...DEFAULT_PRESETS }, parents: [],
     ...(raw.settings ?? {}),
   },

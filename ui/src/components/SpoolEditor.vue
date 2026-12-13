@@ -87,8 +87,18 @@ watch(data, d => {
   useWith.value = [...(d.use_with?.value ?? [])];
   ofdPick.value = null;
   linkSpool.value = d.preset_link?.spool ?? ''; linkFil.value = d.preset_link?.filament ?? '';
+  void nextTick(() => { opened = formState(); });   // after the watchers that fill in from the material
   focusFirst();
 }, { immediate: true });
+// Escape, X and Cancel ask before unsaved edits are thrown away, as Settings does (SPL-076).
+let opened = '';
+const formState = () => JSON.stringify([sf.value, ff.value, useWith.value, linkSpool.value, linkFil.value, ofdPick.value, pickId.value, source.value]);
+async function close() {
+  if (editor.busy) return;
+  if (data.value && opened && formState() !== opened && !await ask({ title: t('set.discardTitle'), text: t('editor.discardText'),
+    yes: t('set.discard'), no: t('set.keepEditing'), danger: true })) return;
+  editor.open = false;
+}
 // The new filament was made but Spoolman refused the spool: it is an existing filament now, picked for the retry.
 watch(() => editor.made, id => {
   if (id == null || !editor.data) return;
@@ -164,6 +174,12 @@ watch([step, ofdKey], () => {
 const addColour = () => { ff.value.colors = [...ff.value.colors.map(c => c || '#888888'), ff.value.colors.at(-1) || '#888888']; };
 const removeColour = (i: number) => { ff.value.colors = ff.value.colors.filter((_, j) => j !== i); };
 const setColour = (i: number, v: string) => { ff.value.colors = ff.value.colors.map((c, j) => (j === i ? v : c)); };
+function typedHex(i: number, el: HTMLInputElement) {
+  const v = el.value.trim();
+  const hex = /^#?[0-9a-f]{6}$/i.test(v) ? swatchHex(v) : '';
+  if (hex) setColour(i, hex.toLowerCase());
+  el.value = swatchHex(ff.value.colors[i]).toUpperCase();   // a partial code is not kept
+}
 const directions = computed(() => (['coaxial', 'longitudinal'] as const).map(v => ({ value: v, label: t(`editor.${v}`) })));
 
 // ------------------------------------------------------------------ steps and save
@@ -210,8 +226,9 @@ async function save() {
 </script>
 
 <template>
-  <Dialog v-model:visible="editor.open" modal :header="title" :draggable="false" class="se-dialog" data-test="editor"
-          :style="{ width: `min(${listStep ? 600 : 940}px, calc(100vw - 32px))` }" :close-button-props="{ severity: 'secondary', text: true, rounded: true, 'aria-label': t('common.close') }">
+  <Dialog :visible="editor.open" modal :header="title" :draggable="false" class="se-dialog" data-test="editor"
+          :style="{ width: `min(${listStep ? 600 : 940}px, calc(100vw - 32px))` }" :close-button-props="{ severity: 'secondary', text: true, rounded: true, 'aria-label': t('common.close') }"
+          @update:visible="v => { if (!v) void close(); }">
     <div class="se">
       <OuiBanner v-if="editor.error" tone="error" :title="editor.error" role="alert" data-test="editor-error" />
       <OuiBanner v-if="editor.rfid" tone="info" :icon="rfid" :title="t('rfid.editorTitle', { where: editor.rfid.where })" data-test="editor-rfid">{{ t('rfid.editorText') }}</OuiBanner>
@@ -288,9 +305,14 @@ async function save() {
                 <!-- No colour yet: a hatched box, never a grey that reads as a colour someone chose. -->
                 <span v-for="(c, i) in ff.colors" :key="i" class="se-col" :data-none="!swatchHex(c) || undefined">
                   <input :id="`se-col-${i}`" type="color" :value="swatchHex(c) || '#888888'" :aria-label="t('editor.colourN', { n: i + 1 })" @input="e => setColour(i, (e.target as HTMLInputElement).value)">
+                  <!-- Typed or pasted (makers print the hex code): taken once it is a whole code, else put back (SPL-081). -->
+                  <input class="p-inputtext se-hex" :value="swatchHex(c).toUpperCase()" maxlength="7" spellcheck="false" autocomplete="off" placeholder="#RRGGBB"
+                         :aria-label="t('editor.hexN', { n: i + 1 })" :data-test="`editor-hex-${i}`" @change="e => typedHex(i, e.target as HTMLInputElement)">
                   <Button v-if="ff.colors.length > 1" severity="secondary" text size="small" :aria-label="t('editor.removeColour', { n: i + 1 })" :title="t('editor.removeColour', { n: i + 1 })"
                           @click="removeColour(i)"><template #icon><OuiIcon :icon="x" :size="12" /></template></Button>
                 </span>
+                <Button v-if="ff.colors.length === 1 && swatchHex(ff.colors[0])" severity="secondary" text size="small" :label="t('editor.noColour')" data-test="editor-no-colour"
+                        @click="ff.colors = ['']" />
                 <Button v-if="ff.colors.length < 8" severity="secondary" text size="small" :label="t('editor.addColour')" data-test="editor-add-colour" @click="addColour">
                   <template #icon><OuiIcon :icon="plus" :size="14" /></template></Button>
               </span></OuiFormRow>
@@ -353,7 +375,7 @@ async function save() {
       </div>
     </div>
     <template #footer>
-      <Button severity="secondary" :label="t('common.cancel')" data-test="editor-cancel" @click="editor.open = false" />
+      <Button severity="secondary" :label="t('common.cancel')" data-test="editor-cancel" @click="close" />
       <Button v-if="adding && step === 2" severity="secondary" :label="t('editor.back')" data-test="editor-back" @click="step = 1" />
       <Button v-if="data && adding && step === 1" :label="t('editor.next')" data-test="editor-next" @click="next" />
       <Button v-else-if="data" type="submit" form="se-form" :label="adding ? t('editor.addTitle') : t('common.save')" :loading="editor.busy" data-test="editor-save" />
@@ -363,6 +385,7 @@ async function save() {
 
 <style>
 .se { display: grid; gap: var(--oui-s3); container: se / inline-size; }
+.se-hex { width: 6.5em; font-family: var(--oui-mono, ui-monospace, monospace); }
 .se-grid { display: grid; gap: var(--oui-s4); grid-template-columns: minmax(0, 1fr); align-items: start; }
 @container se (min-width: 720px) { .se-grid:not([data-solo]) { grid-template-columns: minmax(0, 1fr) 280px; } .se-preview { position: sticky; top: 0; } }
 .se-form { display: grid; gap: var(--oui-s3); container: oui-form / inline-size; min-width: 0; }
