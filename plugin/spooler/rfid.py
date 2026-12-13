@@ -884,7 +884,7 @@ def usage_finish(run: dict, dev_id: str = "", fetch: bool = True) -> bool | None
         spool = _netprinters.match_spool(tray, spools)
         # "rfid" only for a tag match: a spool id the printer reports (a Klipper lane, a toolhead assigned on its
         # card) is "id", which the page shows without the RFID chip.
-        by_tray_id = spool is not None and tray.get("spool_id") not in (None, "") and \
+        by_tray_id = spool is not None and bool(tray) and tray.get("spool_id") not in (None, "") and \
             _moonraker._spool_by_id(tray["spool_id"], [spool]) is spool
         how = ("id" if by_tray_id else "rfid") if spool else ""
         if spool is None and bambu and tray and (tray.get("tray_type") or tray.get("tray_color")):   # no RFID match: the hand-linked spool
