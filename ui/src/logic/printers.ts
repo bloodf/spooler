@@ -26,7 +26,7 @@ export interface SlicePick { printer: string; name: string; n: number; slice: nu
 export const isNet = (p: ManualPrinter) => p.type === 'prusalink' || p.type === 'octoprint';
 export const MAX_UNITS = 8;
 /** Printers added by hand the plugin keeps (printers.py parse_printers); found ones don't count. */
-export const MAX_MANUAL = 8;
+export const MAX_MANUAL = 16;
 export const MAX_GATES = 16;
 
 /** A Klipper printer found from the presets whose toolheads or MMU gates are set by hand (it reports neither). */

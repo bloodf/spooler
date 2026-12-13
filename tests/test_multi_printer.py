@@ -4,6 +4,7 @@ sliced for, a rename keeps the live link, and a report in flight after removal i
 Spoolman is contacted: spoolman_call is a fake."""
 
 import threading
+import time
 import unittest
 from unittest import mock
 
@@ -185,6 +186,12 @@ class SlicePlanTest(unittest.TestCase):
         self.assertIsNone(self.start("auto-a"))
         self.assertEqual(self.start("auto-b")[0]["grams"], 10.0)
         self.assertIsNotNone(self.start("auto-b"))   # a reprint without a new slice keeps it
+
+    def test_a_print_long_after_the_slice_gets_no_plan(self):
+        """SPL-004 (owner): a print started more than 30 minutes after the last slice is not given its grams."""
+        sp.usage_plan(self.SLOTS, "http://b.example:7125", "Preset B")
+        with mock.patch.object(sp._netprinters.time, "time", return_value=time.time() + 31 * 60):
+            self.assertIsNone(self.start("auto-b"))
 
     def test_plan_for_an_unlinked_host_or_a_single_printer_is_taken(self):
         sp.usage_plan(self.SLOTS, "http://c.example")

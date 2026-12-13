@@ -6,6 +6,7 @@
 """Spooler's setup guide, on the foundation's start wizard (wizard.py): a short guide in a window of its own, opened
 once right after install when nothing is set up yet, and again from Plugins > Run or Settings. Local network only."""
 
+import re
 import urllib.parse
 
 import orca
@@ -94,7 +95,11 @@ def spoolman_save(args: dict) -> dict:
     """Save the typed address as the spool source: http or https, with a host. Nothing is sent to it here."""
     values = args.get("values") if isinstance(args.get("values"), dict) else {}
     url = _sources.clean_url(values.get("url") if isinstance(values.get("url"), str) else "")
-    saved = _core.get_settings().get("spoolman_url") or ""
+    # No scheme ("192.168.1.5:7912", "spoolman.local:7912", the way most people type it): http (SPL-068).
+    if url and not re.match(r"[a-z][a-z0-9+.-]*:(?!\d)", url, re.I):
+        url = "http://" + url
+    settings = _core.get_settings()
+    saved = settings.get("spoolman_url") or ""
     if MASK in url:   # the password left as shown (host or user maybe edited): the saved one stands
         try:
             password = urllib.parse.urlsplit(saved).password
@@ -108,7 +113,9 @@ def spoolman_save(args: dict) -> dict:
         usable = False
     if not usable:
         return {"ok": False, "text": _i18n.tr("Type Spoolman's address, like http://192.0.2.10:7912.")}
-    if not _core.update_settings({"spool_source": "spoolman", "spoolman_url": url}):
+    # A Bambu Cloud user keeps Bambu Cloud as the source: the address is kept for when they switch (owner, SPL-068).
+    keep_bambu = _sources.parse_source(settings.get("spool_source")) == "bambu"
+    if not _core.update_settings({"spoolman_url": url} if keep_bambu else {"spool_source": "spoolman", "spoolman_url": url}):
         return {"ok": False, "text": _i18n.tr("Could not save the settings.")}
     _core._spool_cache["time"] = float("-inf")   # the open tab reads the new source at once
     post = _live_updates._ws["post"]   # the open Spooler tab: leave the first-run Settings view and list the spools

@@ -228,6 +228,14 @@ class CcSessionTest(LiveTest):
         self.assertIs(el._cc_canvas[self.PID], False)   # asked once, never answered usefully: not asked again
 
 
+class CanvasAskedAgainOnRefresh(unittest.TestCase):
+    def test_refresh_forgets_an_unanswered_canvas_command_only(self):
+        """SPL-060 (owner): a lost CANVAS reply is asked again after Refresh (the session waits for an idle printer)."""
+        with mock.patch.dict(el._cc_canvas, {"lost": False, "fine": True}, clear=True):
+            sp.recheck_links()
+            self.assertEqual(el._cc_canvas, {"fine": True})
+
+
 class Cc2SessionTest(LiveTest):
     """_session's callbacks, driven by hand through a stand-in for the MQTT loop."""
 

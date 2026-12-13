@@ -35,13 +35,26 @@ class SaveTest(unittest.TestCase):
             patch.stop()
         self.tmp.cleanup()
 
-    def test_saved_with_the_settings_page_even_when_save_is_refused(self):
+    def test_a_refused_save_writes_nothing(self):
+        """SPL-047: a changed, untested source refuses the whole save."""
+        sp.save_settings({"spool_source": "spoolman", "spoolman_url": "http://saved.invalid:7912"})
         window = sp.SpoolerWindow()
         window._settings_window = mock.Mock()
         window._verified_url = ""
         window._on_settings({"type": "save", "url": "http://unverified", "display": {"group_same": False}})
+        self.assertTrue(sp.display_settings()["group_same"])
+
+    def test_an_unchanged_source_saves_without_a_new_test(self):
+        """SPL-047 (owner): Spoolman unreachable, the address unchanged: the other settings still save."""
+        sp.save_settings({"spool_source": "spoolman", "spoolman_url": "http://saved.invalid:7912"})
+        window = sp.SpoolerWindow()
+        window._settings_window = mock.Mock()
+        window._verified_url = ""
+        with mock.patch.object(window, "_save_settings", return_value=True) as saved, mock.patch.object(window, "_after_save"):
+            window._on_settings({"type": "save", "source": "spoolman", "url": "http://saved.invalid:7912/",
+                                 "display": {"group_same": False}})
         self.assertFalse(sp.display_settings()["group_same"])
-        self.assertTrue(sp.display_settings()["vendor"])
+        saved.assert_called_once()
 
     def test_other_settings_are_kept(self):
         sp.save_settings({"spoolman_url": "http://spoolman:7912", "low_stock_grams": 80})

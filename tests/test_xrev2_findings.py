@@ -89,7 +89,7 @@ class OtherWindowHoldsTheUsageLock(unittest.TestCase):
         started = time.monotonic()
         with mock.patch.object(core, "LOCK_WAIT", 5), mock.patch.object(sp, "_try_fetch", return_value=None):
             sp._missed("p1", {"job": {"name": "cube", "file": ""}, "printer": "X1", "result": "finished", "pct": 100})
-            sp.usage_finish({**run(), "file": None, "plan": None}, "p1")   # no items: stops after its read
+            sp.usage_finish({**run(), "file": None, "plan": None, "record": True}, "p1")   # noted only, no items: stops after its read
         self.assertLess(time.monotonic() - started, 1)
 
     def test_a_print_ending_while_the_lock_is_held_is_kept_for_later(self):

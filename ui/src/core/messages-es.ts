@@ -249,7 +249,7 @@ export const es: Record<MessageKey, string> = {
   'usage.lastN_one': 'Última impresión', 'usage.lastN_other': 'Últimas {n} impresiones', 'usage.toBook_one': '1 por registrar', 'usage.toBook_other': '{n} por registrar',
   'usage.finished': 'Terminada', 'usage.resultUnknown': 'Resultado desconocido', 'usage.stoppedAt': 'Detenida al {pct}%',
   'usage.booked': 'Registrado: {g}', 'usage.undone': 'Deshecho', 'usage.check': 'Revisar Spoolman', 'usage.notBooked': 'Sin registrar',
-  'usage.undo': 'Deshacer', 'usage.book': 'Registrar', 'usage.booking': 'Registrando…', 'usage.slot': 'Ranura {n}', 'usage.rfid': 'Identificado por RFID',
+  'usage.undo': 'Deshacer', 'usage.book': 'Registrar', 'usage.booking': 'Registrando…', 'usage.slot': 'Ranura {n}', 'usage.fromSlice': 'Gramos de tu último laminado', 'usage.useUnknown': 'Uso de filamento desconocido: introduce los gramos', 'usage.rfid': 'Identificado por RFID',
   'usage.choose': 'Elige un carrete…', 'usage.chooseFor': 'Carrete para la ranura {n}', 'usage.notIdentified': 'No identificado', 'usage.gramsFor': 'Gramos usados de la ranura {n}',
   'usage.gramsNeeded': 'Cada ranura necesita gramos (0 o más) antes de registrar.',
   'usage.askBook': 'Spooler no pudo confirmar este registro. Revisa el carrete en Spoolman y di qué ocurrió:',

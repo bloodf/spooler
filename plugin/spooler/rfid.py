@@ -409,6 +409,9 @@ def usage_track(dev_id: str, state: dict, has_state: bool) -> list[tuple]:
         state["run"], state["idle_seen"] = None, True
         events.append(("end", dev_id, {**_ended(run, state["name"], "cancelled", run["pct"], dev_id), "record": record}))
         return events + usage_track(dev_id, state, has_state)
+    used_mm = job.get("mc_filament_mm")   # Klipper's millimetres extruded: kept for a cancelled print's share
+    if isinstance(used_mm, (int, float)) and not isinstance(used_mm, bool):
+        run["used_mm"] = max(run.get("used_mm") or 0.0, float(used_mm))
     if gcode in LIVE_STATES:
         # A report that leaves a field out (a file name not given yet, or no more) keeps what the run knew.
         merged = {**run["job"], **{k: v for k, v in ident.items() if v not in ("", "0")}}
@@ -863,7 +866,9 @@ def usage_finish(run: dict, dev_id: str = "", fetch: bool = True) -> bool | None
     items = items or (None if run.get("record") else run.get("plan"))
     if not items:
         _core.log.info("A print ended but its filament use is unknown")
-        return
+        if run.get("record") or run["result"] == "unknown":
+            return
+        src = "none"   # listed anyway, one slot with no grams: the user enters them and picks the spool (owner, SPL-009)
     url = _spoolman_sync.current_origin()[0]
     origin = _spoolman_sync.origin_tag(url)
     # Started under another Spoolman (Settings changed mid-print): its tray spools are that server's, so none is
@@ -875,11 +880,18 @@ def usage_finish(run: dict, dev_id: str = "", fetch: bool = True) -> bool | None
     spools = listed or []
     by_id = {sp.get("id"): sp for sp in spools}
     share = run["pct"] / 100 if run["result"] == "cancelled" else 1.0
+    total_mm = items[0].get("total_mm") if items and isinstance(items[0], dict) else None
+    if run["result"] == "cancelled" and run.get("used_mm") and total_mm:
+        # What Klipper extruded against the file's total, not the position in the file (owner, SPL-061).
+        share = min(1.0, run["used_mm"] / total_mm)
     rows = []
     bambu = any(p["id"] == run.get("printer_id") and not p.get("auto") and (p.get("type") or "bambu") == "bambu"
                 for p in _printers.printers_cfg())
     tied = False
-    for item in items:
+    if not items:
+        rows.append({"slot": 1, "grams": None, "preset": "", "material": "", "colour": "", "spool": None, "how": "",
+                     "label": "", "state": "open", "error": ""})
+    for item in items or []:
         tray, fits = _run_fit(run, item, len(items))
         spool = _netprinters.match_spool(tray, spools)
         # "rfid" only for a tag match: a spool id the printer reports (a Klipper lane, a toolhead assigned on its
@@ -934,7 +946,8 @@ def usage_finish(run: dict, dev_id: str = "", fetch: bool = True) -> bool | None
     ask_only = bool(run.get("ask")) or (bool(dev_id) and _link_kind(dev_id) in _printers.ASK_ONLY)
     if tied:   # a slot two trays fit equally: the whole print waits for the user's pick, nothing booked before
         _core.log.info("Two trays match a slot of %s; it waits for a spool to be picked", entry["id"])
-    elif _netprinters.usage_mode() == "auto" and run["result"] == "finished" and not late and not ask_only:
+    elif _netprinters.usage_mode() == "auto" and run["result"] == "finished" and not late and not ask_only and src == "file":
+        # Grams from the last slice only (no job file read) are an estimate: they wait to be confirmed (owner, SPL-004).
         try:
             notice = _editor.usage_book(entry["id"], None)
         except (_core.LockBusy, OSError) as exc:   # saved above: it waits in Recent bookings for the user to book

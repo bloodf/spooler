@@ -23,7 +23,8 @@ class HandAddedPrinters(unittest.TestCase):
                          ["m0", "m1", "m2", "new"])
 
     def test_at_most_eight_by_hand(self):
-        self.assertEqual(len(sp.parse_printers(self.manual(9))), 8)
+        self.assertEqual(len(sp.parse_printers(self.manual(17))), sp._printers.MAX_MANUAL)
+        self.assertEqual(sp._printers.MAX_MANUAL, 16)   # owner, 2026-12-13: room for a print farm
 
 
 
@@ -293,3 +294,82 @@ class RfidChipOnlyForATag(unittest.TestCase):
     def test_how(self):
         self.assertEqual(self.finish({"spool_id": 9, "tray_type": "PLA"}), "id")
         self.assertEqual(self.finish({"tag_uid": "A1B2C3D4E5F60718", "tray_type": "PLA"}), "rfid")
+
+
+class CancelledKlipperShareFromFilamentUsed(unittest.TestCase):
+    """SPL-061 (owner): a cancelled Klipper print books what was extruded, not the position in the file."""
+
+    def test_progress_carries_filament_used(self):
+        status = {"print_stats": {"state": "cancelled", "filename": "a.gcode", "filament_used": 2000.0},
+                  "virtual_sdcard": {"progress": 0.6}}
+        self.assertEqual(sp._moonraker.moon_progress(status)["mc_filament_mm"], 2000.0)
+
+    def test_two_thousand_of_ten_thousand_mm_books_twenty_percent(self):
+        items = sp.moon_items({"filament_weights": [50.0], "filament_type": "PLA", "filament_total": 10000.0})
+        run = {"id": "auto-k-1", "printer": "K", "printer_id": "auto-k", "name": "a", "result": "cancelled", "pct": 60,
+               "used_mm": 2000.0, "file": items, "trays": [], "job": {"name": "a"}, "origin": "http://sm"}
+        sp.usage_save({"prints": [], "active": {}, "last": {}, "done": []})
+        with mock.patch.object(sp._sources, "source", return_value="spoolman"), \
+                mock.patch.object(sp._netprinters, "usage_mode", return_value="ask"), \
+                mock.patch.object(sp._spoolman_sync, "current_origin", return_value=("http://sm", 1)), \
+                mock.patch.object(sp._rfid, "_link_kind", return_value="moonraker"), \
+                mock.patch.object(sp._plate_check, "plate_spools", return_value=[]):
+            sp.usage_finish(run)
+        self.assertEqual(sp.usage_load()["prints"][0]["rows"][0]["grams"], 10.0)
+
+
+class SliceGramsAreNotBookedByThemselves(unittest.TestCase):
+    """SPL-004 (owner): a print whose grams come only from the last slice waits in Ask, even in Book automatically."""
+
+    def test_waits(self):
+        run = {"id": "p1-777", "printer": "X1C", "printer_id": "p1", "name": "b", "result": "finished", "pct": 100,
+               "plan": [{"n": 1, "grams": 12.5, "preset": "", "material": "PLA", "colour": "FF0000"}],
+               "trays": [], "job": {"name": "b"}, "origin": "http://sm"}
+        sp.usage_save({"prints": [], "active": {}, "last": {}, "done": []})
+        with mock.patch.object(sp._sources, "source", return_value="spoolman"), \
+                mock.patch.object(sp._netprinters, "usage_mode", return_value="auto"), \
+                mock.patch.object(sp._spoolman_sync, "current_origin", return_value=("http://sm", 1)), \
+                mock.patch.object(sp._rfid, "_link_kind", return_value="bambu"), \
+                mock.patch.object(sp._plate_check, "plate_spools", return_value=[]), \
+                mock.patch.object(sp._editor, "usage_book") as book:
+            sp.usage_finish(run)
+        book.assert_not_called()
+        self.assertEqual(sp.usage_load()["prints"][0]["src"], "slice")
+
+
+class UnknownUseIsListed(unittest.TestCase):
+    """SPL-009 (owner): a print with no readable grams is listed, one slot with no grams, to book by hand."""
+
+    def test_listed_and_booked_once_the_grams_are_typed(self):
+        run = {"id": "p1-888", "printer": "X1C", "printer_id": "p1", "name": "c", "result": "finished", "pct": 100,
+               "trays": [], "job": {"name": "c"}, "origin": "http://sm"}
+        spool = {"id": 3, "remaining_weight": 500, "filament": {"id": 1, "name": "PLA", "material": "PLA"}}
+        sp.usage_save({"prints": [], "active": {}, "last": {}, "done": []})
+        sent = []
+        with mock.patch.object(sp._sources, "source", return_value="spoolman"), \
+                mock.patch.object(sp._netprinters, "usage_mode", return_value="auto"), \
+                mock.patch.object(sp._spoolman_sync, "current_origin", return_value=("http://sm", 1)), \
+                mock.patch.object(sp._rfid, "_link_kind", return_value="bambu"), \
+                mock.patch.object(sp._plate_check, "plate_spools", return_value=[spool]), \
+                mock.patch.object(sp._rfid, "spoolman_use", side_effect=lambda sid, g: sent.append((sid, g))):
+            sp.usage_finish(run)
+            entry = sp.usage_load()["prints"][0]
+            self.assertEqual((entry["src"], entry["rows"][0]["grams"], entry["rows"][0]["state"]), ("none", None, "open"))
+            sp._editor.usage_book("p1-888", None)   # nothing entered: nothing sent
+            self.assertEqual(sent, [])
+            sp._editor.usage_book("p1-888", [{"slot": 1, "spool": 3, "grams": 7.5}])
+        self.assertEqual(sent, [(3, 7.5)])
+
+
+class SlotTieIsNotGuessed(unittest.TestCase):
+    """SPL-051 (owner): two spools of the same filament fit a slot without a spool id: no spool is named."""
+
+    def spool(self, sid):
+        return {"id": sid, "remaining_weight": 500, "filament": {"id": 7, "name": "PLA Red", "material": "PLA",
+                                                                 "color_hex": "FF0000", "vendor": {"name": "Acme"}}}
+
+    def test_two_fit_one_named_one_fits(self):
+        two = sp._moonraker.slot_tray(0, None, "", "Acme", "PLA", "FF0000FF", "", [self.spool(1), self.spool(2)], "")
+        self.assertEqual((two["spool_id"], two["tray_sub_brands"]), (None, "PLA Red"))
+        one = sp._moonraker.slot_tray(0, None, "", "Acme", "PLA", "FF0000FF", "", [self.spool(1)], "")
+        self.assertEqual(one["spool_id"], 1)

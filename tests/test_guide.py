@@ -149,7 +149,7 @@ class Actions(GuideCase):
 
     def test_saving_an_address(self):
         save = guide.actions()["spoolman_save"]
-        for bad in ("", "  ", "192.0.2.10:7912", "file:///etc", "http://"):
+        for bad in ("", "  ", "file:///etc", "http://"):
             with self.subTest(bad=bad):
                 out = save({"values": {"url": bad}})
                 self.assertFalse(out["ok"])
@@ -157,6 +157,15 @@ class Actions(GuideCase):
         self.assertEqual(self.settings, {})
         self.assertTrue(save({"values": {"url": " http://192.0.2.10:7912/ "}})["ok"])
         self.assertEqual((self.settings["spool_source"], self.settings["spoolman_url"]), ("spoolman", "http://192.0.2.10:7912"))
+
+    def test_an_address_without_http_and_a_bambu_source_kept(self):
+        """SPL-068: "host:port" is read as http://host:port; a Bambu Cloud user keeps Bambu Cloud as the source."""
+        self.settings.update(spool_source="bambu")
+        self.assertTrue(guide.actions()["spoolman_save"]({"values": {"url": "192.0.2.10:7912"}})["ok"])
+        self.assertEqual(guide.spoolman_save({"values": {"url": "spoolman.local:7912"}}), {"ok": True})
+        self.assertEqual(self.settings["spoolman_url"], "http://spoolman.local:7912")
+        guide.spoolman_save({"values": {"url": "192.0.2.10:7912"}})
+        self.assertEqual((self.settings["spool_source"], self.settings["spoolman_url"]), ("bambu", "http://192.0.2.10:7912"))
 
     def test_a_saved_address_takes_the_open_tab_to_its_spools(self):
         """SPL-038: the first-run tab leaves its empty Settings form and reads the new address."""

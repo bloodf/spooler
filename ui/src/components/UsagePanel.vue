@@ -96,7 +96,8 @@ const left = (id?: number | null) => m.spools.find(s => s.id === id)?.remaining_
     <div v-if="open" id="us-list" class="us-list">
       <article v-for="p in list" :key="p.id" class="us-card" :class="{ undone: p.state === 'undone' }" :data-run="p.id">
         <div class="us-head">
-          <div class="us-id"><strong class="us-name">{{ p.name }}</strong><span class="oui-meta">{{ p.printer }} · {{ result(p) }} · {{ when(p.time) }}</span></div>
+          <div class="us-id"><strong class="us-name">{{ p.name }}</strong><span class="oui-meta">{{ p.printer }} · {{ result(p) }} · {{ when(p.time) }}</span>
+            <span v-if="p.state === 'pending' && (p.src === 'slice' || p.src === 'none')" class="oui-chip" data-test="usage-src">{{ t(p.src === 'slice' ? 'usage.fromSlice' : 'usage.useUnknown') }}</span></div>
           <OuiStatus v-if="p.state === 'booked'" state="ok">{{ t('usage.booked', { g: g(total(p, true)) }) }}</OuiStatus>
           <OuiStatus v-else-if="p.state === 'undone'" state="idle">{{ t('usage.undone') }}</OuiStatus>
           <OuiStatus v-else-if="p.state === 'unknown'" state="warn">{{ t('usage.check') }}</OuiStatus>

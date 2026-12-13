@@ -51,11 +51,14 @@ class MaterialTest(Store):
         self.assertEqual(sp.parse_drying({" hips ": "10", "": 3, "X": "abc", "Y": -4, "Z": 99999, "B": True}),
                          {"HIPS": 10, "X": 0, "Y": 0, "Z": sp.DRYING_MAX_DAYS})
 
-    def test_saved_by_both_hosts_even_when_save_is_refused(self):
+    def test_saved_by_both_hosts_with_the_source_unchanged_and_untested(self):
         for host in (sp.SpoolerWindow(), sp.SpoolerPage()):
+            sp.save_settings({"spool_source": "spoolman", "spoolman_url": "http://saved.invalid:7912"})
             host._settings_window = mock.Mock()
             host._verified_url = ""
-            host._on_settings({"type": "save", "url": "http://unverified", "drying": {"nylon": 12, "petg": 0}})
+            host._save_settings = lambda *a: False
+            host._on_settings({"type": "save", "source": "spoolman", "url": "http://saved.invalid:7912",
+                               "drying": {"nylon": 12, "petg": 0}})
             self.assertEqual(sp.drying_settings(), {"NYLON": 12, "PETG": 0})
             sp.save_drying("nonsense")
             self.assertEqual(sp.drying_settings(), {"NYLON": 12, "PETG": 0})

@@ -318,6 +318,7 @@ def _after_login(region: str, account: str, reply: dict, cookies: list[str]) -> 
 def bambu_sign_in(data: dict) -> dict:
     """One sign-in step: password, then the 2FA code if asked."""
     action = data.get("action")
+    bambu_refresh_now()   # another account, or none: its list is read anew
     try:
         if action == "sign_out":
             try:
@@ -499,8 +500,22 @@ def bambu_fetch() -> dict:
     return {"ok": True, "auth": auth, "spools": spools}
 
 
+BAMBU_MIN = 300.0   # seconds a Bambu Cloud list is served before the timed refresh reads it again (owner, SPL-037)
+_bambu_read = {"at": float("-inf")}
+
+
+def bambu_refresh_now() -> None:
+    """The Refresh button: the next read asks Bambu Cloud, whatever the time since the last one."""
+    _bambu_read["at"] = float("-inf")
+
+
 def get_bambu_spools() -> dict:
+    kept = _core._spool_cache
+    if kept["url"] == BAMBU_KEY and kept["spools"] and time.monotonic() - _bambu_read["at"] < BAMBU_MIN:
+        return {"ok": True, "spools": kept["spools"]}   # a cloud service, not a LAN server: read at most every 5 min
     result = bambu_fetch()
+    if result["ok"]:
+        _bambu_read["at"] = time.monotonic()
     if not result["ok"]:
         error = _i18n._sentences([result["error"] + _i18n.tr("."), _i18n.tr(SIGN_IN)]) if result.get("signin") else result["error"]
         _core._report("Spool list", error)

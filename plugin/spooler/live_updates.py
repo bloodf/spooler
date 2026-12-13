@@ -924,6 +924,7 @@ def _local_sync_locked() -> bool:
             del _local[pid]
             _live["links"].pop(pid, None)
             _cert_refused.discard(pid)   # removed or its address changed: a refusal there no longer applies
+            _anycubic._elegoo._cc_canvas.pop(pid, None)   # nor what an earlier CANVAS command got (SPL-060)
             with _live_lock:
                 state = _live["printers"].pop(pid, None) or {}
             if pid not in {p["id"] for p in configured} and _sources.source() == "spoolman":
@@ -970,6 +971,10 @@ def recheck_links() -> None:
     for its certificate is tried again too (trusted in another window, say): a changed one is refused again at once."""
     _live["recheck"] = _live.get("recheck", 0) + 1
     _cert_refused.clear()
+    # A Centauri Carbon whose CANVAS reply was lost (or a CANVAS plugged in since): asked once more, still only while
+    # the printer is idle (owner, SPL-060).
+    for pid in [pid for pid, answered in list(_anycubic._elegoo._cc_canvas.items()) if answered is False]:
+        _anycubic._elegoo._cc_canvas.pop(pid, None)
     # A code or serial refused: the cause may have been on the printer (LAN mode switched on, a reboot); one more
     # try with the same values, refused again at once if they are wrong.
     for pid in [pid for pid, state in list(_live["links"].items()) if state in ("cert", "auth", "serial")]:

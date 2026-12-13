@@ -12,7 +12,7 @@ import type { RfidOffer } from '../logic/rfid';
 export interface UsageRow { slot: number; grams: number; colour?: string; material?: string; label?: string; spool?: number | null;
   how?: string; state?: string; error?: string; op?: string }
 export interface UsagePrint { id: string; name: string; printer: string; result: string; pct?: number; time: number; state: string;
-  late?: boolean; rows: UsageRow[] }
+  late?: boolean; src?: string; rows: UsageRow[] }
 export interface Usage { enabled: boolean; mode: 'ask' | 'auto' | 'off'; prints: UsagePrint[]; notice?: string; tone?: 'warn' | 'error' }
 export interface PlateRow { status: string; colour: string; slots: string; name: string; meta: string; fill: number; spool_colour: string;
   need_pct: number; headline: string; detail: string; ids: number[]; first: number }

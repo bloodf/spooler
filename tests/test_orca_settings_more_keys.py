@@ -128,7 +128,7 @@ class GcodeTest(Base):
 
     def test_untrusted_text_cleaned_or_refused(self):
         f = filament({"filament_start_gcode": "M900 K0.02\r\nG4 P0\x00\x07‮;x\t1"})
-        out = sp.orca_settings(f, U1, gcode=True)
+        out = sp.orca_settings(f, U1, {}, gcode=True)   # a parent read, with no G-code of its own
         self.assertEqual(out["filament_start_gcode"], ["M900 K0.02\nG4 P0;x\t1"])
         for raw in ("x" * (sp.GCODE_MAX + 1), 42, {"a": 1}, ["ok", 3], "  \n ", "\x00\x01"):
             self.assertEqual(sp.orca_settings(filament({"filament_start_gcode": raw}, fid=9), U1, gcode=True), {}, raw)

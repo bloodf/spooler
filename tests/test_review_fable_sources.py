@@ -79,5 +79,23 @@ class ListKeyHoldsNoPassword(unittest.TestCase):
             self.assertNotEqual(key, raw)
 
 
+class BambuReadEveryFiveMinutes(unittest.TestCase):
+    """SPL-037 (owner): the timed refresh serves the Bambu list for 5 minutes; Refresh reads it at once."""
+
+    def test_timed_reads_wait_refresh_does_not(self):
+        hits = [{"id": 1}]
+        with mock.patch.dict(sp._core._spool_cache, {"url": "", "time": 0.0, "spools": []}), \
+                mock.patch.object(sp._sources, "bambu_fetch",
+                                  return_value={"ok": True, "auth": AUTH, "spools": hits}) as fetch, \
+                mock.patch.object(sp._sources, "heard"):
+            sp._sources.bambu_refresh_now()
+            for _ in range(3):
+                self.assertEqual(sp._sources.get_bambu_spools()["spools"], hits)
+            self.assertEqual(fetch.call_count, 1)
+            sp._sources.bambu_refresh_now()
+            sp._sources.get_bambu_spools()
+            self.assertEqual(fetch.call_count, 2)
+
+
 if __name__ == "__main__":
     unittest.main()

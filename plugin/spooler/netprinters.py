@@ -331,7 +331,8 @@ def moon_items(meta: dict, any_total: bool = False) -> list[dict] | None:
             items.append({"n": i + 1, "grams": round(g, 2), "preset": names[i] if i < len(names) else "",
                           "colour": _sources._hex6(colours[i]) if i < len(colours) else "",
                           "material": types[i] if i < len(types) else ""})
-    return items or None
+    total = _pos_num(meta.get("filament_total"))   # millimetres of the whole print, against what Klipper extruded
+    return [dict(item, total_mm=total) for item in items] if items and total else items or None
 
 
 def moon_fetch_job(link: dict, job: dict) -> list[dict] | None:
@@ -623,6 +624,9 @@ def usage_plan(slots: list[dict], host: str = "", preset: str = "") -> None:
     _live_updates._local_sync()
 
 
+PLAN_WINDOW = 30 * 60   # seconds after a slice its plan may go to a print that starts (owner, SPL-004)
+
+
 def take_plan(dev_id: str) -> list | None:
     """The last slice plan's filament for a print starting on dev_id. Kept after use, so a reprint without a new
     slice still has it. Scoped to the printer it was sliced for (chosen for its preset, else at its print host)
@@ -631,7 +635,9 @@ def take_plan(dev_id: str) -> list | None:
     # No lock: the plan is replaced whole in one assignment, and this runs on the poll thread under _live_lock, which
     # must never wait for a booking holding _usage_lock (the page's live snapshot would wait with it).
     plan = _usage["plan"]
-    if not plan:
+    # ponytail: a time window, not the print's name (OrcaSlicer's slice doesn't know the name the print will carry):
+    # a print started more than PLAN_WINDOW after the slice is another print, booked from its job file or by hand.
+    if not plan or time.time() - plan.get("time", 0) > PLAN_WINDOW:
         return None
     links = {pid: _peers._hostname((entry.get("link") or {}).get("ip")) for pid, entry in list(_live_updates._local.items())}
     if plan.get("printer") in links:

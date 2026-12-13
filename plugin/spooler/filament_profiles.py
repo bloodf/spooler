@@ -449,6 +449,7 @@ SKIP_UNKNOWN = "it is not a setting Spooler applies"
 SKIP_VALUE = "the value is not one OrcaSlicer takes for it"
 SKIP_GCODE_OFF = "G-code from Spoolman is turned off in Settings > Presets"
 SKIP_GCODE_TEXT = "it is not G-code text Spooler takes (text up to 4000 characters)"
+SKIP_GCODE_PARENT = "the parent preset's G-code could not be read to add to, so the inherited G-code is kept"
 
 
 def orca_settings(filament: dict, target: str, parent_config: dict | None = None, gcode: bool = False) -> dict:
@@ -485,6 +486,9 @@ def orca_settings(filament: dict, target: str, parent_config: dict | None = None
             _skip(filament, key, SKIP_GCODE_TEXT, _i18n.tr(SKIP_GCODE_TEXT))
         elif not isinstance(mode, str) or mode not in GCODE_MODES:
             _skip(filament, f"{key}_mode", SKIP_VALUE, _i18n.tr(SKIP_VALUE))
+        elif mode == "append" and parent_config is None:
+            # Added to nothing would drop the vendor's G-code (purge, fans): the inherited one stays (owner, SPL-066).
+            _skip(filament, key, SKIP_GCODE_PARENT, _i18n.tr(SKIP_GCODE_PARENT))
         else:
             parent = _parent_gcode(parent_config, key) if mode == "append" else []
             out[key] = [item.rstrip("\n") + "\n" + text for item in parent] or [text]
@@ -599,19 +603,31 @@ def parse_presets(value: object) -> dict:
             table[name] = clean
     return {"per_spool": _core.parse_flag(value.get("per_spool"), False), "tuning": _core.parse_flag(value.get("tuning"), False),
             "materials": table, "ofd": _core.parse_flag(value.get("ofd"), False),
-            "gcode": _core.parse_flag(value.get("gcode"), False)}  # G-code from Spoolman (GitHub #202): off unless turned on
+            "gcode": _core.parse_flag(value.get("gcode"), False),  # G-code from Spoolman (GitHub #202): off unless turned on
+            # The Spoolman it was turned on for (origin_tag): consent is for one server's editors (owner, SPL-010).
+            "gcode_origin": value.get("gcode_origin") if isinstance(value.get("gcode_origin"), str) else ""}
 
 
 def presets_settings() -> dict:
-    return parse_presets(_core.get_settings().get("presets"))
+    """Settings > Presets. "gcode" is on only for the Spoolman it was turned on for: another server's presets get no
+    G-code from it, and Settings shows it off there until it is turned on again."""
+    settings = _core.get_settings()
+    opts = parse_presets(settings.get("presets"))
+    here = _spoolman_sync.origin_tag(_spoolman_sync._origin_key(settings))   # read only: current_origin drops caches
+    if opts["gcode"] and opts["gcode_origin"] and opts["gcode_origin"] != here:
+        opts["gcode"] = False
+    return opts
 
 
-def save_presets(value: object) -> None:
+def save_presets(value: object, origin: str | None = None) -> None:
     """Save Settings > Presets on its own, like the display flags. The OFD consent ("ofd") is kept as stored: it is
     given in Add Spool and revoked in Settings by their own messages (set_ofd_consent), never by a form saved later."""
     if isinstance(value, dict):
         # Read under the settings lock: a consent another window gave meanwhile is not written back out.
-        _core.update_settings(lambda now: {"presets": {**parse_presets(value), "ofd": parse_presets(now.get("presets"))["ofd"]}})
+        # origin: the Spoolman the same Save is setting, else the current one.
+        here = _spoolman_sync.origin_tag(_spoolman_sync._origin_key(_core.get_settings()) if origin is None else origin)
+        _core.update_settings(lambda now: {"presets": {**parse_presets(value), "ofd": parse_presets(now.get("presets"))["ofd"],
+                                                       "gcode_origin": here if parse_presets(value)["gcode"] else ""}})
 
 
 def set_ofd_consent(on: bool) -> None:
@@ -1190,6 +1206,11 @@ def _root_printer(printers, preset) -> str:
     return preset.name if preset is not None and preset.is_system else ""
 
 
+# OrcaSlicer's host_type values a Klipper (Moonraker answers as OctoPrint), Anycubic or Elegoo printer can have.
+PROBED_HOST_TYPES = ("", "octoprint", "moonraker", "klipper", "elegoolink")
+KEYED_HOST_TYPES = ("", "octoprint", "moonraker", "klipper")
+
+
 def target_printers(bundle) -> list[dict]:
     """Your printers: the system presets behind every printer preset with a host address, and
     behind the selected printer, each with a short label, the hosts that point at it and, per host,
@@ -1215,10 +1236,14 @@ def target_printers(bundle) -> list[dict]:
 
     for index in range(printers.size()):
         preset = printers.preset(index)
-        host = _moonraker.moon_base(preset.config_value("print_host"))
+        kind = str(preset.config_value("host_type") or "").strip().lower()
+        # Only a host that can be Klipper, Anycubic or Elegoo is read (owner, SPL-058): a PrusaConnect, Obico or other
+        # service's host is never probed, and the preset's API key goes only to a Moonraker-style one.
+        host = _moonraker.moon_base(preset.config_value("print_host")) if kind in PROBED_HOST_TYPES else ""
         if host and preset.is_visible:
             add(preset, host)
-            _moonraker.note_preset_key(host, preset.config_value("printhost_apikey"))   # kept in memory only (#175)
+            if kind in KEYED_HOST_TYPES:
+                _moonraker.note_preset_key(host, preset.config_value("printhost_apikey"))   # kept in memory only (#175)
     add(printers.selected_preset())
     models = [e.get("model") for e in found.values()]
     for entry in found.values():

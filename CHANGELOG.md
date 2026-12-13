@@ -93,6 +93,20 @@ Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); 
 - Settings > Source has a switch for sending preset edits to Spoolman by themselves (on by default); before it could only be turned off in the settings file (SPL-118).
 - Behind the scenes: the headless-Chrome page tests no longer run on every push, pull request, tag and release; they run in every local test run and on GitHub from the manual Page tests workflow (SPL-090).
 - Behind the scenes: Orca Cloud now gets the release's own attested `spooler_any.whl`, verified before it is sent, instead of a second build; pre-releases are not published to Orca Cloud (SPL-091).
+- The slice plan goes only to a print that starts within 30 minutes of the slice, and a print whose grams come only from the last slice is never booked by itself, even with Book automatically: it waits in Recent bookings marked "Grams from your last slice" (SPL-004).
+- A print whose filament use can't be read is listed in Recent bookings, marked "Filament use unknown", with a grams field and a spool picker to book it by hand (SPL-009).
+- G-code from Spoolman is turned on for one Spoolman address: after a move to another address it is off (and shown off in Settings > Presets) until you turn it on again (SPL-010).
+- The Bambu Cloud spool list is read at most every 5 minutes by the timed refresh; the Refresh button and signing in read it at once (SPL-037).
+- Settings Save needs a passed Test only when the source or the Spoolman address changes; with it unchanged, the other settings save even while Spoolman is unreachable. A refused Save writes nothing (SPL-047).
+- A lane or ACE slot without a spool id that two or more spools of the same filament fit shows the filament without naming a spool, so booking asks which one (SPL-051).
+- Only printer presets whose host type can be Klipper, Anycubic or Elegoo (OctoPrint-style, Elegoo Link, or none) are read; a PrusaConnect, Obico or other service host is never probed, and a preset's API key goes only to a Moonraker-style host (SPL-058).
+- A Centauri Carbon whose CANVAS answer was lost is asked again after Refresh or a link edit, still only while it is idle (SPL-060).
+- A cancelled Klipper print books the filament Klipper reports as extruded against the file's total, not the position in the file (SPL-061).
+- The plate check adds identical slots together only on a Bambu printer with an AMS; on other printers each slot is checked against one spool (SPL-062).
+- G-code from Spoolman in "append" mode is skipped with a notice, and the inherited G-code kept, when the parent preset's settings couldn't be read (SPL-066).
+- The setup guide takes an address typed without `http://`, and leaves Bambu Cloud as the source for a Bambu Cloud user (SPL-068).
+- Up to 16 printers can be added by hand (was 8) (SPL-008).
+- Behind the scenes: both Settings hosts (the native tab and the separate window used by OrcaSlicer builds without plugin pages) now share one save path: the source check first, then one helper that writes the other setting groups (SPL-106, first part).
 
 ### Changed
 - An `orca_settings` key Spooler doesn't apply, or a value OrcaSlicer wouldn't take, is now said once in OrcaSlicer's notifications, naming the filament and the key, not only in the log (GitHub #202, thanks @Anarhyst266).
