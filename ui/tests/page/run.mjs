@@ -2105,7 +2105,7 @@ test('editor: edit sends only changes, says the filament is shared, and keeps a 
   assert(dialogOpen() && text(byTest('editor-error')).includes('HTTP 422'), 'the refusal stays visible in the editor');
   await click(byTest('editor-cancel'));
   await until(() => q('[data-dlg="confirm"]'), 'unsaved edits: asked before they are thrown away (SPL-076)');
-  assert(text(q('[data-dlg="confirm"]').closest('.p-dialog')).includes('changes that aren’t saved'), 'the editor\'s own wording');
+  assert(text(q('[data-dlg="confirm"]').closest('.p-dialog')).includes('changes that aren’t saved'), 'the editor\\'s own wording');
   await click(q('[data-dlg="confirm"]'));
   await until(() => !dialogOpen(), 'closed');
   await click(q('[data-edit="1"]'));
@@ -2127,7 +2127,8 @@ test('another Spoolman meanwhile: the open editor, the detail and a send keep th
   await click(byTest('editor-save'));
   eq([lastOf('spool_action').action, lastOf('spool_action').origin], ['save', 3], 'saved with the origin it opened on: the plugin refuses it');
   await post({type: 'action_result', action: 'save', ok: false, text: 'refused', ref: editorRef()});
-  await press('Escape'); await until(() => !dialogOpen(), 'editor closed');
+  await press('Escape'); await until(() => q('[data-dlg="confirm"]'), 'the refused edit is unsaved: asked first (SPL-076)');
+  await click(q('[data-dlg="confirm"]')); await until(() => !dialogOpen(), 'editor closed');
   await open(1);
   await click(btn('Note', panel(1)));
   await spools(SPOOLS, {origin: 5, display: {...DEFAULTS, group_same: false}});
