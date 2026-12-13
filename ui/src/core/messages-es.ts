@@ -129,7 +129,7 @@ export const es: Record<MessageKey, string> = {
   'confirm.unlink': '{location} vincula este carrete a un cabezal de la U1. Al moverlo se desvincula ese cabezal. ¿Continuar?', 'confirm.unlinkYes': 'Mover y desvincular',
 
   'detail.none': 'Aún no hay impresiones registradas en este carrete.', 'detail.prints_one': '1 impresión', 'detail.prints_other': '{n} impresiones',
-  'detail.noRate': 'Sin uso en las últimas 4 semanas', 'detail.lessWeek': 'queda menos de una semana', 'detail.latest': 'Se muestran las 20 más recientes de {n}.',
+  'detail.noRate': 'Sin uso en las últimas 4 semanas', 'detail.latest': 'Se muestran las 20 más recientes de {n}.',
   'app.read': 'Actualizado {ago}', 'app.readAt': 'lista de las {time}', 'list.col.spool': 'Carrete', 'list.col.state': 'Estado', 'list.col.left': 'Restante',
   'stack.toggle': 'Mostrar u ocultar los {n} carretes de {name}', 'printer.openSpool': 'Ver carrete', 'usage.none': 'Aún no hay impresiones terminadas.',
   'detail.close': 'Cerrar los detalles', 'detail.title': 'Carrete', 'detail.lasts': 'Dura aproximadamente', 'detail.weeks_one': 'semana', 'detail.weeks_other': 'semanas',
@@ -239,8 +239,8 @@ export const es: Record<MessageKey, string> = {
 
   'progress.title': 'Progreso de impresión', 'progress.idle': 'Inactivo', 'progress.noPrint': 'Ninguna impresión en curso', 'progress.inUseSlot': 'imprimiendo desde aquí',
   'progress.hm': '{h} h {m} min', 'progress.m': '{m} min', 'progress.layer': 'Capa {n} de {total}', 'progress.layers_one': '1 capa', 'progress.layers_other': '{n} capas',
-  'progress.about': 'Aprox. {d}', 'progress.left': 'Quedan {d}', 'progress.done': 'Termina hacia las {time}', 'progress.took': 'Duró {d}',
-  'progress.finishedAt': 'Terminó a las {time}', 'progress.stoppedAt': 'Detenida en la capa {n}', 'progress.bar': 'Progreso de {name}',
+  'progress.left': 'Quedan {d}', 'progress.done': 'Termina hacia las {time}',
+  'progress.stoppedAt': 'Detenida en la capa {n}', 'progress.bar': 'Progreso de {name}',
   'progress.state.RUNNING': 'Imprimiendo', 'progress.state.PREPARE': 'Preparando', 'progress.state.SLICING': 'Preparando', 'progress.state.PAUSE': 'En pausa',
   'progress.state.FINISH': 'Terminado', 'progress.state.FAILED': 'Fallida',
 
@@ -280,7 +280,7 @@ export const es: Record<MessageKey, string> = {
   'stats.col.date': 'Fecha', 'stats.col.print': 'Impresión', 'stats.col.material': 'Material usado', 'stats.col.weight': 'Peso', 'stats.col.waste': 'Desperdicio', 'stats.col.cost': 'Coste',
   'stats.print': 'Impresión', 'stats.failedAt': 'Falló al {pct}% · {g} g perdidos', 'stats.more': 'Mostrar más', 'stats.export': 'Exportar a CSV',
 
-  'set.title': 'Ajustes de Spooler', 'set.feedback': 'Enviar comentarios o informar de un problema', 'set.source': 'Elige tu origen', 'set.guide': 'Guía de configuración',
+  'set.title': 'Ajustes de Spooler', 'set.feedback': 'Enviar comentarios o informar de un problema', 'set.source': 'Elige tu origen',
   'set.guideText': 'Spooler convierte los carretes de Spoolman en perfiles de filamento de OrcaSlicer y muestra qué hay en cada ranura de la impresora.',
   'set.openGuide': 'Abrir la guía de configuración',
   'set.reorder': 'Reposición de filamento', 'set.cart': 'Mostrar un botón de carrito para reponer los carretes con stock bajo', 'set.lowStock': 'Aviso de stock bajo (gramos)',
@@ -299,7 +299,7 @@ export const es: Record<MessageKey, string> = {
   'set.matPh': 'Material, por ejemplo HIPS', 'set.matLabel': 'Material que añadir', 'set.addMat': 'Añadir material',
   'set.dryNote': 'Marca un carrete como secado desde sus acciones en la pestaña Carretes (solo Spoolman).',
   'set.check': 'Comprobación de filamento', 'set.checkOn': 'Mostrar los avisos de la comprobación de filamento', 'set.margin': 'Margen de seguridad (%)',
-  'set.marginHelp': 'Avisa cuando una cama necesita más de lo que le queda a un carrete, o cuando sobraría menos que este margen.', 'set.beforeStart': 'Antes de empezar',
+  'set.marginHelp': 'Avisa cuando una cama necesita más de lo que le queda a un carrete, o cuando sobraría menos que este margen.',
   'set.checkHint': 'OrcaSlicer también tiene que ejecutar la comprobación: activa Spooler Filament Check en los ajustes del proceso, en Otros > Plugin de la canalización de laminado.',
   'set.printer': 'Impresora', 'set.progressOn': 'Mostrar el progreso de impresión en la pestaña Impresora', 'set.finish': 'Mostrar la hora estimada de finalización',
   'set.slot': 'Resaltar la ranura del AMS en uso', 'set.idle': 'Cuando no hay ninguna impresión en curso:', 'set.idle.line': 'Mantener visible el progreso de impresión',
@@ -321,9 +321,9 @@ export const es: Record<MessageKey, string> = {
   'disp.head_bar': 'Barra de restante', 'disp.head_spool': 'Número de carrete y ubicación', 'disp.head_preset': 'Perfil de OrcaSlicer', 'disp.head_rfid': 'Distintivo RFID',
   'settings.checking': 'Comprobando la conexión…', 'settings.pressTest': 'Pulsa Probar para comprobar la conexión antes de guardar.', 'settings.testing': 'Probando la conexión…',
   'settings.connected': 'Conectado: Spoolman v{version}', 'settings.failed': 'Error de conexión', 'settings.needTest': 'Para guardar, la dirección de Spoolman debe superar la prueba.',
-  'settings.needBambu': 'Para guardar hace falta una conexión con Bambu Cloud que funcione.', 'settings.checkingUpdate': 'Comprobando…', 'settings.upToDate': 'Tienes la última versión.',
+  'settings.needBambu': 'Para guardar hace falta una conexión con Bambu Cloud que funcione.', 'settings.upToDate': 'Tienes la última versión.',
   'src.question': '¿De dónde debe leer Spooler tus carretes?', 'src.url': 'URL de tu servidor Spoolman propio', 'src.test': 'Probar',
-  'src.fields': 'Al leer Spoolman, Spooler añade los campos extra que usa: Flow ratio, Pressure advance y Max volumetric speed en los filamentos, y Dried en los carretes. Nunca elimina un campo.',
+  'src.fields': 'Al leer Spoolman, Spooler añade los campos extra que usa: Flow ratio, Pressure advance y Max volumetric speed en los filamentos, y Dried en los carretes. Si usas carretes RFID o enlaces de perfil, también añade RFID tag, orca_filament_preset y use_with. Nunca elimina un campo.',
   'bambu.account': 'Cuenta de Bambu Cloud', 'bambu.test': 'Probar conexión', 'bambu.signOut': 'Cerrar sesión', 'bambu.signInTitle': 'Inicia sesión con tu cuenta de Bambu Cloud',
   'bambu.email': 'Correo electrónico', 'bambu.password': 'Contraseña', 'bambu.region': 'Región', 'bambu.global': 'Global', 'bambu.china': 'China', 'bambu.signIn': 'Iniciar sesión', 'bambu.enterCode': 'Introduce tu código de verificación de Bambu Lab',
   'bambu.verify': 'Verificar', 'bambu.resend': 'Enviar un código nuevo', 'bambu.connecting': 'Conectando con Bambu Cloud…', 'bambu.signingIn': 'Iniciando sesión…',
@@ -379,5 +379,5 @@ export const es: Record<MessageKey, string> = {
   'editor.tabs': 'Partes de este carrete', 'editor.tabFilament': 'Filamento', 'editor.pickSearch': 'Buscar filamentos', 'editor.sameAsStart': 'igual al peso inicial', 'editor.ownFields': 'Tus campos de Spoolman', 'editor.more': 'Detalles de impresión y peso', 'editor.linkSpool': 'Perfil de este carrete', 'editor.linkFil': 'Perfil de todos los carretes de este filamento', 'ofd.start': 'Perfil inicial', 'ofd.setTitle': 'Perfiles de la comunidad (Open Filament Database)', 'presets.tunedMark': '{name} · ajustado', 'presets.inherited': 'Heredado',
   'set.calibrationHelp': 'Al calibrar un perfil de Spooler, guardar los valores nuevos en Spoolman.', 'set.refreshHelp': 'Cada cuánto Spooler vuelve a leer Spoolman mientras está abierto.', 'set.page.source': 'Origen', 'set.page.general': 'General', 'set.displayShown': 'Se muestra en cada carrete', 'set.displayBadges': 'Etiquetas', 'set.displayBehaviour': 'Comportamiento', 'set.showLog': 'Mostrar archivo de registro', 'set.logLabel': 'Archivo de registro',
   'spool.onPlateShort': 'En esta cama',
-  'match.review': 'Otro perfil encaja casi igual de bien. Conviene revisarlo.', 'list.presetsStale': 'Perfiles de OrcaSlicer sin actualizar', 'common.details': 'Detalles',
+  'match.review': 'Otro perfil encaja casi igual de bien. Conviene revisarlo.', 'list.presetsStale': 'Perfiles de OrcaSlicer sin actualizar',
 };

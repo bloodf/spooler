@@ -131,7 +131,7 @@ export const ru: Record<MessageKey, string> = {
   'confirm.unlink': 'Место хранения «{location}» привязывает эту катушку к головке U1. При перемещении головка отвяжется. Продолжить?', 'confirm.unlinkYes': 'Переместить и отвязать',
 
   'detail.none': 'Пока нет печатей, списанных на эту катушку.', 'detail.prints_one': '{n} печать', 'detail.prints_other': '{n} печати',
-  'detail.noRate': 'Нет расхода за последние 4 недели', 'detail.lessWeek': 'осталось менее недели', 'detail.latest': 'Показаны последние 20 из {n}.',
+  'detail.noRate': 'Нет расхода за последние 4 недели', 'detail.latest': 'Показаны последние 20 из {n}.',
   'app.read': 'Обновлено {ago}', 'app.readAt': 'список от {time}', 'list.col.spool': 'Катушка', 'list.col.state': 'Состояние', 'list.col.left': 'Остаток',
   'stack.toggle': 'Показать или скрыть катушки {name} ({n})', 'printer.openSpool': 'Показать катушку', 'usage.none': 'Завершённых печатей пока нет.',
   'detail.close': 'Закрыть сведения', 'detail.title': 'Катушка', 'detail.lasts': 'Хватит примерно на', 'detail.weeks_one': 'неделя', 'detail.weeks_other': 'недели',
@@ -241,8 +241,8 @@ export const ru: Record<MessageKey, string> = {
 
   'progress.title': 'Ход печати', 'progress.idle': 'Простой', 'progress.noPrint': 'Печать не идёт', 'progress.inUseSlot': 'печатает отсюда',
   'progress.hm': '{h} ч {m} мин', 'progress.m': '{m} мин', 'progress.layer': 'Слой {n} из {total}', 'progress.layers_one': '{n} слой', 'progress.layers_other': '{n} слоя',
-  'progress.about': 'Примерно {d}', 'progress.left': 'Осталось {d}', 'progress.done': 'Будет готово около {time}', 'progress.took': 'Заняло {d}',
-  'progress.finishedAt': 'Завершено в {time}', 'progress.stoppedAt': 'Остановлено на слое {n}', 'progress.bar': 'Ход печати {name}',
+  'progress.left': 'Осталось {d}', 'progress.done': 'Будет готово около {time}',
+  'progress.stoppedAt': 'Остановлено на слое {n}', 'progress.bar': 'Ход печати {name}',
   'progress.state.RUNNING': 'Печатает', 'progress.state.PREPARE': 'Подготовка', 'progress.state.SLICING': 'Нарезка', 'progress.state.PAUSE': 'Пауза',
   'progress.state.FINISH': 'Завершено', 'progress.state.FAILED': 'Сбой',
 
@@ -282,7 +282,7 @@ export const ru: Record<MessageKey, string> = {
   'stats.col.date': 'Дата', 'stats.col.print': 'Печать', 'stats.col.material': 'Материал', 'stats.col.weight': 'Вес', 'stats.col.waste': 'Отходы', 'stats.col.cost': 'Стоимость',
   'stats.print': 'Печать', 'stats.failedAt': 'Сбой на {pct}% · потеряно {g} g', 'stats.more': 'Показать ещё', 'stats.export': 'Экспорт в CSV',
 
-  'set.title': 'Настройки Spooler', 'set.feedback': 'Отправить отзыв или сообщить об ошибке', 'set.source': 'Выберите источник', 'set.guide': 'Руководство по настройке',
+  'set.title': 'Настройки Spooler', 'set.feedback': 'Отправить отзыв или сообщить об ошибке', 'set.source': 'Выберите источник',
   'set.guideText': 'Spooler превращает катушки из Spoolman в профили филамента OrcaSlicer и показывает, что находится в каждом слоте принтера.',
   'set.openGuide': 'Открыть руководство по настройке',
   'set.reorder': 'Перезаказ филамента', 'set.cart': 'Показывать кнопку корзины для перезаказа заканчивающихся катушек', 'set.lowStock': 'Предупреждение о малом остатке (граммы)',
@@ -301,7 +301,7 @@ export const ru: Record<MessageKey, string> = {
   'set.matPh': 'Материал, например HIPS', 'set.matLabel': 'Материал для добавления', 'set.addMat': 'Добавить материал',
   'set.dryNote': 'Отметить катушку как высушенную можно в её действиях на вкладке «Катушки» (только Spoolman).',
   'set.check': 'Проверка филамента', 'set.checkOn': 'Показывать уведомления проверки филамента', 'set.margin': 'Запас (%)',
-  'set.marginHelp': 'Предупреждает, если для стола нужно больше, чем осталось на катушке, или останется меньше этого запаса.', 'set.beforeStart': 'Перед началом',
+  'set.marginHelp': 'Предупреждает, если для стола нужно больше, чем осталось на катушке, или останется меньше этого запаса.',
   'set.checkHint': 'Проверку должен запускать и OrcaSlicer: включите Spooler Filament Check в настройках процесса, в разделе Others > Slicing Pipeline Plugin.',
   'set.printer': 'Принтер', 'set.progressOn': 'Показывать ход печати на вкладке «Принтер»', 'set.finish': 'Показывать предполагаемое время окончания',
   'set.slot': 'Подсвечивать используемый слот AMS', 'set.idle': 'Когда печать не идёт:', 'set.idle.line': 'Оставлять ход печати видимым',
@@ -323,9 +323,9 @@ export const ru: Record<MessageKey, string> = {
   'disp.head_bar': 'Полоса остатка', 'disp.head_spool': 'Номер катушки и место хранения', 'disp.head_preset': 'Профиль OrcaSlicer', 'disp.head_rfid': 'Метка RFID',
   'settings.checking': 'Проверка подключения…', 'settings.pressTest': 'Нажмите «Проверить», чтобы проверить подключение перед сохранением.', 'settings.testing': 'Проверка подключения…',
   'settings.connected': 'Подключено: Spoolman v{version}', 'settings.failed': 'Не удалось подключиться', 'settings.needTest': 'Сохранение ждёт успешной проверки адреса Spoolman.',
-  'settings.needBambu': 'Сохранение ждёт рабочего подключения к Bambu Cloud.', 'settings.checkingUpdate': 'Проверка…', 'settings.upToDate': 'У вас последняя версия.',
+  'settings.needBambu': 'Сохранение ждёт рабочего подключения к Bambu Cloud.', 'settings.upToDate': 'У вас последняя версия.',
   'src.question': 'Откуда Spooler должен читать ваши катушки?', 'src.url': 'URL вашего собственного сервера Spoolman', 'src.test': 'Проверить',
-  'src.fields': 'При чтении Spoolman Spooler добавляет нужные ему дополнительные поля: Flow ratio, Pressure advance и Max volumetric speed для филаментов и Dried для катушек. Поля он никогда не удаляет.',
+  'src.fields': 'При чтении Spoolman Spooler добавляет нужные ему дополнительные поля: Flow ratio, Pressure advance и Max volumetric speed для филаментов и Dried для катушек. Если вы используете катушки с RFID или привязки профилей, он также добавляет RFID tag, orca_filament_preset и use_with. Поля он никогда не удаляет.',
   'bambu.account': 'Аккаунт Bambu Cloud', 'bambu.test': 'Проверить подключение', 'bambu.signOut': 'Выйти', 'bambu.signInTitle': 'Войдите в аккаунт Bambu Cloud',
   'bambu.email': 'Эл. почта', 'bambu.password': 'Пароль', 'bambu.region': 'Регион', 'bambu.global': 'Международный', 'bambu.china': 'Китай', 'bambu.signIn': 'Войти', 'bambu.enterCode': 'Введите код подтверждения Bambu Lab',
   'bambu.verify': 'Подтвердить', 'bambu.resend': 'Отправить новый код', 'bambu.connecting': 'Подключение к Bambu Cloud…', 'bambu.signingIn': 'Вход…',
@@ -381,7 +381,7 @@ export const ru: Record<MessageKey, string> = {
   'editor.tabs': 'Части этой катушки', 'editor.tabFilament': 'Филамент', 'editor.pickSearch': 'Поиск филаментов', 'editor.sameAsStart': 'как начальный вес', 'editor.ownFields': 'Ваши поля Spoolman', 'editor.more': 'Подробности печати и веса', 'editor.linkSpool': 'Профиль этой катушки', 'editor.linkFil': 'Профиль для каждой катушки этого филамента', 'ofd.start': 'Начальный профиль', 'ofd.setTitle': 'Профили сообщества (Open Filament Database)', 'presets.tunedMark': '{name} · настроен', 'presets.inherited': 'Унаследовано',
   'set.calibrationHelp': 'При калибровке профиля Spooler сохраняйте новые значения в Spoolman.', 'set.refreshHelp': 'Как часто Spooler заново читает Spoolman, пока открыт.', 'set.page.source': 'Источник', 'set.page.general': 'Общие', 'set.displayShown': 'Показывать на каждой катушке', 'set.displayBadges': 'Метки', 'set.displayBehaviour': 'Поведение', 'set.showLog': 'Показать файл журнала', 'set.logLabel': 'Файл журнала',
   'spool.onPlateShort': 'На этом столе',
-  'match.review': 'Другой профиль очень близок. Стоит взглянуть.', 'list.presetsStale': 'Профили OrcaSlicer не обновлены', 'common.details': 'Подробности',
+  'match.review': 'Другой профиль очень близок. Стоит взглянуть.', 'list.presetsStale': 'Профили OrcaSlicer не обновлены',
 };
 
 // The _few and _many forms of every plural pair above (Intl.PluralRules('ru'): 2–4 → few, 5–20 → many, 21 → one, 22–24 → few…).

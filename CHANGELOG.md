@@ -9,6 +9,11 @@ Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); 
 - `orca_settings` takes four more filament settings: `dont_slow_down_outer_wall`, `overhang_fan_threshold` (one of OrcaSlicer's choices, 0% to 95%), `fan_cooling_layer_time` and `chamber_minimal_temperature`, each checked for the values OrcaSlicer takes, also in per-printer and per-nozzle sections (GitHub #202, thanks @Anarhyst266).
 - Filament start and end G-code from `orca_settings`, behind a new **Settings > Presets > G-code from Spoolman** toggle that is off by default. The text is added after the inherited preset's G-code (or replaces it with `"filament_start_gcode_mode": "replace"`), capped at 4000 characters and cleaned of control characters; a notification names the filament whose presets carry it. Turn it on only if you trust everyone who can edit your Spoolman (GitHub #202, thanks @Anarhyst266).
 
+### Fixed
+- Documentation and store text now match what Spooler does: the Open Filament Database and its privacy limits, which prints are booked and by whom, the printer certificate check (trusted on first use, then pinned), the current setup guide steps, the Printer tab, Add Spool, RFID offers, Based on, MMU gates, Moonraker API keys, currency and language (SPL-018 to SPL-021, SPL-024, SPL-082, SPL-131, SPL-132, SPL-137).
+- The security notes, the in-app note about the extra fields Spooler adds to Spoolman, and the German name of Pressure advance in Settings > Presets now agree with the code.
+- Removed eight page texts no screen uses, in all seven languages.
+
 ### Changed
 - An `orca_settings` key Spooler doesn't apply, or a value OrcaSlicer wouldn't take, is now said once in OrcaSlicer's notifications, naming the filament and the key, not only in the log (GitHub #202, thanks @Anarhyst266).
 

@@ -21,7 +21,7 @@ first. This page says how to make that capture, and what will be built from it.
    }
    ```
 
-4. Start OrcaSlicer, open the Spooler tab and its ***Printer*** tab, and leave it open.
+4. Start OrcaSlicer, open the Spooler tab and its **Printer** tab, and leave it open.
 5. Run one print on the Kobra from start to finish (a small one is fine). Leave the Printer tab
    open while it runs.
 6. Open `spooler.log` in the same folder and copy every line containing `Kobra capture:`. Send

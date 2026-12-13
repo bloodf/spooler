@@ -26,4 +26,4 @@ Both contributions were made under the MIT licence, while Spooler was MIT-licens
 
 ## Open Filament Database
 
-With the **Open Filament Database** option on (Settings > Presets, off by default), Spooler reads preset data from the [Open Filament Database](https://openfilamentdatabase.org) at run time. None of it ships with Spooler. That data is Copyright © 2025 OpenFilamentCollective, under the MIT licence: <https://github.com/OpenFilamentCollective/open-filament-database/blob/main/LICENSE>.
+After you click **Find a community preset** in Add Spool and allow it (you can revoke that under Settings > Presets), Spooler reads preset data from the [Open Filament Database](https://openfilamentdatabase.org) at run time. None of it ships with Spooler. That data is Copyright © 2025 OpenFilamentCollective, under the MIT licence: <https://github.com/OpenFilamentCollective/open-filament-database/blob/main/LICENSE>.

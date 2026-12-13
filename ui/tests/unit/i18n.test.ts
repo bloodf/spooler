@@ -23,6 +23,9 @@ for (const [lang, dict] of Object.entries(dicts)) {
   test(`${lang}: every key has a text, and no extra ones`, () => {
     assert.deepEqual(Object.keys(dict).sort(), Object.keys(en).sort());
   });
+  test(`${lang}: pressure advance is worded the same in the calibration list and the presets list`, () => {
+    assert.equal(dict['presets.key.pressure_advance'], dict['cal.key.pressure_advance']);
+  });
   test(`${lang}: the same placeholders as English`, () => {
     // Russian _one also covers 21, 31…, and Portuguese _one covers 0, so they take the count like _other does.
     const want = (k: string) => params(english[lang === 'ru' && k.endsWith('_one') ? `${k.slice(0, -4)}_other` : k]).join();
@@ -50,7 +53,7 @@ const SAME: Record<string, string[]> = {
   es: [...NAMES, ...GATE, ...UNIT, 'common.ok', 'status.errorPrefix', 'filters.material', 'disp.material', 'disp.head_material', 'spool.rfid', 'progress.hm', 'progress.m', 'stats.materialsN_one', 'set.page.general',
     'bambu.global', 'bambu.china'],
   de: [...NAMES, ...GATE, ...UNIT, 'common.ok', 'filters.material', 'disp.material', 'disp.head_material', 'spool.rfid', 'progress.hm', 'progress.m',
-    'colour.orange', 'bambu.region', 'bambu.global', 'bambu.china', 'link.live', 'usage.slot', 'printer.extruder', 'editor.tabFilament', 'presets.mode.filament', 'common.details'],
+    'colour.orange', 'bambu.region', 'bambu.global', 'bambu.china', 'link.live', 'usage.slot', 'printer.extruder', 'editor.tabFilament', 'presets.mode.filament'],
   'zh-CN': NAMES,
   // Pressure advance stays in English, as in OrcaSlicer's Polish translation; Z-hop, Region and Slot are Polish too.
   pl: [...NAMES, ...UNIT, 'common.ok', 'spool.rfid', 'progress.hm', 'progress.m', 'cal.key.filament_z_hop', 'cal.key.pressure_advance',
