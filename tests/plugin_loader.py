@@ -6,13 +6,14 @@ a name on the module that defines it, so `sp.name` and `mock.patch.object(sp, "n
 
 import atexit
 import importlib.util
+import io
 import os
 import shutil
 import socket
 import sys
 import tempfile
 import types
-import warnings
+import urllib.error
 from pathlib import Path
 
 PACKAGE = Path(__file__).resolve().parent.parent / "plugin" / "spooler"
@@ -56,10 +57,20 @@ def _stub_orca() -> types.ModuleType:
 
 _HOME = tempfile.mkdtemp(prefix="spooler-tests-")
 atexit.register(shutil.rmtree, _HOME, True)   # one run, one folder, gone at the end (SPL-134)
-# Python 3.12+ wraps every HTTPError's body in a temp file wrapper that warns when collected unclosed; the tests'
-# stand-in errors carry an in-memory body or none (SPL-134).
-# ponytail: filtered, not closed one by one; drop the filter if a real response body ever leaks through.
-warnings.filterwarnings("ignore", r"Implicitly cleaning up <HTTPError", ResourceWarning)
+# Python 3.12+ wraps every HTTPError's body in a temp file wrapper that warns when it is collected unclosed. The tests'
+# stand-in errors carry an in-memory body or none: nothing to close, so they are marked closed (SPL-134). A filter
+# would not do: unittest resets the warning filters when it runs.
+_real_http_error_init = urllib.error.HTTPError.__init__
+
+
+def _http_error_init(self, url, code, msg, hdrs, fp):
+    _real_http_error_init(self, url, code, msg, hdrs, fp)
+    closer = getattr(self, "_closer", None)
+    if closer is not None and (fp is None or isinstance(fp, io.BytesIO)):
+        closer.close_called = True
+
+
+urllib.error.HTTPError.__init__ = _http_error_init
 
 # No test may reach a real printer, Spoolman or Moonraker. Every outgoing connection the plugin (or
 # urllib, http.client, ssl and ftplib under it) makes goes through socket.create_connection, so the
