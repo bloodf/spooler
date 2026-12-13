@@ -1,7 +1,7 @@
 # Installing Spooler, step by step
 
 The pictures are drawn illustrations, simplified, not screenshots. The setup guide in the fourth one
-is the real one. Regenerate them with `python scripts/store_images/install_guide.py`.
+shows an earlier version of the guide, before it moved to a window of its own. Regenerate them with `python scripts/store_images/install_guide.py`.
 
 ## From Orca Cloud
 
@@ -20,9 +20,11 @@ is the real one. Regenerate them with `python scripts/store_images/install_guide
 
    <img src="../assets/orca-cloud/install/03-permission.png" alt="A permission prompt for a network address with Allow highlighted" width="700">
 
-4. Follow the setup guide. A **Spooler** tab appears in the top bar and opens a short guide on first
-   run. Enter your Spoolman server address (for example `http://raspberrypi.local:7912`), click
-   **Test**, and **Next** unlocks once the connection is confirmed.
+4. Follow the setup guide. A **Spooler** tab appears in the top bar, and a short setup guide opens
+   in its own window on first run. Enter your Spoolman server address (for example
+   `http://raspberrypi.local:7912`) and click **Next**; the next step, **Check Spoolman**, shows
+   whether Spoolman answered. Continue to **All set** and click **Finish**. To open the guide again,
+   use **Plugins > Run > Spooler: Setup guide**.
 
    <img src="../assets/orca-cloud/install/04-spooler-tab.png" alt="The Spooler tab in the top bar and the setup guide's address step with Test highlighted" width="700">
 

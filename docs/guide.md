@@ -5,23 +5,31 @@ version; [install.md](install.md) has the install pictures.
 
 ## First run
 
-The Spooler tab opens on its Settings page on first run, with a setup guide over it:
+Right after install, when no spool source is set up yet, Spooler opens a setup guide in a window of
+its own, once OrcaSlicer has finished loading the plugin. It has five steps:
 
-1. **Welcome to Spooler.** Your Spoolman spools become OrcaSlicer filament presets, and your printers' slots are shown.
-2. **Choose your source.** Enter your Spoolman server address (for example `http://raspberrypi.local:7912`) and click **Test**. **Next** unlocks once the connection is confirmed.
-3. **Permissions.** See below.
-4. **Your presets.** Where they appear, and that they follow Spoolman every minute.
-5. **Printers.** How they are found, and what **Plugins > Run > Spooler: Load Printer Filaments** does.
-6. **You're set.** Optional extras, then **Save & finish** saves the settings and takes you to your spool list.
+1. **Connect Spoolman.** Enter your Spoolman server address (for example
+   `http://raspberrypi.local:7912`). **Next** saves it as your spool source. Nothing is sent to
+   Spoolman yet.
+2. **Check Spoolman.** Spooler asks Spoolman for its version and shows whether it answered at that
+   address. Nothing is changed in Spoolman. You can continue without checking.
+3. **Printers.** If U1 Control or Kobra Control is installed, it shows whether it is running.
+   With one of them, Spooler shows that printer's slots and spool links, and that plugin shows
+   Spooler's stock.
+4. **Other printers.** Spooler also reads Klipper (Moonraker), Elegoo CANVAS, Anycubic in LAN mode,
+   PrusaLink and OctoPrint printers from the addresses in your printer presets. You can check them,
+   or add one, in the Printer tab.
+5. **All set.** **Finish** closes the guide and your spools show in the Spooler tab.
 
-**Next** and **Back** move between steps, **Skip the guide** (or Escape) closes it, and **Open the
-setup guide** in Settings brings it back. The guide appears by itself only when no source is set up
-yet, so it never shows for an existing setup. The Settings page also holds the low-stock threshold,
-the cart button and how weights are shown; reopen it any time from the **Settings** tab.
+**Next** and **Back** move between steps, and **Skip setup** closes the guide at any step. To see it
+again, use **Plugins > Run > Spooler: Setup guide**, or **Open the setup guide** in the Settings
+page. The guide appears by itself only when no source is set up yet, so it never shows for an
+existing setup. The Settings page also holds the low-stock threshold, the cart button and how
+weights are shown; open it any time from the **Settings** tab.
 
 ### Bambu Cloud as the source
 
-Choose **Bambu Cloud** under **Choose your source**, enter your Bambu email and password, pick
+In Settings, choose **Bambu Cloud** under **Choose your source**, enter your Bambu email and password, pick
 Global or China, and enter the verification code if Bambu asks for one. Spooler never stores your
 password, only the sign-in token Bambu returns, and **Sign out** removes it. See
 [Bambu Cloud limits](#bambu-cloud-limits).
@@ -82,6 +90,9 @@ Other keys are ignored, and so is a value OrcaSlicer doesn't take (text that isn
 each one once, in OrcaSlicer's notifications and in its log, naming the filament and the key.
 
 #### Filament start and end G-code
+
+New since 0.42.0: this and the four keys `dont_slow_down_outer_wall`, `overhang_fan_threshold`,
+`fan_cooling_layer_time` and `chamber_minimal_temperature` are in the next release, not in 0.42.0.
 
 `filament_start_gcode` and `filament_end_gcode` in `orca_settings` are used only when **Settings >
 Presets > G-code from Spoolman** is on. It is off by default. Spoolman may be shared or reachable
@@ -190,7 +201,7 @@ picker is open.
 ### Spool detail and actions
 
 The detail shows what is left, how long it lasts at the current rate, the prints that used the
-spool, the grams and cost booked, and the weekly use over the last 4 weeks. With Spoolman as the
+spool, the grams and cost booked, and the weekly use over the last 8 weeks (the average is over the last 4). With Spoolman as the
 source it also holds the actions:
 
 | Action | What it does |
@@ -205,6 +216,45 @@ source it also holds the actions:
 
 Archiving and adding ask for a second click; so does moving a spool off a U1 toolhead's location,
 since that unlinks it in U1 Control.
+
+### Table and Cards views
+
+The **View** switch above the spool list shows it as a **Table** or as **Cards**. Settings >
+**Show the list as** sets which one opens first.
+
+### Add Spool and Edit Spool
+
+**Add Spool** adds a new spool to Spoolman in two steps. First pick **Which filament**: an
+**Existing filament** from Spoolman (a restock, so the new spool shares its colour, temperatures
+and presets) or a **New filament**, which also creates the vendor when Spoolman doesn't have it.
+Then fill in **This spool**: weights, price, location, comment and your own Spoolman fields.
+**Edit**, in a spool's detail, opens the same form for an existing spool and can change the
+filament's own fields too. A new filament can start from a community preset (see the next
+section). **More > Add a spool of this filament** is the quick way to add several identical spools.
+
+### Community presets (Open Filament Database)
+
+With a new filament, **Find a community preset** looks the manufacturer and material up in the
+[Open Filament Database](https://openfilamentdatabase.org), a free community list of filament
+presets, and offers its preset as a starting point; the values are not tuned for your printer. The
+first click asks for your consent. After that, Add Spool looks up by itself until you press
+**Revoke** in Settings > **Presets**. Spooler contacts `api.openfilamentdatabase.org` only for this,
+sends no information about your spools, vendors or printers, and keeps the downloaded list for a day
+in its data folder.
+
+### New RFID spools
+
+When a printer reports a spool with an RFID tag that is not in Spoolman, Spooler offers it as **New
+RFID spool in** that slot, with **Add** (opens Add Spool filled in from what the printer reports and
+stores the tag on the spool, so later prints from that slot are booked to it) and **Skip**. A skipped
+spool is not offered again for that printer; Settings lists **Skipped RFID spools** so you can let
+Spooler ask again.
+
+### Which OrcaSlicer preset a filament is based on
+
+The **Based on** card shows which OrcaSlicer preset Spooler copies for a filament on each printer.
+**Change** picks another one and Spooler remembers the choice (in `matches.json`, which U1 Control
+and Kobra Control read too); **Automatic** forgets a choice made by hand.
 
 ### Low stock and Use first
 
@@ -246,6 +296,21 @@ On a single-extruder Klipper printer, **Change spool** picks another non-archive
 or is paused it asks first, since Moonraker would then book the rest of that print to the new spool.
 Not offered on the U1 or on filament changers, which manage their own spools.
 
+### Moonraker that needs a login
+
+If Moonraker is set up to need an API key, the printer's card says "Moonraker needs login: add an API
+key below" (or "Moonraker refused the API key: check it below" when the key is wrong). Enter the key
+on the card. Spooler sends it only to that printer and keeps it on your computer, in the private
+file `printer_codes.json`. It also uses the API key in the printer's OrcaSlicer preset when there is
+one.
+
+### MMU gates
+
+A Klipper multi-material unit that doesn't report its gates (Happy Hare and AFC report their own,
+and Spooler reads those) can be set up by hand on its card: **MMU gates set by hand** gives the
+number of gates, and its slots are then named **Gate 1**, **Gate 2** and so on. **Fill from slice** then fills the gates from
+the last slice for that printer, so filament n goes on gate n.
+
 ### Elegoo Centauri Carbon
 
 Put the printer's IP address in the printer preset's host field. A Centauri Carbon 2 then asks for
@@ -273,7 +338,7 @@ its panel. It stays removed, also after a restart or a preset change, until you 
 
 ### Printers you add yourself
 
-Click **+ Add printer**, then add an AMS or an external spool to match your setup, and assign which
+Click **Add printer**, then add an AMS or an external spool to match your setup, and assign which
 of your spools is in each slot. This is stored in Spooler only and nothing is changed in Spoolman or
 Bambu Cloud. With Bambu Cloud, spools your library has linked to a slot also show, but that can lag
 behind what is physically loaded.
@@ -285,6 +350,14 @@ serial number (optional, Spooler reads it from the printer's certificate when le
 access code, all found in the printer's network settings with LAN mode on. The slots then show what
 the printer reports and how long ago it was updated. Spooler keeps the access code in a private file
 on your computer and only reads from the printer. Removing a printer also removes its Live Link.
+
+If a Bambu or Anycubic printer shows "This isn't the printer Spooler first connected to: its
+certificate changed", the printer is now presenting a different certificate than it did the first
+time Spooler connected (Spooler remembers the certificate it first sees, in `printer_pins.json`, and
+refuses a different one). If you replaced or reset that printer, press **Printer replaced – trust
+new certificate** on its card. Otherwise another device may be answering at the printer's address,
+so leave it alone and check your network. The very first connection to a printer cannot be
+verified this way.
 
 Live Link also takes a PrusaLink printer (the address, username and password shown on the printer
 under Settings > Network > PrusaLink) or an OctoPrint one (an application key). These report
@@ -335,8 +408,9 @@ suggestion only knows spools loaded in your saved printers or reported live by t
 
 ## Filament usage booking
 
-With Spoolman as your source and a Live Link on the printer, Spooler can book the filament a print
-used. When a print finishes, it works out which spool was in each slot from the RFID tag, matching
+With Spoolman as your source, Spooler can book the filament a print used on a printer with a Bambu
+Live Link, and on PrusaLink, OctoPrint and Klipper printers (see below for which are asked first).
+The rest of this section describes the Bambu case. When a print finishes, it works out which spool was in each slot from the RFID tag, matching
 it to your Spoolman spools by the `tag` extra field on the spool (or the long serial Bambu uses for
 RFID detection), and books the grams from the sliced G-code to that spool. Under **When a print
 finishes** choose **Ask me before booking**, **Book automatically** or **Don't track**.
@@ -371,9 +445,19 @@ U1 Control bound to each toolhead (on stock firmware it is the spool's Spoolman 
 `Snapmaker U1 T1` and so on). Spooler publishes its preset names in
 `<OrcaSlicer data folder>/spooler/profiles.json` so both pick the same preset, and while Keep Slots
 Synced runs U1 Control leaves the plate's slots to it. Filament use on the U1 is booked by
-U1 Control, not Spooler. The binding is found when U1 Control's printer name is Spooler's printer
+U1 Control, not Spooler. Prints on an Anycubic Kobra are booked by Kobra Control in the same way, and
+Spooler shows them in its history. The binding is found when U1 Control's printer name is Spooler's printer
 label or model, or ends in "U1" (the default "Snapmaker U1", or for example "Workshop U1"); with two
 U1s name them apart in U1 Control.
+
+## Currency and language
+
+Settings > **Show filament costs in** takes the currency from Spoolman's own settings by default
+(**From Spoolman**). Picking another one only changes the symbol; Spooler does not convert prices.
+
+Settings > **Language** sets the language of Spooler's pages: English, Portuguese (Brazil), Spanish,
+German, Simplified Chinese, Polish or Russian. **Automatic** follows OrcaSlicer's language, or English
+when Spooler doesn't have it. The choice is saved with Spooler's settings.
 
 ## Settings in the plugin manager
 
@@ -383,13 +467,13 @@ defaults.
 ## Limits
 
 - Needs a current OrcaSlicer with the plugin preset APIs (`orca.host.preset.bundles.reload_local`
-  and `orca.host.preset.filament.begin_update`); tested against OrcaSlicer 2.5.0.
+  and `orca.host.preset.filament.begin_update`); tested against OrcaSlicer 2.5.3.
 - OrcaSlicer documents assigning presets to the plate's slots as something a **Plugins > Run**
   action does, and gives plugins no way to change a slot's colour. "Load Printer Filaments" and
   "Keep Slots Synced" therefore set the right presets but leave the slot colours as they were;
   picking the filament in the slot's dropdown, or OrcaSlicer's own Sync filaments, sets the colour.
   The automatic Keep Slots Synced changes the slots from Spooler's own background thread instead;
-  OrcaSlicer 2.5.0 accepts that in its code, but it is new and not yet confirmed in daily use. If
+  OrcaSlicer's code accepts that, but it is new and not yet confirmed in daily use. If
   OrcaSlicer refuses it, Spooler turns it off for the session, says so, and the Plugins > Run action
   still works.
 - Generated presets are owned by Spooler and are rewritten from Spoolman. OrcaSlicer can't save over
@@ -400,9 +484,8 @@ defaults.
   Behind a reverse proxy, the proxy must pass the `Upgrade` and `Connection` headers (nginx:
   `proxy_set_header Upgrade $http_upgrade; proxy_set_header Connection "upgrade";`). Without it the
   list still refreshes every 30 seconds (or as set in Settings).
-- Filament used by Anycubic prints is not booked to Spoolman yet: the printer's print-status
-  messages must first be captured from a real print. See [kobra-booking.md](kobra-booking.md) if you
-  have a Kobra and want to help.
+- Spooler does not book the filament of Anycubic Kobra prints. Kobra Control books them in Spoolman,
+  and Spooler lists them in its history and Stats.
 - Prints on either Elegoo Centauri Carbon running Elegoo's firmware are shown, but not booked and not
   added to the print history. A spool outside the CANVAS is not shown.
 - The first Elegoo Centauri Carbon is built from the protocol's community documentation and tested

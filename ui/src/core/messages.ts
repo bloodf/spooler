@@ -1,5 +1,5 @@
-// Every visible string of the Spooler pages, in English and Brazilian Portuguese; Spanish, German and Simplified Chinese
-// are in messages-es.ts, messages-de.ts and messages-zh.ts. Texts produced in Python (Spoolman errors, plate check rows,
+// Every visible string of the Spooler pages, in English and Brazilian Portuguese; Spanish, German, Simplified Chinese,
+// Polish and Russian are in messages-es.ts, messages-de.ts, messages-zh.ts, messages-pl.ts and messages-ru.ts. Texts produced in Python (Spoolman errors, plate check rows,
 // action results) are worded there in the same language (tr() in plugin/spooler/i18n.py) and shown as they come, inside these.
 export const en = {
   'common.cancel': 'Cancel', 'common.close': 'Close', 'common.dismiss': 'Dismiss', 'common.goBack': 'Go back', 'common.loading': 'Loading…', 'common.noAnswer': 'No answer from Spooler.',
@@ -128,7 +128,7 @@ export const en = {
   'confirm.unlink': '{location} links this spool to a U1 toolhead. Moving it unlinks that toolhead. Continue?', 'confirm.unlinkYes': 'Move and unlink',
 
   'detail.none': 'No prints booked to this spool yet.', 'detail.prints_one': '1 print', 'detail.prints_other': '{n} prints',
-  'detail.noRate': 'No use in the last 4 weeks', 'detail.lessWeek': 'less than a week left', 'detail.latest': 'Showing the latest 20 of {n}.',
+  'detail.noRate': 'No use in the last 4 weeks', 'detail.latest': 'Showing the latest 20 of {n}.',
   'app.read': 'Updated {ago}', 'app.readAt': 'list from {time}', 'list.col.spool': 'Spool', 'list.col.state': 'State', 'list.col.left': 'Left',
   'stack.toggle': 'Show or hide the {n} spools of {name}', 'printer.openSpool': 'Show spool', 'usage.none': 'No finished prints yet.',
   'detail.close': 'Close the details', 'detail.title': 'Spool', 'detail.lasts': 'Lasts about', 'detail.weeks_one': 'week', 'detail.weeks_other': 'weeks',
@@ -238,8 +238,8 @@ export const en = {
 
   'progress.title': 'Print progress', 'progress.idle': 'Idle', 'progress.noPrint': 'No print running', 'progress.inUseSlot': 'printing from here',
   'progress.hm': '{h} h {m} min', 'progress.m': '{m} min', 'progress.layer': 'Layer {n} of {total}', 'progress.layers_one': '1 layer', 'progress.layers_other': '{n} layers',
-  'progress.about': 'About {d}', 'progress.left': '{d} left', 'progress.done': 'Done around {time}', 'progress.took': 'Took {d}',
-  'progress.finishedAt': 'Finished at {time}', 'progress.stoppedAt': 'Stopped at layer {n}', 'progress.bar': 'Progress of {name}',
+  'progress.left': '{d} left', 'progress.done': 'Done around {time}',
+  'progress.stoppedAt': 'Stopped at layer {n}', 'progress.bar': 'Progress of {name}',
   'progress.state.RUNNING': 'Printing', 'progress.state.PREPARE': 'Preparing', 'progress.state.SLICING': 'Preparing', 'progress.state.PAUSE': 'Paused',
   'progress.state.FINISH': 'Finished', 'progress.state.FAILED': 'Failed',
 
@@ -279,7 +279,7 @@ export const en = {
   'stats.col.date': 'Date', 'stats.col.print': 'Print', 'stats.col.material': 'Material used', 'stats.col.weight': 'Weight', 'stats.col.waste': 'Waste', 'stats.col.cost': 'Cost',
   'stats.print': 'Print', 'stats.failedAt': 'Failed at {pct}% · lost {g} g', 'stats.more': 'Show more', 'stats.export': 'Export to CSV',
 
-  'set.title': 'Spooler Settings', 'set.feedback': 'Send feedback or report a bug', 'set.source': 'Choose your source', 'set.guide': 'Setup guide',
+  'set.title': 'Spooler Settings', 'set.feedback': 'Send feedback or report a bug', 'set.source': 'Choose your source',
   'set.guideText': 'Spooler turns the spools in Spoolman into OrcaSlicer filament presets and shows what each printer slot holds.',
   'set.openGuide': 'Open the setup guide',
   'set.reorder': 'Filament reorder', 'set.cart': 'Show a cart button for reordering low-stock spools', 'set.lowStock': 'Low stock warning (grams)',
@@ -298,7 +298,7 @@ export const en = {
   'set.matPh': 'Material, for example HIPS', 'set.matLabel': 'Material to add', 'set.addMat': 'Add material',
   'set.dryNote': 'Mark a spool as dried from its actions on the Spools tab (Spoolman only).',
   'set.check': 'Filament check', 'set.checkOn': 'Show filament check notifications', 'set.margin': 'Safety margin (%)',
-  'set.marginHelp': 'Warns when a plate needs more than a spool has left, or would leave less than this margin spare.', 'set.beforeStart': 'Before you start',
+  'set.marginHelp': 'Warns when a plate needs more than a spool has left, or would leave less than this margin spare.',
   'set.checkHint': 'OrcaSlicer also has to run the check: switch on Spooler Filament Check in your process settings, under Others > Slicing Pipeline Plugin.',
   'set.printer': 'Printer', 'set.progressOn': 'Show print progress on the Printer tab', 'set.finish': 'Show the estimated finish time',
   'set.slot': 'Highlight the AMS slot in use', 'set.idle': 'When no print is running:', 'set.idle.line': 'Keep print progress visible',
@@ -320,9 +320,9 @@ export const en = {
   'disp.head_bar': 'Remaining bar', 'disp.head_spool': 'Spool number and location', 'disp.head_preset': 'OrcaSlicer preset', 'disp.head_rfid': 'RFID badge',
   'settings.checking': 'Checking the connection…', 'settings.pressTest': 'Press Test to check the connection before saving.', 'settings.testing': 'Testing the connection…',
   'settings.connected': 'Connected: Spoolman v{version}', 'settings.failed': 'Connection failed', 'settings.needTest': 'Save waits for a passing Test of the Spoolman address.',
-  'settings.needBambu': 'Save waits for a working Bambu Cloud connection.', 'settings.checkingUpdate': 'Checking…', 'settings.upToDate': 'You’re up to date.',
+  'settings.needBambu': 'Save waits for a working Bambu Cloud connection.', 'settings.upToDate': 'You’re up to date.',
   'src.question': 'Where should Spooler read your spools from?', 'src.url': 'URL of your self-hosted Spoolman server', 'src.test': 'Test',
-  'src.fields': 'When it reads Spoolman, Spooler adds the extra fields it uses: Flow ratio, Pressure advance and Max volumetric speed on filaments, and Dried on spools. It never removes a field.',
+  'src.fields': 'When it reads Spoolman, Spooler adds the extra fields it uses: Flow ratio, Pressure advance and Max volumetric speed on filaments, and Dried on spools. When you use RFID spools or preset links, it also adds RFID tag, orca_filament_preset and use_with. It never removes a field.',
   'bambu.account': 'Bambu Cloud account', 'bambu.test': 'Test connection', 'bambu.signOut': 'Sign out', 'bambu.signInTitle': 'Sign in with your Bambu Cloud account',
   'bambu.email': 'Email', 'bambu.password': 'Password', 'bambu.region': 'Region', 'bambu.global': 'Global', 'bambu.china': 'China', 'bambu.signIn': 'Sign in', 'bambu.enterCode': 'Enter your Bambu Lab verification code',
   'bambu.verify': 'Verify', 'bambu.resend': 'Send a new code', 'bambu.connecting': 'Connecting to Bambu Cloud…', 'bambu.signingIn': 'Signing in…',
@@ -378,7 +378,7 @@ export const en = {
   'editor.tabs': 'Parts of this spool', 'editor.tabFilament': 'Filament', 'editor.pickSearch': 'Search filaments', 'editor.sameAsStart': 'same as starting weight', 'editor.ownFields': 'Your Spoolman fields', 'editor.more': 'Print and weight details', 'editor.linkSpool': 'This spool’s preset', 'editor.linkFil': 'Preset for every spool of this filament', 'ofd.start': 'Starting preset', 'ofd.setTitle': 'Community presets (Open Filament Database)', 'presets.tunedMark': '{name} · tuned', 'presets.inherited': 'Inherited',
   'set.calibrationHelp': 'When you calibrate a Spooler preset, save the new values to Spoolman.', 'set.refreshHelp': 'How often Spooler re-reads Spoolman while it is open.', 'set.page.source': 'Source', 'set.page.general': 'General', 'set.displayShown': 'Shown on each spool', 'set.displayBadges': 'Badges', 'set.displayBehaviour': 'Behaviour', 'set.showLog': 'Show log file', 'set.logLabel': 'Log file',
   'spool.onPlateShort': 'On this plate',
-  'match.review': 'Another preset is a close match. Worth a look.', 'list.presetsStale': 'OrcaSlicer presets not updated', 'common.details': 'Details',
+  'match.review': 'Another preset is a close match. Worth a look.', 'list.presetsStale': 'OrcaSlicer presets not updated',
 } as const;
 
 export type MessageKey = keyof typeof en;
@@ -510,7 +510,7 @@ export const ptBR: Record<MessageKey, string> = {
   'confirm.unlink': '{location} vincula esta bobina a uma cabeça da U1. Movê-la desfaz esse vínculo. Continuar?', 'confirm.unlinkYes': 'Mover e desvincular',
 
   'detail.none': 'Nenhuma impressão lançada nesta bobina ainda.', 'detail.prints_one': '{n} impressão', 'detail.prints_other': '{n} impressões',
-  'detail.noRate': 'Sem uso nas últimas 4 semanas', 'detail.lessWeek': 'menos de uma semana restante', 'detail.latest': 'Mostrando as 20 mais recentes de {n}.',
+  'detail.noRate': 'Sem uso nas últimas 4 semanas', 'detail.latest': 'Mostrando as 20 mais recentes de {n}.',
   'app.read': 'Atualizado {ago}', 'app.readAt': 'lista das {time}', 'list.col.spool': 'Bobina', 'list.col.state': 'Estado', 'list.col.left': 'Restante',
   'stack.toggle': 'Mostrar ou ocultar as {n} bobinas de {name}', 'printer.openSpool': 'Ver bobina', 'usage.none': 'Nenhuma impressão concluída ainda.',
   'detail.close': 'Fechar os detalhes', 'detail.title': 'Bobina', 'detail.lasts': 'Dura cerca de', 'detail.weeks_one': 'semana', 'detail.weeks_other': 'semanas',
@@ -620,8 +620,8 @@ export const ptBR: Record<MessageKey, string> = {
 
   'progress.title': 'Progresso da impressão', 'progress.idle': 'Ociosa', 'progress.noPrint': 'Nenhuma impressão em andamento', 'progress.inUseSlot': 'imprimindo daqui',
   'progress.hm': '{h} h {m} min', 'progress.m': '{m} min', 'progress.layer': 'Camada {n} de {total}', 'progress.layers_one': '{n} camada', 'progress.layers_other': '{n} camadas',
-  'progress.about': 'Cerca de {d}', 'progress.left': '{d} restantes', 'progress.done': 'Termina por volta de {time}', 'progress.took': 'Levou {d}',
-  'progress.finishedAt': 'Terminou às {time}', 'progress.stoppedAt': 'Parou na camada {n}', 'progress.bar': 'Progresso de {name}',
+  'progress.left': '{d} restantes', 'progress.done': 'Termina por volta de {time}',
+  'progress.stoppedAt': 'Parou na camada {n}', 'progress.bar': 'Progresso de {name}',
   'progress.state.RUNNING': 'Imprimindo', 'progress.state.PREPARE': 'Preparando', 'progress.state.SLICING': 'Preparando', 'progress.state.PAUSE': 'Pausada',
   'progress.state.FINISH': 'Concluída', 'progress.state.FAILED': 'Falhou',
 
@@ -661,7 +661,7 @@ export const ptBR: Record<MessageKey, string> = {
   'stats.col.date': 'Data', 'stats.col.print': 'Impressão', 'stats.col.material': 'Material usado', 'stats.col.weight': 'Peso', 'stats.col.waste': 'Desperdício', 'stats.col.cost': 'Custo',
   'stats.print': 'Impressão', 'stats.failedAt': 'Falhou em {pct}% · perdeu {g} g', 'stats.more': 'Mostrar mais', 'stats.export': 'Exportar para CSV',
 
-  'set.title': 'Ajustes do Spooler', 'set.feedback': 'Enviar sugestão ou relatar um problema', 'set.source': 'Escolha a origem', 'set.guide': 'Guia de configuração',
+  'set.title': 'Ajustes do Spooler', 'set.feedback': 'Enviar sugestão ou relatar um problema', 'set.source': 'Escolha a origem',
   'set.guideText': 'O Spooler transforma as bobinas do Spoolman em perfis de filamento do OrcaSlicer e mostra o que há em cada slot da impressora.',
   'set.openGuide': 'Abrir o guia de configuração',
   'set.reorder': 'Recompra de filamento', 'set.cart': 'Mostrar botão de carrinho para recomprar bobinas com estoque baixo', 'set.lowStock': 'Aviso de estoque baixo (gramas)',
@@ -680,7 +680,7 @@ export const ptBR: Record<MessageKey, string> = {
   'set.matPh': 'Material, por exemplo HIPS', 'set.matLabel': 'Material a adicionar', 'set.addMat': 'Adicionar material',
   'set.dryNote': 'Marque uma bobina como secada pelas ações dela na aba Bobinas (só com o Spoolman).',
   'set.check': 'Conferência de filamento', 'set.checkOn': 'Mostrar avisos da conferência de filamento', 'set.margin': 'Margem de segurança (%)',
-  'set.marginHelp': 'Avisa quando uma placa precisa de mais do que uma bobina tem ou deixaria menos que esta margem de sobra.', 'set.beforeStart': 'Antes de começar',
+  'set.marginHelp': 'Avisa quando uma placa precisa de mais do que uma bobina tem ou deixaria menos que esta margem de sobra.',
   'set.checkHint': 'O OrcaSlicer também precisa rodar a conferência: ligue Spooler Filament Check nos ajustes de processo, em Outros > Slicing Pipeline Plugin.',
   'set.printer': 'Impressora', 'set.progressOn': 'Mostrar o progresso da impressão na aba Impressora', 'set.finish': 'Mostrar o horário estimado de término',
   'set.slot': 'Destacar o slot do AMS em uso', 'set.idle': 'Sem impressão em andamento:', 'set.idle.line': 'Manter o progresso visível',
@@ -702,9 +702,9 @@ export const ptBR: Record<MessageKey, string> = {
   'disp.head_bar': 'Barra de restante', 'disp.head_spool': 'Número e local da bobina', 'disp.head_preset': 'Perfil do OrcaSlicer', 'disp.head_rfid': 'Selo RFID',
   'settings.checking': 'Verificando a conexão…', 'settings.pressTest': 'Clique em Testar para verificar a conexão antes de salvar.', 'settings.testing': 'Testando a conexão…',
   'settings.connected': 'Conectado: Spoolman v{version}', 'settings.failed': 'A conexão falhou', 'settings.needTest': 'Salvar aguarda um Teste bem-sucedido do endereço do Spoolman.',
-  'settings.needBambu': 'Salvar aguarda uma conexão com a Bambu Cloud funcionando.', 'settings.checkingUpdate': 'Procurando…', 'settings.upToDate': 'Você está na versão mais recente.',
+  'settings.needBambu': 'Salvar aguarda uma conexão com a Bambu Cloud funcionando.', 'settings.upToDate': 'Você está na versão mais recente.',
   'src.question': 'De onde o Spooler deve ler suas bobinas?', 'src.url': 'URL do seu servidor Spoolman', 'src.test': 'Testar',
-  'src.fields': 'Ao ler o Spoolman, o Spooler adiciona os campos extras que usa: Flow ratio, Pressure advance e Max volumetric speed nos filamentos, e Dried nas bobinas. Ele nunca remove um campo.',
+  'src.fields': 'Ao ler o Spoolman, o Spooler adiciona os campos extras que usa: Flow ratio, Pressure advance e Max volumetric speed nos filamentos, e Dried nas bobinas. Ao usar bobinas RFID ou vínculos de perfil, também adiciona RFID tag, orca_filament_preset e use_with. Ele nunca remove um campo.',
   'bambu.account': 'Conta Bambu Cloud', 'bambu.test': 'Testar conexão', 'bambu.signOut': 'Sair', 'bambu.signInTitle': 'Entre com a sua conta Bambu Cloud',
   'bambu.email': 'E-mail', 'bambu.password': 'Senha', 'bambu.region': 'Região', 'bambu.global': 'Global', 'bambu.china': 'China', 'bambu.signIn': 'Entrar', 'bambu.enterCode': 'Digite o código de verificação da Bambu Lab',
   'bambu.verify': 'Verificar', 'bambu.resend': 'Enviar um novo código', 'bambu.connecting': 'Conectando à Bambu Cloud…', 'bambu.signingIn': 'Entrando…',
@@ -760,5 +760,5 @@ export const ptBR: Record<MessageKey, string> = {
   'editor.tabs': 'Partes desta bobina', 'editor.tabFilament': 'Filamento', 'editor.pickSearch': 'Buscar filamentos', 'editor.sameAsStart': 'igual ao peso inicial', 'editor.ownFields': 'Seus campos do Spoolman', 'editor.more': 'Detalhes de impressão e peso', 'editor.linkSpool': 'Perfil desta bobina', 'editor.linkFil': 'Perfil de todas as bobinas deste filamento', 'ofd.start': 'Perfil inicial', 'ofd.setTitle': 'Perfis da comunidade (Open Filament Database)', 'presets.tunedMark': '{name} · ajustado', 'presets.inherited': 'Herdado',
   'set.calibrationHelp': 'Ao calibrar um perfil do Spooler, salvar os novos valores no Spoolman.', 'set.refreshHelp': 'Com que frequência o Spooler relê o Spoolman enquanto está aberto.', 'set.page.source': 'Origem', 'set.page.general': 'Geral', 'set.displayShown': 'Mostrado em cada bobina', 'set.displayBadges': 'Etiquetas', 'set.displayBehaviour': 'Comportamento', 'set.showLog': 'Mostrar arquivo de log', 'set.logLabel': 'Arquivo de log',
   'spool.onPlateShort': 'Nesta placa',
-  'match.review': 'Outro perfil é quase tão adequado. Vale conferir.', 'list.presetsStale': 'Perfis do OrcaSlicer não atualizados', 'common.details': 'Detalhes',
+  'match.review': 'Outro perfil é quase tão adequado. Vale conferir.', 'list.presetsStale': 'Perfis do OrcaSlicer não atualizados',
 };

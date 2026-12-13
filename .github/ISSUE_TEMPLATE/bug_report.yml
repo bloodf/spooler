@@ -19,14 +19,14 @@ body:
     attributes:
       label: Spooler version
       description: Shown on Spooler's Settings page.
-      placeholder: "0.11.0"
+      placeholder: "0.42.0"
     validations:
       required: true
   - type: input
     id: orca
     attributes:
       label: OrcaSlicer version
-      placeholder: "2.5.0"
+      placeholder: "2.5.3"
     validations:
       required: true
   - type: dropdown

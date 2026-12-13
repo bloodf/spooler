@@ -145,7 +145,7 @@ export const pl: Record<MessageKey, string> = {
   'confirm.unlinkYes': 'Przenieś i odepnij',
 
   'detail.none': 'Na tę szpulę nie zaksięgowano jeszcze wydruków.', 'detail.prints_one': '1 wydruk', 'detail.prints_other': '{n} wydruków',
-  'detail.noRate': 'Brak zużycia w ostatnich 4 tygodniach', 'detail.lessWeek': 'zostało mniej niż tydzień',
+  'detail.noRate': 'Brak zużycia w ostatnich 4 tygodniach',
   'detail.latest': 'Pokazano 20 najnowszych z {n}.', 'app.read': 'Zaktualizowano {ago}', 'app.readAt': 'lista z {time}',
   'list.col.spool': 'Szpula', 'list.col.state': 'Stan', 'list.col.left': 'Zostało',
   'stack.toggle': 'Pokaż lub ukryj szpule {name} ({n})', 'printer.openSpool': 'Pokaż szpulę', 'usage.none': 'Brak zakończonych wydruków.',
@@ -263,8 +263,8 @@ export const pl: Record<MessageKey, string> = {
 
   'progress.title': 'Postęp druku', 'progress.idle': 'Bezczynna', 'progress.noPrint': 'Nic się nie drukuje', 'progress.inUseSlot': 'drukuje stąd',
   'progress.hm': '{h} h {m} min', 'progress.m': '{m} min', 'progress.layer': 'Warstwa {n} z {total}', 'progress.layers_one': '1 warstwa', 'progress.layers_other': '{n} warstw',
-  'progress.about': 'Około {d}', 'progress.left': 'Zostało {d}', 'progress.done': 'Koniec około {time}', 'progress.took': 'Trwało {d}',
-  'progress.finishedAt': 'Zakończono o {time}', 'progress.stoppedAt': 'Zatrzymano na warstwie {n}', 'progress.bar': 'Postęp: {name}',
+  'progress.left': 'Zostało {d}', 'progress.done': 'Koniec około {time}',
+  'progress.stoppedAt': 'Zatrzymano na warstwie {n}', 'progress.bar': 'Postęp: {name}',
   'progress.state.RUNNING': 'Drukowanie', 'progress.state.PREPARE': 'Przygotowanie', 'progress.state.SLICING': 'Przygotowanie',
   'progress.state.PAUSE': 'Wstrzymano', 'progress.state.FINISH': 'Zakończono', 'progress.state.FAILED': 'Nieudany',
 
@@ -309,7 +309,7 @@ export const pl: Record<MessageKey, string> = {
   'stats.col.material': 'Zużyty materiał', 'stats.col.weight': 'Waga', 'stats.col.waste': 'Odpad', 'stats.col.cost': 'Koszt', 'stats.print': 'Wydruk',
   'stats.failedAt': 'Nieudany przy {pct}% · stracono {g} g', 'stats.more': 'Pokaż więcej', 'stats.export': 'Eksportuj do CSV',
 
-  'set.title': 'Ustawienia Spoolera', 'set.feedback': 'Wyślij opinię lub zgłoś błąd', 'set.source': 'Wybierz źródło', 'set.guide': 'Przewodnik konfiguracji',
+  'set.title': 'Ustawienia Spoolera', 'set.feedback': 'Wyślij opinię lub zgłoś błąd', 'set.source': 'Wybierz źródło',
   'set.guideText': 'Spooler zamienia szpule ze Spoolmana w profile filamentu OrcaSlicer i pokazuje, co jest w każdym slocie drukarki.',
   'set.openGuide': 'Otwórz przewodnik konfiguracji',
   'set.reorder': 'Zamawianie filamentu', 'set.cart': 'Pokazuj przycisk koszyka do zamawiania szpul o niskim stanie',
@@ -330,7 +330,6 @@ export const pl: Record<MessageKey, string> = {
   'set.dryNote': 'Oznacz szpulę jako suszoną w jej akcjach na karcie Szpule (tylko Spoolman).',
   'set.check': 'Kontrola filamentu', 'set.checkOn': 'Pokazuj powiadomienia kontroli filamentu', 'set.margin': 'Margines bezpieczeństwa (%)',
   'set.marginHelp': 'Ostrzega, gdy płyta potrzebuje więcej, niż zostało na szpuli, albo zostawiłaby mniejszy zapas niż ten margines.',
-  'set.beforeStart': 'Zanim zaczniesz',
   'set.checkHint': 'OrcaSlicer też musi uruchamiać kontrolę: włącz Spooler Filament Check w ustawieniach procesu, w sekcji Inne > Slicing Pipeline Plugin.',
   'set.printer': 'Drukarka', 'set.progressOn': 'Pokazuj postęp druku na karcie Drukarka', 'set.finish': 'Pokazuj szacowany czas zakończenia',
   'set.slot': 'Wyróżniaj używany slot AMS', 'set.idle': 'Gdy nic się nie drukuje:', 'set.idle.line': 'Pozostaw postęp druku widoczny',
@@ -359,10 +358,10 @@ export const pl: Record<MessageKey, string> = {
   'settings.checking': 'Sprawdzanie połączenia…', 'settings.pressTest': 'Przed zapisaniem kliknij Testuj, aby sprawdzić połączenie.',
   'settings.testing': 'Testowanie połączenia…', 'settings.connected': 'Połączono: Spoolman v{version}', 'settings.failed': 'Połączenie nieudane',
   'settings.needTest': 'Zapisanie wymaga udanego testu adresu Spoolmana.', 'settings.needBambu': 'Zapisanie wymaga działającego połączenia z Bambu Cloud.',
-  'settings.checkingUpdate': 'Sprawdzanie…', 'settings.upToDate': 'Masz najnowszą wersję.',
+  'settings.upToDate': 'Masz najnowszą wersję.',
 
   'src.question': 'Skąd Spooler ma odczytywać twoje szpule?', 'src.url': 'URL twojego własnego serwera Spoolman', 'src.test': 'Testuj',
-  'src.fields': 'Przy odczycie Spoolmana Spooler dodaje używane przez siebie pola dodatkowe: Flow ratio, Pressure advance i Max volumetric speed przy filamentach oraz Dried przy szpulach. Nigdy nie usuwa pola.',
+  'src.fields': 'Przy odczycie Spoolmana Spooler dodaje używane przez siebie pola dodatkowe: Flow ratio, Pressure advance i Max volumetric speed przy filamentach oraz Dried przy szpulach. Przy szpulach RFID lub powiązaniach profili dodaje też RFID tag, orca_filament_preset i use_with. Nigdy nie usuwa pola.',
   'bambu.account': 'Konto Bambu Cloud', 'bambu.test': 'Testuj połączenie', 'bambu.signOut': 'Wyloguj',
   'bambu.signInTitle': 'Zaloguj się kontem Bambu Cloud', 'bambu.email': 'E-mail', 'bambu.password': 'Hasło', 'bambu.region': 'Region', 'bambu.global': 'Globalny', 'bambu.china': 'Chiny',
   'bambu.signIn': 'Zaloguj', 'bambu.enterCode': 'Wpisz kod weryfikacyjny Bambu Lab', 'bambu.verify': 'Zweryfikuj', 'bambu.resend': 'Wyślij nowy kod',
@@ -418,7 +417,7 @@ export const pl: Record<MessageKey, string> = {
   'editor.tabs': 'Części tej szpuli', 'editor.tabFilament': 'Filament', 'editor.pickSearch': 'Szukaj filamentów', 'editor.sameAsStart': 'jak waga początkowa', 'editor.ownFields': 'Twoje pola Spoolmana', 'editor.more': 'Szczegóły druku i wagi', 'editor.linkSpool': 'Profil tej szpuli', 'editor.linkFil': 'Profil wszystkich szpul tego filamentu', 'ofd.start': 'Profil początkowy', 'ofd.setTitle': 'Profile społeczności (Open Filament Database)', 'presets.tunedMark': '{name} · dostrojony', 'presets.inherited': 'Dziedziczone',
   'set.calibrationHelp': 'Po kalibracji profilu Spoolera zapisz nowe wartości w Spoolmanie.', 'set.refreshHelp': 'Jak często Spooler ponownie odczytuje Spoolmana, gdy jest otwarty.', 'set.page.source': 'Źródło', 'set.page.general': 'Ogólne', 'set.displayShown': 'Widoczne przy każdej szpuli', 'set.displayBadges': 'Znaczniki', 'set.displayBehaviour': 'Zachowanie', 'set.showLog': 'Pokaż plik logu', 'set.logLabel': 'Plik logu',
   'spool.onPlateShort': 'Na tej płycie',
-  'match.review': 'Inny profil pasuje prawie tak samo. Warto sprawdzić.', 'list.presetsStale': 'Profile OrcaSlicer nie zostały zaktualizowane', 'common.details': 'Szczegóły',
+  'match.review': 'Inny profil pasuje prawie tak samo. Warto sprawdzić.', 'list.presetsStale': 'Profile OrcaSlicer nie zostały zaktualizowane',
 };
 
 // The _few and _many forms of every plural pair above (Intl.PluralRules('pl'): 2–4 → few, 5–21 → many, 22–24 → few…).
