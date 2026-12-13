@@ -58,6 +58,27 @@ def _spawn_refresh(view, worker) -> None:
         raise
 
 
+def source_unchanged(src: str, url: str) -> bool:
+    """Whether Save keeps the spool source and address already saved: that needs no new connection test, so the
+    other settings save while Spoolman is unreachable (owner, SPL-047). A changed source needs a passed test."""
+    if src != _sources.source():
+        return False
+    return src == "bambu" or _sources.clean_url(url) == _sources.clean_url(_core.get_settings().get("spoolman_url"))
+
+
+def save_form_extras(data: dict) -> None:
+    """The Settings form's groups saved beside the source: only once the save is let through."""
+    _core.save_display(data.get("display"))
+    _core.save_drying(data.get("drying"))
+    url = _sources.clean_url((data.get("url") or "").strip()) if _sources.parse_source(data.get("source")) == "spoolman" else ""
+    _filament_profiles.save_presets(data.get("presets"), url or None)
+    _capabilities.save_auto_keep(data.get("auto_keep_slots"))
+    _capabilities.save_refresh(data.get("refresh_s"))
+    _core.save_spool_view(data.get("spool_view"))
+    _spoolman_sync.save_calibration_mode(data.get("save_calibration"))
+    _spoolman_sync.save_auto_send(data.get("auto_send"))
+
+
 class SpoolerWindow(orca.script.ScriptPluginCapabilityBase):
     def __init__(self):
         super().__init__()
@@ -208,18 +229,13 @@ class SpoolerWindow(orca.script.ScriptPluginCapabilityBase):
             if window is not None:
                 _filament_profiles.spawn(lambda: window.is_open() and window.post({"type": "ofd_state", **_filament_profiles.ofd_status(data.get("refresh") is True)}))
         elif msg_type == "save":
-            _core.save_display(data.get("display"))
-            _core.save_drying(data.get("drying"))
-            _filament_profiles.save_presets(data.get("presets"))
-            _capabilities.save_auto_keep(data.get("auto_keep_slots"))
-            _capabilities.save_refresh(data.get("refresh_s"))
-            _core.save_spool_view(data.get("spool_view"))
-            _spoolman_sync.save_calibration_mode(data.get("save_calibration"))
-            _spoolman_sync.save_auto_send(data.get("auto_send"))
-            # The page already gates Save; enforce it here too.
+            # The page already gates Save; enforce it here too, before anything is written (SPL-047).
             url = (data.get("url") or "").strip()
             src = _sources.parse_source(data.get("source"))
-            verified = self._verified_bambu if src == "bambu" else _sources.clean_url(url) == self._verified_url
+            verified = source_unchanged(src, url) or (
+                self._verified_bambu if src == "bambu" else _sources.clean_url(url) == self._verified_url)
+            if verified:
+                save_form_extras(data)
             if not verified:
                 if self._settings_window is not None:
                     self._settings_window.post({
@@ -307,6 +323,7 @@ class SpoolerWindow(orca.script.ScriptPluginCapabilityBase):
             if msg_type == "refresh":
                 if data.get("manual") is True:   # the Refresh button, not the timed read
                     _live_updates.recheck_links()   # printers waiting for a login or not recognised: asked again now
+                    _sources.bambu_refresh_now()   # Bambu Cloud read now, not after its 5 minutes
             else:   # once a session, after the grants: booking files without the Spoolman password (Neon #9)
                 _filament_profiles.spawn(_stats.scrub_origins)
             _core.sync_config(self)
@@ -546,6 +563,7 @@ if _core._PAGES:
                     if msg_type == "refresh":
                         if data.get("manual") is True:   # the Refresh button, not the timed read
                             _live_updates.recheck_links()   # printers waiting for a login or not recognised: asked again now
+                            _sources.bambu_refresh_now()   # Bambu Cloud read now, not after its 5 minutes
                     else:   # once a session, after the grants: booking files without the Spoolman password (Neon #9)
                         _filament_profiles.spawn(_stats.scrub_origins)
                     _core.sync_config(self)
@@ -775,18 +793,12 @@ if _core._PAGES:
                     _filament_profiles.set_ofd_consent(False)
                 _filament_profiles.spawn(lambda: window.post({"type": "ofd_state", **_filament_profiles.ofd_status(data.get("refresh") is True)}))
             elif msg_type == "save":
-                _core.save_display(data.get("display"))
-                _core.save_drying(data.get("drying"))
-                _filament_profiles.save_presets(data.get("presets"))
-                _capabilities.save_auto_keep(data.get("auto_keep_slots"))
-                _capabilities.save_refresh(data.get("refresh_s"))
-                _core.save_spool_view(data.get("spool_view"))
-                _spoolman_sync.save_calibration_mode(data.get("save_calibration"))
-                _spoolman_sync.save_auto_send(data.get("auto_send"))
                 url = (data.get("url") or "").strip()
                 src = _sources.parse_source(data.get("source"))
-                verified = (self._verified_bambu if src == "bambu"
-                            else _sources.clean_url(url) == self._verified_url)
+                verified = source_unchanged(src, url) or (
+                    self._verified_bambu if src == "bambu" else _sources.clean_url(url) == self._verified_url)
+                if verified:
+                    save_form_extras(data)
                 if not verified:
                     self._settings_window.post({
                         "type": "test_result",

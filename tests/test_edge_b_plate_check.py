@@ -93,6 +93,14 @@ class GroupTest(unittest.TestCase):
         with mock.patch.object(sp, "loaded_spool_ids", return_value=set()):
             return [sp.check_group(g, spools, margin) for g in sp.group_slots(slots)]
 
+    def test_only_an_ams_pools_identical_slots(self):
+        """SPL-062 (owner): 300 g from slot 1 with four 100 g spools is short on a printer without an AMS."""
+        spools = [spool(i, 100) for i in range(1, 5)]
+        plate = [slot(1, 300.0, ams=False), slot(2, 0.0, ams=False), slot(3, 0.0, ams=False), slot(4, 0.0, ams=False)]
+        self.assertEqual([r["status"] for r in self.check(plate, spools)], ["short"])
+        ams = [dict(s, ams=True) for s in plate]
+        self.assertNotEqual([r["status"] for r in self.check(ams, spools)], ["short"])
+
     def test_empty_plate(self):
         self.assertEqual(sp.group_slots([]), [])
         self.assertEqual(sp.group_slots([slot(grams=0.0)]), [])

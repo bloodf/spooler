@@ -98,7 +98,8 @@ New since 0.42.0: this and the four keys `dont_slow_down_outer_wall`, `overhang_
 Presets > G-code from Spoolman** is on. It is off by default. Spoolman may be shared or reachable
 by other people, and this text runs on your printer every time the filament is used, so turn it on
 only if you trust everyone who can edit your Spoolman. Off, those keys are ignored and Spooler says
-so once per filament.
+so once per filament. The switch is for the Spoolman it was turned on for: after you move to another
+Spoolman address it shows off, and that server's G-code is ignored until you turn it on again.
 
 ```json
 {"*": {"filament_start_gcode": "SET_PA_NONLINEAR OFFSET=0.11 VELOCITY=1.5 TIME_OFFSET=0"},
@@ -111,7 +112,8 @@ so once per filament.
   and invisible formatting characters are removed.
 - By default the text is added after the inherited preset's own G-code, so the vendor's lines stay.
   `"filament_start_gcode_mode": "replace"` (or `filament_end_gcode_mode`) replaces them instead.
-  When Spooler couldn't read the parent's settings, the text is used alone.
+  When Spooler couldn't read the parent's settings, the key is skipped (with a notice) and the inherited
+  G-code stays, so the vendor's lines are never lost.
 - Per-printer and per-nozzle sections work as for the other keys.
 - The first time a preset gets G-code from a filament (or the text changes), Spooler says so in
   OrcaSlicer's notifications, naming the filament.
@@ -393,9 +395,10 @@ Pipeline Plugin**. The results also appear in a **This plate** panel on the Prin
 the notifications and the panel, or change the safety margin (10% by default), on the Settings page.
 
 - Each filament the plate uses is matched to spools in Spoolman by vendor, material and colour.
-  Slots that hold the same filament are treated as one supply, because the AMS moves on to the next
-  spool of the same filament when one runs out: their use is added together and compared with the
-  spools' combined weight. Spare spools that aren't loaded never count towards it.
+  On a Bambu printer with an AMS, slots that hold the same filament are treated as one supply, because the AMS
+  moves on to the next spool of the same filament when one runs out: their use is added together and compared
+  with the spools' combined weight. On other printers nothing switches spools, so each slot is checked against
+  one spool. Spare spools that aren't loaded never count towards it.
 - If a matching spool is too low to cover the print, and you have another spool of that filament
   besides the one that is loaded, you get a warning to make sure the right spool is loaded. Archive
   finished spools in Spoolman so they aren't counted.

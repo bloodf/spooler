@@ -28,7 +28,9 @@ export function norm(u: string): string { return String(u || '').trim().replace(
 export const dirty = computed(() => JSON.stringify(form) !== JSON.stringify(saved.value));
 // An emptied Low stock field is never saved as the default without a word: Save waits and says why (SPL-077).
 export const lowEmpty = computed(() => form.low_stock === null);   // the field emptied (InputNumber's null)
-export const sourceReady = computed(() => (form.source === 'bambu' ? bambu.verified : !!norm(form.url) && norm(form.url) === conn.verifiedUrl));
+// The source and address already saved need no new test, so the other settings save while it is unreachable (SPL-047).
+export const sourceUnchanged = computed(() => form.source === saved.value.source && (form.source === 'bambu' || (!!norm(form.url) && norm(form.url) === norm(saved.value.url))));
+export const sourceReady = computed(() => sourceUnchanged.value || (form.source === 'bambu' ? bambu.verified : !!norm(form.url) && norm(form.url) === conn.verifiedUrl));
 export const ready = computed(() => sourceReady.value && !lowEmpty.value);
 export const saveWhy = computed(() => (!sourceReady.value ? (form.source === 'bambu' ? t('settings.needBambu') : t('settings.needTest')) : lowEmpty.value ? t('set.lowEmpty') : ''));
 

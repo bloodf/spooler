@@ -49,6 +49,9 @@ def _slot_spool(value: object, seen: set) -> str | None:
     return spool
 
 
+MAX_MANUAL = 16   # printers added by hand (owner, 2026-12-13: room for a print farm); ui/src/logic/printers.ts too
+
+
 def parse_printers(value: object, seen: set | None = None) -> list[dict]:
     """Cleaned printers; a spool sits in at most one slot."""
     if not isinstance(value, list):
@@ -56,7 +59,7 @@ def parse_printers(value: object, seen: set | None = None) -> list[dict]:
     seen = set() if seen is None else seen
     printers = []
     # The cap counts printers added by hand only: the page's list also holds the ones found from presets ("auto").
-    for item in [i for i in value if isinstance(i, dict) and not i.get("auto")][:8]:
+    for item in [i for i in value if isinstance(i, dict) and not i.get("auto")][:MAX_MANUAL]:
         units = []
         for unit in (item.get("units") if isinstance(item.get("units"), list) else [])[:8]:
             kind = unit.get("kind") if isinstance(unit, dict) else None

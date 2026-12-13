@@ -217,7 +217,9 @@ def group_slots(slots: list[dict]) -> list[dict]:
     groups: dict[tuple, dict] = {}
     for slot in slots:
         key = (_norm(slot["preset"]), _norm(slot["vendor"]), _norm(slot["material"]),
-               slot["colour"].lstrip("#").upper()[:6])
+               slot["colour"].lstrip("#").upper()[:6],
+               # Only a Bambu AMS refills from another spool: elsewhere each slot is its own supply (owner, SPL-062).
+               None if slot.get("ams") else slot.get("n"))
         group = groups.setdefault(key, {"slot": slot, "pool": 0, "used": []})
         group["pool"] += 1
         if slot["grams"] > 0:

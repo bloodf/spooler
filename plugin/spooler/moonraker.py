@@ -237,6 +237,13 @@ def _spool_tray(slot: int, spool: dict, target: str, **extra) -> dict:
             "profile": _peers.profile_for_spool(spool, target), **extra}
 
 
+def matched_tray(slot: int, found: list[dict], target: str) -> dict:
+    """The tray for a slot matched by material and colour only: with two or more spools that fit, the filament is
+    shown without a spool id, so booking asks which spool (owner, SPL-051: a tie is never guessed)."""
+    tray = _spool_tray(slot, found[0], target)
+    return dict(tray, spool_id=None) if len({s.get("id") for s in found}) > 1 else tray
+
+
 def _list_at(value: object, index: int) -> object:
     return value[index] if isinstance(value, list) and index < len(value) else None
 
@@ -325,7 +332,8 @@ def slot_tray(slot: int, spool_id: object, uid: str, vendor: str, kind: str, rgb
     if spool is None and kind and rgba:
         found = _plate_check.match_spools({"preset": "", "vendor": vendor, "material": kind, "colour": rgba[:6],
                               "sub_type": sub}, spools)
-        spool = found[0] if found else None
+        if found:
+            return dict(matched_tray(slot, found, target), tag_uid=uid, tray_color=rgba)
     if spool is not None:
         tray = _spool_tray(slot, spool, target, tag_uid=uid, **({"linked": linked} if linked else {}))
         return dict(tray, tray_color=rgba) if rgba else tray
@@ -495,6 +503,9 @@ def moon_progress(status: dict, estimate: object = None) -> dict:
     file = str(stats.get("filename") or "")
     out = {"gcode_state": state, "gcode_file": file, "subtask_name": Path(file).stem if file else "",
            "mc_percent": round(frac * 100) if frac is not None else 0}
+    used = stats.get("filament_used")   # millimetres extruded so far: a cancelled print's real share (SPL-061)
+    if isinstance(used, (int, float)) and not isinstance(used, bool) and 0 <= used < math.inf:
+        out["mc_filament_mm"] = float(used)
     took = stats.get("print_duration")
     has_est = isinstance(estimate, (int, float)) and not isinstance(estimate, bool) and 0 < estimate < math.inf
     if state in ("RUNNING", "PAUSE") and frac is not None and has_est:

@@ -596,7 +596,8 @@ class UsageFinishTest(unittest.TestCase):
         store, booked, _ = self.finish(self.RUN, _store(done=["r"]))
         self.assertEqual(store["prints"], [])
         store, _, _ = self.finish({**self.RUN, "file": None, "job": None})
-        self.assertEqual(store["done"], [])
+        # Use unknown: listed to book by hand, one slot with no grams (owner, SPL-009).
+        self.assertEqual((store["done"], store["prints"][0]["src"], store["prints"][0]["rows"][0]["grams"]), (["r"], "none", None))
 
     def test_cancelled_at_zero_books_nothing(self):
         store, booked, _ = self.finish({**self.RUN, "result": "cancelled", "pct": 0}, url="")

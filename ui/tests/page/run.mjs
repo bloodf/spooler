@@ -1120,14 +1120,14 @@ test('a printer found from the presets can be removed, stays removed, and comes 
   assert(!q('.oui-menu'), 'nothing removed: Add printer adds at once');
   eq(lastOf('printers').printers.filter(p => !p.auto).length, 1, 'a new hand-added printer');
 `);
-test('Add printer stops at the 8 hand-added printers the plugin keeps, and says so (SPL-008)', `
-  const mine = Array.from({length: 8}, (_, i) => ({id: 'm' + i, name: 'Bench ' + i, units: []}));
+test('Add printer stops at the 16 hand-added printers the plugin keeps, and says so (SPL-008)', `
+  const mine = Array.from({length: 16}, (_, i) => ({id: 'm' + i, name: 'Bench ' + i, units: []}));
   const voron = {id: 'auto-v', name: 'Voron', auto: true, kind: 'moonraker', ip: 'http://10.0.0.9', units: []};
   await spools(SPOOLS, {printers: [...mine, voron]});
   await tab('printer');
-  assert(byTest('add-printer').disabled && text(byTest('printer-cap')).includes('up to 8 printers added by hand'), 'disabled, with the reason');
+  assert(byTest('add-printer').disabled && text(byTest('printer-cap')).includes('up to 16 printers added by hand'), 'disabled, with the reason');
   await spools(SPOOLS, {printers: [...mine.slice(1), voron]});
-  assert(!byTest('add-printer').disabled && !byTest('printer-cap'), 'found printers do not count: 7 by hand, one more can be added');
+  assert(!byTest('add-printer').disabled && !byTest('printer-cap'), 'found printers do not count: 15 by hand, one more can be added');
 `);
 test('printer names and addresses: another printer\'s name or address, and an address Spooler cannot use, are refused where typed', `
   await spools(SPOOLS, {printers: [{id: 'p1', name: 'X1', ip: '10.0.0.5', units: []}, {id: 'auto-v', name: 'Voron', auto: true, kind: 'moonraker', ip: 'http://10.0.0.9', units: []}]});
@@ -1760,7 +1760,10 @@ test('settings: one switch per Display option, drying table, save waits for a pa
   const dry = m => q('[aria-label="Reminder days for ' + m + '"]');
   assert(dry('HIPS') && dry('HIPS').value === '9 days', 'drying reseeded from show_view: ' + (dry('HIPS') || {}).value);
   assert(qa('[aria-label^="Reminder days for"]').every(e => /^dry-\\d+$/.test(e.id)), 'ids from the row, never from a material name with spaces (SPL-122)');
-  assert(byTest('save').disabled && text(q('#save-why')).includes('passing Test'), 'save waits, with the reason');
+  assert(byTest('save').disabled && !text(q('#save-why') || {}).includes('passing Test'), 'the saved, unchanged source needs no new Test (SPL-047): nothing changed, nothing to save');
+  await type(q('#url'), 'http://other:7912');
+  assert(byTest('save').disabled && text(q('#save-why')).includes('passing Test'), 'another address waits for a Test, with the reason');
+  await type(q('#url'), 'http://spoolman:7912');
   await click(byTest('test'));
   eq(lastOf('test'), {type: 'test', source: 'spoolman', url: 'http://spoolman:7912', view: 'settings'}, 'test tagged for the Settings view');
   await post({type: 'test_result', source: 'spoolman', ok: true, url: 'http://spoolman:7912', version: '0.22', view: 'settings'});

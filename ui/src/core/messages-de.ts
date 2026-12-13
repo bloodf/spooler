@@ -249,7 +249,7 @@ export const de: Record<MessageKey, string> = {
   'usage.lastN_one': 'Letzter Druck', 'usage.lastN_other': 'Letzte {n} Drucke', 'usage.toBook_one': '1 zu buchen', 'usage.toBook_other': '{n} zu buchen',
   'usage.finished': 'Fertig', 'usage.resultUnknown': 'Ergebnis unbekannt', 'usage.stoppedAt': 'Bei {pct}% gestoppt',
   'usage.booked': 'Gebucht: {g}', 'usage.undone': 'Rückgängig gemacht', 'usage.check': 'Spoolman prüfen', 'usage.notBooked': 'Nicht gebucht',
-  'usage.undo': 'Rückgängig', 'usage.book': 'Buchen', 'usage.booking': 'Wird gebucht…', 'usage.slot': 'Slot {n}', 'usage.rfid': 'Per RFID erkannt',
+  'usage.undo': 'Rückgängig', 'usage.book': 'Buchen', 'usage.booking': 'Wird gebucht…', 'usage.slot': 'Slot {n}', 'usage.fromSlice': 'Gramm aus Ihrem letzten Slicen', 'usage.useUnknown': 'Filamentverbrauch unbekannt: Gramm eingeben', 'usage.rfid': 'Per RFID erkannt',
   'usage.choose': 'Spule auswählen…', 'usage.chooseFor': 'Spule für Slot {n}', 'usage.notIdentified': 'Nicht erkannt', 'usage.gramsFor': 'Verbrauchte Gramm aus Slot {n}',
   'usage.gramsNeeded': 'Vor dem Buchen braucht jeder Slot eine Grammangabe (0 oder mehr).',
   'usage.askBook': 'Spooler konnte diese Buchung nicht bestätigen. Prüfen Sie die Spule in Spoolman und geben Sie an, was geschehen ist:',

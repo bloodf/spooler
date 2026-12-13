@@ -249,7 +249,7 @@ export const zhCN: Record<MessageKey, string> = {
   'usage.lastN_one': '最近一次打印', 'usage.lastN_other': '最近 {n} 次打印', 'usage.toBook_one': '1 项待登记', 'usage.toBook_other': '{n} 项待登记',
   'usage.finished': '已完成', 'usage.resultUnknown': '结果未知', 'usage.stoppedAt': '在 {pct}% 停止',
   'usage.booked': '已登记 {g}', 'usage.undone': '已撤销', 'usage.check': '检查 Spoolman', 'usage.notBooked': '未登记',
-  'usage.undo': '撤销', 'usage.book': '登记', 'usage.booking': '正在登记…', 'usage.slot': '槽位 {n}', 'usage.rfid': '通过 RFID 匹配',
+  'usage.undo': '撤销', 'usage.book': '登记', 'usage.booking': '正在登记…', 'usage.slot': '槽位 {n}', 'usage.fromSlice': '克数来自您上次切片', 'usage.useUnknown': '耗材用量未知：请输入克数', 'usage.rfid': '通过 RFID 匹配',
   'usage.choose': '选择料盘…', 'usage.chooseFor': '槽位 {n} 的料盘', 'usage.notIdentified': '未识别', 'usage.gramsFor': '槽位 {n} 使用的克数',
   'usage.gramsNeeded': '登记前，每个槽位都需要填写克数（0 或更多）。',
   'usage.askBook': 'Spooler 无法确认这次登记。请在 Spoolman 中检查料盘，然后说明实际情况：',

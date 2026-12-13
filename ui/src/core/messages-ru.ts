@@ -251,7 +251,7 @@ export const ru: Record<MessageKey, string> = {
   'usage.lastN_one': 'Последние печати: {n}', 'usage.lastN_other': 'Последние печати: {n}', 'usage.toBook_one': '{n} к списанию', 'usage.toBook_other': '{n} к списанию',
   'usage.finished': 'Завершено', 'usage.resultUnknown': 'Результат неизвестен', 'usage.stoppedAt': 'Остановлено на {pct}%',
   'usage.booked': 'Списано {g}', 'usage.undone': 'Отменено', 'usage.check': 'Проверьте Spoolman', 'usage.notBooked': 'Не списано',
-  'usage.undo': 'Отменить', 'usage.book': 'Списать', 'usage.booking': 'Списание…', 'usage.slot': 'Слот {n}', 'usage.rfid': 'Найдено по RFID',
+  'usage.undo': 'Отменить', 'usage.book': 'Списать', 'usage.booking': 'Списание…', 'usage.slot': 'Слот {n}', 'usage.fromSlice': 'Граммы из последней нарезки', 'usage.useUnknown': 'Расход филамента неизвестен: введите граммы', 'usage.rfid': 'Найдено по RFID',
   'usage.choose': 'Выберите катушку…', 'usage.chooseFor': 'Катушка для слота {n}', 'usage.notIdentified': 'Не определена', 'usage.gramsFor': 'Расход в граммах из слота {n}',
   'usage.gramsNeeded': 'Для каждого слота нужны граммы (0 или больше) перед списанием.',
   'usage.askBook': 'Spooler не смог подтвердить это списание. Проверьте катушку в Spoolman и скажите, что произошло:',

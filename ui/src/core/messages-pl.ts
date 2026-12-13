@@ -273,7 +273,7 @@ export const pl: Record<MessageKey, string> = {
   'usage.lastN_one': 'Ostatni wydruk', 'usage.lastN_other': 'Ostatnich {n} wydruków', 'usage.toBook_one': '1 do zaksięgowania', 'usage.toBook_other': '{n} do zaksięgowania',
   'usage.finished': 'Zakończono', 'usage.resultUnknown': 'Wynik nieznany', 'usage.stoppedAt': 'Zatrzymano przy {pct}%', 'usage.booked': 'Zaksięgowano {g}',
   'usage.undone': 'Cofnięto', 'usage.check': 'Sprawdź Spoolmana', 'usage.notBooked': 'Nie zaksięgowano', 'usage.undo': 'Cofnij', 'usage.book': 'Zaksięguj',
-  'usage.booking': 'Księgowanie…', 'usage.slot': 'Slot {n}', 'usage.rfid': 'Dopasowano przez RFID', 'usage.choose': 'Wybierz szpulę…',
+  'usage.booking': 'Księgowanie…', 'usage.slot': 'Slot {n}', 'usage.fromSlice': 'Gramy z ostatniego cięcia', 'usage.useUnknown': 'Zużycie filamentu nieznane: wpisz gramy', 'usage.rfid': 'Dopasowano przez RFID', 'usage.choose': 'Wybierz szpulę…',
   'usage.chooseFor': 'Szpula dla slotu {n}', 'usage.notIdentified': 'Nie rozpoznano', 'usage.gramsFor': 'Gramy zużyte ze slotu {n}',
   'usage.gramsNeeded': 'Przed zaksięgowaniem każdy slot potrzebuje liczby gramów (0 lub więcej).',
   'usage.askBook': 'Spooler nie mógł potwierdzić tego księgowania. Sprawdź szpulę w Spoolmanie, a potem wskaż, co się stało:',

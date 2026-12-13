@@ -170,6 +170,44 @@ class PresetKeyTest(unittest.TestCase):
     def tearDown(self):
         sp._moonraker._preset_keys.clear()
 
+    def bundle(self, *presets):
+        class Root:
+            name, is_system, is_visible = "Root", True, True
+
+            def config_value(self, k):
+                return ""
+
+        class Printers:
+            items = [*presets, Root()]
+
+            def size(self):
+                return len(self.items)
+
+            def preset(self, i):
+                return self.items[i]
+
+            def find_preset(self, name):
+                return next((p for p in self.items if p.name == name), None)
+
+            def selected_preset(self):
+                return self.items[0]
+        return type("B", (), {"printers": Printers()})()
+
+    def preset(self, name, host, key, host_type):
+        cfg = {"print_host": host, "printhost_apikey": key, "inherits": "Root", "host_type": host_type}
+        return type("P", (), {"name": name, "is_system": False, "is_visible": True, "is_user": lambda self: True,
+                              "config_value": lambda self, k: cfg.get(k, "")})()
+
+    def test_only_hosts_that_can_be_klipper_anycubic_or_elegoo_are_read(self):
+        """SPL-058 (owner): a PrusaConnect or Obico host is never probed; the API key goes only to a Moonraker-style one."""
+        found = sp.target_printers(self.bundle(
+            self.preset("Cloud", "connect.prusa3d.com", KEY, "prusaconnect"),
+            self.preset("Obico", "app.obico.io", KEY, "obico"),
+            self.preset("Klipper", "10.0.0.9:7125", KEY, "octoprint"),
+            self.preset("CC", "10.0.0.8", KEY, "elegoolink")))
+        self.assertEqual(sorted(h for e in found for h in e["hosts"]), ["http://10.0.0.8", "http://10.0.0.9:7125"])
+        self.assertEqual(sorted(sp._moonraker._preset_keys), ["10.0.0.9:7125"])
+
     def test_preset_key_read_but_never_in_the_snapshot(self):
         class Preset:
             def __init__(self, name, host, key):

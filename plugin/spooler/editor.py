@@ -864,7 +864,7 @@ def usage_book(entry_id: str, chosen: list | None) -> str:
                 if isinstance(pick.get("grams"), bool):
                     continue   # true is no weight
                 try:
-                    grams = float(pick["grams"]) if "grams" in pick else row["grams"]
+                    grams = float(pick["grams"] if "grams" in pick else row["grams"])   # None: not entered yet (SPL-009)
                 except (TypeError, ValueError, OverflowError):
                     continue  # An unreadable weight books nothing; 0 would mark the row booked.
                 if not (math.isfinite(grams) and 0 <= grams <= 5000):

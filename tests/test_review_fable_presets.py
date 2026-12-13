@@ -136,3 +136,33 @@ class KeptFilesReachTheDisk(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GcodeConsentPerSpoolman(unittest.TestCase):
+    """SPL-010 (owner): G-code from Spoolman is on only for the Spoolman it was turned on for."""
+
+    def test_another_server_gets_no_gcode(self):
+        settings = {}
+        with mock.patch.object(sp._core, "get_settings", lambda: dict(settings)), \
+                mock.patch.object(sp._core, "update_settings", lambda f: settings.update(f(settings)) or True), \
+                mock.patch.object(sp._spoolman_sync, "_origin_key", return_value="http://a:7912"):
+            sp._filament_profiles.save_presets({"gcode": True})
+            self.assertTrue(sp._filament_profiles.presets_settings()["gcode"])
+        with mock.patch.object(sp._core, "get_settings", lambda: dict(settings)), \
+                mock.patch.object(sp._spoolman_sync, "_origin_key", return_value="http://b:7912"):
+            self.assertFalse(sp._filament_profiles.presets_settings()["gcode"])
+
+
+class AppendNeedsTheParent(unittest.TestCase):
+    """SPL-066 (owner): append with the parent's settings unread keeps the inherited G-code and says so."""
+
+    def test_skipped_with_a_notice(self):
+        filament = {"id": 4242, "name": "X", "extra": {"orca_settings": json.dumps(
+            {"*": {"filament_start_gcode": "M117 hi", "filament_start_gcode_mode": "append"}})}}
+        sp._filament_profiles._ignored_keys.discard((4242, "filament_start_gcode"))
+        with mock.patch.object(sp._plate_check, "push_notice") as notice:
+            out = sp._filament_profiles.orca_settings(filament, "Printer", None, gcode=True)
+        self.assertNotIn("filament_start_gcode", out)
+        self.assertIn(sp.tr(sp._filament_profiles.SKIP_GCODE_PARENT), notice.call_args.args[1])
+        out = sp._filament_profiles.orca_settings(filament, "Printer", {"filament_start_gcode": '"M104"'}, gcode=True)
+        self.assertIn("M117 hi", out["filament_start_gcode"][0])

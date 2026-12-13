@@ -273,7 +273,7 @@ def kx_tray(slot: int, item: object, spools: list[dict], target: str, number: in
         return _moonraker._spool_tray(slot, bound, target, linked="kobracontrol")
     found = _plate_check.match_spools({"preset": "", "vendor": "", "material": kind, "colour": colour}, spools) if colour else []
     if found:
-        return dict(_moonraker._spool_tray(slot, found[0], target), tray_color=colour + "FF")
+        return dict(_moonraker.matched_tray(slot, found, target), tray_color=colour + "FF")
     return {"id": str(slot), "tray_type": kind, "tray_color": colour + "FF" if colour else "",
             "tray_sub_brands": kind, "remain": remain, "spool_id": None, "profile": ""}
 

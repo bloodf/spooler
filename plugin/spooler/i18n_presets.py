@@ -38,6 +38,14 @@ TEXT_ROWS = {
         "G-code ze Spoolmana jest wyłączony w Ustawienia > Profile",
         "G-code из Spoolman выключен в «Настройки > Профили»",
     ),
+    "the parent preset's G-code could not be read to add to, so the inherited G-code is kept": (
+        "o G-code do perfil pai não pôde ser lido para acrescentar, então o G-code herdado é mantido",
+        "no se pudo leer el G-code del perfil padre para añadirle, así que se mantiene el G-code heredado",
+        "der G-Code des übergeordneten Profils konnte zum Anhängen nicht gelesen werden, daher bleibt der geerbte G-Code",
+        "无法读取父预设的 G-code 以追加内容，因此保留继承的 G-code",
+        "nie udało się odczytać G-code profilu nadrzędnego, do którego miał być dopisany, więc zostaje odziedziczony G-code",
+        "G-code родительского профиля не удалось прочитать для дополнения, поэтому сохраняется унаследованный G-code",
+    ),
     "it is not G-code text Spooler takes (text up to 4000 characters)": (
         "não é um texto de G-code que o Spooler aceita (texto de até 4000 caracteres)",
         "no es un texto de G-code que Spooler acepte (texto de hasta 4000 caracteres)",
