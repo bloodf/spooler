@@ -4,12 +4,15 @@ The plugin is the package plugin/spooler/, one module per domain. load() hands t
 a name on the module that defines it, so `sp.name` and `mock.patch.object(sp, "name")` work whichever module holds it.
 """
 
+import atexit
 import importlib.util
 import os
+import shutil
 import socket
 import sys
 import tempfile
 import types
+import warnings
 from pathlib import Path
 
 PACKAGE = Path(__file__).resolve().parent.parent / "plugin" / "spooler"
@@ -52,6 +55,11 @@ def _stub_orca() -> types.ModuleType:
 
 
 _HOME = tempfile.mkdtemp(prefix="spooler-tests-")
+atexit.register(shutil.rmtree, _HOME, True)   # one run, one folder, gone at the end (SPL-134)
+# Python 3.12+ wraps every HTTPError's body in a temp file wrapper that warns when collected unclosed; the tests'
+# stand-in errors carry an in-memory body or none (SPL-134).
+# ponytail: filtered, not closed one by one; drop the filter if a real response body ever leaks through.
+warnings.filterwarnings("ignore", r"Implicitly cleaning up <HTTPError", ResourceWarning)
 
 # No test may reach a real printer, Spoolman or Moonraker. Every outgoing connection the plugin (or
 # urllib, http.client, ssl and ftplib under it) makes goes through socket.create_connection, so the

@@ -73,7 +73,8 @@ SCENES = {
         // Neither the list nor the detail ends on half a row.
         trim('tr[data-spool], tr[data-stack], [data-detail="{SHOWN}"] *');
         document.activeElement.blur();"""},
-    "setup": {"view": "settings", "wizard_step": 1, "script": ""},
+    # The setup guide is its own window now (not over the tab): this is the Settings view's address form.
+    "setup": {"view": "settings", "script": ""},
     # "See every spool at a glance": the spool list alone
     "stock": {"view": "spools", "script": """
         var close = document.querySelector('[data-test="detail-close"]');   // the detail opens by itself only when there is room
@@ -86,7 +87,7 @@ SCENES = {
           .forEach(function (tr) { tr.remove(); });
         document.activeElement.blur();"""},
     # "Turn stock into filament presets": the setup guide's step about the presets
-    "presets": {"view": "settings", "wizard_step": 3, "script": """
+    "presets": {"view": "settings", "script": """
         // Keep the settings tabs that fit: the strip scrolls sideways, so the last one would be cut in half.
         var strip = document.querySelector('.oui-settings-tabs').getBoundingClientRect().right;
         Array.from(document.querySelectorAll('.oui-settings-link'))
@@ -244,16 +245,15 @@ def host_language(sp, lang: str | None):
         sp.host_language = was
 
 
-def plugin_page(sp, view: str, spools_msg: dict, live_msg: dict, wizard_step: int | None = None, *,
+def plugin_page(sp, view: str, spools_msg: dict, live_msg: dict, *,
                 lang: str | None = None, host_theme: bool = True, after: tuple = (), replies: dict | None = None,
                 script: str = "") -> str:
-    """The plugin's page with a scripted bridge. ``wizard_step`` opens the setup guide on that step (0-5) over
-    the Settings view; ``after`` are messages sent once the list is in, ``replies`` answers by message type and
-    ``script`` runs on the page before it is captured."""
+    """The plugin's page with a scripted bridge. ``after`` are messages sent once the list is in, ``replies``
+    answers by message type and ``script`` runs on the page before it is captured."""
     with host_language(sp, lang):
         page = sp.tab_html(initial_view="settings" if view == "settings" else "main",
                            current_url="http://localhost:7912", low_stock_grams=100,
-                           columns=2, progress=sp.progress_settings(), wizard=wizard_step is not None)
+                           columns=2, progress=sp.progress_settings())
     bridge = f"""<style>{ORCA_THEME if host_theme else NO_SCROLLBAR}</style><script>
 (function () {{
   window.addEventListener('error', function(e) {{ document.documentElement.dataset.renderError = e.message; }});
@@ -307,11 +307,6 @@ def plugin_page(sp, view: str, spools_msg: dict, live_msg: dict, wizard_step: in
       if ({json.dumps(view != 'settings')}) {{
         if (!tab) throw Error('Requested tab is not available');
         tab.click();
-      }}
-      for (var remaining = {wizard_step or 0}; remaining; remaining--) {{
-        var next = document.querySelector('[data-test="wiz-next"]');
-        if (!next || next.disabled) throw Error('Wizard step is not available');
-        next.click(); await sleep(100);
       }}
       await sleep(300);
       {script}
@@ -448,7 +443,7 @@ def main() -> None:
             """The page of ``row`` (scene, theme, language) at ``width`` x ``height``, captured twice as dense."""
             scene, stem = SCENES[row["scene"]], Path(row["file"]).stem
             shown = {**spools_msg, "display": {**sp.DISPLAY_DEFAULTS, **scene.get("display", {})}}
-            page = plugin_page(sp, scene["view"], shown, live_msg, scene.get("wizard_step"),
+            page = plugin_page(sp, scene["view"], shown, live_msg,
                                lang=LANGS[row["lang"]], host_theme=False, after=(plates[row["lang"]],) if scene.get("plate") else (),
                                replies={"spool_detail": detail}, script=scene["script"])
             (work / f"{stem}.html").write_text(page, encoding="utf-8")

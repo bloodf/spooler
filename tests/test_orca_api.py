@@ -361,6 +361,12 @@ class WheelTest(unittest.TestCase):
                 if name.endswith(".py"):
                     self.assertLess(len(wheel.read(f"spooler/{name}")), 140_000, name)
 
+    def test_the_licence_and_notice_ship_in_the_wheel(self):
+        """SPL-092"""
+        with zipfile.ZipFile(self.path) as wheel:
+            for name in ("LICENSE", "NOTICE.md"):
+                self.assertEqual(wheel.read(f"{self.info}/licenses/{name}"), (ROOT / name).read_bytes(), name)
+
     def test_files_are_readable_when_unpacked(self):
         with zipfile.ZipFile(self.path) as wheel:
             for info in wheel.infolist():

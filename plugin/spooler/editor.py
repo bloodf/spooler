@@ -138,12 +138,20 @@ def slot_bind(sid: int, pid: object, slot: object, on: bool) -> dict:
         return {"ok": True, "patched": True, "text": _i18n.tr("Spool {spool} is no longer linked to {slot}.", spool=_rfid.spool_word(sid), slot=location)}
     _spoolman_sync.spoolman_call("PATCH", f"spool/{sid}", {"location": location})
     spool["location"] = location
-    for other in spools:
+    # Spoolman's list as it is now, not the cached one: a spool another plugin or window linked here since the last
+    # read must be cleared too (SPL-109). The cached list stands in when the read fails.
+    try:
+        live = _spoolman_sync.spoolman_call("GET", "spool")
+    except Exception as exc:  # noqa: BLE001 - the link itself is saved; only the clean-up falls back
+        _core.log.warning("Could not read the spools again before clearing the slot: %s", exc)
+        live = None
+    cached = {s.get("id"): s for s in spools}
+    for other in [s for s in live if isinstance(s, dict)] if isinstance(live, list) else spools:
         # With the other printers' names known, only this printer's exact links: a loose "<anything> U1 T<n>" may
         # be another U1's. Without them (an older U1 Control), every link that binds here, so one spool is in a slot.
         if other.get("id") != sid and not other.get("archived") and _binds(other.get("location"), letter, names, number, others, exact):
             _spoolman_sync.spoolman_call("PATCH", f"spool/{other['id']}", {"location": None})
-            other["location"] = None
+            cached.get(other.get("id"), {})["location"] = None
     _peers.links_changed()
     _elegoo.redraw(str(pid))
     return {"ok": True, "patched": True, "text": _i18n.tr("Spool {spool} linked to {slot}.", spool=_rfid.spool_word(sid), slot=location)}
@@ -757,8 +765,9 @@ def spool_action(data: object) -> dict:
             return _spool_write(action, sid, data)
     except Exception as exc:
         _core.log.warning("Spool action %s on #%s failed: %s", action, sid, exc)
-        if action in ("use", "add", "create") and _rfid.maybe_applied(exc):
-            # Not idempotent: a retry of a use Spoolman did apply deducts the grams twice, of an add makes another spool.
+        if action in ("use", "add", "create", "save") and _rfid.maybe_applied(exc):
+            # Not idempotent: a retry of a use Spoolman did apply deducts the grams twice, of an add makes another spool;
+            # a save with a new starting weight that did apply would skip its keep-grams-left step on a retry (SPL-069).
             return {"ok": False, "text": _i18n.tr("{text} ({detail})", text=_i18n.tr(MAYBE_APPLIED), detail=_error_text(exc))}
         return {"ok": False, "text": _error_text(exc)}
 
@@ -848,6 +857,10 @@ def usage_book(entry_id: str, chosen: list | None) -> str:
                     continue   # only open rows: an undone one was taken back on purpose and is never booked again
                 pick = wanted.get(row["slot"], {})
                 spool = _live_updates._int(pick.get("spool")) if pick.get("spool") not in (None, "") else row["spool"]
+                if spool is None and isinstance(row.get("tray"), dict) and by_id:
+                    # Ended while Spoolman was away: the tray's tag or spool id matched now, as at the print's end.
+                    found = _netprinters.match_spool(row["tray"], list(by_id.values()))
+                    spool = found["id"] if found else None
                 if isinstance(pick.get("grams"), bool):
                     continue   # true is no weight
                 try:

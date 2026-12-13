@@ -7,14 +7,14 @@ Drawn mock-ups in OrcaSlicer's dark theme, simplified and illustrative, not scre
 """
 
 import argparse
-import subprocess
+import shutil
 import sys
 import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from render import ORCA_THEME, ROOT, demo_state, find_chrome, load, plugin_page  # noqa: E402
+from render import ORCA_THEME, ROOT, capture, find_chrome, load  # noqa: E402
 
 OUT = ROOT / "assets" / "orca-cloud" / "install"
 MONO = "font-family:ui-monospace,Menlo,monospace"
@@ -108,7 +108,7 @@ def tab(name: str, active: bool = False) -> str:
     return f'<span style="padding:10px 26px;font-size:26px;{style}">{name}</span>'
 
 
-WIZARD_PAGE = "wizard-address.html"  # the real setup guide, rendered by main() beside the shots
+WIZARD_PAGE = "setup-guide.html"  # the real setup guide (its own window), rendered by main() beside the shots
 
 
 def spooler_tab() -> str:
@@ -157,23 +157,23 @@ def main() -> None:
     chrome = find_chrome(parser.parse_args().chrome)
     OUT.mkdir(parents=True, exist_ok=True)
     sp, _ = load()
-    spools_msg, live_msg = demo_state(sp)
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
-        (work / WIZARD_PAGE).write_text(plugin_page(sp, "settings", spools_msg, live_msg, wizard_step=1),
-                                        encoding="utf-8")
+        (work / WIZARD_PAGE).write_text(guide_page(sp), encoding="utf-8")
         for stem, make in SHOTS.items():
-            src, out = work / f"{stem}.html", OUT / f"{stem}.png"
+            src, shot = work / f"{stem}.html", work / f"{stem}.png"
             src.write_text(make(), encoding="utf-8")
-            run = subprocess.run([chrome, "--headless=new", "--disable-gpu", "--hide-scrollbars",
-                                  f"--user-data-dir={work / 'profile'}", "--no-first-run",
-                                  "--force-device-scale-factor=1", "--allow-file-access-from-files", "--window-size=1600,900", "--virtual-time-budget=3000",
-                                  f"--screenshot={out}", src.as_uri()],
-                                 capture_output=True, text=True, timeout=90)
-            if not out.exists() or "bytes written" not in run.stdout + run.stderr:
-                sys.exit(f"Chrome could not render {out.name}:\n{run.stderr[-2000:]}")
-            print("rendered", out.relative_to(ROOT))
+            # Through the page tests' own launcher (one browser, --use-mock-keychain --password-store=basic, the
+            # network blocked, cleanup on exit); written beside, then moved into place only once it worked.
+            capture(["node", str(ROOT / "scripts/render_page.mjs"), src.as_uri(), str(shot), "1600", "900", "1",
+                     "false", str(work / "render-failures")], chrome)
+            shutil.move(shot, OUT / f"{stem}.png")
+            print("rendered", (OUT / f"{stem}.png").relative_to(ROOT))
 
+
+def guide_page(sp) -> str:
+    """The setup guide's own page, as its window shows it on first run (dark, like the mock-ups around it)."""
+    return sp._wizard.html_for(sp._guide.spec(), theme="dark")
 
 if __name__ == "__main__":
     main()

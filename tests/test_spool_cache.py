@@ -159,7 +159,7 @@ class SelectTest(Case):
         sp.listed_put(URL, self.spools)
         sp._spool_cache.update(url=URL, spools=self.spools)
         self.calls = []
-        call = mock.patch.object(sp, "spoolman_call", side_effect=lambda *a: self.calls.append(a) or {})
+        call = mock.patch.object(sp, "spoolman_call", side_effect=lambda *a: {} if a[0] == "GET" else self.calls.append(a) or {})
         call.start()
         self.addCleanup(call.stop)
         self.addCleanup(sp._auto_printers.clear)

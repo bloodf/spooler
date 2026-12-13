@@ -1,6 +1,7 @@
 """Fable review, settings, Spoolman and LAN requests (SPL-008, SPL-011, SPL-012, SPL-026, SPL-027, SPL-030, SPL-035,
 SPL-036)."""
 
+import json
 import unittest
 from unittest import mock
 
@@ -215,3 +216,80 @@ class AutoPrinterIdsKeepToTheirHost(unittest.TestCase):
         self.assertEqual(self.ids([a, b]), self.ids([b, a]))
         self.assertEqual(self.ids([b, a])[a], "auto-my-long-printer-hostname")
         self.assertEqual(len(set(self.ids([a, b]).values())), 2)
+
+
+class RestartBetweenTwoPolls(unittest.TestCase):
+    """SPL-052: cancel and restart of the same file between two polls is two runs, not one."""
+
+    def test_the_first_attempt_ends_and_a_new_run_starts(self):
+        store = {"prints": [], "active": {}, "last": {}, "done": []}
+        clock = iter(range(1_000_000, 1_000_100, 7))
+        with mock.patch.object(sp._sources, "source", return_value="spoolman"), mock.patch.object(sp._live_updates, "_local_sync"), \
+                mock.patch.object(sp._netprinters, "usage_mode", return_value="ask"), \
+                mock.patch.object(sp._netprinters, "usage_load", return_value=store), \
+                mock.patch.object(sp._rfid.time, "time", side_effect=lambda: float(next(clock))), \
+                mock.patch.dict(sp._local, {"auto-k": {"link": {"ip": "http://k.example", "kind": "moonraker", "name": "K"}}}, clear=True):
+            st = {"name": "K", "link": "auto-k", "units": {}, "ext": {}, "idle_seen": True, "book_ok": True,
+                  "job": {"gcode_state": "RUNNING", "mc_percent": 0, "subtask_name": "cube", "gcode_file": "cube.gcode"}}
+            sp.usage_track("auto-k", st, True)
+            first = st["run"]["id"]
+            st["job"]["mc_percent"] = 40
+            sp.usage_track("auto-k", st, True)
+            st["job"]["mc_percent"] = 1
+            events = sp.usage_track("auto-k", st, True)
+        kinds = [e[0] for e in events]
+        self.assertEqual(kinds[0], "end")
+        self.assertEqual((events[0][2]["result"], events[0][2]["pct"]), ("cancelled", 40))
+        self.assertIn("start", kinds)
+        self.assertNotEqual(st["run"]["id"], first)
+        self.assertEqual(st["run"]["pct"], 1)
+
+
+class EndedWhileSpoolmanWasAway(unittest.TestCase):
+    """SPL-053: the tray's tag is kept and matched when the print is booked with Spoolman back."""
+
+    def test_the_rfid_spool_is_booked_once_spoolman_answers(self):
+        tag = "A1B2C3D4E5F60718"
+        spool = {"id": 9, "remaining_weight": 800, "extra": {"tag": json.dumps(tag)},
+                 "filament": {"id": 1, "name": "PLA Red", "material": "PLA", "color_hex": "FF0000"}}
+        run = {"id": "p1-100", "printer": "X1C", "printer_id": "p1", "name": "cube", "result": "finished", "pct": 100,
+               "file": [{"n": 1, "grams": 12.5, "preset": "", "material": "PLA", "colour": "FF0000"}],
+               "trays": [{"key": 0, "tag_uid": tag, "tray_type": "PLA", "tray_color": "FF0000FF"}], "used": [0],
+               "job": {"name": "cube"}, "origin": "http://sm"}
+        sp.usage_save({"prints": [], "active": {}, "last": {}, "done": []})
+        sent = []
+        with mock.patch.object(sp._sources, "source", return_value="spoolman"), \
+                mock.patch.object(sp._netprinters, "usage_mode", return_value="ask"), \
+                mock.patch.object(sp._spoolman_sync, "current_origin", return_value=("http://sm", 1)), \
+                mock.patch.object(sp._rfid, "_link_kind", return_value="bambu"), \
+                mock.patch.object(sp._rfid, "spoolman_use", side_effect=lambda sid, g: sent.append((sid, g))):
+            with mock.patch.object(sp._plate_check, "plate_spools", return_value=None):
+                sp.usage_finish(dict(run))
+            row = sp.usage_load()["prints"][0]["rows"][0]
+            self.assertEqual((row["spool"], row["tray"]), (None, {"tag_uid": tag}))
+            with mock.patch.object(sp._plate_check, "plate_spools", return_value=[spool]):
+                sp._editor.usage_book("p1-100", None)
+        self.assertEqual(sent, [(9, 12.5)])
+
+
+class RfidChipOnlyForATag(unittest.TestCase):
+    """SPL-050: a spool matched by the spool id a toolhead reports is not "Matched by RFID"."""
+
+    def finish(self, tray):
+        spool = {"id": 9, "remaining_weight": 800, "extra": {"tag": json.dumps("A1B2C3D4E5F60718")},
+                 "filament": {"id": 1, "name": "PLA Red", "material": "PLA", "color_hex": "FF0000"}}
+        run = {"id": f"p1-{len(json.dumps(tray))}", "printer": "MK4", "printer_id": "p1", "name": "cube", "result": "finished",
+               "pct": 100, "file": [{"n": 1, "grams": 5.0, "preset": "", "material": "PLA", "colour": "FF0000"}],
+               "trays": [dict(tray, key=0)], "used": [0], "job": {"name": "cube"}, "origin": "http://sm"}
+        sp.usage_save({"prints": [], "active": {}, "last": {}, "done": []})
+        with mock.patch.object(sp._sources, "source", return_value="spoolman"), \
+                mock.patch.object(sp._netprinters, "usage_mode", return_value="ask"), \
+                mock.patch.object(sp._spoolman_sync, "current_origin", return_value=("http://sm", 1)), \
+                mock.patch.object(sp._rfid, "_link_kind", return_value="prusalink"), \
+                mock.patch.object(sp._plate_check, "plate_spools", return_value=[spool]):
+            sp.usage_finish(run)
+        return sp.usage_load()["prints"][0]["rows"][0]["how"]
+
+    def test_how(self):
+        self.assertEqual(self.finish({"spool_id": 9, "tray_type": "PLA"}), "id")
+        self.assertEqual(self.finish({"tag_uid": "A1B2C3D4E5F60718", "tray_type": "PLA"}), "rfid")

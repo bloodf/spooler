@@ -30,7 +30,7 @@ class Base(unittest.TestCase):
             patch.start()
             self.addCleanup(patch.stop)
         self.calls = []
-        call = mock.patch.object(sp, "spoolman_call", side_effect=lambda *a: self.calls.append(a) or {})
+        call = mock.patch.object(sp, "spoolman_call", side_effect=lambda *a: {} if a[0] == "GET" else self.calls.append(a) or {})
         call.start()
         self.addCleanup(call.stop)
         with sp._live_lock:

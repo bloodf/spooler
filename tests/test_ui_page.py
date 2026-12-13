@@ -72,7 +72,7 @@ class Embedded(unittest.TestCase):
     def test_block_matches_the_build_when_present(self):
         built = UI / "dist" / "spooler-ui.html"
         if not built.exists():   # a fresh checkout without `npm run build`: the hash test above still applies
-            return
+            self.skipTest("ui/dist/spooler-ui.html not built")   # reported as not run, not as a pass (SPL-133)
         out = subprocess.run(["python3", str(ROOT / "scripts" / "embed_ui.py"), "--check"], capture_output=True, text=True)
         self.assertEqual(out.returncode, 0, out.stderr)
 

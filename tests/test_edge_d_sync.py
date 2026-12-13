@@ -203,6 +203,7 @@ class CalibrationAnswers(unittest.TestCase):
         def update(changes):
             with lock:
                 settings.update(changes(settings) if callable(changes) else changes)
+            return True
         posted = []
         with mock.patch.object(sp, "get_settings", lambda: dict(settings)), mock.patch.object(sp, "update_settings", update), \
                 mock.patch.object(sp, "start_send", side_effect=lambda done, edits: done({"ok": False})):

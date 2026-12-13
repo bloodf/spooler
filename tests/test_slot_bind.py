@@ -34,7 +34,7 @@ class Base(unittest.TestCase):
         patch.start()
         self.addCleanup(patch.stop)
         self.calls = []
-        call = mock.patch.object(sp, "spoolman_call", side_effect=lambda *a: self.calls.append(a) or {})
+        call = mock.patch.object(sp, "spoolman_call", side_effect=lambda *a: {} if a[0] == "GET" else self.calls.append(a) or {})
         call.start()
         self.addCleanup(call.stop)
 
@@ -44,6 +44,16 @@ class Base(unittest.TestCase):
         with sp._live_lock:
             sp._live["printers"].pop("auto-u1", None)
             sp._live["printers"].pop("auto-kx", None)
+
+
+class FreshListTest(Base):
+    def test_a_spool_linked_here_since_the_last_read_is_cleared_too(self):
+        """SPL-109: the slot is cleared on Spoolman's list as it is now, not on the cached one."""
+        now = [spool(1), spool(5, "Snapmaker U1 T1")]   # 5 linked by another window; 3's link already moved off
+        calls = []
+        with mock.patch.object(sp, "spoolman_call", side_effect=lambda *a: now if a[:2] == ("GET", "spool") else calls.append(a) or {}):
+            self.assertTrue(sp.slot_bind(1, "auto-u1", 0, True)["ok"])
+        self.assertEqual(calls, [("PATCH", "spool/1", {"location": "Snapmaker U1 T1"}), ("PATCH", "spool/5", {"location": None})])
 
 
 class BindTest(Base):
