@@ -1760,7 +1760,7 @@ test('settings: one switch per Display option, drying table, save waits for a pa
   const dry = m => q('[aria-label="Reminder days for ' + m + '"]');
   assert(dry('HIPS') && dry('HIPS').value === '9 days', 'drying reseeded from show_view: ' + (dry('HIPS') || {}).value);
   assert(qa('[aria-label^="Reminder days for"]').every(e => /^dry-\\d+$/.test(e.id)), 'ids from the row, never from a material name with spaces (SPL-122)');
-  assert(byTest('save').disabled && !text(q('#save-why') || {}).includes('passing Test'), 'the saved, unchanged source needs no new Test (SPL-047): nothing changed, nothing to save');
+  assert(byTest('save').disabled && (!q('#save-why') || !text(q('#save-why')).includes('passing Test')), 'the saved, unchanged source needs no new Test (SPL-047): nothing changed, nothing to save');
   await type(q('#url'), 'http://other:7912');
   assert(byTest('save').disabled && text(q('#save-why')).includes('passing Test'), 'another address waits for a Test, with the reason');
   await type(q('#url'), 'http://spoolman:7912');

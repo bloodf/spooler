@@ -3,6 +3,7 @@ import io
 import json
 import tempfile
 import threading
+import time
 import unittest
 import urllib.error
 import urllib.request
@@ -404,7 +405,7 @@ class UsageFileTest(unittest.TestCase):
 class TakePlanTest(unittest.TestCase):
     def test_plan_for_preset_printer(self):
         local = {"a": {"link": {"ip": "10.0.0.1"}}, "b": {"link": {"ip": "10.0.0.2"}}}
-        with mock.patch.dict(sp._usage, {"plan": {"slots": [1], "printer": "b", "host": "10.0.0.1"}}), \
+        with mock.patch.dict(sp._usage, {"plan": {"slots": [1], "printer": "b", "host": "10.0.0.1", "time": time.time()}}), \
              mock.patch.object(sp._live_updates, "_local", local):
             self.assertIsNone(sp.take_plan("a"))
             self.assertEqual(sp.take_plan("b"), [1])
