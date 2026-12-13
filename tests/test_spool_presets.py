@@ -422,9 +422,11 @@ class BundleCheckTest(unittest.TestCase):
         self.assertNotEqual(sp.preset_problem({**flat, "inherits": "Generic PLA @System"}), "")
 
     def test_a_preset_that_fails_the_check_is_left_out(self):
-        bad = filament(1, "Bad", "PLA", extra={"orca_settings": json.dumps(json.dumps({"*": {"pressure_advance": "nan"}}))})
-        good = filament(2, "Good", "PLA")
-        with self.assertLogs(sp.log, "WARNING"):
+        # "nan" in orca_settings is now skipped per key (SPL-064); a value that still slips through reaches the check.
+        bad, good = filament(1, "Bad", "PLA"), filament(2, "Good", "PLA")
+        real = sp._filament_profiles.orca_settings
+        slipped = lambda f, *a, **k: {"pressure_advance": ["nan"]} if f["id"] == 1 else real(f, *a, **k)  # noqa: E731
+        with self.assertLogs(sp.log, "WARNING"), mock.patch.object(sp._filament_profiles, "orca_settings", slipped):
             files, by_key = sp.profile_files([spool(1, bad), spool(2, good)], snapshot((U1,)), OFF)
         self.assertEqual(list(by_key), [(2, U1)])
         check_bundle(self, files)

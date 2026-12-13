@@ -32,6 +32,14 @@ Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); 
 - The Undo dialog shows only the grams that come back for a spool that is not in the list, not "0 g + …" (SPL-119).
 - Settings previews write their sample weight and time the way the page language does (SPL-121).
 - Accessibility: "Match a colour" shows its keyboard focus; the spool list is no longer one big live region; slot Remove and Remove printer buttons name their slot and printer; calibration Save and Skip name their preset; the editor's error mark on a tab is also said in words; drying-table field ids no longer come from material names; the access code, API key and Bambu password fields carry their autocomplete hint on the input itself (SPL-078, SPL-079, SPL-080, SPL-122, SPL-127).
+- `orca_settings` values OrcaSlicer would refuse no longer freeze every Spooler preset: `"nil"` is taken only for the per-filament overrides that allow it (retraction, z hop, ironing), the pressure advance switches take only on/off, and number text OrcaSlicer would read differently (`"1_000"`, `"1e3"`, `" 20 "`) is skipped with the usual notice (SPL-006, SPL-111).
+- `"nan"` or `"inf"` in `orca_settings` skips that one key with a notice instead of dropping the filament's whole preset (SPL-064).
+- One filament with malformed data (a G-code mode that is not text, a huge number) no longer stops every other preset from syncing (SPL-063).
+- An `orca_settings` section with an empty name is ignored, not applied to every printer (SPL-112); `filament_notes` is capped at 4000 characters and cleaned of control characters (SPL-113).
+- Printers whose model name is long (Flashforge Adventurer 5M Pro 0.4 / 0.6 / 0.8) get one preset each again: the label keeps the nozzle, and names are always unique (SPL-007); preset names are capped in bytes so a long Chinese name still fits a file name (SPL-114).
+- A preset bundle written into an account folder OrcaSlicer doesn't use is removed again (SPL-065).
+- Settings and preset choices are flushed to disk before they replace the old file (SPL-115).
+- A "Based on" or Open Filament Database choice is remembered per Spoolman, so it no longer carries over to a different Spoolman whose filament has the same id (SPL-067).
 
 ### Changed
 - An `orca_settings` key Spooler doesn't apply, or a value OrcaSlicer wouldn't take, is now said once in OrcaSlicer's notifications, naming the filament and the key, not only in the log (GitHub #202, thanks @Anarhyst266).
