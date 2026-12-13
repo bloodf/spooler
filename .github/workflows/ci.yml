@@ -31,27 +31,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: "26"
-      # The page tests drive the built Vue page in headless Chrome (always --use-mock-keychain --password-store=basic).
-      - uses: browser-actions/setup-chrome@v2
-        id: chrome
-        with:
-          chrome-version: stable
-      # macOS needs a .app path; setup-chrome installs the bundle in a bare arch directory.
-      - name: Restore the macOS Chrome application path
-        if: runner.os == 'macOS'
-        id: mac-chrome
-        shell: bash
-        env:
-          CHROME: ${{ steps.chrome.outputs.chrome-path }}
-        run: |
-          bundle="${CHROME%/Contents/MacOS/*}"
-          ln -s "$bundle" "$RUNNER_TEMP/OrcaTestChrome.app"
-          echo "chrome-path=$RUNNER_TEMP/OrcaTestChrome.app/Contents/MacOS/${CHROME##*/}" >> "$GITHUB_OUTPUT"
-      - name: Allow Chrome sandbox on Ubuntu
-        if: runner.os == 'Linux'
-        env:
-          CHROME: ${{ steps.chrome.outputs.chrome-path }}
-        run: bash scripts/ci_chrome_sandbox.sh
+      # The headless-Chrome page scenarios run from the manual page-tests workflow (they skip here).
       # The licence test compares the shipped notices with the shared foundation's texts in ui/node_modules.
       - name: Install page dependencies
         working-directory: ui
@@ -61,8 +41,6 @@ jobs:
       - name: Build the plugin wheel (spooler_any.whl)
         run: python scripts/build.py
       - name: Unit tests
-        env:
-          CHROME: ${{ steps.mac-chrome.outputs.chrome-path || steps.chrome.outputs.chrome-path }}
         run: python -m unittest discover -s tests
 
   ui-build:

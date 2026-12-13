@@ -32,6 +32,8 @@ Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); 
 - The Undo dialog shows only the grams that come back for a spool that is not in the list, not "0 g + …" (SPL-119).
 - Settings previews write their sample weight and time the way the page language does (SPL-121).
 - Accessibility: "Match a colour" shows its keyboard focus; the spool list is no longer one big live region; slot Remove and Remove printer buttons name their slot and printer; calibration Save and Skip name their preset; the editor's error mark on a tab is also said in words; drying-table field ids no longer come from material names; the access code, API key and Bambu password fields carry their autocomplete hint on the input itself (SPL-078, SPL-079, SPL-080, SPL-122, SPL-127).
+- Behind the scenes: the headless-Chrome page tests no longer run on every push, pull request, tag and release; they run in every local test run and on GitHub from the manual Page tests workflow (SPL-090).
+- Behind the scenes: Orca Cloud now gets the release's own attested `spooler_any.whl`, verified before it is sent, instead of a second build; pre-releases are not published to Orca Cloud (SPL-091).
 
 ### Changed
 - An `orca_settings` key Spooler doesn't apply, or a value OrcaSlicer wouldn't take, is now said once in OrcaSlicer's notifications, naming the filament and the key, not only in the log (GitHub #202, thanks @Anarhyst266).
