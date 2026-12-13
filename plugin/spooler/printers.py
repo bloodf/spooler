@@ -164,7 +164,16 @@ def printers_cfg() -> list[dict]:
     if _foreign(settings):   # the printers stay; their spools are set by hand again for this Spoolman
         printers = [dict(p, units=_cleared(p["units"])) for p in printers]
     moon = moon_saved(settings)
-    return unique_names(printers + [moon_entry(p, moon.get(p["id"])) for p in _moonraker._auto_printers])
+    # A PrusaLink or OctoPrint printer added for a preset's address takes it over: the card found from the preset
+    # (which can't link it: "not a Moonraker, Anycubic or Centauri Carbon printer") goes (SPL-014).
+    taken = {_host_key(p.get("ip")) for p in printers if p.get("type") in NET_KINDS and p.get("ip")}
+    return unique_names(printers + [moon_entry(p, moon.get(p["id"])) for p in _moonraker._auto_printers
+                                    if _host_key(p["ip"]) not in taken])
+
+
+def _host_key(ip: object) -> str:
+    """host[:port], no scheme, lower case: as the page's hostKey."""
+    return re.sub(r"^https?://", "", str(ip or "").strip().lower()).rstrip("/")
 
 
 def unique_names(printers: list[dict]) -> list[dict]:

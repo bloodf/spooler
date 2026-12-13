@@ -4,7 +4,9 @@
 
 1. Bump the version in the PEP 723 block of `plugin/spooler/__init__.py`, `PLUGIN_VERSION` in `plugin/spooler/core.py`, and `ui/package.json` and its lockfile, date the CHANGELOG section, and rebuild the page with `npm --prefix ui run build` (it writes `plugin/spooler/app.html`). `python scripts/check_version.py v<version>` checks all five places and the dated section.
 2. Push a `v<version>` tag. `release.yml` runs the tests, builds `spooler_any.whl` and opens a draft GitHub release with the notes from CHANGELOG.md.
-3. Publish the draft. `publish-orcacloud.yml` then publishes that version to Orca Cloud.
+3. Publish the draft. `publish-orcacloud.yml` then downloads the release's own `spooler_any.whl`, verifies its attestation (`gh attestation verify spooler_any.whl -R bloodf/spooler`) and publishes that file to Orca Cloud. A pre-release (a `v1.0.0-rc1` tag) is not published to Orca Cloud.
+
+The release and CI runs skip the headless-Chrome page tests; run the manual **Page tests** workflow on the release commit before tagging.
 
 The draft release also carries the 512 px store tile, copied from `assets/orca-cloud/spooler-tile.png`.
 

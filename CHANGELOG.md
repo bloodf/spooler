@@ -86,6 +86,13 @@ Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); 
 - Assign spool clears the slot from every spool Spoolman has there now, not only from the spools in the last list read (SPL-109).
 - The plugin file now carries the GPL licence and the fork notice (SPL-092).
 - Behind the scenes: the store image scripts run again (the setup screen comes from the guide's own window) and are covered by a test; `install_guide.py` captures through the page tests' Chrome launcher (SPL-016, SPL-093); `check_version.py` also checks `ui/package.json`, its lockfile and the dated CHANGELOG section, with tests (SPL-095); a test that can't run without a page build is reported as skipped, and test runs leave no temp folder or warnings behind (SPL-133, SPL-134).
+- A PrusaLink or OctoPrint printer can be added for an address that is on an OrcaSlicer printer preset: the card found from the preset, which can't link it, no longer blocks the address and goes once the printer is saved (SPL-014).
+- Add Spool and Edit Spool ask "Discard your changes?" before Escape, the close button or Cancel throw away edits; with nothing changed they close at once (SPL-076).
+- The filament colour takes a typed or pasted hex code next to the colour picker, and a single colour can be removed with No colour (SPL-081).
+- The setup guide no longer shows a password kept in the Spoolman address: it is masked, and the saved one stays when the field is left as shown (SPL-116).
+- Settings > Source has a switch for sending preset edits to Spoolman by themselves (on by default); before it could only be turned off in the settings file (SPL-118).
+- Behind the scenes: the headless-Chrome page tests no longer run on every push, pull request, tag and release; they run in every local test run and on GitHub from the manual Page tests workflow (SPL-090).
+- Behind the scenes: Orca Cloud now gets the release's own attested `spooler_any.whl`, verified before it is sent, instead of a second build; pre-releases are not published to Orca Cloud (SPL-091).
 
 ### Changed
 - An `orca_settings` key Spooler doesn't apply, or a value OrcaSlicer wouldn't take, is now said once in OrcaSlicer's notifications, naming the filament and the key, not only in the log (GitHub #202, thanks @Anarhyst266).

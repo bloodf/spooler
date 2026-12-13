@@ -491,7 +491,7 @@ _auto: dict = {"seen": None, "sent": None, "busy": False, "kept": {}}
 
 def auto_send(post) -> None:
     """Send settled preset edits to Spoolman. Call it on the UI thread."""
-    if _auto["busy"] or _sources.source() != "spoolman" or not _core.parse_flag(_core.get_settings().get("auto_send"), True):
+    if _auto["busy"] or _sources.source() != "spoolman" or not auto_send_on():
         return
     if _sources.source_failing():  # unreachable: wait for the next good read rather than report every tick
         return
@@ -595,6 +595,16 @@ def parse_calibration_mode(value: object) -> str:
 def calibration_mode() -> str:
     """Save calibrated values to Spoolman: ask (the default), auto or never."""
     return parse_calibration_mode(_core.get_settings().get("save_calibration"))
+
+
+def auto_send_on() -> bool:
+    """Send unsaved edits of a Spooler preset to Spoolman by themselves (Settings > Source; on by default)."""
+    return _core.parse_flag(_core.get_settings().get("auto_send"), True)
+
+
+def save_auto_send(value: object) -> None:
+    if isinstance(value, bool):
+        _core.update_settings({"auto_send": value})
 
 
 def save_calibration_mode(value: object) -> None:

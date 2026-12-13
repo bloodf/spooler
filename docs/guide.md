@@ -134,7 +134,7 @@ your change and shows no unsaved changes.
 
 A setting changed in Spoolman meanwhile keeps Spoolman's value and stays unsaved in OrcaSlicer, for
 you to send again or discard. Colour, vendor, material and name are changed in Spoolman. To send
-only by hand, set `"auto_send": false` in Spooler's settings file.
+only by hand, turn off **Send preset edits to Spoolman by themselves** in Settings > Source.
 
 OrcaSlicer's Save on a Spooler preset makes a separate copy that no longer follows Spoolman. Spooler
 shows that copy's changed calibration settings at the top of the Spooler tab, with Spoolman's value
@@ -289,7 +289,8 @@ preset's name.
 
 For an Anycubic printer, turn on LAN mode on the printer and put its IP address in the printer
 preset's host field. Hover a slot to see which OrcaSlicer preset matches it. Hosts that aren't
-Moonraker are ignored.
+Moonraker are ignored. A PrusaLink or OctoPrint printer whose address is on a preset is added under
+Live Link with that address: its card then replaces the one found from the preset.
 
 On a single-extruder Klipper printer, **Change spool** picks another non-archived spool and
 **Clear** unsets it, so Moonraker books the next print to the right spool. While the printer prints

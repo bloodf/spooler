@@ -1778,12 +1778,14 @@ test('settings: one switch per Display option, drying table, save waits for a pa
   await click(q('#auto-keep'));
   assert(q('#cal-ask').checked, 'calibrated values: ask first by default');
   await click(q('#cal-auto'));
+  assert(q('#auto-send').checked, 'preset edits are sent by themselves by default (SPL-118)');
+  await click(q('#auto-send'));
   assert(q('#view-table').checked, 'spool list: table by default');
   await click(q('#view-cards'));
   await click(byTest('save'));
   const s = lastOf('save');
-  eq([s.view, s.display.diameter, s.drying['NYLON CF'], s.drying.HIPS, s.url, s.auto_keep_slots, s.save_calibration, s.spool_view],
-    ['settings', true, 0, 9, 'http://spoolman:7912', true, 'auto', 'cards'], 'saved');
+  eq([s.view, s.display.diameter, s.drying['NYLON CF'], s.drying.HIPS, s.url, s.auto_keep_slots, s.save_calibration, s.spool_view, s.auto_send],
+    ['settings', true, 0, 9, 'http://spoolman:7912', true, 'auto', 'cards', false], 'saved');
 `);
 test('settings: reopened, the refresh interval saved this session is what a save sends back', `
   await until(() => byTest('settings-btn'));
@@ -2053,6 +2055,31 @@ test('editor: a new filament in German, decimals typed with a point, two colours
   const retry = lastOf('spool_action');
   eq([retry.action, retry.filament_id, 'filament' in retry], ['create', 21, false], 'the retry uses the filament made, not a second one');
 `, { lang: 'de' });
+test('editor: Escape asks only when something changed, and the colour takes a typed hex code or none (SPL-076, SPL-081)', `
+  await spools(SPOOLS, {display: {...DEFAULTS, group_same: false}});
+  await open(1);
+  await click(q('[data-edit="1"]'));
+  await loaded(RAW1);
+  await press('Escape');
+  await until(() => !dialogOpen(), 'nothing changed: closed at once, no question');
+  await click(q('[data-edit="1"]'));
+  await loaded(RAW1);
+  await edTab('filament');
+  await type(byTest('editor-hex-0'), '#12ab9');
+  q('[data-test="editor-hex-0"]').dispatchEvent(new Event('change', {bubbles: true})); await settle();
+  eq(byTest('editor-hex-0').value, q('#se-col-0').value.toUpperCase(), 'a partial code is put back');
+  await type(byTest('editor-hex-0'), '12ab9f');
+  q('[data-test="editor-hex-0"]').dispatchEvent(new Event('change', {bubbles: true})); await settle();
+  eq([q('#se-col-0').value, byTest('editor-hex-0').value], ['#12ab9f', '#12AB9F'], 'a whole code is taken, # optional');
+  await click(byTest('editor-no-colour'));
+  assert(q('.se-col[data-none]') && !byTest('editor-no-colour'), 'no colour: the hatched box, and the button gone');
+  await press('Escape');
+  await until(() => q('[data-dlg="cancel"]'), 'changed: asked first');
+  await click(q('[data-dlg="cancel"]'));
+  assert(dialogOpen() && byTest('editor'), 'Keep editing keeps the form');
+  await click(byTest('editor-save'));
+  eq(lastOf('spool_action').filament, {color_hex: null}, 'saved without a colour');
+`);
 test('editor: edit sends only changes, says the filament is shared, and keeps a refusal visible', `
   await spools(SPOOLS, {display: {...DEFAULTS, group_same: false}});
   await open(1);
@@ -2077,6 +2104,9 @@ test('editor: edit sends only changes, says the filament is shared, and keeps a 
   await post({type: 'action_result', action: 'save', ok: false, text: 'Spoolman refused it (HTTP 422): density', ref: editorRef()});
   assert(dialogOpen() && text(byTest('editor-error')).includes('HTTP 422'), 'the refusal stays visible in the editor');
   await click(byTest('editor-cancel'));
+  await until(() => q('[data-dlg="confirm"]'), 'unsaved edits: asked before they are thrown away (SPL-076)');
+  assert(text(q('[data-dlg="confirm"]').closest('.p-dialog')).includes('changes that aren’t saved'), 'the editor\\'s own wording');
+  await click(q('[data-dlg="confirm"]'));
   await until(() => !dialogOpen(), 'closed');
   await click(q('[data-edit="1"]'));
   await loaded(RAW1);
@@ -2097,7 +2127,8 @@ test('another Spoolman meanwhile: the open editor, the detail and a send keep th
   await click(byTest('editor-save'));
   eq([lastOf('spool_action').action, lastOf('spool_action').origin], ['save', 3], 'saved with the origin it opened on: the plugin refuses it');
   await post({type: 'action_result', action: 'save', ok: false, text: 'refused', ref: editorRef()});
-  await press('Escape'); await until(() => !dialogOpen(), 'editor closed');
+  await press('Escape'); await until(() => q('[data-dlg="confirm"]'), 'the refused edit is unsaved: asked first (SPL-076)');
+  await click(q('[data-dlg="confirm"]')); await until(() => !dialogOpen(), 'editor closed');
   await open(1);
   await click(btn('Note', panel(1)));
   await spools(SPOOLS, {origin: 5, display: {...DEFAULTS, group_same: false}});

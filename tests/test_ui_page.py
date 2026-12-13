@@ -279,14 +279,29 @@ class PageRunnerDiagnostics(unittest.TestCase):
                     else:
                         case.test_page_scenarios_in_headless_chrome()
 
+    def test_page_tests_are_manual_on_github_only(self):
+        for env, off in (({}, False), ({"GITHUB_ACTIONS": "true"}, True), ({"GITHUB_ACTIONS": "true", "PAGE_TESTS": "1"}, False)):
+            with self.subTest(env=env), mock.patch.dict(os.environ, env, clear=False):
+                for key in {"GITHUB_ACTIONS", "PAGE_TESTS"} - set(env):
+                    os.environ.pop(key, None)
+                self.assertEqual(page_tests_off(), off)
+
     def test_timeout_partial_streams_use_the_same_decoder(self):
         exc = subprocess.TimeoutExpired("node", 900, output=b"\xc4\x81", stderr=None)
         self.assertEqual(page_output_tail(exc.stdout), "ā")
         self.assertEqual(page_output_tail(exc.stderr), "")
 
 
+def page_tests_off() -> bool:
+    """On GitHub Actions the Chrome scenarios run only from the manual page-tests workflow (PAGE_TESTS=1, SPL-090);
+    a local run always has them."""
+    return os.environ.get("GITHUB_ACTIONS") == "true" and os.environ.get("PAGE_TESTS") != "1"
+
+
 class BuiltPage(unittest.TestCase):
     def test_page_scenarios_in_headless_chrome(self):
+        if page_tests_off():
+            self.skipTest("headless-Chrome page tests run from the manual page-tests workflow")
         need_node(self)
         with tempfile.TemporaryDirectory() as tmp:
             page = Path(tmp) / "spooler-ui.html"

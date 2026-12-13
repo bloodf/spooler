@@ -1,6 +1,7 @@
 name: Publish to Orca Cloud
 
-# Publishing a GitHub release publishes that version to Orca Cloud.
+# Publishing a GitHub release publishes that version to Orca Cloud (pre-releases are skipped). The wheel sent is the
+# release's own spooler_any.whl, attested by release.yml and verified here before it goes out.
 #
 # The usual flow: push a tag like v0.9.2 (release.yml tests, builds every OS and
 # opens a DRAFT release), review the draft, click "Publish release" - which runs
@@ -18,48 +19,34 @@ on:
 permissions:
   id-token: write
   contents: read
+  attestations: read
 
 env:
   TAG: ${{ github.event.release.tag_name }}
 
 jobs:
   publish:
+    # Orca Cloud has no pre-release channel: a v1.0.0-rc1 stays on GitHub only.
+    if: ${{ !github.event.release.prerelease }}
     runs-on: ubuntu-latest
-    env:
-      WORKERS: "1"
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - uses: actions/setup-node@v7
-        with:
-          node-version: "26"
-      - uses: browser-actions/setup-chrome@v2
-        id: chrome
-        with:
-          chrome-version: stable
-      - name: Allow Chrome sandbox on Ubuntu
-        if: runner.os == 'Linux'
-        env:
-          CHROME: ${{ steps.chrome.outputs.chrome-path }}
-        run: bash scripts/ci_chrome_sandbox.sh
-      - name: Rebuild and verify the embedded Vue page
-        working-directory: ui
-        run: npm ci --ignore-scripts && npm run build
-      - name: Committed page matches the build
-        run: git diff --exit-code -- plugin/spooler/ui_build.py plugin/spooler/app.html plugin/spooler/filmatch.py ui/build.json
 
       - name: Check the tag matches the plugin version
         run: python scripts/check_version.py "$TAG"
 
-      - name: Unit tests
+      # The wheel release.yml tested, built and attested is the one Orca Cloud gets: downloaded from the release and
+      # checked against its build provenance, never built a second time here.
+      - name: Download and verify the attested release wheel
         env:
-          CHROME: ${{ steps.chrome.outputs.chrome-path }}
-        run: python -m unittest discover -s tests
-
-      - name: Build the plugin wheel (spooler_any.whl)
-        run: python scripts/build.py
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release download "$TAG" -p spooler_any.whl -R "$GITHUB_REPOSITORY"
+          gh attestation verify spooler_any.whl -R bloodf/spooler
 
       - name: Changelog section for this version
         run: |
@@ -80,7 +67,7 @@ jobs:
           metadata="$(jq -cn --arg version "${TAG#v}" --rawfile changelog notes.md \
             '{version: $version, changelog: ($changelog | .[0:4000])}')"
           args=(--form-string "metadata=$metadata")
-          args+=(-F "files=@dist/spooler_any.whl")
+          args+=(-F "files=@spooler_any.whl")
           status="$(curl -sS -o response.json -w '%{http_code}' \
             -H "Authorization: Bearer $oidc_token" \
             "${args[@]}" \

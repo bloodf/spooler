@@ -344,5 +344,32 @@ class ModeSettingTest(unittest.TestCase):
         self.assertEqual(sp.CONFIG_KEYS["save_calibration"]("never"), "never")
 
 
+
+class AutoSendSwitch(unittest.TestCase):
+    """SPL-118: Settings > Source has a switch for sending preset edits by themselves."""
+
+    def test_saved_only_as_a_boolean_and_shown_on_the_page(self):
+        settings = {}
+        with mock.patch.object(sp, "get_settings", lambda: dict(settings)), \
+                mock.patch.object(sp, "update_settings", lambda c: settings.update(c) or True):
+            self.assertTrue(sp._spoolman_sync.auto_send_on())
+            for odd in ("no", 0, None):
+                sp._spoolman_sync.save_auto_send(odd)
+            self.assertEqual(settings, {})
+            sp._spoolman_sync.save_auto_send(False)
+            self.assertFalse(sp._spoolman_sync.auto_send_on())
+            self.assertIs(sp.settings_boot("", 100)["auto_send"], False)
+
+    def test_the_settings_save_writes_it(self):
+        window = sp.SpoolerWindow()
+        with mock.patch.object(sp._spoolman_sync, "save_auto_send") as saved, \
+                mock.patch.object(window, "_settings_window", mock.Mock(), create=True):
+            try:
+                window._on_settings({"type": "save", "auto_send": False, "source": "spoolman", "url": ""})
+            except Exception:  # noqa: BLE001 - only the call matters here
+                pass
+        saved.assert_called_once_with(False)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -215,6 +215,7 @@ class SpoolerWindow(orca.script.ScriptPluginCapabilityBase):
             _capabilities.save_refresh(data.get("refresh_s"))
             _core.save_spool_view(data.get("spool_view"))
             _spoolman_sync.save_calibration_mode(data.get("save_calibration"))
+            _spoolman_sync.save_auto_send(data.get("auto_send"))
             # The page already gates Save; enforce it here too.
             url = (data.get("url") or "").strip()
             src = _sources.parse_source(data.get("source"))
@@ -698,7 +699,7 @@ if _core._PAGES:
                 "cur_code": _stats._cur["code"] or "EUR",
                 "auto_keep_slots": _capabilities.auto_keep_on(), "refresh_s": _capabilities.refresh_secs(),
                 "rfid_skipped": _rfid.rfid_skipped_count(),
-                "save_calibration": _spoolman_sync.calibration_mode(),
+                "save_calibration": _spoolman_sync.calibration_mode(), "auto_send": _spoolman_sync.auto_send_on(),
             })
             self._check_connection(saved_url, self._settings_window)
 
@@ -781,6 +782,7 @@ if _core._PAGES:
                 _capabilities.save_refresh(data.get("refresh_s"))
                 _core.save_spool_view(data.get("spool_view"))
                 _spoolman_sync.save_calibration_mode(data.get("save_calibration"))
+                _spoolman_sync.save_auto_send(data.get("auto_send"))
                 url = (data.get("url") or "").strip()
                 src = _sources.parse_source(data.get("source"))
                 verified = (self._verified_bambu if src == "bambu"

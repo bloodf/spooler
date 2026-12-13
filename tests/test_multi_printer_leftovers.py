@@ -96,6 +96,18 @@ class AutoIdTest(unittest.TestCase):
         self.assertTrue(all(i.startswith("auto-") and len(i) <= 32 for i in ids))
 
 
+class NetPrinterTakesThePresetAddress(unittest.TestCase):
+    """SPL-014: an OctoPrint printer added for a preset's address replaces the card found from that preset."""
+
+    def test_the_preset_card_goes(self):
+        auto = [{"id": "auto-pi", "name": "Pi", "ip": "http://octopi.local", "kind": "moonraker", "auto": True, "units": []},
+                {"id": "auto-v", "name": "Voron", "ip": "http://voron.local:7125", "kind": "moonraker", "auto": True, "units": []}]
+        saved = {"printers": {"spoolman": [{"id": "p1", "name": "Octo", "type": "octoprint", "ip": "OctoPi.local", "units": []}]}}
+        with mock.patch.object(sp._moonraker, "_auto_printers", auto), mock.patch.object(sp._sources, "source", return_value="spoolman"), \
+                mock.patch.object(sp._printers._core, "get_settings", return_value=saved):
+            self.assertEqual([p["id"] for p in sp.printers_cfg()], ["p1", "auto-v"])
+
+
 class UniqueNameTest(unittest.TestCase):
     def test_repeated_names_get_the_first_free_number(self):
         names = [p["name"] for p in sp.unique_names([{"name": n} for n in ("Prusa MK4", "Printer", "prusa mk4", "Printer 2", "Printer")])]

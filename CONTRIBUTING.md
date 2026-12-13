@@ -52,7 +52,7 @@ python scripts/check_version.py        # the two version numbers agree
 python scripts/build.py                # dist/spooler_any.whl
 ```
 
-CI runs the tests on Windows, macOS and Linux (x86_64 and arm64) and the lint on every pull request.
+CI runs the tests on Windows, macOS and Linux (x86_64 and arm64) and the lint on every pull request. The headless-Chrome page scenarios are skipped there: they run in every local test run, and on GitHub only from the manual **Page tests** workflow (Actions > Page tests > Run workflow). Run it before merging a page change.
 
 ### Trying it in OrcaSlicer
 
