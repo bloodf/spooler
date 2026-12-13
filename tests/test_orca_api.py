@@ -314,9 +314,9 @@ class WheelTest(unittest.TestCase):
             self.assertEqual(shipped, sorted([f.name for f in package.glob("*.py")] + ["app.html"]))
             for name in shipped:
                 self.assertEqual(wheel.read(f"spooler/{name}"), (package / name).read_bytes(), name)
-            for name in shipped:   # each module small enough for Orca Cloud's review to read (U1 and Kobra pass)
+            for name in shipped:   # each module small enough for Orca Cloud's review (150 kB a file), with a margin
                 if name.endswith(".py"):
-                    self.assertLess(len(wheel.read(f"spooler/{name}")), 150_000, name)
+                    self.assertLess(len(wheel.read(f"spooler/{name}")), 140_000, name)
 
     def test_files_are_readable_when_unpacked(self):
         with zipfile.ZipFile(self.path) as wheel:
