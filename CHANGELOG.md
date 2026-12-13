@@ -79,6 +79,13 @@ Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); 
 - A companion plugin's mesh entry of an odd shape can't raise out of Spooler's readers (SPL-105).
 - The Kobra debug capture also hides print file names and printer names (SPL-107).
 - Behind the scenes: the test network guard also refuses UDP and `sendto` off the machine, the Kobra kind tests no longer probe a real host, an editor test no longer depends on the test order, and a test's stand-in for `spawn` passes the thread's arguments (SPL-087, SPL-088, SPL-089, SPL-110).
+- A print whose spool was matched by the spool id its toolhead or lane reports no longer says "Matched by RFID" (SPL-050).
+- A cancel and restart of the same file between two polls (Moonraker, OctoPrint) books the cancelled attempt and starts a new run, instead of merging both into one print (SPL-052).
+- A print that ends while Spoolman is unreachable keeps each slot's RFID tag and spool id, and is matched to its spool when it is booked once Spoolman answers (SPL-053).
+- Edit Spool: when Spoolman's answer to a save is lost, the message says the change may have gone through, so a retry doesn't silently skip keeping the grams left (SPL-069).
+- Assign spool clears the slot from every spool Spoolman has there now, not only from the spools in the last list read (SPL-109).
+- The plugin file now carries the GPL licence and the fork notice (SPL-092).
+- Behind the scenes: the store image scripts run again (the setup screen comes from the guide's own window) and are covered by a test; `install_guide.py` captures through the page tests' Chrome launcher (SPL-016, SPL-093); `check_version.py` also checks `ui/package.json`, its lockfile and the dated CHANGELOG section, with tests (SPL-095); a test that can't run without a page build is reported as skipped, and test runs leave no temp folder or warnings behind (SPL-133, SPL-134).
 
 ### Changed
 - An `orca_settings` key Spooler doesn't apply, or a value OrcaSlicer wouldn't take, is now said once in OrcaSlicer's notifications, naming the filament and the key, not only in the log (GitHub #202, thanks @Anarhyst266).
