@@ -6,7 +6,7 @@ import { DEFAULT_PRESETS, type ParentBase, type PresetSettings } from '../logic/
 export interface ProgressSettings { on: boolean; finish: boolean; slot: boolean; idle: 'line' | 'hide' }
 export interface StatsSettings { on: boolean; cur: string }
 export interface SettingsBoot {
-  url: string; verified_url: string; default_url: string; source: 'spoolman' | 'bambu'; low_stock: number;
+  url: string; verified_url: string; default_url: string; source: 'spoolman' | 'bambu'; low_stock: number | null;
   plate_check: boolean; plate_margin: number; weight_display: 'grams' | 'percent' | 'both'; show_cart: boolean;
   spool_columns: 1 | 2; spool_view: 'table' | 'cards'; progress: ProgressSettings; stats: StatsSettings; display: Record<string, boolean>;
   drying: Record<string, number>; cur_code: string; log_path: string; auto_keep_slots: boolean;

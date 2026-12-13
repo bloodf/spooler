@@ -133,11 +133,25 @@ export const closestSpools = (spools: Spool[], hex: string): Spool[] => spools
   .map(s => ({ s, d: spoolDistance(s, hex) })).filter(x => x.d !== null).sort((a, b) => (a.d as number) - (b.d as number))
   .slice(0, MATCH_TOP).map(x => x.s);
 
-/** Grams typed on a card (decimal comma allowed) that the plugin accepts: more than 0, up to max. */
-export function gramsValid(text: string, min0 = false, max = 100000): boolean {
-  if (!text.trim()) return false;
-  const n = Number(text.trim().replace(',', '.'));
-  return Number.isFinite(n) && (min0 ? n >= 0 : n > 0) && n <= max;
+/** Grams typed on a card, read the way the page writes numbers in this language: its thousands sign groups
+ * ("1,250" in English and "1.250" in German are 1250, as formatWeight shows them), and a single "." or "," is
+ * otherwise the decimal. Spaces (Polish and Russian group with one) are ignored. null when it is not a number. */
+export function parseGrams(text: string, locale: string): number | null {
+  const s = text.replace(/[\s\u00a0\u202f]/g, '');
+  if (!/^\d[\d.,]*$/.test(s) && !/^[.,]\d+$/.test(s)) return null;
+  const sign = new Intl.NumberFormat(locale).formatToParts(1.5).find(p => p.type === 'decimal')?.value === ',' ? ',' : '.';
+  const group = sign === ',' ? '.' : ',';
+  const grouped = new RegExp(`^\\d{1,3}(\\${group}\\d{3})+(\\${sign}\\d+)?$`).test(s);
+  const plain = grouped ? s.split(group).join('') : s;
+  if ((plain.match(/[.,]/g) || []).length > 1) return null;
+  const n = Number(plain.replace(',', '.'));
+  return Number.isFinite(n) ? n : null;
+}
+
+/** Grams typed on a card (parseGrams) that the plugin accepts: more than 0, up to max. */
+export function gramsValid(text: string, min0 = false, max = 100000, locale = 'en'): boolean {
+  const n = parseGrams(text, locale);
+  return n !== null && (min0 ? n >= 0 : n > 0) && n <= max;
 }
 
 const fold = (v: unknown) => String(v ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
@@ -197,15 +211,21 @@ export function sortValue(s: Spool, key: SortKey, plateOrder: Map<number, number
     default: return null;
   }
 }
+const collators = new Map<string, (a: string, b: string) => number>();
+/** Text order of the page language: "Ärmel" with A, "Ёлка" with Е, numbers by value ("PLA 2" before "PLA 10"). */
+export function textOrder(locale: string): (a: string, b: string) => number {
+  let cmp = collators.get(locale);
+  if (!cmp) collators.set(locale, cmp = new Intl.Collator(locale, { numeric: true, sensitivity: 'base' }).compare);
+  return cmp;
+}
 /** A spool missing the field (e.g. never used) always sorts last, even descending. */
-export function compareSpools(a: Spool, b: Spool, key: SortKey, dir: 'asc' | 'desc', plateOrder = new Map<number, number>()): number {
+export function compareSpools(a: Spool, b: Spool, key: SortKey, dir: 'asc' | 'desc', plateOrder = new Map<number, number>(), locale = 'en'): number {
   const av = sortValue(a, key, plateOrder), bv = sortValue(b, key, plateOrder);
   if (av === null && bv === null) return 0;
   if (av === null) return 1;
   if (bv === null) return -1;
-  if (av < bv) return dir === 'asc' ? -1 : 1;
-  if (av > bv) return dir === 'asc' ? 1 : -1;
-  return 0;
+  const order = typeof av === 'string' && typeof bv === 'string' ? textOrder(locale)(av, bv) : av < bv ? -1 : av > bv ? 1 : 0;
+  return dir === 'asc' ? order : -order;
 }
 
 export function computeDupes(spools: Spool[]): Map<number, { count: number; total: number }> {

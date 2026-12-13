@@ -7,7 +7,8 @@ import Select from 'primevue/select';
 import { OuiBanner, OuiDisclosure, OuiEmpty, OuiIcon, OuiLevel, OuiPageHeader, OuiPanel, OuiReadout, OuiSpool, OuiStatus, OuiSwatch, type OuiTone } from '@orca-plugins/ui-foundation/src/components';
 import { boxes, chart, coins, download, error as errorIcon, history, hourglass, layers, percent, printer, refresh, scale, target, trash, warehouse, warning } from '@orca-plugins/ui-foundation/src/icons';
 import * as bridge from '../core/bridge';
-import { m, note, on } from '../state/main';
+import { m, note, on, PENDING_TIMEOUT_MS } from '../state/main';
+import { whenLost } from '../core/lost';
 import { spoolFraction } from '../logic/spools';
 import { t, tn, fmt, locale } from '../core/i18n';
 
@@ -27,7 +28,11 @@ const W_TONES: Record<string, OuiTone> = { model: 'magenta', support: 'cobalt', 
 const SERIES: OuiTone[] = ['magenta', 'cobalt', 'teal', 'orange', 'violet', 'sky', 'lime'];
 const W_KEYS = [['model', 'mcost'], ['support', 'scost'], ['purge', 'pcost'], ['calibration', 'ccost']] as const;
 
-function ask() { bridge.postMain({ type: 'stats', period: period.value }); }
+function ask() { bridge.postMain({ type: 'stats', period: period.value }); lost.value = false; asks.value++; }
+// No answer (SPL-073): the loading panel says so, and an export can be asked again. Each ask waits anew.
+const lost = ref(false), asks = ref(0);
+whenLost(() => !data.value && asks.value, () => { lost.value = true; }, PENDING_TIMEOUT_MS);
+whenLost(() => exporting.value, () => { exporting.value = false; note('unknown', t('status.noAnswer', { action: t('stats.export') }), 'stats-export'); }, PENDING_TIMEOUT_MS);
 let offs: (() => void)[] = [];
 onMounted(() => {
   offs = [on('stats', (d: any) => { if (d && d.period === period.value) { data.value = d; error.value = d.error || ''; } }),
@@ -103,7 +108,7 @@ const soonLabel = (s: any) => {
     </OuiPageHeader>
     <OuiBanner :show="!!error" tone="error" :title="error" dismissible :dismiss-key="`stats-error:${period}:${error}`" data-test="stats-error">
       <template #actions><Button severity="secondary" size="small" :label="t('common.retry')" @click="ask"><template #icon><OuiIcon :icon="refresh" :size="14" /></template></Button></template></OuiBanner>
-    <OuiPanel v-if="!data"><OuiEmpty compact state="loading" :title="t('stats.loading')" role="status" /></OuiPanel>
+    <OuiPanel v-if="!data"><OuiEmpty compact :state="lost ? 'error' : 'loading'" :title="lost ? t('common.noAnswer') : t('stats.loading')" role="status" data-test="stats-loading" /></OuiPanel>
     <template v-else>
       <!-- The period in numbers: one block of readouts in the text colour; only a state (low stock, failed prints) has a colour. -->
       <OuiPanel><div class="stv-tiles">

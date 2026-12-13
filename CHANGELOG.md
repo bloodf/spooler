@@ -14,10 +14,26 @@ Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); 
 - A Kobra printer held by Kobra Control 0.24.0+ shows its ACE slots in Spooler again, and the printer name Kobra Control shows still links both ways (SPL-002).
 - A Spoolman address saved in the setup guide, or a setting changed by hand in `spooler_settings.json` while OrcaSlicer was closed, is no longer put back to its old value by the plugin manager's copy at the next start; Spooler now keeps the copy it last synced in its settings file (SPL-003).
 - Spooler follows OrcaSlicer's language on released OrcaSlicer (2.5 and newer) again: it reads it from `orca.host.app_info()`, since `app_language()` exists only in pre-release builds. Before, the page and notices used the system's language or English (ORG-001).
+- Grams typed on a spool card the way the page shows them ("1,250" in English, "1.250" in German) are 1250 g, not 1.25 g; the page sends the number it read in its language, and the plugin refuses text it can't read one way only (SPL-005).
+- Add printer is disabled, with the reason, once 8 printers are added by hand (the most Spooler keeps); before, a ninth one vanished after the next refresh (SPL-008, page part).
+- Bambu Cloud links in an AMS HT show under their own AMS HT heading instead of overwriting each other as "External spool" (SPL-071).
+- The Stats tab asks for fresh figures each time it is opened and on Refresh (SPL-072).
+- A Book, Undo, editor Save, stats export or spool history that gets no answer from the plugin gives its controls back after 30 s and says so, instead of waiting until the page is reloaded (SPL-073).
+- A card action (a note, a location, grams) that fails keeps its form open with what you typed (SPL-074).
+- A slot change or card action made while another one is still sending now says "Wait for the last change to finish." instead of doing nothing (SPL-075).
+- An emptied Low stock field is no longer saved as the default: Save waits for a weight and says 0 turns the mark off (SPL-077).
+- Open in Spoolman no longer holds the other card actions or re-reads the list (SPL-123).
+- Small page fixes: the slice question no longer opens over the spool editor; a second quick Moonraker spool change is held until the first is answered; an editor Save waits for a card action still sending; "No changes" no longer ends another action's "Sending…"; Back from a spool keeps the keyboard in the list (SPL-124).
+- The live printer polls pause while the page is hidden, and poll once when it shows again (SPL-125).
+- Names, materials and manufacturers sort in the page language ("Ärmel" with A, "PLA 2" before "PLA 10") (SPL-120).
+- The Undo dialog shows only the grams that come back for a spool that is not in the list, not "0 g + …" (SPL-119).
+- Settings previews write their sample weight and time the way the page language does (SPL-121).
+- Accessibility: "Match a colour" shows its keyboard focus; the spool list is no longer one big live region; slot Remove and Remove printer buttons name their slot and printer; calibration Save and Skip name their preset; the editor's error mark on a tab is also said in words; drying-table field ids no longer come from material names; the access code, API key and Bambu password fields carry their autocomplete hint on the input itself (SPL-078, SPL-079, SPL-080, SPL-122, SPL-127).
 
 ### Changed
 - An `orca_settings` key Spooler doesn't apply, or a value OrcaSlicer wouldn't take, is now said once in OrcaSlicer's notifications, naming the filament and the key, not only in the log (GitHub #202, thanks @Anarhyst266).
 
+- Behind the scenes: unit tests check that every key the page uses exists in its texts; unused number helpers that wrote English units were removed (SPL-126, SPL-130).
 - Behind the scenes: the translation table moved out of `i18n.py` into two data modules (`i18n_rows_a.py`, `i18n_rows_b.py`), so every module is far under Orca Cloud's 150 kB per-file limit; the wheel test now fails at 140,000 bytes to leave a margin (SPL-015).
 
 ### Please test

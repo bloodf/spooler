@@ -54,6 +54,15 @@ class EditorNumbers(unittest.TestCase):
                 self.assertEqual(sp._action_grams(value), want)
         self.assertEqual(sp._action_grams("0", zero=True), 0.0)
 
+    def test_grouped_text_is_never_read_as_a_decimal(self):
+        """SPL-005: "1,250" (English) and "1.250" (German) are 1250 as shown; text can't say which, so it is refused.
+        The page sends the number it read in the page's language."""
+        for value in ("1,250", "1.250", "12,500", "1,2,3", "1.250,5"):
+            with self.subTest(value=value):
+                self.assertIsNone(sp._action_grams(value))
+        self.assertEqual(sp._action_grams(1250), 1250.0)
+        self.assertEqual(sp._action_grams("2,5"), 2.5)
+
     def test_extra_values(self):
         self.assertIs(sp._extra_value({"field_type": "datetime"}, "yesterday"), sp._BAD)
         self.assertEqual(sp._extra_value({"field_type": "datetime"}, "2026-03-01T10:00"), '"2026-03-01T10:00"')

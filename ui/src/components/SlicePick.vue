@@ -5,6 +5,7 @@ import Button from 'primevue/button';
 import { OuiSpool } from '@orca-plugins/ui-foundation/src/components';
 import { m, spoolName, words } from '../state/main';
 import { answerPick } from '../state/printers';
+import { editor } from '../state/menu';
 import { dialog } from '../core/dialog';
 import { t, locale } from '../core/i18n';
 import { formatWeight, shown, spoolDirection, spoolFraction, spoolPaint, type Spool } from '../logic/spools';
@@ -12,7 +13,7 @@ import { unitLabel } from '../logic/printers';
 
 // After a slice, a filament that matched several spools: the user says which one is loaded on the slot it goes on.
 // One at a time, never over another dialog; "Leave it as it is" changes nothing.
-const pick = computed(() => (dialog.visible ? null : m.slicePicks[0] ?? null));
+const pick = computed(() => (dialog.visible || editor.open ? null : m.slicePicks[0] ?? null));   // never over the open spool editor (SPL-124)
 const slot = computed(() => {
   const x = pick.value;
   const p = x && m.cfg.find(c => c.id === x.printer);

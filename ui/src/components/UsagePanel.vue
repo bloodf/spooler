@@ -9,7 +9,7 @@ import { clipboard, undo as undoIcon } from '@orca-plugins/ui-foundation/src/ico
 import * as bridge from '../core/bridge';
 import { m, spoolName, usageState, type UsagePrint } from '../state/main';
 import { t, tn, fmt, locale } from '../core/i18n';
-import { formatWeight, shown } from '../logic/spools';
+import { formatWeight, shown, textOrder } from '../logic/spools';
 import { rememberOpener, restoreFocus } from '../core/dialog';
 import { decimalKeys } from '../core/decimal';
 
@@ -44,8 +44,7 @@ const gramKeys = decimalKeys(() => locale.value);
 const gramsOf = (p: UsagePrint, r: { slot: number; grams: number }) => (edits[p.id]?.[r.slot]?.grams !== undefined ? edits[p.id][r.slot].grams : r.grams);
 // Every spool, the print's material first, then by name. Built once per spool list (and kept per material), not on every
 // render: the template asks for each pending slot, and thousands of spools sorted and labelled each time held the page.
-const byName = new Intl.Collator().compare;
-const named = computed(() => m.spools.filter(s => !s.archived).sort((x, y) => byName(x.filament?.name || '', y.filament?.name || ''))
+const named = computed(() => m.spools.filter(s => !s.archived).sort((x, y) => textOrder(locale.value)(x.filament?.name || '', y.filament?.name || ''))
   .map(s => ({ mat: String(s.filament?.material || '').toLowerCase(), value: s.id, label: [s.filament?.vendor?.name,
     s.filament?.name || spoolName(s), s.location || '', formatWeight(s.remaining_weight, shown(m.disp, 'exact_weight'), locale.value)].filter(Boolean).join(' · ') })));
 const byMaterial = computed(() => { void named.value; return new Map<string, { value: number; label: string }[]>(); });
@@ -81,7 +80,8 @@ const undoRun = ref<string | null>(null);
 const undoPrint = computed(() => m.usage.prints.find(p => p.id === undoRun.value) ?? null);
 function undo() { if (!undoRun.value || usageState.undoing) return; usageState.undoing = true; bridge.postMain({ type: 'usage_undo', run: undoRun.value }); }
 watch(() => usageState.undoing, (now, was) => { if (was && !now) undoRun.value = null; });
-const left = (id?: number | null) => m.spools.find(s => s.id === id)?.remaining_weight ?? 0;
+// null: not in the list (archived) or no known weight; the dialog then shows only what comes back.
+const left = (id?: number | null) => m.spools.find(s => s.id === id)?.remaining_weight ?? null;
 </script>
 
 <template>
@@ -143,7 +143,8 @@ const left = (id?: number | null) => m.spools.find(s => s.id === id)?.remaining_
         <p>{{ t('usage.undoText', { name: undoPrint.name, g: g(total(undoPrint, true)) }) }}</p>
         <ul class="us-undo oui-well"><li v-for="r in undoPrint.rows.filter(x => x.state === 'booked')" :key="r.slot">
           <OuiSwatch :color="hex(r.colour)" :size="14" /><span class="oui-truncate">{{ r.label }}</span>
-          <span class="oui-num">{{ g(left(r.spool)) }} + {{ g(r.grams) }} = <strong>{{ g(left(r.spool) + r.grams) }}</strong></span></li></ul>
+          <span v-if="left(r.spool) !== null" class="oui-num">{{ g(left(r.spool) as number) }} + {{ g(r.grams) }} = <strong>{{ g((left(r.spool) as number) + r.grams) }}</strong></span>
+          <span v-else class="oui-num">+ {{ g(r.grams) }}</span></li></ul>
         <p class="oui-meta">{{ t('usage.undoKeep') }}</p>
       </div>
       <template #footer>

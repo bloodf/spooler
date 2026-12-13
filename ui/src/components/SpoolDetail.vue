@@ -12,11 +12,12 @@ import SpoolChips from './SpoolChips.vue';
 import { boot } from '../core/boot';
 import * as bridge from '../core/bridge';
 import { m, dupes, sourceOff, pending, sendEdits, spoolIn, spoolName, syncPresets } from '../state/main';
-import { menu, closeDetail, pickStack, setMode, sendAction, openEditor, type MenuMode } from '../state/menu';
+import { menu, closeDetail, pickStack, setMode, sendAction, openEditor, openInSpoolman, type MenuMode } from '../state/menu';
 import { ask, prompt } from '../core/dialog';
-import { note, usageState } from '../state/main';
+import { note, usageState, PENDING_TIMEOUT_MS } from '../state/main';
+import { whenLost } from '../core/lost';
 import { t, tn, fmt, locale } from '../core/i18n';
-import { driedDays, gramsValid, formatWeight, levelTone, lowLevel, noteText, originalWeight, percentLeft, shown, spoolDirection, spoolPaint, tagUids, type Spool } from '../logic/spools';
+import { driedDays, gramsValid, parseGrams, formatWeight, levelTone, lowLevel, noteText, originalWeight, percentLeft, shown, spoolDirection, spoolPaint, tagUids, type Spool } from '../logic/spools';
 
 // The selected spool, beside the list: its picture, what it is and how much is left (the big figure with its level),
 // what you can do to it (Spoolman only), its facts, its weekly use and the prints that used it. The plugin sends the print history
@@ -35,6 +36,10 @@ const original = computed(() => originalWeight(s.value));
 const level = computed(() => lowLevel(s.value.remaining_weight, m.low));
 const stale = computed(() => !!m.loadError);
 const canAct = computed(() => m.source === 'spoolman');
+// The history never came (SPL-073): say so instead of "Loading…" for good. Per spool shown, so a new pick waits again.
+const lostFor = ref<number | null>(null);
+whenLost(() => !detail.value && canAct.value && menu.shown, () => { lostFor.value = menu.shown; }, PENDING_TIMEOUT_MS);
+const loadingText = computed(() => (lostFor.value === menu.shown ? t('common.noAnswer') : t('common.loading')));
 const money = (v: unknown) => (typeof v === 'number' ? fmt.money(detail.value?.sign ?? '', v) : '—');
 // A booking made by mistake (one print booked twice, say) is taken back from this spool only: its grams go back in Spoolman.
 // Every confirmed action reads its spool before the dialog: a refresh meanwhile (spool_changed) may show another spool.
@@ -120,7 +125,7 @@ const isText = computed(() => menu.mode === 'move' || menu.mode === 'note');
 const locations = computed(() => [...new Set([...m.locations, ...m.spools.map(x => x.location)])].filter(Boolean).sort() as string[]);
 // The plugin takes 0 < grams <= 100,000 for a weight or a use (MAX_GRAMS): refuse the rest here, with the reason.
 // Grams left may be 0 (an empty spool).
-const gramsOk = computed(() => isText.value || gramsValid(menu.val, menu.mode === 'remain'));
+const gramsOk = computed(() => isText.value || gramsValid(menu.val, menu.mode === 'remain', 100000, locale.value));
 const help = computed(() => (menu.mode === 'note' ? t('menu.noteHelp')
   : menu.mode === 'move' ? (s.value.u1_bound ? t('menu.u1Bound', { location: s.value.location }) : '')
   : menu.val !== '' && !gramsOk.value ? t(menu.mode === 'remain' ? 'menu.remainInvalid' : 'menu.gramsInvalid')
@@ -162,8 +167,8 @@ const moreItems = computed<OuiMenuItem[]>(() => [
 async function save() {
   if (!gramsOk.value || sourceOff.value) return;
   if (menu.mode === 'note') { sendAction('comment', { comment: menu.val }); return; }
-  if (menu.mode === 'remain') { sendAction('remaining', { grams: menu.val.replace(',', '.') }); return; }
-  if (menu.mode !== 'move') { sendAction(menu.mode, { grams: menu.val.replace(',', '.') }); return; }
+  if (menu.mode === 'remain') { sendAction('remaining', { grams: parseGrams(menu.val, locale.value) }); return; }
+  if (menu.mode !== 'move') { sendAction(menu.mode, { grams: parseGrams(menu.val, locale.value) }); return; }
   const id = s.value.id, location = menu.val, org = menu.org;
   if (s.value.u1_bound && (!await ask({ title: t('menu.move'), text: t('confirm.unlink', { location: s.value.location }), yes: t('confirm.unlinkYes'), no: t('common.goBack'), danger: true }) || !still(id, org))) return;
   sendAction('move', { id, location });
@@ -175,7 +180,7 @@ async function save() {
     <template #actions>
       <Button v-if="canAct" severity="secondary" text size="small" :label="t('detail.edit')" :aria-label="t('editor.editTitle', { name: spoolIn(s) })" data-test="detail-edit" data-focus-key="edit" @click="openEditor(s.id)">
         <template #icon><OuiIcon :icon="edit" :size="14" /></template></Button>
-      <Button v-if="canAct" severity="secondary" text size="small" :aria-label="t('menu.open')" :title="t('menu.open')" @click="sendAction('open')"><template #icon><OuiIcon :icon="external" :size="14" /></template></Button>
+      <Button v-if="canAct" severity="secondary" text size="small" :aria-label="t('menu.open')" :title="t('menu.open')" @click="openInSpoolman"><template #icon><OuiIcon :icon="external" :size="14" /></template></Button>
       <Button severity="secondary" text size="small" :aria-label="t('detail.close')" :title="t('detail.close')" data-test="detail-close" @click="closeDetail"><template #icon><OuiIcon :icon="x" :size="14" /></template></Button>
     </template>
 
@@ -244,14 +249,14 @@ async function save() {
     <template v-if="canAct">
       <div class="sd-usage">
         <div><h3 class="oui-label">{{ t('detail.usedPerWeek') }}</h3>
-          <p v-if="!detail" class="oui-muted" role="status">{{ t('common.loading') }}</p>
+          <p v-if="!detail" class="oui-muted" role="status">{{ loadingText }}</p>
           <p v-else-if="detail.rate === null" class="oui-muted">{{ t('detail.noRate') }}</p>
           <p v-else class="oui-num"><strong>{{ Math.round(detail.rate) }} g</strong> <span class="oui-muted">{{ t('detail.rateNote') }}</span></p></div>
         <OuiSpark v-if="detail" type="bars" :values="weeks" :width="176" :height="40" :label="t('detail.weeksAria', { values: weeks.join(', ') })" />
       </div>
       <h3 class="oui-label sd-h">{{ t('detail.lastPrints') }}</h3>
       <div class="sd" role="status" aria-live="polite">
-        <p v-if="!detail" class="oui-meta">{{ t('common.loading') }}</p>
+        <p v-if="!detail" class="oui-meta">{{ loadingText }}</p>
         <p v-else-if="!detail.prints.length" class="oui-meta">{{ t('detail.none') }}</p>
         <template v-else>
           <p class="oui-meta">{{ tn('detail.prints', detail.prints.length) }} · {{ fmt.number(detail.grams, 1) }} g · {{ money(detail.cost) }}</p>

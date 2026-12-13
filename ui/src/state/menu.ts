@@ -1,6 +1,7 @@
 import { reactive, watch } from 'vue';
 import * as bridge from '../core/bridge';
-import { m, note, on, pending, setTab } from './main';
+import { m, note, on, pending, setTab, PENDING_TIMEOUT_MS } from './main';
+import { whenLost } from '../core/lost';
 import { t } from '../core/i18n';
 import type { RfidOffer } from '../logic/rfid';
 
@@ -73,10 +74,22 @@ export function setMode(mode: MenuMode, val = ''): void {
 /** One card action at a time: a second one before the first is answered (a Used typed twice against a slow Spoolman)
  *  would write twice. `id` in extra: the spool the user confirmed, read before a dialog it may have changed under. */
 export function sendAction(action: string, extra: Record<string, unknown> = {}): void {
-  if (menu.shown == null || pending('spool-action')) return;
+  if (menu.shown == null) return;
+  if (pending('spool-action')) { note('info', t('action.wait')); return; }   // said, never dropped without a word (SPL-075)
   bridge.postMain({ type: 'spool_action', action, id: menu.shown, origin: menu.org, ...extra });
   note('pending', t('action.sending'), 'spool-action');
-  Object.assign(menu, { mode: '', val: '' });
+  sentForm = menu.mode ? { mode: menu.mode, id: menu.shown } : null;
+}
+// The form (a note, a location, grams) stays open with what was typed until the plugin says it was saved: a refusal or no
+// answer leaves it to correct or send again (SPL-074).
+let sentForm: { mode: MenuMode; id: number } | null = null;
+on('actionDone', d => {
+  if (d.ok && sentForm && menu.mode === sentForm.mode && menu.shown === sentForm.id) Object.assign(menu, { mode: '', val: '' });
+  sentForm = null;
+});
+/** Opens the spool's page in Spoolman: nothing changes, so no wait, no other action held off, no refresh (SPL-123). */
+export function openInSpoolman(): void {
+  if (menu.shown != null) bridge.postMain({ type: 'spool_action', action: 'open', id: menu.shown, origin: menu.org });
 }
 
 // ------------------------------------------------------------------ spool editor (Add Spool, Edit Spool)
@@ -87,6 +100,8 @@ export const editor = reactive({ open: false, id: null as number | null, origin:
   /** Add Spool > Find a community preset: the lookup for `key` (manufacturer|material), its proposals, or why there are none. */
   ofd: null as null | { key: string; busy: boolean; list: OfdProposal[]; error: string } });
 export interface OfdProposal { id: string; name: string }
+// A save or preset change never answered: Save works again (the waiting toast says the result is unknown) (SPL-073).
+whenLost(() => editor.busy && editor.ref, () => { editor.busy = false; editor.error = editor.error || t('common.noAnswer'); }, PENDING_TIMEOUT_MS);
 // Each editor opened gets its own ref, which the plugin sends back: an answer for an editor closed since never touches the next one.
 // rfid: Add Spool for a new RFID spool in a printer slot, pre-filled from the printer; its tag goes with the create.
 export function openEditor(id: number | null, rfid: { offer: RfidOffer; where: string } | null = null): void {
@@ -95,6 +110,7 @@ export function openEditor(id: number | null, rfid: { offer: RfidOffer; where: s
   bridge.postMain({ type: 'spool_action', action: 'editor', ...(id == null ? {} : { id }), origin: editor.origin, ref: editor.ref });
 }
 export function submitEditor(message: Record<string, unknown>): void {
+  if (pending('spool-action')) { note('info', t('action.wait')); return; }   // one action at a time under the one wait key (SPL-124)
   Object.assign(editor, { busy: true, error: '' });
   bridge.postMain({ type: 'spool_action', origin: editor.origin, ...(editor.id == null ? {} : { id: editor.id }), ...message, ref: editor.ref });
   note('pending', t('action.sending'), 'spool-action');

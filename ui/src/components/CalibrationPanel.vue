@@ -36,9 +36,9 @@ function value(text: string, unit = '', key = ''): string {
         <th scope="row">{{ label(c.key) }}</th><td class="oui-num cal-old">{{ value(c.old, c.unit, c.key) }}</td><td class="oui-num cal-new">{{ value(c.new, c.unit, c.key) }}</td></tr></tbody>
     </table>
     <template #footer>
-      <Button size="small" :label="t('cal.save')" :disabled="pending('send')" data-test="cal-save" @click="answerCalibration(a.name, true)">
+      <Button size="small" :label="t('cal.save')" :aria-label="t('cal.saveFor', { name: presetDisplayName(a.name) })" :disabled="pending('send')" data-test="cal-save" @click="answerCalibration(a.name, true)">
         <template #icon><OuiIcon :icon="saveIcon" :size="14" /></template></Button>
-      <Button severity="secondary" text size="small" :label="t('cal.skip')" :title="t('cal.skipHelp')" :disabled="pending('send')" data-test="cal-skip"
+      <Button severity="secondary" text size="small" :label="t('cal.skip')" :aria-label="t('cal.skipFor', { name: presetDisplayName(a.name) })" :title="t('cal.skipHelp')" :disabled="pending('send')" data-test="cal-skip"
               @click="answerCalibration(a.name, false)" />
     </template>
   </OuiPanel>

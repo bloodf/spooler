@@ -1,7 +1,7 @@
 // Klipper printers' hand-set gates, the printers a slice can fill, and the preset-to-printer choice.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addressProblem, BAMBU_EXT, fillable, linkSlot, nameTaken, liveUnitName, mapPresets, slotName, withGates, type LivePrinter, type ManualPrinter, type Words } from '../../src/logic/printers.ts';
+import { addressProblem, amsPlace, BAMBU_EXT, fillable, linkSlot, nameTaken, liveUnitName, mapPresets, slotName, withGates, type LivePrinter, type ManualPrinter, type Words } from '../../src/logic/printers.ts';
 
 const voron: ManualPrinter = { id: 'auto-v', name: 'Voron', auto: true, kind: 'moonraker', ip: 'http://v', units: [] };
 
@@ -83,4 +83,13 @@ test('nameTaken: another printer\'s name, case ignored; its own and an empty nam
   assert.equal(nameTaken(cfg, 'p1', 'X1'), false);
   assert.equal(nameTaken(cfg, 'p1', ''), false);
   assert.equal(nameTaken(cfg, 'p1', 'Bench'), false);
+});
+
+test('Bambu Cloud links: AMS HT units are their own unit, only 254/255 is the external spool (SPL-071)', () => {
+  assert.deepEqual(amsPlace(128, 0), { key: 128, slot: 0 });
+  assert.deepEqual(amsPlace(129, 0), { key: 129, slot: 0 });
+  assert.deepEqual(amsPlace(254, 0), { key: 'ext', slot: 0 });
+  assert.deepEqual(amsPlace(255, 3), { key: 'ext', slot: 0 });
+  assert.deepEqual(amsPlace('1', '2'), { key: 1, slot: 2 });
+  assert.equal(amsPlace(0, 'x'), null);
 });

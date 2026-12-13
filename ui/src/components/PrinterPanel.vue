@@ -177,7 +177,7 @@ const toolOf = (u: ManualUnit) => { const n = u.kind === 'tool' ? p.value.units.
         <Button severity="secondary" text size="small" :label="t('printer.layout')" aria-haspopup="menu" data-act="layout" @click="e => layout?.open(e, layoutItems)"><template #icon><OuiIcon :icon="chevronDown" :size="14" /></template></Button>
         <OuiMenu ref="layout" />
       </template>
-      <Button v-else severity="secondary" text size="small" :aria-label="t('printer.remove')" :title="t('printer.remove')" data-act="remove-printer" @click="dropPrinter">
+      <Button v-else severity="secondary" text size="small" :aria-label="t('printer.removeNamed', { printer: p.name })" :title="t('printer.removeNamed', { printer: p.name })" data-act="remove-printer" @click="dropPrinter">
         <template #icon><OuiIcon :icon="trash" :size="14" /></template></Button>
     </template>
 
@@ -191,7 +191,7 @@ const toolOf = (u: ManualUnit) => { const n = u.kind === 'tool' ? p.value.units.
         <label v-if="form.type === 'bambu'" class="oui-field"><span class="pp-lab">{{ t('link.serialLabel') }}</span><InputText v-model="form.serial" :placeholder="t('link.serialPh')" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" /></label>
         <label v-if="form.type === 'prusalink'" class="oui-field"><span class="pp-lab">{{ t('link.user') }}</span><InputText v-model="form.user" placeholder="maker" maxlength="64" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-test="link-user" /></label>
         <div class="oui-field"><label :for="`code-${p.id}`">{{ codeLabel }}</label>
-          <Password v-model="form.code" :input-id="`code-${p.id}`" :feedback="false" toggle-mask autocomplete="off" :placeholder="keepsCode ? t('link.codeSaved') : codeHint" fluid /></div>
+          <Password v-model="form.code" :input-id="`code-${p.id}`" :feedback="false" toggle-mask :input-props="{ autocomplete: 'off' }" :placeholder="keepsCode ? t('link.codeSaved') : codeHint" fluid /></div>
         <span v-if="form.type !== 'bambu'" class="oui-row pp-full"><Checkbox v-model="form.slice_fill" binary :input-id="`fill-${p.id}`" />
           <label :for="`fill-${p.id}`">{{ t('link.sliceFill') }}</label></span>
         <div class="oui-row pp-full"><Button type="submit" :label="t('common.save')" />
@@ -203,7 +203,7 @@ const toolOf = (u: ManualUnit) => { const n = u.kind === 'tool' ? p.value.units.
 
       <form v-if="asksCode" class="pp-code oui-well" data-test="access-code" @submit.prevent="codeSave">
         <div class="oui-field"><label :for="`access-${p.id}`">{{ t(asksKey ? 'link.apiKey' : 'link.code') }}</label>
-          <Password v-model="accessCode" :input-id="`access-${p.id}`" :feedback="false" toggle-mask autocomplete="off" :placeholder="t(asksKey ? 'link.moonKeyPh' : 'link.codePh')" fluid /></div>
+          <Password v-model="accessCode" :input-id="`access-${p.id}`" :feedback="false" toggle-mask :input-props="{ autocomplete: 'off' }" :placeholder="t(asksKey ? 'link.moonKeyPh' : 'link.codePh')" fluid /></div>
         <Button type="submit" :label="t('common.save')" :disabled="!accessCode.trim()" />
         <OuiHint :label="t(asksKey ? 'link.apiKey' : 'link.code')" :text="t(asksKey ? 'link.moonHelp' : 'link.elegooHelp')" />
       </form>
@@ -226,7 +226,7 @@ const toolOf = (u: ManualUnit) => { const n = u.kind === 'tool' ? p.value.units.
                           :aria-label="t('bind.changeLabel', { slot: slotName(c), printer: p.name })" data-act="change"
                           @click="ui.picking = isPicking(c.u, c.s) ? null : { p: p.id, u: c.u, s: c.s }" />
                   <Button v-if="byId.get(String(c.id))" severity="secondary" text size="small" :label="t('printer.openSpool')" @click="showSpool(Number(c.id))" />
-                  <Button severity="secondary" text size="small" :label="t('printer.clear')" :aria-label="t('printer.clearSlot', { n: c.s + 1 })" :title="t('printer.clearSlot', { n: c.s + 1 })"
+                  <Button severity="secondary" text size="small" :label="t('printer.clear')" :aria-label="t('printer.clearSlot', { slot: slotName(c), printer: p.name })" :title="t('printer.clearSlot', { slot: slotName(c), printer: p.name })"
                           :data-focus-key="`clear:${p.id}:${c.u}:${c.s}`" data-act="clear" @click="setSlot(p.id, c.u, c.s, null)" />
                 </template>
                 <Button v-else severity="secondary" size="small" :label="isPicking(c.u, c.s) ? t('common.cancel') : t('printer.assign')" :aria-expanded="isPicking(c.u, c.s)" :data-focus-key="`assign:${p.id}:${c.u}:${c.s}`"

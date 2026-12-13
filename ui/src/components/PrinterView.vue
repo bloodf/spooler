@@ -13,12 +13,14 @@ import RfidPanel from './RfidPanel.vue';
 import { m } from '../state/main';
 import { addPrinter, restorePrinter } from '../state/printers';
 import { t } from '../core/i18n';
-import { isNet } from '../logic/printers';
+import { isNet, MAX_MANUAL } from '../logic/printers';
 // Add printer: a new one, or, once a printer found from the presets was removed, that one back.
 const addMenu = ref<InstanceType<typeof OuiMenu>>();
-const addItems = computed<OuiMenuItem[]>(() => [{ id: 'add-new', label: t('printer.addNew'), icon: plus, run: () => void addPrinter() },
+// The plugin keeps MAX_MANUAL printers added by hand: at that many, a new one is not offered, and the tab says why (SPL-008).
+const full = computed(() => m.cfg.filter(p => !p.auto).length >= MAX_MANUAL);
+const addItems = computed<OuiMenuItem[]>(() => [{ id: 'add-new', label: t('printer.addNew'), icon: plus, disabled: full.value, run: () => void addPrinter() },
   ...m.removedPrinters.map((r, i): OuiMenuItem => ({ id: `add-back-${i}`, label: t('printer.addBack', { printer: r.name }), separator: i === 0, run: () => restorePrinter(r.ip) }))]);
-function add(e: MouseEvent) { if (m.removedPrinters.length) addMenu.value?.open(e, addItems.value); else addPrinter(); }
+function add(e: MouseEvent) { if (m.removedPrinters.length) addMenu.value?.open(e, addItems.value); else if (!full.value) addPrinter(); }
 const linkedAny = computed(() => m.spools.some(s => s.ams && !s.archived));
 const liveOf = (id: string) => (m.live.links?.[id] === 'live' ? m.live.printers.find(x => x.link === id) : undefined);
 // How booking and linking work, said once for the tab, behind the page header's (i): only the parts true for one of the printers shown.
@@ -41,7 +43,8 @@ const how = computed(() => {
           <PeerNote where="printer" />
           <span v-if="how.length" class="sp-hint-p" data-test="how-booking"><strong class="sp-hint-p">{{ t('printer.howTitle') }}</strong><span v-for="(line, i) in how" :key="i" class="sp-hint-p">{{ line }}</span></span>
         </OuiHint>
-        <Button v-if="m.cfg.length || linkedAny" severity="secondary" :label="t('printer.add')" data-test="add-printer" :aria-haspopup="m.removedPrinters.length ? 'menu' : undefined" @click="add"><template #icon><OuiIcon :icon="m.removedPrinters.length ? chevronDown : plus" :size="14" /></template></Button>
+        <span v-if="full" class="oui-meta" data-test="printer-cap">{{ t('printer.addMax', { n: MAX_MANUAL }) }}</span>
+        <Button v-if="m.cfg.length || linkedAny" severity="secondary" :label="t('printer.add')" :disabled="full && !m.removedPrinters.length" data-test="add-printer" :aria-haspopup="m.removedPrinters.length ? 'menu' : undefined" @click="add"><template #icon><OuiIcon :icon="m.removedPrinters.length ? chevronDown : plus" :size="14" /></template></Button>
         <OuiMenu ref="addMenu" />
       </template>
     </OuiPageHeader>

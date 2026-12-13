@@ -33,6 +33,10 @@ def _action_grams(value: object, zero: bool = False) -> float | None:
     numeric text (a decimal comma too); else None."""
     if isinstance(value, bool) or not isinstance(value, (int, float, str)):
         return None
+    # "1,250" or "1.250": a thousands sign in English or German, so 1250 as the page shows it; text can't say which
+    # (the page sends the number it read in its language), so neither is taken as 1.25. Nor is more than one sign.
+    if isinstance(value, str) and (re.fullmatch(r"\s*\d+[.,]\d{3}\s*", value) or len(re.findall(r"[.,]", value)) > 1):
+        return None
     try:
         grams = float(value.strip().replace(",", ".") if isinstance(value, str) else value)
     except (ValueError, OverflowError):  # OverflowError: an int too large for a float

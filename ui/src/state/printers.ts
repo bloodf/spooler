@@ -98,7 +98,8 @@ function pollSoon(): void {
  *  origin: the list the spool was picked from, read before any question the caller awaited (Settings may move meanwhile). */
 export function bindSlot(link: string, slot: number, spool: number, on: boolean, origin: number | null = m.origin): void {
   // One at a time, as every card action: a second optimistic bind would overwrite the first one's undo.
-  if (sourceOff.value || pending('spool-action')) return;
+  if (sourceOff.value) return;
+  if (pending('spool-action')) { note('info', t('action.wait')); return; }   // said, never dropped without a word (SPL-075)
   showBound(link, slot, spool, on);
   bridge.postMain({ type: 'spool_action', action: on ? 'bind' : 'unbind', id: spool, printer: link, slot, origin });
   note('pending', t('action.sending'), 'spool-action');
@@ -129,6 +130,7 @@ on('actionDone', d => {
 });
 
 export function moonSet(link: string, spool: number | null, confirm = false, origin: number | null = m.origin): void {
+  if (pending('moon:' + link)) { note('info', t('action.wait')); return; }   // a second quick click would write twice (SPL-124)
   const msg: Record<string, unknown> = spool === null ? { type: 'moon_spool', id: link, spool: null } : { type: 'moon_spool', id: link, spool, origin };
   bridge.postMain(confirm ? { ...msg, confirm: true } : msg);
   note('pending', spool === null ? t('moon.clearing') : t('moon.setting', { name: spoolIn(spool) }), 'moon:' + link);
