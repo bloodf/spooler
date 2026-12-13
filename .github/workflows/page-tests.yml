@@ -1,0 +1,58 @@
+name: Page tests
+
+# The headless-Chrome page scenarios (ui/tests/page/run.mjs through tests/test_ui_page.py): run by hand from the
+# Actions tab, never on push, pull request, tag or release. Locally they run with every test run.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  page:
+    name: Page tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    env:
+      WORKERS: "1"
+      PAGE_TESTS: "1"
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+      # Always --use-mock-keychain --password-store=basic (the page test driver passes both).
+      - uses: browser-actions/setup-chrome@v2
+        id: chrome
+        with:
+          chrome-version: stable
+      # macOS needs a .app path; setup-chrome installs the bundle in a bare arch directory.
+      - name: Restore the macOS Chrome application path
+        if: runner.os == 'macOS'
+        id: mac-chrome
+        shell: bash
+        env:
+          CHROME: ${{ steps.chrome.outputs.chrome-path }}
+        run: |
+          bundle="${CHROME%/Contents/MacOS/*}"
+          ln -s "$bundle" "$RUNNER_TEMP/OrcaTestChrome.app"
+          echo "chrome-path=$RUNNER_TEMP/OrcaTestChrome.app/Contents/MacOS/${CHROME##*/}" >> "$GITHUB_OUTPUT"
+      - name: Allow Chrome sandbox on Ubuntu
+        if: runner.os == 'Linux'
+        env:
+          CHROME: ${{ steps.chrome.outputs.chrome-path }}
+        run: bash scripts/ci_chrome_sandbox.sh
+      - name: Install page dependencies
+        working-directory: ui
+        run: npm ci --ignore-scripts
+      - name: Page scenarios in headless Chrome
+        env:
+          CHROME: ${{ steps.mac-chrome.outputs.chrome-path || steps.chrome.outputs.chrome-path }}
+        working-directory: tests
+        run: python -m unittest test_ui_page

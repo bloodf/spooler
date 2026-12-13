@@ -30,15 +30,6 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: "26"
-      - uses: browser-actions/setup-chrome@v2
-        id: chrome
-        with:
-          chrome-version: stable
-      - name: Allow Chrome sandbox on Ubuntu
-        if: runner.os == 'Linux'
-        env:
-          CHROME: ${{ steps.chrome.outputs.chrome-path }}
-        run: bash scripts/ci_chrome_sandbox.sh
       - name: Rebuild and verify the embedded Vue page
         working-directory: ui
         run: npm ci --ignore-scripts && npm run build
@@ -49,8 +40,6 @@ jobs:
         run: python scripts/check_version.py "$GITHUB_REF_NAME"
 
       - name: Unit tests
-        env:
-          CHROME: ${{ steps.chrome.outputs.chrome-path }}
         run: python -m unittest discover -s tests
 
       - name: Build the plugin wheel (spooler_any.whl)
