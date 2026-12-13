@@ -108,7 +108,7 @@ class Files(unittest.TestCase):
         rec = {"id": "k1", "finished_at": time.time(), "file": "/a/b.gcode", "spoolman": "http://elsewhere",
                "slots": [{"slot": 0, "grams": 3.21, "spool": 4}, {"spool": True, "grams": 1}, {"spool": 5, "grams": float("nan")}]}
         self.put("kobracontrol", "prints.json", json.dumps({"schema": "kobracontrol-prints", "version": 1, "prints": [rec, "junk"]}))
-        with mock.patch.object(sp, "hist_note", side_effect=OSError("disk full")), mock.patch.object(sp, "hist_load", return_value=[]), \
+        with mock.patch.object(sp._stats, "hist_note_many", side_effect=OSError("disk full")), mock.patch.object(sp._stats, "hist_raw", return_value=[]), \
                 mock.patch.object(sp, "current_origin", return_value=("http://pi:7912", 1)):
             sp.note_kobra_prints()
         self.assertIsNone(sp._peer["prints"])

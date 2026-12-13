@@ -563,7 +563,8 @@ def editor_save(sid: int, data: dict) -> dict:
         # back needs SPOOLMAN_ATOMIC_USE; an older Spoolman gets the grams left as read.
         base = _filament_profiles._num(now.get("initial_weight") if now.get("initial_weight") is not None else filament.get("weight"))
         keep_left = round(s_patch["initial_weight"] - base, 1) if base is not None else 0.0
-        if base is None or (keep_left < 0 and not _spoolman_sync.spoolman_at_least(_spoolman_sync.SPOOLMAN_ATOMIC_USE)):
+        # fresh: the shape of this write depends on the version, and Spoolman may have been downgraded meanwhile.
+        if base is None or (keep_left < 0 and not _spoolman_sync.spoolman_at_least(_spoolman_sync.SPOOLMAN_ATOMIC_USE, fresh=True)):
             s_patch["remaining_weight"], keep_left = now["remaining_weight"], 0.0
     if s_extra or f_extra:
         version = _spoolman_sync.spoolman_version(fresh=True)

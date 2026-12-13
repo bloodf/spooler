@@ -2,6 +2,7 @@
 SPL-036)."""
 
 import unittest
+from unittest import mock
 
 from plugin_loader import load
 
@@ -123,3 +124,94 @@ class DriedDate(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ClosedTabNeverLogsInToAnycubicOrElegoo(unittest.TestCase):
+    """SPL-013: the one pass with the Printer tab closed is for a Moonraker printer's booking rule only."""
+
+    def run_syncs(self, kind):
+        calls = []
+        link = {"ip": "http://192.0.2.7", "name": "Kobra", "kind": "moonraker"}
+        sp._anycubic._kinds.pop(link["ip"], None)
+        self.addCleanup(lambda: sp._anycubic._kinds.pop(link["ip"], None))
+        probes = mock.Mock(return_value=kind)
+        with mock.patch.object(sp._live_updates, "_live_active", return_value=False), \
+                mock.patch.object(sp._peers, "kobra_holds", return_value=None), \
+                mock.patch.object(sp._anycubic, "printer_kind", probes), mock.patch.object(sp._moonraker, "moon_found"), \
+                mock.patch.object(sp._anycubic, "_kx_session", side_effect=lambda *a: calls.append("kx")), \
+                mock.patch.object(sp._anycubic._elegoo, "run", side_effect=lambda *a: calls.append("elegoo") or True), \
+                mock.patch.object(sp._printers, "printers_cfg",
+                                  return_value=[{"id": "auto-k", "kind": "moonraker", "ip": link["ip"], "name": "Kobra"}]), \
+                mock.patch.object(sp._live_updates, "read_codes", return_value={}), \
+                mock.patch.object(sp._sources, "source", return_value="spoolman"), \
+                mock.patch.dict(sp._local, {}, clear=True):
+            for _ in range(3):
+                sp._local_sync()
+                sp._local["auto-k"]["thread"].join(5)
+        return calls, probes.call_count
+
+    def test_anycubic(self):
+        self.assertEqual(self.run_syncs("anycubic"), ([], 1))
+
+    def test_elegoo(self):
+        self.assertEqual(self.run_syncs("elegoo"), ([], 1))
+
+
+class LoadStartsTheLinks(unittest.TestCase):
+    """SPL-046: links start at plugin load, not once the page loads or a slice finishes."""
+
+    def test_on_load_starts_a_link_sync(self):
+        cls = getattr(sp._windows, "SpoolerPage", None) or sp._windows.SpoolerWindow
+        window = cls.__new__(cls)
+        with mock.patch.object(sp._core, "sync_config"), mock.patch.object(sp._peers, "start_presence"), \
+                mock.patch.object(cls, "_open", create=True), \
+                mock.patch.object(sp._filament_profiles, "spawn") as spawn:
+            window.on_load()
+        self.assertIn(mock.call(sp._live_updates._local_sync), spawn.call_args_list)
+
+
+class GuideNeverCostsTheTab(unittest.TestCase):
+    """SPL-045"""
+
+    def test_a_failing_guide_still_registers_the_page(self):
+        with mock.patch.object(sp._guide, "activate", side_effect=RuntimeError("boom")), \
+                mock.patch.object(sp.orca, "register_capability") as register, \
+                mock.patch.object(sp._capabilities, "request_permissions"), mock.patch.object(sp._core, "start_log"):
+            sp._capabilities.SpoolerPlugin().register_capabilities()
+        self.assertTrue(register.called)
+
+
+class CrashLeftoversAreSwept(unittest.TestCase):
+    """SPL-057"""
+
+    def test_stale_ones_go_fresh_ones_stay(self):
+        import os
+        import tempfile
+        import time
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(sp._core, "DATA_DIR", Path(tmp)):
+            old = time.time() - 2 * 3600
+            names = [".kx-auto-a-1-2-1.pem", ".kx-auto-a-1-2-2.pem", ".job.11-22.tmp", ".settings.json.3-4.tmp"]
+            for name in names:
+                (Path(tmp) / name).write_text("x")
+                os.utime(Path(tmp) / name, (old, old))
+            fresh = sp._core.tmp_name(Path(tmp) / "job")
+            fresh.write_text("downloading")
+            (Path(tmp) / "spooler_settings.json").write_text("{}")
+            os.utime(Path(tmp) / "spooler_settings.json", (old, old))
+            self.assertEqual(sp._core.sweep_leftovers(), 4)
+            self.assertEqual(sorted(p.name for p in Path(tmp).iterdir()), sorted([fresh.name, "spooler_settings.json"]))
+
+
+class AutoPrinterIdsKeepToTheirHost(unittest.TestCase):
+    """SPL-059: two hosts with the same id slug keep their ids whichever preset comes first."""
+
+    def ids(self, hosts):
+        found = {h: {"id": "auto-" + sp._moonraker._slug(h.split("://")[1]), "ip": h} for h in hosts}
+        return {p["ip"]: p["id"] for p in sp._moonraker._unique_ids(found)}
+
+    def test_both_orders(self):
+        a, b = "http://my-long-printer-hostname-1.local", "http://my-long-printer-hostname-2.local"
+        self.assertEqual(self.ids([a, b]), self.ids([b, a]))
+        self.assertEqual(self.ids([b, a])[a], "auto-my-long-printer-hostname")
+        self.assertEqual(len(set(self.ids([a, b]).values())), 2)

@@ -407,7 +407,11 @@ class SpoolerPlugin(orca.base):
     def register_capabilities(self):
         request_permissions()
         _core.start_log()   # only now: a write before the permissions are declared is refused or asked about
-        _guide.activate()   # the setup guide, once, right after install while nothing is set up
+        _core.sweep_leftovers()   # a crash's job download or Anycubic key pair (SPL-057)
+        try:
+            _guide.activate()   # the setup guide, once, right after install while nothing is set up
+        except Exception:   # an optional first-run helper never costs the tab and actions
+            _core.log.exception("Could not prepare the setup guide")
         if _core._PAGES:
             orca.register_capability(_windows.SpoolerPage)
         else:

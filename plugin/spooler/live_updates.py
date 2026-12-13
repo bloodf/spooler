@@ -137,6 +137,7 @@ WS_GUID = b"258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 WS_MAX = 1 << 20     # largest frame or message accepted, in bytes
 WS_KEEP = 30.0       # seconds between keepalive frames; Spoolman answers each one
 WS_DEAD = 75.0       # silence after which the socket is taken as dead
+WS_RETRY = (2.0, 5.0, 15.0, 60.0, 300.0)   # a proxy that refuses the upgrade isn't asked four times a minute all session
 WS_DEBOUNCE = 1.0    # a burst of changes within this many seconds refreshes once
 WS_KEY = "Live spool updates"
 _ws: dict = {"url": "", "stop": None, "post": None}
@@ -300,7 +301,7 @@ def _ws_run(url: str, stop: threading.Event) -> None:
         except Exception as exc:
             _core._report(WS_KEY, str(exc) or type(exc).__name__)
         fails = 0 if time.monotonic() - start > WS_DEAD else fails + 1
-        stop.wait(LIVE_RETRY[min(fails, len(LIVE_RETRY) - 1)])
+        stop.wait(WS_RETRY[min(fails, len(WS_RETRY) - 1)])
 
 
 def ws_sync(post) -> None:
@@ -800,6 +801,9 @@ def _local_session(pid: str, link: dict, stop: threading.Event) -> None:
                 _live["links"][pid] = "live"
                 live_apply(pid, link["name"], doc, link=pid)
                 with _live_lock:
+                    if stop.is_set():   # removed while this report was applied: don't leave its state behind
+                        drop_stopped(pid, stop)
+                        return None
                     if pid in _live["printers"]:
                         _live["printers"][pid]["bind"] = BAMBU_LINK   # its slots take a spool by hand (slot_bind)
                 if not serial and dev_id and dev_id not in asked:
@@ -854,7 +858,11 @@ def _local_run(pid: str, link: dict, stop: threading.Event) -> None:
         except Exception as exc:
             fails = 0 if time.monotonic() - start > LIVE_DEAD else fails + 1
             _live["links"][pid] = "unreachable" if fails else "connecting"
-            _core.log.warning("Live link to a printer stopped: %s", exc)
+            # Once per cause, not every retry: a printer switched off all day would fill the log. A session that ran
+            # long enough to count as up was a recovery: said first, so its own end is logged again.
+            if not fails:
+                _core._report(f"Live link to printer {pid}", None)
+            _core._report(f"Live link to printer {pid}", f"stopped: {exc}")
             stop.wait(LIVE_RETRY[min(fails, len(LIVE_RETRY) - 1)])
     _link_done(pid, stop)
 
@@ -880,7 +888,10 @@ def same_link(a: dict | None, b: dict | None) -> bool:
 
 
 def _local_sync_locked() -> bool:
-    codes = read_codes()
+    try:
+        codes = read_codes(strict=True)
+    except OSError:   # there but not readable now (another window replacing it): no link is stopped for that
+        return bool(_local)
     wanted = {}
     configured = _printers.printers_cfg()
     for printer in configured:
@@ -919,6 +930,11 @@ def _local_sync_locked() -> bool:
                 # Removed, not just edited: a print it was running is finished as unknown, to book by hand.
                 record = pid.startswith("auto-") and not state.get("book_ok")
                 _filament_profiles.spawn(_rfid.usage_orphan, pid, entry["link"]["name"], record)
+    # Set before any link starts (a new thread checks it at once). Keep the links up while the tab is closed when a print on them may be booked: Bambu and network
+    # printers, and Klipper printers once a poll showed Spooler may book them (see usage_track).
+    booking = any(link.get("kind") != "moonraker" or (_live["printers"].get(pid) or {}).get("book_ok")
+                  for pid, link in wanted.items())
+    _live["keep"] = booking and _netprinters.usage_mode() != "off" and _sources.source() == "spoolman"
     for pid, link in wanted.items():
         entry = _local.get(pid)
         if entry and (entry["thread"].is_alive()
@@ -929,11 +945,6 @@ def _local_sync_locked() -> bool:
         thread = threading.Thread(target=run, args=(pid, link, stop), daemon=True)
         _local[pid] = {"link": link, "stop": stop, "thread": thread}
         thread.start()
-    # Keep the links up while the tab is closed when a print on them may be booked: Bambu and network
-    # printers, and Klipper printers once a poll showed Spooler may book them (see usage_track).
-    booking = any(link.get("kind") != "moonraker" or (_live["printers"].get(pid) or {}).get("book_ok")
-                  for pid, link in wanted.items())
-    _live["keep"] = booking and _netprinters.usage_mode() != "off" and _sources.source() == "spoolman"
     return bool(wanted)
 
 
@@ -959,7 +970,9 @@ def recheck_links() -> None:
     for its certificate is tried again too (trusted in another window, say): a changed one is refused again at once."""
     _live["recheck"] = _live.get("recheck", 0) + 1
     _cert_refused.clear()
-    for pid in [pid for pid, state in list(_live["links"].items()) if state == "cert"]:
+    # A code or serial refused: the cause may have been on the printer (LAN mode switched on, a reboot); one more
+    # try with the same values, refused again at once if they are wrong.
+    for pid in [pid for pid, state in list(_live["links"].items()) if state in ("cert", "auth", "serial")]:
         _live["links"].pop(pid, None)
 
 

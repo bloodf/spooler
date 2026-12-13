@@ -213,7 +213,8 @@ def kx_request(kind: str, action: str = "getInfo") -> str:
 # the settings file, each MQTT message type is logged once per session, with secrets stripped.
 KX_CAPTURE_CHARS = 3000
 _KX_SECRET_KEY = re.compile(r"(?i)serial|token|passw|pwd|secret|key|cert|crt|sign|auth|cookie|session|"
-                            r"user|email|url|host|addr|device_?id|(^|_)(sn|ip|mac|cn|did|uid|pk)$")
+                            r"user|email|url|host|addr|device_?id|file|name|path|project|task|title|"
+                            r"(^|_)(sn|ip|mac|cn|did|uid|pk)$")   # print file and printer names too: shared in bug reports
 _KX_IP = re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}\b")
 _KX_LONG_ID = re.compile(r"\b[A-Za-z0-9_-]{16,}\b")
 
@@ -391,7 +392,8 @@ def _kx_session(pid: str, link: dict, stop: threading.Event) -> None:
         raise ValueError("the printer sent an unusable model or device id")   # never an MQTT wildcard or level
     # Not named after the key material: OrcaSlicer blocks plugin paths containing "cert".
     # This window's own (pid): another OrcaSlicer window reading the same printer deletes its pair when done.
-    own = f"{_moonraker._slug(pid)}-{os.getpid()}-{threading.get_ident()}"   # a restarted link's new thread too
+    # A hash of the printer id, not its slug: a host named "certus.local" must not put "cert" in the path either.
+    own = f"{hashlib.sha1(pid.encode('utf-8')).hexdigest()[:10]}-{os.getpid()}-{threading.get_ident()}"   # a restarted link's new thread too
     files = (_core.DATA_DIR / f".kx-{own}-1.pem", _core.DATA_DIR / f".kx-{own}-2.pem")
     state = {"boxes": None, "external": None}
     command = f"{KX_TOPIC}/web/printer/{model}/{device}"
@@ -467,6 +469,10 @@ def _kx_session(pid: str, link: dict, stop: threading.Event) -> None:
                 if pid in _live_updates._live["printers"]:
                     _live_updates._live["printers"][pid].update(bind="S", via="")
             _live_updates._live["links"][pid] = "live"
+        try:   # stopped or the tab closed: free the printer's one MQTT client at once
+            sock.sendall(b"\xe0\x00")  # MQTT DISCONNECT
+        except OSError:
+            pass
 
 
 def _kx_from_kobra(pid: str, link: dict, held: dict, stop: threading.Event | None = None) -> None:
@@ -512,6 +518,7 @@ def printer_kind(base: str) -> str:
     return "none"
 
 
+_kinds: dict = {}   # printer address: the kind printer_kind found, kept across a link's thread restarts
 MOON_RECHECK = 300.0   # seconds before a printer that needs a login or isn't a known kind is asked again (#175)
 RECHECK_TICK = 2.0     # how often that wait looks for a Refresh
 
@@ -527,7 +534,7 @@ def _recheck_wait(stop: threading.Event) -> None:
 def _moon_run(pid: str, link: dict, stop: threading.Event) -> None:
     """Read a printer found from a preset's host address: Moonraker, Anycubic LAN mode or a Centauri Carbon."""
     fails = 0
-    kind = None
+    kind = _kinds.get(link["ip"])   # learnt by an earlier thread of this link: not probed again
     _moonraker.set_saved_key(link["ip"], link.get("code"))   # the API key saved on its card, if any (#175)
     checked = float("-inf")  # the first idle poll checks the booking rule: monotonic() may be under 60 s after boot
     first = True   # one poll even with the tab closed: it tells whether Spooler books this printer (book_ok)
@@ -538,12 +545,18 @@ def _moon_run(pid: str, link: dict, stop: threading.Event) -> None:
             if kind is None:
                 # A printer Kobra Control holds is an Anycubic one: not even asked.
                 kind = "anycubic" if _peers.kobra_holds(link["ip"]) is not None else printer_kind(link["ip"])
+                if kind in ("anycubic", "elegoo", "moonraker"):
+                    _kinds[link["ip"]] = kind
                 if kind == "none":
                     _live_updates._live["links"][pid] = "none"
                     _core._report(f"Printer {link['name']}", "not a Moonraker, Anycubic or Centauri Carbon printer")
                     kind = None
                     _recheck_wait(stop)   # checked again later and on Refresh: it may only have been starting up
                     continue
+            if kind in ("anycubic", "elegoo") and not _live_updates._live_active():
+                # The one pass with the tab closed is for a Moonraker printer's booking rule (book_ok): never a
+                # login to an Anycubic (one MQTT client) or an Elegoo (crashes on unexpected traffic) for it.
+                break
             if kind == "anycubic":
                 _moonraker.moon_found(link["ip"], 1, True)  # its ACE units report their own spools
                 held = _peers.kobra_holds(link["ip"])
@@ -600,12 +613,14 @@ def _moon_run(pid: str, link: dict, stop: threading.Event) -> None:
         except _moonraker.MoonAuthError:
             # A Moonraker with logins on: it needs an API key, or refused the one sent. Asked again later.
             kind = None
+            _kinds.pop(link["ip"], None)
             _live_updates._live["links"][pid] = "moon_key" if _moonraker.moon_key(link["ip"]) else "moon_auth"
             _core._report(f"Printer {link['name']}", "Moonraker needs a login (API key)")
             _recheck_wait(stop)
             continue
         except Exception as exc:
             fails += 1
+            _kinds.pop(link["ip"], None)   # asked again: the address may now be another printer
             _live_updates._live["links"][pid] = "unreachable"
             # One message per kind of failure, so an offline printer logs once, not every retry.
             reason = "not reachable" if isinstance(exc, (urllib.error.URLError, OSError)) else str(exc)

@@ -486,6 +486,62 @@ class TrustOnFirstUseTest(Tmp):
             sp._local_sync()
         thread.assert_not_called()
 
+    def _waiting(self, state):
+        dead = mock.Mock(is_alive=lambda: False)
+        link = {"ip": "printer.invalid", "serial": "S", "code": "12345678", "name": "X1"}
+        sp._local["x"] = {"link": link, "stop": threading.Event(), "thread": dead}
+        sp._live["links"]["x"] = state
+        self.addCleanup(lambda: (sp._local.pop("x", None), sp._live["links"].pop("x", None)))
+        return mock.patch.object(sp._printers, "printers_cfg", return_value=[{"id": "x", "ip": "printer.invalid", "serial": "S", "name": "X1"}])
+
+    def test_refresh_tries_a_refused_code_or_serial_once_more(self):
+        """SPL-041: Refresh asks again a printer that refused its code or serial (the cause may have been the printer)."""
+        for state in ("auth", "serial"):
+            with self._waiting(state), mock.patch.object(sp, "read_codes", return_value={"spoolman:x": "12345678"}), \
+                    mock.patch.object(sp._sources, "source", return_value="spoolman"), \
+                    mock.patch.object(sp.threading, "Thread") as thread:
+                sp._local_sync()
+                thread.assert_not_called()
+                sp.recheck_links()
+                sp._local_sync()
+                thread.assert_called_once()
+
+    def test_an_unreadable_codes_file_stops_no_link(self):
+        """SPL-040: a refused read of printer_codes.json leaves every link as it is."""
+        alive = mock.Mock(is_alive=lambda: True)
+        stop = threading.Event()
+        link = {"ip": "printer.invalid", "serial": "S", "code": "12345678", "name": "X1"}
+        sp._local["x"] = {"link": link, "stop": stop, "thread": alive}
+        self.addCleanup(lambda: sp._local.pop("x", None))
+        real = sp._filament_profiles.read_json_kept
+
+        def refused(path, *a, **k):
+            if path == sp.CODES_FILE:
+                raise PermissionError(32, "sharing violation")
+            return real(path, *a, **k)
+        with mock.patch.object(sp._printers, "printers_cfg", return_value=[{"id": "x", "ip": "printer.invalid", "serial": "S", "name": "X1"}]), \
+                mock.patch.object(sp._filament_profiles, "read_json_kept", refused):
+            sp._local_sync()
+        self.assertFalse(stop.is_set())
+        self.assertIn("x", sp._local)
+
+    def test_a_printer_that_stays_off_is_logged_once(self):
+        """SPL-042"""
+        stop = threading.Event()
+        calls = []
+
+        def session(*a):
+            calls.append(1)
+            if len(calls) >= 3:
+                stop.set()
+            raise OSError("No route to host")
+        sp._core._reported.pop("Live link to printer off", None)
+        with mock.patch.object(sp._live_updates, "_local_session", session), \
+                mock.patch.object(sp._live_updates, "_live_active", return_value=True), \
+                mock.patch.object(sp._live_updates, "LIVE_RETRY", (0, 0)), self.assertLogs(sp.log, "WARNING") as logs:
+            sp._live_updates._local_run("off", {"name": "X"}, stop)
+        self.assertEqual(len([r for r in logs.output if "Live link to printer off" in r]), 1)
+
 
 # --- foundation 5.25.0: the guide's companion links open in the system browser, through Spooler's own opener -------------
 

@@ -632,7 +632,7 @@ class LinkTest(unittest.TestCase):
         self.addCleanup(sp.stop_workers)
         codes = {}
         with mock.patch.object(sp, "printers_cfg", lambda: [self.PRINTER]), mock.patch.object(sp, "_moon_run", run), \
-                mock.patch.object(sp, "read_codes", lambda: codes):
+                mock.patch.object(sp, "read_codes", lambda strict=False: codes):
             for _ in range(2):  # waiting for a code: not started again
                 sp._local_sync()
                 sp._local[self.PRINTER["id"]]["thread"].join(2)

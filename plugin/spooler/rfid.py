@@ -970,7 +970,7 @@ def maybe_applied(exc: Exception) -> bool:
     if isinstance(exc, urllib.error.HTTPError):
         return exc.code >= 500
     if isinstance(exc, urllib.error.URLError):
-        return not isinstance(exc.reason, (ConnectionRefusedError, socket.gaierror))
+        return not (getattr(exc, "not_sent", False) or isinstance(exc.reason, (ConnectionRefusedError, socket.gaierror)))
     return True
 
 

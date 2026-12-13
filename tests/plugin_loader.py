@@ -67,8 +67,32 @@ def guarded_create_connection(address, *args, **kwargs):
     return _real_create_connection(address, *args, **kwargs)
 
 
+_real_connect = socket.socket.connect
+_real_sendto = socket.socket.sendto
+
+
+def _local(address) -> bool:
+    """Loopback, or a local (AF_UNIX) path."""
+    return not isinstance(address, tuple) or (bool(address) and address[0] in LOOPBACK)
+
+
+def guarded_connect(self, address):
+    # UDP too (the Elegoo probe connects a datagram socket): its name lookup alone would leave the machine.
+    if not _local(address):
+        raise AssertionError(f"network forbidden in these tests: {address!r}")
+    return _real_connect(self, address)
+
+
+def guarded_sendto(self, data, *args):
+    if not _local(args[-1]):
+        raise AssertionError(f"network forbidden in these tests: {args[-1]!r}")
+    return _real_sendto(self, data, *args)
+
+
 def install_network_guard() -> None:
     socket.create_connection = guarded_create_connection
+    socket.socket.connect = guarded_connect
+    socket.socket.sendto = guarded_sendto
 
 
 def load():

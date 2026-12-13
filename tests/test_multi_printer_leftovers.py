@@ -89,9 +89,10 @@ class AutoIdTest(unittest.TestCase):
         hosts = ["http://printer-name.long.domain:7125", "http://printer-name.long.domain:7126", "http://a.b", "http://a-b"]
         ids = self.ids(hosts)
         self.assertEqual(len(set(ids)), 4)
-        self.assertEqual(ids[0], "auto-printer-name-long-domain")   # the first keeps the id it always had
-        self.assertEqual(ids[2], "auto-a-b")
+        self.assertEqual(ids[0], "auto-printer-name-long-domain")   # the first in address order keeps the plain id
+        self.assertEqual(ids[3], "auto-a-b")   # "http://a-b" sorts before "http://a.b"
         self.assertEqual(ids, self.ids(hosts))
+        self.assertEqual(dict(zip(hosts, ids)), dict(zip(hosts[::-1], self.ids(hosts[::-1]))))   # any preset order (SPL-059)
         self.assertTrue(all(i.startswith("auto-") and len(i) <= 32 for i in ids))
 
 

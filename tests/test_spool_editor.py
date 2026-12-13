@@ -59,6 +59,10 @@ class Spoolman:
 
 
 class EditorTest(Settings):
+    def setUp(self):
+        super().setUp()
+        sp._versions.clear()   # a cached version of another test's fake Spoolman must not decide a write (SPL-088)
+
     def run_action(self, data, server=None):
         server = server or Spoolman()
         with mock.patch.object(sp, "spoolman_call", server):

@@ -114,7 +114,8 @@ class F4RefreshAfterSave(unittest.TestCase):
         with mock.patch.object(sp, "fresh_spools", side_effect=fresh), mock.patch.object(sp, "cached_spools", return_value=None), \
                 mock.patch.object(core, "get_settings", side_effect=lambda: dict(settings)), \
                 mock.patch.object(sp, "source", return_value="spoolman"), mock.patch.object(page, "_spoolman_url", return_value="http://s.invalid"), \
-                mock.patch.object(sp, "spawn", side_effect=lambda fn, *a, name="": workers.append(threading.Thread(target=fn)) or workers[-1].start()):
+                mock.patch.object(sp._live_updates, "_ws_run"), \
+                mock.patch.object(sp, "spawn", side_effect=lambda fn, *a, name="": workers.append(threading.Thread(target=fn, args=a)) or workers[-1].start()):
             page._push_data()
             time.sleep(0.1)
             settings["low_stock_grams"] = 250   # the save landed while the first read ran

@@ -47,6 +47,18 @@ class Log(unittest.TestCase):
         self.assertEqual(record.msg, "%d items at http://***@h")
         self.assertEqual(record.args, ())
 
+    def test_redact_prefixed_names_basic_and_bare_credentials(self):
+        """SPL-100"""
+        for text, secret in (('{"access_code": "12345678"}', "12345678"), ("url?access_code=12345678", "12345678"),
+                             ("{'X-Api-Key': '0123456789abcdef'}", "0123456789abcdef"),
+                             ("Authorization: Basic dXNlcjpwdw==", "dXNlcjpwdw=="),
+                             ("reading user:pw@192.0.2.1:7912 now", "pw@")):
+            with self.subTest(text=text):
+                self.assertNotIn(secret, sp.redact(text))
+        for text in ("10:30 at 192.0.2.1:7912", "http://192.0.2.1:7912/api", "me@example.com", "PLA 1.75"):
+            with self.subTest(text=text):
+                self.assertEqual(sp.redact(text), text)
+
     def test_redact_exception_text(self):
         try:
             raise ValueError("http://me:abc123@pi")

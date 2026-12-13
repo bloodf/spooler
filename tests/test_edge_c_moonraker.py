@@ -21,8 +21,8 @@ class Resp:
     def __exit__(self, *exc):
         return False
 
-    def read(self):
-        return self.body
+    def read(self, n=-1):
+        return self.body if n is None or n < 0 else self.body[:n]
 
 
 class ProgressTest(unittest.TestCase):
@@ -58,6 +58,12 @@ class MoonGetTest(unittest.TestCase):
         for body in (b"<html>", b"\xff"):
             with mock.patch.object(sp, "lan_urlopen", return_value=Resp(body)), self.assertRaises(ValueError):
                 mr._moon_get("http://h", "/x")
+
+    def test_an_answer_past_the_cap_raises(self):
+        """SPL-055"""
+        with mock.patch.object(sp, "lan_urlopen", return_value=Resp(b'{"result": "' + b"x" * mr.MOON_MAX + b'"}')), \
+                self.assertRaises(ValueError):
+            mr._moon_get("http://h", "/x")
 
     def test_spoolman_owns(self):
         for exc, want in ((urllib.error.HTTPError("u", 404, "", {}, io.BytesIO()), False),

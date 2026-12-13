@@ -369,6 +369,41 @@ class KobraPrintsTest(PeerCase):
         self.assertEqual([e["id"] for e in sp.hist_here(hist)], ["kobra-a"])
         self.assertEqual(self.requests, [])   # nothing asked of Spoolman
 
+    def test_an_address_spelled_differently_is_still_spoolers_own(self):
+        """SPL-044: Kobra Control drops a default port and adds http://; a long address is not cut before comparing."""
+        for own, written in (("http://Box:80", "http://box"), ("box:7912", "http://box:7912"),
+                             ("http://box:7912/" + "p" * 90, "http://box:7912/" + "p" * 90)):
+            self.assertTrue(sp._peers.same_origin(own, written), (own, written))
+            self.assertEqual(sp.kobra_entry(self.record("a", spoolman=written))["origin"], written)
+        self.assertFalse(sp._peers.same_origin("http://box:7912", "http://box:7913"))
+        self.assertFalse(sp._peers.same_origin("", ""))
+
+    def test_a_backlog_is_read_and_written_once(self):
+        """SPL-043: 200 prints, half without a linked spool: one history read and one write; no read again for the
+        ones without rows when the file changes."""
+        own = sp.current_origin()[0]
+        sp._spool_cache.update(url=own, spools=[dict(s) for s in SPOOLS])
+        prints = [{**self.record(f"p{i}"), "slots": [{"slot": 0, "grams": 1.0, "spool": 7 if i % 2 else None}]}
+                  for i in range(200)]
+        self.write_prints(prints, 1000)
+        real_raw, real_write = sp._stats.hist_raw, sp._filament_profiles._write_json
+        with mock.patch.object(sp._stats, "hist_raw", side_effect=real_raw) as reads, \
+                mock.patch.object(sp._filament_profiles, "_write_json", side_effect=real_write) as writes:
+            sp.note_kobra_prints()
+            self.assertEqual((reads.call_count, len([c for c in writes.call_args_list if c.args[0] == sp.HISTORY_FILE])), (2, 1))
+            self.write_prints(prints, 2000)
+            writes.reset_mock()
+            sp.note_kobra_prints()
+            self.assertEqual(len([c for c in writes.call_args_list if c.args[0] == sp.HISTORY_FILE]), 0)
+        self.assertEqual(len(self.history()), 100)
+
+    def test_the_heartbeat_never_waits_on_the_booking_lock(self):
+        self.write_prints([self.record("a")], 1000)
+        with mock.patch.object(sp._netprinters._usage_lock, "acquire", return_value=False) as acquire:
+            sp.note_kobra_prints()
+        acquire.assert_called_once_with(blocking=False)
+        self.assertIsNone(sp._peer["prints"], "tried again on the next beat")
+
     def test_a_foreign_or_broken_file_is_ignored(self):
         path = self.root / "kobracontrol" / "prints.json"
         path.parent.mkdir()

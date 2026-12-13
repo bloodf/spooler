@@ -49,6 +49,36 @@ Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); 
 - Raising the low-stock limit no longer sends one notification per spool now under it (SPL-030).
 - A failed read of Spoolman's currency keeps the last one read and is retried after one refresh, instead of showing EUR for 10 minutes (SPL-031).
 - A dried date set in Spoolman's own form no longer shows one day early east of UTC (SPL-035).
+- With the Printer tab closed, a list refresh no longer logs in to an Anycubic or Elegoo printer and drops the connection again: the one pass with the tab closed is for a Klipper printer's booking rule only, the printer's kind is remembered, and Spooler says goodbye (MQTT DISCONNECT) when it leaves an Anycubic printer (SPL-013).
+- A booking backlog from Kobra Control is read and written once instead of once per print, and the plugin heartbeat never waits for a booking in progress; an address spelled differently (`10.0.0.5` and `http://10.0.0.5/`) still counts as Spooler's own (SPL-028, SPL-043, SPL-044).
+- A damaged entry in `usage.json` no longer stops booking, undo or the end of a print: odd prints and rows are left out, any unexpected error answers the page with a notice, and a print name with broken characters is still saved (SPL-029).
+- Two OrcaSlicer windows saving calibration prompts at once no longer drop each other's prompt; the "save calibrated values?" notice only shows when the prompt was saved, and a prompt that can't be cleared sends nothing (SPL-032).
+- Signing out of Bambu Cloud also forgets that account's last spool list, in memory and on disk (SPL-033).
+- A Bambu Cloud timeout or a reply that isn't JSON now shows a plain message instead of Python's own error text (SPL-034).
+- After the setup guide saves Spoolman's address, the open Spooler tab leaves the empty Settings form and lists the spools (SPL-038).
+- A second OrcaSlicer window reads Spoolman for an older U1 Control or Kobra Control every 30 s, not every 5 s (SPL-039).
+- A momentary failure to read `printer_codes.json` (another window replacing it) no longer stops every live printer link (SPL-040).
+- Refresh tries once more a printer that refused its access code or serial, as the docs say; a wrong code is refused again at once (SPL-041).
+- A Bambu printer that is switched off no longer writes a log line every 15 seconds: the failure is logged once, then its recovery (SPL-042).
+- An error while preparing the setup guide no longer stops the Spooler tab and actions from loading (SPL-045).
+- Live printer links start when the plugin loads, so with booking on a print started from the printer is followed before the Spooler tab is opened (SPL-046).
+- PrusaLink and OctoPrint printers are asked directly, never through a system proxy (SPL-048).
+- On an older Moonraker that only reports a print's total weight, a multi-filament print's grams come from the G-code per filament instead of all going on filament 1 (SPL-049).
+- A booking sent while Spoolman's machine is switched off (connection timeout, no route) stays open with a plain error instead of turning into "unknown, check Spoolman": nothing was sent (SPL-054).
+- Moonraker answers are read up to 4 MB and at most 16 toolheads are shown, as for the other printer kinds (SPL-055).
+- A Centauri Carbon 2 link no longer drops when another app publishes a message with an odd `method` (SPL-056).
+- Temporary job downloads and Anycubic key files left behind by a crash are removed when Spooler loads (SPL-057).
+- Two printer hosts whose addresses give the same id keep their ids, saved slots and codes whatever the preset order (SPL-059).
+- An Anycubic printer whose address contains "cert" connects again: its temporary key file names no longer carry the address (SPL-110).
+- "Skipped N Bambu Cloud spools" is logged when the number changes, not on every refresh (SPL-099).
+- The log filter also masks `access_code`, `X-Api-Key`, `Authorization: Basic` and `user:password@host` without a scheme (SPL-100).
+- The kept spool list is filed under a hash of Spoolman's address without its user name and password (SPL-101).
+- A Bambu report that arrives while its printer is removed no longer leaves the printer's live state behind (SPL-102).
+- The Spoolman live-update socket waits up to 5 minutes between tries when a proxy keeps refusing it, instead of 15 seconds all session (SPL-103).
+- The release link in Settings opens only Spooler's own GitHub release pages (SPL-104).
+- A companion plugin's mesh entry of an odd shape can't raise out of Spooler's readers (SPL-105).
+- The Kobra debug capture also hides print file names and printer names (SPL-107).
+- Behind the scenes: the test network guard also refuses UDP and `sendto` off the machine, the Kobra kind tests no longer probe a real host, an editor test no longer depends on the test order, and a test's stand-in for `spawn` passes the thread's arguments (SPL-087, SPL-088, SPL-089, SPL-110).
 
 ### Changed
 - An `orca_settings` key Spooler doesn't apply, or a value OrcaSlicer wouldn't take, is now said once in OrcaSlicer's notifications, naming the filament and the key, not only in the log (GitHub #202, thanks @Anarhyst266).

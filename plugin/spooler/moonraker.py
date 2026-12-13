@@ -86,15 +86,19 @@ def auto_printers(snapshot: dict, removed: bool = False) -> list[dict]:
 
 
 def _unique_ids(found: dict) -> list[dict]:
-    """The printers with distinct ids. The first host keeps the id it always had (saved slots and runs stay
-    with it); a later host whose address slugs to the same id gets a short hash of its address added."""
-    taken: set = set()
+    """The printers with distinct ids, whatever the preset order. Of hosts whose addresses slug to the same id, the
+    first in address order keeps the plain id (saved slots, codes and runs stay with it); each other one gets a short
+    hash of its address added."""
+    # ponytail: a new host that sorts before the one holding the plain id takes it over; give every colliding host
+    # the hash (with a one-time move of the saved slots and codes) if that shows up.
+    keeper: dict = {}
+    for host, printer in found.items():
+        keeper[printer["id"]] = min(keeper.get(printer["id"], host), host)
     out = []
     for host, printer in found.items():
-        if printer["id"] in taken:
+        if keeper[printer["id"]] != host:
             digest = hashlib.sha1(host.encode("utf-8")).hexdigest()[:6]
             printer = dict(printer, id=f"{printer['id'][:22]}-{digest}")
-        taken.add(printer["id"])
         out.append(printer)
     return out
 
@@ -200,16 +204,26 @@ def moon_open(base: str, req: urllib.request.Request):
         raise
 
 
+MOON_MAX = 4 * 1024 * 1024   # bytes of one Moonraker answer, as PrusaLink and OctoPrint (any preset host is asked)
+
+
+def _moon_json(resp) -> object:
+    body = resp.read(MOON_MAX + 1)
+    if len(body) > MOON_MAX:
+        raise ValueError("the printer's answer is too large")
+    return json.loads(body.decode("utf-8"))
+
+
 def _moon_get(base: str, path: str) -> dict:
     with moon_open(base, urllib.request.Request(base + path)) as resp:
-        return _moon_result(json.loads(resp.read().decode("utf-8")))
+        return _moon_result(_moon_json(resp))
 
 
 def _moon_post(base: str, path: str, body: dict) -> dict:
     req = urllib.request.Request(base + path, data=json.dumps(body).encode("utf-8"), method="POST",
                                  headers={"Content-Type": "application/json"})
     with moon_open(base, req) as resp:
-        return _moon_result(json.loads(resp.read().decode("utf-8")))
+        return _moon_result(_moon_json(resp))
 
 
 def _spool_tray(slot: int, spool: dict, target: str, **extra) -> dict:
@@ -399,7 +413,7 @@ def moon_report(status: dict, active_spool: object, spools: list[dict], target: 
         # A config longer than the extruders Klipper answered for (an SV06 reporting a template of 8 slots) is not
         # that many toolheads; with no extruder answered at all the config is all there is.
         heads = len(config["filament_exist"])
-        heads = min(heads, moon_tool_count(status)) or heads
+        heads = min(min(heads, moon_tool_count(status)) or heads, _printers.MOON_TOOLS)
         trays = [head_tray(i, config, detect, spools, target, host) for i in range(heads)]
         ams: dict = {"ams": [{"id": "0", "tray": trays}]}
         # The toolhead holding the print: "extruder" is head 0, "extruderN" head N (what the page marks active).

@@ -30,7 +30,7 @@ first. This page says how to make that capture, and what will be built from it.
 
 What the capture does: each time the Printer tab connects to the Kobra, Spooler logs every kind of
 message the printer sends **once**: its type, its keys and one sample. In the sample, anything that
-looks like a serial number, device id, token, password, key, URL, host or IP address is replaced
+looks like a serial number, device id, token, password, key, URL, host, IP address, print file name or printer name is replaced
 with `<redacted>`, `<ip>` or `<id>`, so the lines are safe to share. Spooler also asks the printer
 for its `info` report every 20 seconds while capturing. That is a read-only status query, as used
 by other LAN-mode tools ([runsodin](https://github.com/HughKantsime/runsodin)); it changes nothing

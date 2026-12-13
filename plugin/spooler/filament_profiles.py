@@ -1386,14 +1386,18 @@ def _write_json(path: Path, value: object, mode: int | None = None, indent: int 
         # By path with an opener, never os.fdopen(fd): OrcaSlicer's audit hook shows an "open" by descriptor as a
         # permission prompt with no target.
         with open(tmp, "w", encoding="utf-8", opener=lambda p, flags: os.open(p, flags, 0o666 if mode is None else mode)) as handle:
-            handle.write(json.dumps(value, indent=indent, ensure_ascii=False, **({} if indent else {"separators": (",", ":")})))
+            text = json.dumps(value, indent=indent, ensure_ascii=False, **({} if indent else {"separators": (",", ":")}))
+            if not text.isascii() and any("\ud800" <= c <= "\udfff" for c in text):
+                # A lone surrogate (JSON "\ud83d" in a printer's job name) can't be written as UTF-8: escaped instead.
+                text = json.dumps(value, indent=indent, ensure_ascii=True, **({} if indent else {"separators": (",", ":")}))
+            handle.write(text)
             if keep:   # settings and matches: on disk before the rename, so a power cut never leaves an empty file
                 handle.flush()
                 os.fsync(handle.fileno())
         if mode is not None:
             os.chmod(tmp, mode)  # a leftover temp file from a crash keeps its old mode through O_CREAT
         _replace(tmp, path)
-    except OSError:
+    except BaseException:
         tmp.unlink(missing_ok=True)
         raise
     if keep:

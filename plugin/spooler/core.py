@@ -44,6 +44,7 @@ LOW_DEFAULT = 100  # grams
 FEEDBACK_URL = "https://github.com/bloodf/spooler/issues"
 SPOOLMAN_HELP = "https://github.com/Donkie/Spoolman"  # Settings > Requirements: how to install it
 RELEASE_API = "https://api.github.com/repos/bloodf/spooler/releases/latest"
+RELEASES_URL = "https://github.com/bloodf/spooler/releases/"   # the only release links opened from Settings
 
 # webbrowser can only open a URL; it can't use the browser's default search engine.
 SEARCH_URL = "https://www.google.com/search?q={query}"
@@ -122,12 +123,15 @@ log.addHandler(logging.NullHandler())
 # pages are never logged whole (see message_summary); this filter is the second line: it masks the
 # user:password part of URLs, secret-looking query values and secret-looking JSON/form fields in
 # every record, whatever the message or exception text holds.
-_SECRET_NAMES = r"(?:pass(?:word|wd)?|access[_-]?token|refresh[_-]?token|token|secret|api[_-]?key|key|code|tfa[_-]?(?:key|code)|auth(?:orization)?|cookie|session)"
+# Any prefix before the name too: access_code, x-api-key, device_secret.
+_SECRET_NAMES = r"(?:[a-z0-9]+[_-])*(?:pass(?:word|wd)?|access[_-]?token|refresh[_-]?token|token|secret|api[_-]?key|key|code|tfa[_-]?(?:key|code)|auth(?:orization)?|cookie|session)"
 _REDACTIONS = (
     (re.compile(r"(?i)\b([a-z][a-z0-9+.-]*://)[^/\s]+@"), r"\1***@"),   # up to the last @: a password may hold one
     (re.compile(r"(?i)([?&;]" + _SECRET_NAMES + r"=)[^&;\s#'\"]+"), r"\1***"),
     (re.compile(r"(?i)(['\"]" + _SECRET_NAMES + r"['\"]\s*:\s*)(['\"])(?:\\.|(?!\2).)*\2"), r"\1\2***\2"),
-    (re.compile(r"(?i)(\bBearer\s+)[A-Za-z0-9._~+/=-]+"), r"\1***"),
+    (re.compile(r"(?i)(\b(?:Bearer|Basic)\s+)[A-Za-z0-9._~+/=-]+"), r"\1***"),
+    # user:password@host typed without a scheme
+    (re.compile(r"(?i)(?<![/\w.@:-])[\w.%+-]+:[^\s/@]+@(?=[\w.-]+(?::\d+)?\b)"), "***@"),
 )
 
 
@@ -529,6 +533,29 @@ class LockBusy(OSError):
     read-modify-write did not run. An OSError, so a caller reporting a failed save reports this too."""
 
 
+# Leftovers of a crash (OrcaSlicer killed mid-write): temp files and Anycubic key pairs carry a process and thread id,
+# so no later run reuses them. A key pair lives for a TLS handshake, a temp file at most for a job download.
+LEFTOVERS = ((".kx-*.pem", 5 * 60), (".*.tmp", 60 * 60))
+
+
+def sweep_leftovers() -> int:
+    """Delete stale temp files and key pairs in the data folder (at load). Never raises; returns how many went."""
+    gone, now = 0, time.time()
+    for pattern, age in LEFTOVERS:
+        try:
+            found = list(DATA_DIR.glob(pattern))
+        except OSError:
+            continue
+        for path in found:
+            try:
+                if path.is_file() and now - path.stat().st_mtime > age:
+                    path.unlink()
+                    gone += 1
+            except OSError as exc:
+                log.debug("Could not remove %s: %s", path.name, exc)
+    return gone
+
+
 def tmp_name(path: Path) -> Path:
     """A temp file next to path no other thread or OrcaSlicer window (process) uses at the same time."""
     return path.with_name(f".{path.name}.{os.getpid()}-{threading.get_ident()}.tmp")
@@ -919,6 +946,13 @@ def lan_urlopen(req, timeout: float = TIMEOUT, redirects: int = 3) -> LanRespons
         kind = http.client.HTTPSConnection if parts.scheme == "https" else http.client.HTTPConnection
         conn = kind(parts.hostname, port, timeout=timeout)
         target = (parts.path or "/") + (f"?{parts.query}" if parts.query else "")
+        try:   # the connection on its own first: a failure here (machine off, no route, timeout) sent nothing
+            conn.connect()
+        except OSError as exc:
+            conn.close()
+            failed = urllib.error.URLError(exc)
+            failed.not_sent = True   # read by rfid.maybe_applied: a booking stays open, not "unknown"
+            raise failed from exc
         try:
             conn.request(method, target, body=data, headers=headers)
             resp = conn.getresponse()

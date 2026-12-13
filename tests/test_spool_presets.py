@@ -149,7 +149,7 @@ class ParseTest(unittest.TestCase):
             def asks():
                 for name in names:
                     with sp._calib_lock:
-                        sp._save_asks({**sp._asks(), name: {"filament_flow_ratio": ("0.95", "0.98")}})
+                        sp._edit_asks(lambda asks, name=name: {**asks, name: {"filament_flow_ratio": ("0.95", "0.98")}})
 
             threads = [threading.Thread(target=saves), threading.Thread(target=asks)]
             for thread in threads:
