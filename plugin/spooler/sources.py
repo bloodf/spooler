@@ -364,7 +364,8 @@ def _bambu_page(auth: dict, offset: int) -> dict:
         "User-Agent": BAMBU_UA,
     })
     with urllib.request.urlopen(request, timeout=BAMBU_TIMEOUT) as resp:
-        data = json.loads(resp.read().decode("utf-8"))
+        body = _core.read_capped(resp, _core.READ_MAX, time.monotonic() + BAMBU_TIMEOUT * _core.READ_TIME_FACTOR)
+        data = json.loads(body.decode("utf-8"))
     if isinstance(data, dict) and "hits" not in data and isinstance(data.get("data"), dict):
         data = data["data"]
     if not isinstance(data, dict) or not isinstance(data.get("hits"), list):

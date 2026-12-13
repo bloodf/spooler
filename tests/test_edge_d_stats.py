@@ -98,6 +98,21 @@ class Currency(Base):
             self.assertEqual(sp.spoolman_currency("http://a"), "EUR")
         self.assertEqual(read.call_count, 1)
 
+    def test_a_failed_read_is_retried_after_one_interval_and_keeps_the_last_good_code(self):
+        """SPL-031"""
+        clock = [1000.0]
+        with mock.patch.dict(sp._cur, {"url": "", "code": "", "time": 0.0}), \
+                mock.patch.object(sp._stats.time, "monotonic", lambda: clock[0]):
+            with mock.patch.object(sp, "_spoolman_open", return_value={"value": '"USD"'}):
+                self.assertEqual(sp.spoolman_currency("http://a"), "USD")
+            clock[0] += sp.CACHE_SECS * 5 + 1
+            with mock.patch.object(sp, "_spoolman_open", side_effect=OSError("down")):
+                self.assertEqual(sp.spoolman_currency("http://a"), "USD", "the last good code, not EUR")
+            clock[0] += sp.CACHE_SECS + 1
+            with mock.patch.object(sp, "_spoolman_open", return_value={"value": '"BRL"'}) as read:
+                self.assertEqual(sp.spoolman_currency("http://a"), "BRL")
+            read.assert_called_once()
+
     def test_json_quoted_currency(self):
         with mock.patch.dict(sp._cur, {"url": "", "code": "", "time": 0.0}), \
                 mock.patch.object(sp, "_spoolman_open", return_value={"value": '"usd"'}):

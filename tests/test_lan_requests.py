@@ -82,6 +82,35 @@ class LanUrlopenTest(unittest.TestCase):
             with self.assertRaises(urllib.error.HTTPError):
                 sp.lan_urlopen(f"http://127.0.0.1:{server.port}/away")
 
+    def test_a_write_redirected_with_301_or_302_is_not_resent_as_a_get(self):
+        """SPL-026: only a POST becomes a GET; a PATCH, PUT or DELETE redirected raises and is never re-sent."""
+        routes = {"/old": (301, {"Location": "/new"}, b""), "/new": (200, {}, b"{}"), "/o2": (302, {"Location": "/new"}, b"")}
+        with FakeServer(routes) as server:
+            for method, path in (("PATCH", "/old"), ("PUT", "/o2"), ("DELETE", "/old")):
+                req = urllib.request.Request(f"http://127.0.0.1:{server.port}{path}", data=b"{}", method=method)
+                with self.assertRaises(urllib.error.HTTPError):
+                    sp.lan_urlopen(req)
+            self.assertNotIn("GET", [r["method"] for r in server.requests])
+            req = urllib.request.Request(f"http://127.0.0.1:{server.port}/old", data=b"{}", method="POST")
+            with sp.lan_urlopen(req) as resp:
+                self.assertEqual(resp.read(), b"{}")
+            self.assertEqual(server.requests[-1]["method"], "GET")
+
+    def test_a_bad_port_or_bracket_is_url_error(self):
+        """SPL-027"""
+        for url in ("http://127.0.0.1:99999/x", "http://127.0.0.1:abc/x", "http://[::1/x"):
+            with self.assertRaises(urllib.error.URLError, msg=url):
+                sp.lan_urlopen(url)
+
+    def test_an_answer_over_the_cap_is_url_error(self):
+        """SPL-036: a body past READ_MAX (or the read deadline) is refused, not read into memory for good."""
+        with FakeServer({"/big": (200, {}, b"x" * 300_000)}) as server, mock.patch.object(sp._core, "READ_MAX", 100_000):
+            with sp.lan_urlopen(f"http://127.0.0.1:{server.port}/big") as resp, self.assertRaises(urllib.error.URLError):
+                resp.read()
+        with FakeServer({"/big": (200, {}, b"x" * 300_000)}) as server, mock.patch.object(sp._core, "READ_TIME_FACTOR", -10):
+            with sp.lan_urlopen(f"http://127.0.0.1:{server.port}/big") as resp, self.assertRaises(urllib.error.URLError):
+                resp.read()
+
     def test_only_http(self):
         with self.assertRaises(urllib.error.URLError):
             sp.lan_urlopen("file:///etc/passwd")

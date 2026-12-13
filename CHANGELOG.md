@@ -40,6 +40,15 @@ Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); 
 - A preset bundle written into an account folder OrcaSlicer doesn't use is removed again (SPL-065).
 - Settings and preset choices are flushed to disk before they replace the old file (SPL-115).
 - A "Based on" or Open Filament Database choice is remembered per Spoolman, so it no longer carries over to a different Spoolman whose filament has the same id (SPL-067).
+- A printer added by hand is kept when the list also holds printers found from presets: only hand-added printers count toward the 8 (SPL-008).
+- One refused read of the settings file by the system (a Windows sharing violation, antivirus) no longer turns every setting into its default until restart: the settings read last stand in and the file is read again next time (SPL-011).
+- A Spoolman or printer host name with an underscore or a non-ASCII letter (`spool_man`, `müller.local`) is declared and asked about like any other (SPL-012).
+- A spool edit, move or archive redirected by a reverse proxy (301/302) is no longer re-sent as a read and reported as done; it fails and says so. Only a POST follows such a redirect as a GET (SPL-026).
+- A Spoolman address with a bad port or bracket fails as a connection error, not as an unreadable answer, and a booking is not marked "unknown" for it (SPL-027).
+- Answers from Spoolman, Moonraker and Bambu Cloud are capped in size and time, so a server that never stops sending can't hold the refresh or fill memory (SPL-036).
+- Raising the low-stock limit no longer sends one notification per spool now under it (SPL-030).
+- A failed read of Spoolman's currency keeps the last one read and is retried after one refresh, instead of showing EUR for 10 minutes (SPL-031).
+- A dried date set in Spoolman's own form no longer shows one day early east of UTC (SPL-035).
 
 ### Changed
 - An `orca_settings` key Spooler doesn't apply, or a value OrcaSlicer wouldn't take, is now said once in OrcaSlicer's notifications, naming the filament and the key, not only in the log (GitHub #202, thanks @Anarhyst266).

@@ -67,8 +67,16 @@ export function driedDays(s: Spool, now = Date.now()): number | null {
   let v: unknown = s.extra && typeof s.extra === 'object' ? s.extra.dried : null;
   if (v === null || v === undefined) return null;
   try { v = JSON.parse(String(v)); } catch { /* plain text */ }
-  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v));
+  const text = String(v);
+  let m: RegExpExecArray | (string | number)[] | null = /^(\d{4})-(\d{2})-(\d{2})/.exec(text);
   if (!m) return null;
+  // An instant with a time other than midnight (Spoolman's own form stores the local midnight in UTC) is the day it
+  // is here; Spooler's own "<day>T00:00:00+00:00" is a day and reads as written (core.dried_date does the same).
+  const instant = /T(\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?(Z|[+-]\d{2}:?\d{2})$/.exec(text);
+  if (instant && !(+instant[1] === 0 && +instant[2] === 0 && +(instant[3] ?? 0) === 0)) {
+    const d = new Date(text);
+    if (!Number.isNaN(d.getTime())) m = ['', d.getFullYear(), d.getMonth() + 1, d.getDate()];
+  }
   const t = new Date(now);
   const days = Math.round((Date.UTC(t.getFullYear(), t.getMonth(), t.getDate()) - Date.UTC(+m[1], +m[2] - 1, +m[3])) / 86400000);
   return Math.max(0, days);

@@ -70,7 +70,7 @@ def usage_action(data: dict) -> dict:
 HISTORY_FILE = _core.DATA_DIR / "history.json"
 CUR_SIGNS = {"GBP": "£", "EUR": "€", "USD": "$"}
 PERIODS = {"30": 30, "90": 90, "year": 0, "all": -1}
-_cur = {"url": "", "code": "", "time": 0.0}
+_cur = {"url": "", "code": "", "time": 0.0, "ok": True, "good": None}
 
 
 def hist_load(strict: bool = False) -> list[dict]:
@@ -192,18 +192,24 @@ def hist_note(entry: dict, by_id: dict) -> None:
 
 
 def spoolman_currency(url: str) -> str:
-    """Spoolman's own currency setting, cached; EUR is Spoolman's default."""
-    if _cur["url"] == url and time.monotonic() - _cur["time"] < _core.CACHE_SECS * 5:
+    """Spoolman's own currency setting, cached; EUR is Spoolman's default. A failed read answers the last good code
+    of that address (else EUR) and is tried again after one refresh interval, not the whole cache time."""
+    keep = _core.CACHE_SECS * (5 if _cur.get("ok", True) else 1)
+    if _cur["url"] == url and time.monotonic() - _cur["time"] < keep:
         return _cur["code"]
-    code = "EUR"
+    last_good = _cur.get("good") if _cur["url"] == url else None
+    code, ok = last_good or "EUR", False
     try:
         val = _sources._spoolman_open(url, "setting/currency").get("value")
         val = json.loads(val) if isinstance(val, str) and val.startswith('"') else val
+        ok = True
         if isinstance(val, str) and re.fullmatch(r"[A-Za-z]{3}", val.strip()):
             code = val.strip().upper()
+        else:
+            code = "EUR"
     except Exception as exc:
         _core.log.info("Could not read the currency from Spoolman: %s", exc)
-    _cur.update(url=url, code=code, time=time.monotonic())
+    _cur.update(url=url, code=code, time=time.monotonic(), ok=ok, good=code if ok else last_good)
     return code
 
 
