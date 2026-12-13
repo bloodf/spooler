@@ -41,7 +41,7 @@ const tone = (k: string) => (k === 'ok' ? 'success' : k === 'error' ? 'error' : 
       <form v-else-if="bambu.pane === 'login'" class="sb-login" @submit.prevent="signIn">
         <p class="oui-meta sb-full">{{ t('bambu.signInTitle') }}</p>
         <label class="oui-field"><span>{{ t('bambu.email') }}</span><InputText v-model="bambu.email" autocomplete="off" /></label>
-        <div class="oui-field"><label for="bambu-pass">{{ t('bambu.password') }}</label><Password v-model="bambu.password" input-id="bambu-pass" :feedback="false" toggle-mask autocomplete="off" /></div>
+        <div class="oui-field"><label for="bambu-pass">{{ t('bambu.password') }}</label><Password v-model="bambu.password" input-id="bambu-pass" :feedback="false" toggle-mask :input-props="{ autocomplete: 'off' }" /></div>
         <div class="oui-field"><label id="bambu-region-l">{{ t('bambu.region') }}</label><Select v-model="bambu.region" :options="regions" option-label="label" option-value="value" aria-labelledby="bambu-region-l" /></div>
         <div class="sb-full"><Button type="submit" :label="t('bambu.signIn')" :disabled="!bambu.email.trim() || !bambu.password" /></div>
       </form>

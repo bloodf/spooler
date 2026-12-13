@@ -413,6 +413,9 @@ test('list: a header click sorts and the header stays on top; Filters counts onl
   await pick(byTest('vendor'), 'Acme');
   eq(text(byTest('filters-toggle')), 'Filters (1)', 'a manufacturer narrows it');
   assert(text(byTest('match-colour')) === 'Match a colour…' && q('#sv-match').classList.contains('oui-sr') && !btn('Clear colour'), 'no swatch and no Clear until a colour is picked');
+  q('#sv-match').focus(); await press('Tab', true); await press('Tab');
+  const ring = getComputedStyle(byTest('match-colour'));
+  assert(document.activeElement === q('#sv-match') && ring.outlineStyle !== 'none' && parseFloat(ring.outlineWidth) >= 2, 'its keyboard focus shows on the label (SPL-078): ' + ring.outlineStyle);
   const c = q('#sv-match'); c.value = '#111111'; c.dispatchEvent(new Event('input', {bubbles: true})); await settle();
   assert(text(byTest('match-colour')) === 'Closest colour' && !q('#sv-match').classList.contains('oui-sr') && btn('Clear colour'), 'picked: its swatch and Clear');
   eq(text(byTest('filters-toggle')), 'Filters (2)', 'and it counts');
@@ -531,7 +534,7 @@ test('weights and grams fields validate before sending (no blank grams)', `
   await type(q('#sc-in-1'), '12,5');
   await press('Enter');
   const use = sentOf('spool_action').find(m => m.action === 'use');
-  eq(use.grams, '12.5', 'decimal comma accepted');
+  eq(use.grams, 12.5, 'decimal comma accepted, sent as a number');
   await answered('use');
   await open(1);
   await weightForm(1, 'Grams used');
@@ -552,13 +555,19 @@ test('grams left: set from the card, 0 allowed for an empty spool', `
   await type(q('#sc-in-1'), '0');
   await press('Enter');
   const left = sentOf('spool_action').find(m => m.action === 'remaining');
-  eq([left.id, left.grams, left.origin], [1, '0', 3], 'sent with the list origin');
+  eq([left.id, left.grams, left.origin], [1, 0, 3], 'sent with the list origin');
   await answered('remaining');
   await open(1);
   await weightForm(1, 'Grams left');
   await type(q('#sc-in-1'), '412,5');
   await press('Enter');
-  eq(lastOf('spool_action').grams, '412.5', 'decimal comma');
+  eq(lastOf('spool_action').grams, 412.5, 'decimal comma');
+  await answered('remaining');
+  await open(1);
+  await weightForm(1, 'Grams left');
+  await type(q('#sc-in-1'), '1,250');
+  await press('Enter');
+  eq(lastOf('spool_action').grams, 1250, 'typed as the page shows it: English groups with ",", so 1250, never 1.25 (SPL-005)');
 `);
 test('a note is added, edited and removed from the card', `
   await spools([{...SPOOLS[0], comment: ''}, {...SPOOLS[1], comment: 'tangled <b>once</b>'}], {display: {...DEFAULTS, group_same: false}});
@@ -1086,6 +1095,7 @@ test('a printer found from the presets can be removed, stays removed, and comes 
   await tab('printer');
   const pcard = name => qa('.pp').find(x => text(x.querySelector('.pp-name')) === name);
   assert(pcard('Voron') && q('[data-act="remove-printer"]', pcard('Voron')), 'a found printer has a Remove button');
+  eq(q('[data-act="remove-printer"]', pcard('Voron')).getAttribute('aria-label'), 'Remove Voron', 'named by its printer (SPL-080)');
   assert(!q('[data-act="layout"]', pcard('Voron')), 'and no Edit layout: its units come from the printer');
   await click(q('[data-act="remove-printer"]', pcard('Voron')));
   assert(text(q('.oui-dialog, [role="dialog"]')).includes('OrcaSlicer printer presets'), 'the confirm says where it stays');
@@ -1110,6 +1120,15 @@ test('a printer found from the presets can be removed, stays removed, and comes 
   assert(!q('.oui-menu'), 'nothing removed: Add printer adds at once');
   eq(lastOf('printers').printers.filter(p => !p.auto).length, 1, 'a new hand-added printer');
 `);
+test('Add printer stops at the 8 hand-added printers the plugin keeps, and says so (SPL-008)', `
+  const mine = Array.from({length: 8}, (_, i) => ({id: 'm' + i, name: 'Bench ' + i, units: []}));
+  const voron = {id: 'auto-v', name: 'Voron', auto: true, kind: 'moonraker', ip: 'http://10.0.0.9', units: []};
+  await spools(SPOOLS, {printers: [...mine, voron]});
+  await tab('printer');
+  assert(byTest('add-printer').disabled && text(byTest('printer-cap')).includes('up to 8 printers added by hand'), 'disabled, with the reason');
+  await spools(SPOOLS, {printers: [...mine.slice(1), voron]});
+  assert(!byTest('add-printer').disabled && !byTest('printer-cap'), 'found printers do not count: 7 by hand, one more can be added');
+`);
 test('printer names and addresses: another printer\'s name or address, and an address Spooler cannot use, are refused where typed', `
   await spools(SPOOLS, {printers: [{id: 'p1', name: 'X1', ip: '10.0.0.5', units: []}, {id: 'auto-v', name: 'Voron', auto: true, kind: 'moonraker', ip: 'http://10.0.0.9', units: []}]});
   await tab('printer');
@@ -1129,6 +1148,7 @@ test('printer names and addresses: another printer\'s name or address, and an ad
   await click(q('[data-act="link"]', panelOf()));
   for (const el of [byTest('link-ip'), q('.pp-link input[placeholder]:not([data-test])')])
     eq([el.getAttribute('autocorrect'), el.getAttribute('autocapitalize'), el.getAttribute('spellcheck')], ['off', 'off', 'false'], 'no autocorrect on address fields');
+  eq(q('.pp-link input[type="password"]').getAttribute('autocomplete'), 'off', 'the access code field itself has the hint (SPL-127)');
   await type(byTest('link-ip'), '10.0.0.5:80');
   await click(btn('Save'));
   assert(text(byTest('address-error')).includes('isn’t an address Spooler can use'), 'a port on a Bambu address is refused');
@@ -1663,6 +1683,10 @@ test('weekly use is split by filament, each part named', `
     weeks: [{start: now - 86400, now: true, parts: [{g: 30, colour: '1a1a1a', label: 'PLA Black'}]}], failed: {prints: 0, g: 0, cost: 0}, history: []}});
   await settle();
   assert(getComputedStyle(q('.stv-bar > i')).backgroundColor !== 'rgb(26, 26, 26)', 'a near-black filament is lifted so the part shows');
+  const asked = sentOf('stats').length;
+  await tab('spools');
+  await tab('stats');
+  eq(sentOf('stats').length, asked + 1, 'opening the tab again asks for fresh figures (SPL-072)');
 `);
 test('stats tiles, shelf, waste, failed marker, history and export', `
   await spools(SPOOLS, {usage: {enabled: true, mode: 'ask', prints: []}, stats: {on: true, cur: 'spoolman'}});
@@ -1695,6 +1719,8 @@ test('calibrated values from a saved copy wait for Save or Skip', `
   assert(text(box()).includes('Acme PLA Black has new') && !text(box()).includes('@U1') && text(box()).includes('Nothing is written to Spoolman until you save'), 'names the filament, without the printer part of the preset: ' + text(box()));
   eq(qa('[data-test=calibration] tbody tr').map(r => vis(r)), ['Flow ratio 0.98 0.95', 'Ironing flow — 15%', 'Max volumetric speed 18 mm³/s 21.5 mm³/s'], 'each setting: old and new');
   eq(sentOf('calibration_save').length + sentOf('calibration_skip').length, 0, 'nothing sent before an answer');
+  eq([byTest('cal-save').getAttribute('aria-label'), byTest('cal-skip').getAttribute('aria-label')],
+     ['Save the values of Acme PLA Black to Spoolman', 'Skip Acme PLA Black'], 'each ask names its preset (SPL-122)');
   await click(byTest('cal-skip'));
   eq(lastOf('calibration_skip'), {type: 'calibration_skip', name: 'Acme PLA Black @U1'}, 'skip names the change set');
   assert(!box(), 'skipped: gone');
@@ -1731,7 +1757,9 @@ test('settings: one switch per Display option, drying table, save waits for a pa
   eq(qa('[data-disp]').map(e => e.dataset.disp).sort(), Object.keys(DEFAULTS).filter(k => k !== 'archived').sort(), 'one checkbox per Display option; archived spools are shown from the Filters of the list');
   eq(qa('#s-display .set-pad > .oui-label').map(text), ['Shown on each spool', 'Badges', 'Behaviour', 'Printer tab: each slot'], 'in groups');
   eq(qa('.set-checks', q('#s-display'))[2].querySelectorAll('[data-disp]').length, 2, 'what is not about display has its own group');
-  assert(q('#dry-HIPS') && q('#dry-HIPS').value === '9 days', 'drying reseeded from show_view: ' + (q('#dry-HIPS') || {}).value);
+  const dry = m => q('[aria-label="Reminder days for ' + m + '"]');
+  assert(dry('HIPS') && dry('HIPS').value === '9 days', 'drying reseeded from show_view: ' + (dry('HIPS') || {}).value);
+  assert(qa('[aria-label^="Reminder days for"]').every(e => /^dry-\\d+$/.test(e.id)), 'ids from the row, never from a material name with spaces (SPL-122)');
   assert(byTest('save').disabled && text(q('#save-why')).includes('passing Test'), 'save waits, with the reason');
   await click(byTest('test'));
   eq(lastOf('test'), {type: 'test', source: 'spoolman', url: 'http://spoolman:7912', view: 'settings'}, 'test tagged for the Settings view');
@@ -1739,8 +1767,12 @@ test('settings: one switch per Display option, drying table, save waits for a pa
   assert(text(byTest('conn-status')).includes('Spoolman v0.22') && byTest('save').disabled, 'tested, and nothing changed yet: nothing to save');
   await type(q('[aria-label="Material to add"]'), ' nylon  cf');
   await press('Enter');
-  assert(q('#dry-NYLON\\\\ CF'), 'material normalised');
+  assert(dry('NYLON CF'), 'material normalised');
   assert(!byTest('save').disabled, 'a change, and a tested source: save on');
+  await type(q('#low-stock'), '');
+  assert(byTest('save').disabled && text(q('#save-why')).includes('0 turns the mark off'), 'an emptied Low stock field is not saved as the default: Save says why (SPL-077)');
+  await type(q('#low-stock'), '100');
+  assert(!byTest('save').disabled, 'a weight again: save on');
   await click(q('#d-diameter'));
   assert(!q('#auto-keep').checked, 'automatic Keep Slots Synced is off by default');
   await click(q('#auto-keep'));
@@ -2085,6 +2117,7 @@ test('editor: Save opens the tab that holds the problem', `
   assert(q('#se-left').offsetParent === null, 'the problem is out of sight');
   await click(byTest('editor-save'));
   assert(q('#se-left').offsetParent !== null && q('[data-test="editor-tabs"] [data-tab="spool"] + .se-tabflag'), 'Save opens the Spool tab and marks it');
+  assert(text(q('[data-test="editor-tabs"] [data-tab="spool"] + .se-tabflag .oui-sr')).includes('has a value to fix'), 'in words for a screen reader too (SPL-122)');
   assert(!q('[data-test="editor-tabs"] [data-tab="filament"] + .se-tabflag'), 'and only it');
   assert(!sentOf('spool_action').some(m => m.action === 'save'), 'nothing sent');
 `);
@@ -2533,6 +2566,7 @@ test('2000 spools: the inventory draws only the rows in view, a refresh redraws 
   assert(same < 1000 && changed < 1000, 'refreshes are quick: same ' + Math.round(same) + ' ms, changed ' + Math.round(changed) + ' ms');
   // The end of the list scrolls into view and its rows are drawn; the scroll height holds every row.
   const box = q('.sp-scroll');
+  assert(!box.hasAttribute('aria-live') && q('[data-test="count"]').getAttribute('aria-live') === 'polite', 'only the count line is live, not the whole list (SPL-079)');
   assert(box.scrollHeight > 20 * box.clientHeight, 'the scroll height stands for every row: ' + box.scrollHeight);
   box.scrollTop = box.scrollHeight; await settle(); await sleep(100); await settle();
   const ends = qa('[data-spool]').map(e => Number(e.dataset.spool));
@@ -2577,14 +2611,33 @@ test('review r1: spool actions one at a time while Spoolman answers; a confirmed
   await type(q('#sc-in-1'), '50');
   await click(q('[data-detail="1"] [data-act="sp-go"]'));
   eq(sentOf('spool_action').filter(m => m.action === 'use').length, 1, 'sent once');
-  assert(byTest('spool-actions').disabled, 'the actions wait for the answer');
+  assert(q('[data-detail="1"] [data-act="sp-go"]').disabled && q('#sc-in-1').value === '50', 'the form waits for the answer with what was typed (SPL-074)');
   await post({type: 'action_result', action: 'use', ok: true, text: 'Used 50 g.'});
-  assert(!byTest('spool-actions').disabled, 'answered: the actions are back');
+  assert(byTest('spool-actions') && !byTest('spool-actions').disabled, 'answered: the form closes and the actions are back');
   await more(1, 'Archive');
   await until(dialogOpen, 'archive asks');
   await spools([SPOOLS[1]], {display: {...DEFAULTS, group_same: false}});   // archived in Spoolman meanwhile
   await yes();
   eq(sentOf('spool_action').filter(m => m.action === 'archive' && m.id !== 1), [], 'never archives the spool shown since');
+`);
+test('a refused card action keeps the form and its text; Open in Spoolman holds nothing (SPL-074, SPL-123)', `
+  await spools(SPOOLS, {display: {...DEFAULTS, group_same: false}});
+  await open(1);
+  await click(btn('Note', panel(1)));
+  await type(q('#sc-in-1'), 'Dry before use');
+  await click(q('[data-detail="1"] [data-act="sp-go"]'));
+  await post({type: 'action_result', action: 'comment', ok: false, text: 'Spoolman could not be reached.'});
+  eq(q('#sc-in-1') && q('#sc-in-1').value, 'Dry before use', 'still open with the note, to send again');
+  assert(!q('[data-detail="1"] [data-act="sp-go"]').disabled, 'and Save works again');
+  await click(q('[data-detail="1"] [data-act="sp-go"]'));
+  eq(sentOf('spool_action').filter(m => m.action === 'comment').length, 2, 'sent again as typed');
+  await post({type: 'action_result', action: 'comment', ok: true, text: 'Note saved.'});
+  await click(q('[aria-label="Open in Spoolman"]', panel(1)));
+  eq(lastOf('spool_action').action, 'open', 'asked to open');
+  const reads = sentOf('refresh').length;
+  assert(byTest('spool-actions') && !byTest('spool-actions').disabled, 'no wait: the other actions stay on');
+  await post({type: 'action_result', action: 'open', ok: true, text: 'Opened spool in Spoolman.'});
+  eq(sentOf('refresh').length, reads, 'nothing changed in Spoolman: no refresh');
 `);
 test('review r1: with Bambu Cloud saved, picking Spoolman asks for a Test instead of staying on Checking', `
   await post({type: 'show_view', view: 'settings', url: 'http://spoolman:7912', source: 'bambu', low_stock: 100, display: DEFAULTS, drying: {}, progress: {}, stats: {}});

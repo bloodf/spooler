@@ -3,6 +3,7 @@ import * as bridge from '../core/bridge';
 import { boot } from '../core/boot';
 import { t } from '../core/i18n';
 import { autoRefresh, cleanEvery, userBusy } from '../core/autorefresh';
+import { whenLost } from '../core/lost';
 import { useToast } from '@orca-plugins/ui-foundation/src/components';
 import { computeDupes, spoolWord, type Spool } from '../logic/spools';
 import { computeInUse, liveSig, type LivePrinter, type ManualPrinter, type SlicePick, type Words } from '../logic/printers';
@@ -82,6 +83,7 @@ export function setTab(v: 'spools' | 'printer' | 'stats'): void {
   m.tab = v;
   try { localStorage.setItem('spooler.tab', v); } catch { /* per viewer */ }
   if (v === 'printer') pollLive();
+  if (v === 'stats') askStats();   // StatsView stays mounted while hidden: opening it asks again (SPL-072)
 }
 
 // ------------------------------------------------------------------ toasts (B-20)
@@ -230,6 +232,12 @@ function render(p: any): void {
 
 let usageBusy = '';
 export const usageState = reactive({ booking: '' as string, undoing: false });
+// No answer to a Book or Undo: the controls come back, and the user is told to check Spoolman (SPL-073).
+whenLost(() => usageState.booking || (usageState.undoing && 'undo'), () => {
+  const action = usageState.undoing ? t('usage.addingBack') : t('usage.booking');
+  usageState.booking = ''; usageState.undoing = false; usageBusy = '';
+  note('unknown', t('status.noAnswer', { action }), 'usage');
+}, PENDING_TIMEOUT_MS);
 export function setUsage(u: Usage, done: boolean): void {
   m.usage = u;
   if (done && (usageState.booking || usageState.undoing)) {
@@ -255,6 +263,7 @@ function onMessage(d: any): void {
       if (d.action === 'locations') { m.locations = d.ok ? d.locations || [] : []; return; }
       if (d.action === 'editor' || d.action === 'create' || d.action === 'save' || d.action === 'match_parent' || d.action === 'ofd_suggest') listeners.editor.forEach(h => h(d));
       if (d.action === 'editor' || d.action === 'ofd_suggest') return;
+      if (d.action === 'open') { if (d.text) note(d.ok ? 'success' : 'error', d.text); return; }   // nothing written: no wait, no refresh
       if (d.text) settle('spool-action', !!d.ok, d.text); else quiet('spool-action');
       if (d.ok) listeners.actionOk.forEach(h => h());
       listeners.actionDone.forEach(h => h(d));
@@ -282,7 +291,10 @@ function onMessage(d: any): void {
 }
 
 // ------------------------------------------------------------------ page actions (app bar and list toolbar)
-export function refresh(): void { bridge.postMain({ type: 'refresh', manual: true }); note('pending', t('list.refreshing'), 'refresh'); }
+export function refresh(): void {
+  bridge.postMain({ type: 'refresh', manual: true }); note('pending', t('list.refreshing'), 'refresh');
+  if (m.tab === 'stats') askStats();
+}
 export function syncPresets(): void { note('pending', t('list.syncing'), 'send'); bridge.postMain({ type: 'sync_presets' }); }
 /** Send to Spoolman for one of a spool's OrcaSlicer presets (picked in its detail), never the one last opened in OrcaSlicer. */
 export function sendEdits(spool: number, preset: string): void { note('pending', t('list.sending'), 'send'); bridge.postMain({ type: 'send', spool, preset, origin: m.origin }); }
@@ -316,7 +328,7 @@ function timedRead(): Promise<boolean> {
 }
 
 export function pollLive(): void {
-  if (m.liveOn && m.showPrinterTab && m.tab === 'printer' && m.view === 'main') bridge.postMain({ type: 'live' });
+  if (!document.hidden && m.liveOn && m.showPrinterTab && m.tab === 'printer' && m.view === 'main') bridge.postMain({ type: 'live' });
 }
 export const askStats = () => bridge.postMain({ type: 'stats', period: statsPeriod() });
 export function statsPeriod(): string {
@@ -332,9 +344,12 @@ export function start(): () => void {
     // Lets the plugin send preset edits made in OrcaSlicer to Spoolman soon after they are made.
     window.setInterval(() => bridge.postMain({ type: 'tick' }), 10_000),
     window.setInterval(pollLive, 5000),
-    window.setInterval(() => { if (m.liveOn && m.usage.enabled && m.tab !== 'printer') bridge.postMain({ type: 'live' }); }, 30_000),
+    window.setInterval(() => { if (!document.hidden && m.liveOn && m.usage.enabled && m.tab !== 'printer') bridge.postMain({ type: 'live' }); }, 30_000),
     window.setInterval(() => { m.now = Date.now(); }, 30_000),
   ];
-  return () => { off(); auto?.stop(); auto = null; ids.forEach(clearInterval); };
+  // The live polls skip a hidden page (the 10 s tick does not: it sends preset edits); one poll when it shows again.
+  const shown = () => { if (!document.hidden) pollLive(); };
+  document.addEventListener('visibilitychange', shown);
+  return () => { off(); auto?.stop(); auto = null; ids.forEach(clearInterval); document.removeEventListener('visibilitychange', shown); };
 }
 export { usageBusy };

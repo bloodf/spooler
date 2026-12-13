@@ -17,7 +17,7 @@ import { REFRESH_DEFAULT_S } from '../core/autorefresh';
 import { t, tn, fmt, langPref, setLangPref, autoLocale, onLangPref } from '../core/i18n';
 import { LOCALES } from '../core/i18n-core';
 import type { LangPref } from '../core/i18n-core';
-import { conn, bambu, form, saving, dirty, ready, saveWhy, update, save, checkUpdate, startSettings, openGuide, leave, rfidSkipped, unskipRfid, req, checkRequirements, type Requirement } from './state';
+import { conn, bambu, form, saving, dirty, ready, saveWhy, lowEmpty, sourceReady, update, save, checkUpdate, startSettings, openGuide, leave, rfidSkipped, unskipRfid, req, checkRequirements, type Requirement } from './state';
 
 const stop = startSettings();
 onBeforeUnmount(stop);
@@ -34,7 +34,9 @@ const DISPLAY_GROUPS = [
 ] as const;
 const logShown = ref(false);
 const weights = computed(() => (['grams', 'percent', 'both'] as const).map(v => ({ v, label: t(`set.weight.${v}`) })));
-const sample = computed(() => (form.weight_display === 'grams' ? '640 g' : form.weight_display === 'percent' ? '64%' : '64% · 640 g'));
+// The samples as the list writes them in this language (the % sign as the list shows it everywhere).
+const sample = computed(() => (form.weight_display === 'grams' ? fmt.grams(640) : form.weight_display === 'percent' ? '64%' : `64% · ${fmt.grams(640)}`));
+const sampleDone = computed(() => fmt.time(new Date(2026, 0, 1, 11, 24).getTime() / 1000));
 const curSign = computed(() => { const code = form.stats.cur === 'spoolman' ? form.cur_code : form.stats.cur.toUpperCase();
   return ({ GBP: '£', EUR: '€', USD: '$' } as Record<string, string>)[code] ?? code + ' '; });
 
@@ -83,7 +85,7 @@ const reqMissing = computed(() => req.list.some(r => r.status === 'missing' || r
 
 // Six pages, each a few related sections. The source page flags itself until the source passed a test (Save waits for
 // it), in red when the test failed, and while the source is missing (its Requirements section).
-const srcState = computed(() => ((form.source === 'bambu' ? bambu.kind : conn.kind) === 'error' ? 'error' as const : ready.value && !reqMissing.value ? undefined : 'warn' as const));
+const srcState = computed(() => ((form.source === 'bambu' ? bambu.kind : conn.kind) === 'error' ? 'error' as const : sourceReady.value && !reqMissing.value ? undefined : 'warn' as const));
 const sections = computed<OuiSettingsSection[]>(() => [
   { id: 's-src', label: t('set.page.source'), icon: spoolman, ...(srcState.value ? { state: srcState.value } : {}) },
   { id: 's-list', label: t('set.layout'), icon: layers },
@@ -173,8 +175,8 @@ onMounted(follow);
       <OuiFormSection id="s-reorder" :icon="store" tone="lime" :title="t('set.reorder')">
         <OuiFormRow :label="t('set.cart')" for="show-cart"><Checkbox v-model="form.show_cart" input-id="show-cart" binary /></OuiFormRow>
         <OuiFormRow :label="t('set.lowStock')" for="low-stock" :hint="t('set.lowHelp')">
-          <InputNumber v-model="form.low_stock" input-id="low-stock" :min="0" :step="10" :use-grouping="false" suffix=" g" aria-describedby="low-help"
-            @input="e => { if (typeof e.value === 'number' && e.value >= 0) form.low_stock = e.value; }" /><span id="low-help" class="oui-sr">{{ t('set.lowHelp') }}</span></OuiFormRow>
+          <InputNumber v-model="form.low_stock" input-id="low-stock" :min="0" :step="10" :use-grouping="false" suffix=" g" :invalid="lowEmpty" aria-describedby="low-help"
+            @input="e => { if ((typeof e.value === 'number' && e.value >= 0) || e.value === null) form.low_stock = e.value; }" /><span id="low-help" class="oui-sr">{{ t('set.lowHelp') }}</span></OuiFormRow>
         <div class="set-pad" aria-live="polite"><div class="set-pv oui-well">
           <p class="oui-label">{{ t('set.preview') }}</p>
           <p v-if="!lowPreview" class="oui-meta">{{ t('set.previewNoSource') }}</p>
@@ -203,7 +205,7 @@ onMounted(follow);
           <p v-if="!form.progress.on" class="oui-meta">{{ t('set.progressHidden') }}</p>
           <template v-else><p class="oui-row"><strong>Desk_Organiser_Plate_1</strong><OuiStatus state="busy">{{ t('progress.state.RUNNING') }}</OuiStatus><span class="oui-num">37%</span></p>
             <p class="oui-meta">{{ t('progress.layer', { n: 142, total: 380 }) }} · {{ t('progress.left', { d: t('progress.hm', { h: 2, m: '04' }) }) }}<template
-              v-if="form.progress.finish"> · {{ t('progress.done', { time: '11:24' }) }}</template><template v-if="form.progress.slot"> · {{ t('printer.slotOf', { unit: 'AMS 1', n: 2 }) }}</template></p></template>
+              v-if="form.progress.finish"> · {{ t('progress.done', { time: sampleDone }) }}</template><template v-if="form.progress.slot"> · {{ t('printer.slotOf', { unit: 'AMS 1', n: 2 }) }}</template></p></template>
         </div></div>
       </OuiFormSection>
       <OuiFormSection id="s-check" :icon="check" tone="teal" :title="t('set.check')" :description="t('set.checkHint')">
@@ -214,8 +216,8 @@ onMounted(follow);
       </OuiFormSection>
     </div>
     <OuiFormSection id="s-dry" :icon="drop" tone="sky" :title="t('set.drying')" :description="`${t('set.dryingHelp')} ${t('set.dryNote')}`">
-        <OuiFormRow v-for="[name, days] in dryRows" :key="name" :label="name" :for="`dry-${name}`">
-          <InputNumber :model-value="days > 0 ? days : null" :input-id="`dry-${name}`" :min="0" :max="3650" :use-grouping="false" :suffix="' ' + t('set.days')"
+        <OuiFormRow v-for="([name, days], i) in dryRows" :key="name" :label="name" :for="`dry-${i}`">
+          <InputNumber :model-value="days > 0 ? days : null" :input-id="`dry-${i}`" :min="0" :max="3650" :use-grouping="false" :suffix="' ' + t('set.days')"
             :aria-label="t('set.daysFor', { m: name })" :placeholder="t('set.noReminder')" @update:model-value="v => setDays(name, v)" @input="e => setDays(name, typeof e.value === 'number' ? e.value : null)" />
           <Button text severity="secondary" size="small" :aria-label="t('set.removeMat', { m: name })" :title="t('set.removeMat', { m: name })" @click="removeMat(name)">
             <template #icon><OuiIcon :icon="x" :size="14" /></template></Button>

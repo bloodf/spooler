@@ -1,7 +1,7 @@
 // Edge cases that once broke: a date Spoolman can't read sorts last, and a printer's MMU gates stay its last unit.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { compareSpools, type Spool } from '../../src/logic/spools.ts';
+import { compareSpools, textOrder, type Spool } from '../../src/logic/spools.ts';
 import { addUnit, type ManualPrinter } from '../../src/logic/printers.ts';
 
 test('a spool whose date is unreadable sorts last, like one with none', () => {
@@ -19,4 +19,12 @@ test('a unit added to a Klipper printer with MMU gates goes before the gates', (
   assert.deepEqual(addUnit(p, 'tool').units.map(u => u.kind), ['tool', 'tool', 'gate']);
   assert.deepEqual(addUnit(p, 'ext').units.map(u => u.kind), ['tool', 'ext', 'gate']);
   assert.deepEqual(addUnit(addUnit(p, 'ams'), 'tool').units.map(u => u.kind), ['tool', 'tool', 'ams', 'gate']);
+});
+
+test('names sort in the page language, not by code unit (SPL-120)', () => {
+  const sp = (id: number, name: string): Spool => ({ id, filament: { name } });
+  const names = (lang: string) => [sp(1, 'Zebra'), sp(2, 'Ärmel'), sp(3, 'Apfel'), sp(4, 'PLA 10'), sp(5, 'PLA 2')]
+    .sort((a, b) => compareSpools(a, b, 'name', 'asc', new Map(), lang)).map(s => s.filament?.name);
+  assert.deepEqual(names('de'), ['Apfel', 'Ärmel', 'PLA 2', 'PLA 10', 'Zebra']);
+  assert.deepEqual(['Яблоко', 'Ёлка', 'Арбуз'].sort(textOrder('ru')), ['Арбуз', 'Ёлка', 'Яблоко']);
 });

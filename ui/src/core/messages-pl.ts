@@ -5,7 +5,7 @@
 import type { MessageKey } from './messages';
 
 export const pl: Record<MessageKey, string> = {
-  'common.cancel': 'Anuluj', 'common.close': 'Zamknij', 'common.dismiss': 'Ukryj', 'common.goBack': 'Wróć', 'common.loading': 'Wczytywanie…',
+  'common.cancel': 'Anuluj', 'common.close': 'Zamknij', 'common.dismiss': 'Ukryj', 'common.goBack': 'Wróć', 'common.loading': 'Wczytywanie…', 'common.noAnswer': 'Brak odpowiedzi od Spoolera.',
   'common.ok': 'OK', 'common.retry': 'Spróbuj ponownie', 'common.save': 'Zapisz', 'common.unknownError': 'Nieznany błąd',
   'age.seconds': '{n} s temu', 'age.minutes': '{n} min temu', 'age.at': 'o {time}',
   'when.today': 'Dziś {time}', 'when.yesterday': 'Wczoraj {time}',
@@ -16,7 +16,7 @@ export const pl: Record<MessageKey, string> = {
   'status.region': 'Komunikaty', 'status.errorPrefix': 'Błąd:', 'status.unknownPrefix': 'Wynik nieznany:',
   'status.noAnswer': '{action} Spooler nie odpowiedział po 30 s; sprawdź Spoolmana, zanim spróbujesz ponownie.',
   'status.waitingList': 'lista szpul jeszcze nie dotarła',
-  'action.sending': 'Wysyłanie do Spoolmana…',
+  'action.sending': 'Wysyłanie do Spoolmana…', 'action.wait': 'Poczekaj, aż poprzednia zmiana się zakończy.',
 
   'peer.spools': 'W tym OrcaSlicer działa U1 Control: Snapmaker U1, jego głowice i przypisywanie do nich szpul są na karcie U1 Control, która też pokazuje ten zapas.',
   'peer.printer': 'Działa U1 Control: steruj Snapmakerem U1 i przypisuj szpule do jego głowic na karcie U1 Control. Ta karta pokazuje to, co odczytuje Spooler.',
@@ -40,7 +40,7 @@ export const pl: Record<MessageKey, string> = {
 
   'cal.title': 'Zapisać skalibrowane wartości w Spoolmanie?',
   'cal.text': '{name} ma nowe skalibrowane wartości. Nic nie trafi do Spoolmana, dopóki nie zapiszesz.',
-  'cal.setting': 'Ustawienie', 'cal.old': 'W profilu Spoolera', 'cal.new': 'Nowa wartość', 'cal.save': 'Zapisz w Spoolmanie', 'cal.skip': 'Pomiń',
+  'cal.setting': 'Ustawienie', 'cal.old': 'W profilu Spoolera', 'cal.new': 'Nowa wartość', 'cal.save': 'Zapisz w Spoolmanie', 'cal.saveFor': 'Zapisz wartości z {name} w Spoolmanie', 'cal.skipFor': 'Pomiń: {name}', 'cal.skip': 'Pomiń',
   'cal.skipHelp': 'Zostaw Spoolmana bez zmian. Spooler nie zapyta ponownie, dopóki te wartości się nie zmienią.',
   'cal.key.nozzle_temperature': 'Temperatura dyszy', 'cal.key.nozzle_temperature_initial_layer': 'Temperatura dyszy, pierwsza warstwa',
   'cal.key.enable_pressure_advance': 'Pressure advance włączony', 'cal.key.filament_retraction_length': 'Długość retrakcji',
@@ -173,12 +173,12 @@ export const pl: Record<MessageKey, string> = {
   'printer.defaultName': 'Drukarka', 'printer.defaultNameN': 'Drukarka {n}', 'printer.nameLabel': 'Nazwa drukarki', 'printer.rename': 'Zmień nazwę: {name}', 'printer.nameFromPreset': 'Zostaw puste, aby użyć nazwy profilu: {name}',
   'printer.assigned': 'Przypisane sloty: {used} z {total}', 'printer.addUnit': 'Na początek dodaj AMS albo szpulę zewnętrzną',
   'printer.addAms': '+ AMS', 'printer.addHt': '+ AMS HT', 'printer.addExt': '+ Szpula zewnętrzna', 'printer.remove': 'Usuń drukarkę',
-  'printer.removeUnit': 'Usuń {unit}', 'printer.clearSlot': 'Usuń szpulę ze slotu {n}', 'printer.notFound': 'Nie znaleziono szpuli',
+  'printer.removeUnit': 'Usuń {unit}', 'printer.clearSlot': 'Usuń szpulę z: {slot}, {printer}', 'printer.removeNamed': 'Usuń: {printer}', 'printer.notFound': 'Nie znaleziono szpuli',
   'printer.notFoundHelp': 'Mogła zostać usunięta albo zarchiwizowana', 'printer.assign': 'Przypisz szpulę',
   'printer.assignLabel': 'Przypisz szpulę do: {slot}, {printer}',
   'printer.autoNote': 'Znaleziono w twoich profilach drukarek OrcaSlicer. Każdy filament ze Spoolmana jest na liście Profile użytkownika w rozwijanym menu filamentu na pasku bocznym, już w swoim kolorze.',
   'printer.manualNote': 'To tylko widok poglądowy, zbudowany z przypisanych przez ciebie szpul. Użyj Live Link, aby odczytać samą drukarkę.',
-  'printer.none': 'Brak drukarek. Dodaj swoją drukarkę, a potem wybierz szpulę w każdym slocie.', 'printer.add': 'Dodaj drukarkę',
+  'printer.none': 'Brak drukarek. Dodaj swoją drukarkę, a potem wybierz szpulę w każdym slocie.', 'printer.add': 'Dodaj drukarkę', 'printer.addMax': 'Spooler przechowuje do {n} drukarek dodanych ręcznie; usuń jedną, aby dodać kolejną.',
   'printer.waitingHeads': 'Czekanie, aż drukarka zgłosi swoje głowice…', 'printer.waitingSlots': 'Czekanie, aż drukarka zgłosi swoje sloty…',
   'printer.extruder': 'Ekstruder',
   'printer.howTitle': 'Jak działa księgowanie',
@@ -315,7 +315,7 @@ export const pl: Record<MessageKey, string> = {
   'set.reorder': 'Zamawianie filamentu', 'set.cart': 'Pokazuj przycisk koszyka do zamawiania szpul o niskim stanie',
   'set.lowStock': 'Ostrzeżenie o niskim stanie (gramy)', 'set.lowHelp': 'Poniżej tej wagi pozostała waga szpuli jest oznaczana jako niska, a potem jako prawie pusta.',
   'set.previewSpool': 'PLA matowy - czarny', 'set.preview': 'Podgląd', 'set.previewNoSource': 'Połącz źródło szpul, aby zobaczyć, które szpule wymagałyby zamówienia.',
-  'set.previewEnter': 'Wpisz wagę w gramach, aby zobaczyć podgląd.',
+  'set.previewEnter': 'Wpisz wagę w gramach, aby zobaczyć podgląd.', 'set.lowEmpty': 'Wpisz wagę niskiego stanu w gramach, aby zapisać; 0 wyłącza oznaczenie.',
   'set.previewCount_one': '1 szpula ma mniej niż {g} g', 'set.previewCount_other': '{n} szpul ma mniej niż {g} g', 'set.previewNone': 'Żadna szpula nie ma mniej niż {g} g',
   'set.previewMore': '+ {n} więcej', 'set.weights': 'Waga szpul', 'set.weightsLabel': 'Pokazuj pozostałą wagę na kartach szpul jako:',
   'set.weight.grams': 'Gramy', 'set.weight.percent': 'Procent', 'set.weight.both': 'Oba', 'set.layout': 'Lista szpul',

@@ -1,7 +1,7 @@
 // Card input rules shared by the spool menu, checked against the limits the plugin enforces (MAX_GRAMS).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { emptyCount, gramsValid, levelTone, lowLevel, pickSpools, spoolFraction, spoolMatches, spoolWord, stackLead, type Spool } from '../../src/logic/spools.ts';
+import { emptyCount, gramsValid, parseGrams, levelTone, lowLevel, pickSpools, spoolFraction, spoolMatches, spoolWord, stackLead, type Spool } from '../../src/logic/spools.ts';
 
 test('drawn spool fill: Spoolman weight, else printer percent, else unknown', () => {
   assert.equal(spoolFraction({ id: 1, remaining_weight: 250, initial_weight: 1000 }, 90), 0.25);
@@ -21,6 +21,22 @@ test('drawn spool fill: Spoolman weight, else printer percent, else unknown', ()
 test('weights and uses: above 0, up to 100,000 g, decimal comma allowed', () => {
   for (const ok of ['1', '12,5', '0.1', '100000', ' 7 ']) assert.ok(gramsValid(ok), ok);
   for (const bad of ['', ' ', '0', '-1', '100000.1', 'abc', '1e9', 'NaN', 'Infinity']) assert.ok(!gramsValid(bad), bad);
+});
+
+test('grams typed the way the page shows them: the language groups thousands (SPL-005)', () => {
+  assert.equal(parseGrams('1,250', 'en'), 1250);
+  assert.equal(parseGrams('1.250', 'de'), 1250);
+  assert.equal(parseGrams('1.250', 'pt-BR'), 1250);
+  assert.equal(parseGrams('1\u00a0250', 'ru'), 1250);
+  assert.equal(parseGrams('1 250,5', 'pl'), 1250.5);
+  assert.equal(parseGrams('1,250.5', 'en'), 1250.5);
+  assert.equal(parseGrams('12,5', 'en'), 12.5, 'a decimal comma still works in English');
+  assert.equal(parseGrams('2.5', 'de'), 2.5, 'a typed "." still works in German');
+  assert.equal(parseGrams('1,25', 'de'), 1.25);
+  assert.equal(parseGrams('1.25', 'en'), 1.25);
+  for (const bad of ['1,2,3', '1.2.3', '1,250,5', 'abc', '', ',', '1e3']) assert.equal(parseGrams(bad, 'en'), null, bad);
+  assert.ok(gramsValid('1,250', false, 100000, 'en'));
+  assert.ok(!gramsValid('100,001', false, 100000, 'en'));
 });
 
 test('remaining weight may be 0 (an empty spool)', () => {

@@ -17,7 +17,7 @@ import * as bridge from '../core/bridge';
 import { m, inUse, sourceOff, pending, refresh, syncPresets, openSettings, setListView } from '../state/main';
 import { menu, closeDetail, shownSpool, openEditor } from '../state/menu';
 import { t, tn, fmt, locale } from '../core/i18n';
-import { COLOR_FAMILIES, colorFamily, closestSpools, compareSpools, formatWeight, groupSpools, lowLevel, spoolMatches, stackEntries, stackLead, shown, totals, type SortKey, type Spool } from '../logic/spools';
+import { COLOR_FAMILIES, colorFamily, closestSpools, compareSpools, textOrder, formatWeight, groupSpools, lowLevel, spoolMatches, stackEntries, stackLead, shown, totals, type SortKey, type Spool } from '../logic/spools';
 
 // The search box, and the text the list is filtered by: the same at once, except with a large inventory, where the list
 // waits for a pause in the typing (each key would otherwise filter and sort thousands of spools).
@@ -47,7 +47,7 @@ const view = computed(() => m.viewPick ?? m.listView ?? 'table');
 const VIEWS: ['table' | 'cards', OuiIconData][] = [['table', [['path', { d: 'M3 5h18M3 12h18M3 19h18' }]]],
   ['cards', [['rect', { x: 3, y: 3, width: 7, height: 7, rx: 1 }], ['rect', { x: 14, y: 3, width: 7, height: 7, rx: 1 }], ['rect', { x: 3, y: 14, width: 7, height: 7, rx: 1 }], ['rect', { x: 14, y: 14, width: 7, height: 7, rx: 1 }]]]];
 
-const uniq = (xs: (string | undefined)[]) => [...new Set(xs.filter(Boolean) as string[])].sort();
+const uniq = (xs: (string | undefined)[]) => [...new Set(xs.filter(Boolean) as string[])].sort(textOrder(locale.value));
 const materials = computed(() => uniq(m.spools.map(s => s.filament?.material)).map(v => ({ value: v, label: v })));
 const vendors = computed(() => uniq(m.spools.map(s => s.filament?.vendor?.name)).map(v => ({ value: v, label: v })));
 const ALL_COLOURS = COLOR_FAMILIES.find(([k]) => k === 'multi')![1];
@@ -80,7 +80,7 @@ const filtered = computed<Spool[]>(() => {
   if (matchHex.value) return closestSpools(list, matchHex.value);
   const order = new Map<number, number>();
   for (const row of m.plate?.rows ?? []) for (const id of row.ids) if (!order.has(id) || row.first < (order.get(id) as number)) order.set(id, row.first);
-  list = [...list].sort((a, b) => compareSpools(a, b, sortKey.value, sortDir.value, order)
+  list = [...list].sort((a, b) => compareSpools(a, b, sortKey.value, sortDir.value, order, locale.value)
     || (sortKey.value === 'plate' ? compareSpools(a, b, 'remaining', 'asc', order) : 0));
   return list;
 });
@@ -151,7 +151,9 @@ async function backToList() {
   const id = selected.value?.id;
   closeDetail();
   await nextTick();
-  (id == null ? null : document.querySelector<HTMLElement>(`.sp-list [data-spool="${id}"]`))?.focus();
+  // A row whose part of the (virtual) list is not drawn can't take the focus: the list does, never the page (SPL-124).
+  const row = id == null ? null : document.querySelector<HTMLElement>(`.sp-list [data-spool="${id}"]`);
+  (row ?? document.querySelector<HTMLElement>('.sp-scroll'))?.focus();
 }
 watch(() => menu.picks, async () => {
   await nextTick();
@@ -246,7 +248,7 @@ const setArchived = (on: boolean) => bridge.postMain({ type: 'spool_action', act
             <span id="sv-match-h" class="oui-sr">{{ t('filters.closestHelp', { n: 12 }) }}</span></span>
         </div>
 
-        <section class="sp-scroll" :class="{ 'sp-two': columns.length > 1 }" :aria-label="t('list.label')" aria-live="polite" :aria-busy="listState === 'loading'">
+        <section class="sp-scroll" tabindex="-1" :class="{ 'sp-two': columns.length > 1 }" :aria-label="t('list.label')" :aria-busy="listState === 'loading'">
           <OuiEmpty v-if="listState === 'loading'" state="loading" :title="t('list.loading')" role="status" />
           <OuiEmpty v-else-if="listState === 'no_url'" :image="shelf" :title="t('list.noUrl.title')" :text="t('list.noUrl.body')" data-test="empty-no-url">
             <template #actions><Button :label="t('nav.openSettings')" @click="openSettings('s-src')"><template #icon><OuiIcon :icon="settings" :size="14" /></template></Button></template></OuiEmpty>
@@ -292,6 +294,9 @@ const setArchived = (on: boolean) => bridge.postMain({ type: 'spool_action', act
 @container sp-list (max-width: 1039.9px) { .orca-ui .sp-col + .sp-col thead { display: none; } .sp-col + .sp-col { border-top: 1px solid var(--oui-border); } }
 .sv-views { gap: 2px; }
 .sv-low { margin-inline-start: var(--oui-s2); vertical-align: baseline; }
+/* The colour input is visually hidden until a colour is picked: its label shows its keyboard focus (SPL-078). */
+.oui-row:has(> #sv-match.oui-sr:focus-visible) .sv-matchbtn { outline: 2px solid var(--oui-primary-mark); outline-offset: 2px; border-radius: 2px; }
+@media (forced-colors: active) { .oui-row:has(> #sv-match.oui-sr:focus-visible) .sv-matchbtn { outline-color: Highlight; } }
 .sv-matchbtn { font-weight: 600; color: var(--oui-primary-text, var(--oui-text)); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .sv-panel { border-top: 1px solid var(--oui-border); }
 .sv-copt { display: inline-flex; align-items: center; gap: var(--oui-s2); width: 100%; }

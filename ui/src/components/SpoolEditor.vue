@@ -195,7 +195,7 @@ async function save() {
   const fCh = changed(filamentPayload(ff.value, defs.value.filament), filamentPayload(filamentForm(rawFil.value, defs.value.filament), defs.value.filament));
   if (pl.value && linkOf(linkSpool.value) !== pl.value.spool) sCh.preset_link = linkOf(linkSpool.value) || null;
   if (pl.value && linkOf(linkFil.value) !== pl.value.filament) fCh.preset_link = linkOf(linkFil.value) || null;
-  if (!Object.keys(sCh).length && !Object.keys(fCh).length) { editor.open = false; note('info', t('editor.noChanges'), 'spool-action'); return; }
+  if (!Object.keys(sCh).length && !Object.keys(fCh).length) { editor.open = false; note('info', t('editor.noChanges')); return; }
   // A new location unlinks a U1 toolhead bound by its location: asked first, as the detail's Move does.
   const listed = m.spools.find(s => s.id === editor.id);
   if ('location' in sCh && listed?.u1_bound && !await ask({ title: t('menu.move'), text: t('confirm.unlink', { location: listed.location }),
@@ -220,7 +220,7 @@ async function save() {
         <form id="se-form" class="se-form" novalidate @submit.prevent="save">
           <p v-if="adding" class="oui-label se-step" aria-live="polite">{{ t('editor.step', { n: step, name: step === 1 ? t('editor.stepFilament') : t('editor.stepSpool') }) }}</p>
           <SelectButton v-else v-model="tab" :options="tabs" option-label="label" option-value="value" :allow-empty="false" :aria-label="t('editor.tabs')" class="se-tabs" data-test="editor-tabs">
-            <template #option="{ option }"><span :data-tab="option.value">{{ option.label }}</span><span v-if="badTab(option.value)" class="se-tabflag" :title="t('set.hasError')" aria-hidden="true" /></template>
+            <template #option="{ option }"><span :data-tab="option.value">{{ option.label }}</span><span v-if="badTab(option.value)" class="se-tabflag" :title="t('set.hasError')"><span class="oui-sr">{{ t('set.hasError') }}</span></span></template>
           </SelectButton>
 
           <template v-if="adding && step === 1">

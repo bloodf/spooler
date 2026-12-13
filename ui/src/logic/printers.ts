@@ -25,6 +25,8 @@ export interface SlicePick { printer: string; name: string; n: number; slice: nu
 /** PrusaLink and OctoPrint printers: read over HTTP, toolheads assigned by hand, prints always asked before booking. */
 export const isNet = (p: ManualPrinter) => p.type === 'prusalink' || p.type === 'octoprint';
 export const MAX_UNITS = 8;
+/** Printers added by hand the plugin keeps (printers.py parse_printers); found ones don't count. */
+export const MAX_MANUAL = 8;
 export const MAX_GATES = 16;
 
 /** A Klipper printer found from the presets whose toolheads or MMU gates are set by hand (it reports neither). */
@@ -141,3 +143,13 @@ export function addressProblem(cfg: ManualPrinter[], id: string, type: PrinterTy
 /** Whether another printer already has this name (case ignored). */
 export const nameTaken = (cfg: ManualPrinter[], id: string, name: string) =>
   !!name.trim() && cfg.some(p => p.id !== id && p.name.trim().toLocaleLowerCase() === name.trim().toLocaleLowerCase());
+
+/** Where Bambu Cloud's AMS link puts a spool ({ams: {unit: amsId, slot}}), as the live view numbers units: 254 and 255
+ * are the external spool, 128 to 253 an AMS HT (one slot each), below 128 an AMS. null when the slot is not a number. */
+export function amsPlace(unit: unknown, slot: unknown): { key: 'ext' | number; slot: number } | null {
+  const u = Number(unit);
+  if (u === 254 || u === 255) return { key: 'ext', slot: 0 };
+  if (u >= 128 && u < 254) return { key: u, slot: 0 };
+  const s = Number(slot);
+  return Number.isFinite(s) && s >= 0 ? { key: Number.isFinite(u) && u >= 0 ? u : 0, slot: s } : null;
+}

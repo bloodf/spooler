@@ -26,8 +26,11 @@ export function unskipRfid(): void { rfidSkipped.value = 0; bridge.postSettings(
 
 export function norm(u: string): string { return String(u || '').trim().replace(/\/+$/, ''); }
 export const dirty = computed(() => JSON.stringify(form) !== JSON.stringify(saved.value));
-export const ready = computed(() => (form.source === 'bambu' ? bambu.verified : !!norm(form.url) && norm(form.url) === conn.verifiedUrl));
-export const saveWhy = computed(() => (ready.value ? '' : form.source === 'bambu' ? t('settings.needBambu') : t('settings.needTest')));
+// An emptied Low stock field is never saved as the default without a word: Save waits and says why (SPL-077).
+export const lowEmpty = computed(() => form.low_stock === null);   // the field emptied (InputNumber's null)
+export const sourceReady = computed(() => (form.source === 'bambu' ? bambu.verified : !!norm(form.url) && norm(form.url) === conn.verifiedUrl));
+export const ready = computed(() => sourceReady.value && !lowEmpty.value);
+export const saveWhy = computed(() => (!sourceReady.value ? (form.source === 'bambu' ? t('settings.needBambu') : t('settings.needTest')) : lowEmpty.value ? t('set.lowEmpty') : ''));
 
 function reset(values: Partial<SettingsBoot>): void {
   const next = { ...clone(saved.value), ...values } as SettingsBoot;
