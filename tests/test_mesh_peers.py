@@ -104,7 +104,7 @@ class JoinsTheMesh(MeshCase):
 
 
 class ReadsCompanionsFromTheMesh(MeshCase):
-    """Newer U1 Control and Kobra Control publish their printers on the mesh, and write no presence file."""
+    """A companion that publishes everything on the mesh (slot_links capability, printers with their slots)."""
 
     def setUp(self):
         super().setUp()
@@ -156,6 +156,55 @@ class ReadsCompanionsFromTheMesh(MeshCase):
             sp.peer_tick()
         self.assertEqual(sp._core._spool_cache["time"], float("-inf"))
         notify.assert_called_once()
+
+
+class MeshCompanionsWithPresenceFiles(MeshCase):
+    """U1 Control 0.33.0+ and Kobra Control 0.24.0+ as released: they join the mesh with only a "printers" capability
+    and printers {host, name, family, connected}, and keep "wants", "links", "printer", the slots and every saved
+    printer's link name in their presence file (mesh.sync_legacy(Presence.fields())). SPL-001, SPL-002."""
+
+    BOX = [{"id": 0, "slots": [{"index": 0, "type": "PLA", "color": [255, 0, 0], "status": 5}]}]
+
+    def setUp(self):
+        super().setUp()
+        registry().entries = {
+            "u1control": entry("u1control", [{"host": "http://10.0.0.7", "name": "U1", "family": "u1", "connected": True}],
+                               caps={"printers": {"v": 1, "family": "u1"}}),
+            "kobracontrol": entry("kobracontrol", [{"host": "10.0.0.5", "name": "My Kobra", "family": "kobra-lan",
+                                                    "connected": True}],
+                                  caps={"printers": {"v": 1, "family": "kobra-lan"}}),
+        }
+        self.legacy("u1control", links=1000, locations=[{"host": "http://10.0.0.7", "name": "Workshop U1"}])
+        self.legacy("kobracontrol", wants=False, links=5, printer={"host": "10.0.0.5", "name": "My Kobra"},
+                    printers=[{"host": "10.0.0.5", "device": "dev1", "connected": True, "boxes": self.BOX}],
+                    locations=[{"host": "10.0.0.5", "name": "My Kobra"}, {"host": "10.0.0.6", "name": "Garage Kobra"}])
+
+    def test_the_u1_stock_request_in_its_presence_gets_stock_json(self):
+        self.start()
+        self.assertEqual(sp.peer_wants("u1control"), {"request": 3})
+        with mock.patch.object(sp._spoolman_sync, "current_origin", return_value=(sp.clean_url(URL), 2)):
+            self.assertTrue(sp.publish_stock(URL, SPOOLS))
+        self.assertEqual(self.read("spooler", "stock.json")["spools"][0]["id"], 7)
+
+    def test_a_link_change_in_the_presence_is_followed(self):
+        with mock.patch.object(sp, "_ws_notify") as notify:
+            sp.watch_peer_links()
+            notify.assert_not_called()
+            self.legacy("u1control", links=2000)
+            sp.watch_peer_links()
+            notify.assert_called_once()
+
+    def test_kobra_slots_shown_printer_and_saved_link_names_come_from_the_file(self):
+        sp.watch_peer_links()
+        self.assertEqual(sp.kobra_holds("10.0.0.5"), {"connected": True, "device": "dev1", "boxes": self.BOX})
+        self.assertEqual(sp._peer["kobra"], {"host": "10.0.0.5", "name": "My Kobra"})
+        self.assertEqual(sp._peer["locations"]["kobracontrol"], [("10.0.0.5", "My Kobra"), ("10.0.0.6", "Garage Kobra")])
+        self.assertEqual(sp._peer["locations"]["u1control"], [("10.0.0.7", "Workshop U1")])
+
+    def test_a_file_of_another_process_is_not_read(self):
+        self.legacy("kobracontrol", pid=os.getpid() + 1, wants=False,
+                    printers=[{"host": "10.0.0.5", "device": "dev1", "connected": True, "boxes": self.BOX}])
+        self.assertEqual(sp.kobra_holds("10.0.0.5"), {"connected": True, "device": "", "boxes": []})
 
 
 class OlderCompanionsThroughFiles(MeshCase):

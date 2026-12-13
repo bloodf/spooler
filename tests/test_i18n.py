@@ -131,6 +131,24 @@ class ChoiceTest(unittest.TestCase):
         sp.save_ui_language("fr")   # not offered: ignored
         self.assertEqual(sp.ui_language(), "auto")
 
+    def test_released_orcaslicer_gives_its_language_in_app_info(self):
+        """ORG-001: OrcaSlicer 2.5+ has no app_language; the language is app_info()["language"] (UI thread only)."""
+        self.addCleanup(lambda: vars(orca.host).pop("app_info", None))
+        vars(orca.host).pop("app_language", None)
+        orca.host.app_info = lambda: {"version": "2.5.3", "language": "ru_RU"}
+        self.assertEqual(sp.text_language(fresh=True), "ru")
+        self.assertEqual(sp.host_language(), "ru_RU")
+
+        def worker_thread():
+            raise RuntimeError("app_info must be called on the main thread")
+        orca.host.app_info = worker_thread
+        self.assertEqual(sp.host_language(), "ru_RU", "the last language read on the UI thread")
+
+    def test_app_info_without_a_language_falls_back_to_app_language(self):
+        self.addCleanup(lambda: vars(orca.host).pop("app_info", None))
+        orca.host.app_info = lambda: {"version": "2.5.0"}
+        self.assertEqual(self.host("de_DE"), "de")
+
     def test_no_host_language_is_english(self):
         vars(orca.host).pop("app_language", None)
         self.assertEqual(sp.text_language(fresh=True), "en")

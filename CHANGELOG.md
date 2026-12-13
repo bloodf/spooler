@@ -13,6 +13,10 @@ Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); 
 - Documentation and store text now match what Spooler does: the Open Filament Database and its privacy limits, which prints are booked and by whom, the printer certificate check (trusted on first use, then pinned), the current setup guide steps, the Printer tab, Add Spool, RFID offers, Based on, MMU gates, Moonraker API keys, currency and language (SPL-018 to SPL-021, SPL-024, SPL-082, SPL-131, SPL-132, SPL-137).
 - The security notes, the in-app note about the extra fields Spooler adds to Spoolman, and the German name of Pressure advance in Settings > Presets now agree with the code.
 - Removed eight page texts no screen uses, in all seven languages.
+- U1 Control 0.33.0+ and Kobra Control 0.24.0+ get Spooler's stock list again, and a spool linked in either one shows in Spooler right away: Spooler now also reads what they keep in their presence file while they are on the plugin mesh (SPL-001).
+- A Kobra printer held by Kobra Control 0.24.0+ shows its ACE slots in Spooler again, and the printer name Kobra Control shows still links both ways (SPL-002).
+- A Spoolman address saved in the setup guide, or a setting changed by hand in `spooler_settings.json` while OrcaSlicer was closed, is no longer put back to its old value by the plugin manager's copy at the next start; Spooler now keeps the copy it last synced in its settings file (SPL-003).
+- Spooler follows OrcaSlicer's language on released OrcaSlicer (2.5 and newer) again: it reads it from `orca.host.app_info()`, since `app_language()` exists only in pre-release builds. Before, the page and notices used the system's language or English (ORG-001).
 
 ### Changed
 - An `orca_settings` key Spooler doesn't apply, or a value OrcaSlicer wouldn't take, is now said once in OrcaSlicer's notifications, naming the filament and the key, not only in the log (GitHub #202, thanks @Anarhyst266).

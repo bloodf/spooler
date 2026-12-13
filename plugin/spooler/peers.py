@@ -193,8 +193,9 @@ def _entry_doc(peer: "_mesh.Peer") -> dict:
 
 
 def _read_peer(plugin: str) -> dict | None:
-    """What `plugin` publishes while it runs in this OrcaSlicer: its mesh entry (as _entry_doc), else, for an older
-    version, its presence file when that is active, fresh and of this process. None otherwise. Never raises."""
+    """What `plugin` publishes while it runs in this OrcaSlicer: its mesh entry (as _entry_doc) merged with its
+    presence file when that is active, fresh and of this process (_merged), else, for an older version, that file
+    alone. None otherwise. Never raises."""
     try:
         peer = _view().peer(plugin)
     except Exception:  # noqa: BLE001 - a companion's odd data must never stop Spooler
@@ -202,7 +203,29 @@ def _read_peer(plugin: str) -> dict | None:
         return None
     if peer is None or not peer.running:
         return None
-    return _entry_doc(peer) if peer.source == "memory" else peer.legacy
+    if peer.source != "memory":
+        return peer.legacy
+    try:
+        doc = _entry_doc(peer)
+        file = _view()._legacy_peer(plugin)
+    except Exception:  # noqa: BLE001
+        _core.log.exception("Could not read %s's presence", plugin)
+        return None
+    return _merged(doc, peer, file.legacy) if file is not None and file.running else doc
+
+
+def _merged(doc: dict, peer: "_mesh.Peer", file: dict) -> dict:
+    """A mesh companion's entry with what it still writes only to its presence file (U1 Control 0.33.0+ and Kobra
+    Control 0.24.0+ join the mesh with just their printers and keep "wants", "links", "printer", the printers' slots
+    and every saved printer's link name in the file). The mesh's value wins only where the mesh carries it."""
+    out = {key: file[key] for key in ("wants", "printer") if key in file}
+    out["links"] = doc["links"] if peer.cap("slot_links", 1) else file.get("links")
+    held, listed = doc["printers"], file.get("printers")
+    out["printers"] = held if any(isinstance(p.get("boxes"), list) for p in held) or not isinstance(listed, list) else listed
+    locations = file.get("locations") if isinstance(file.get("locations"), list) else []
+    hosts = {_hostname(item.get("host")) for item in locations if isinstance(item, dict)}
+    out["locations"] = locations + [item for item in doc["locations"] if _hostname(item.get("host")) not in hosts]
+    return out
 
 
 def companion_ids() -> list[str]:
@@ -242,8 +265,8 @@ def publish_presence(state: str = "active") -> bool:
 
 
 def peer_wants(plugin: str) -> dict | None:
-    """An older peer's stock request while it runs and its tab shows the stock; else None. A peer on the mesh
-    never asks: it reads the spool_source capability."""
+    """A peer's stock request (its presence "wants", also for one on the mesh) while it runs and its tab shows the
+    stock; else None."""
     doc = _read_peer(plugin)
     if doc is None:
         return None
@@ -386,7 +409,7 @@ def links_changed() -> None:
 
 
 def kobra_printer(doc: object) -> dict | None:
-    """{"host", "name"} of the printer an older running Kobra Control shows, from its presence; else None."""
+    """{"host", "name"} of the printer a running Kobra Control shows, from its presence; else None."""
     printer = doc.get("printer") if isinstance(doc, dict) else None
     if not isinstance(printer, dict):
         return None
