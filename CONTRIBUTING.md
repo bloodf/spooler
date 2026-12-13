@@ -26,6 +26,10 @@ make a real difference.
   publish of 0.32.1. A Spoolio change no longer merges as is. Port it by hand: find the function in the module
   that now holds it (`git grep -n "def <name>" plugin/spooler`), apply the change there, and write a reference to
   a name from another module as `_<module>.<name>`.
+- Every module must stay under 150,000 bytes for Orca Cloud's review; `tests/test_orca_api.py` fails at 140,000 to
+  leave room. Texts worded in Python go through `tr()`; their translations are rows in `i18n_rows_a.py`,
+  `i18n_rows_b.py` or `i18n_presets.py` (data only, merged in `i18n.py`). Add a new row to the smallest one, or a
+  new `i18n_rows_*.py` merged the same way.
 - `tests/` runs it outside OrcaSlicer, with a stand-in for OrcaSlicer's `orca` module
   (`tests/plugin_loader.py`) and a fake preset bundle (`tests/fake_bundle.py`). Fixtures in
   `tests/fixtures/` are real printer and Spoolman answers.
