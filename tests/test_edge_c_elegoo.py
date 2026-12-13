@@ -247,6 +247,8 @@ class Cc2SessionTest(LiveTest):
             on_report("s", {"method": el.CC2_STATUS_PUSH, "result": {"error_code": 5}})
             on_report("s", {"method": 9999, "result": {}})
             on_report("s", ["not", "a", "dict"])
+            on_report("s", {"method": {}, "result": {}})   # SPL-056: another app's odd message never drops the link
+            on_report("s", {"method": [1], "result": {}})
             tick()
         self.session(script)
         self.assertEqual(self.applied[-1]["print"]["mc_percent"], 40)

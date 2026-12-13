@@ -55,9 +55,8 @@ def parse_printers(value: object, seen: set | None = None) -> list[dict]:
         return []
     seen = set() if seen is None else seen
     printers = []
-    for item in value[:8]:
-        if not isinstance(item, dict) or item.get("auto"):
-            continue
+    # The cap counts printers added by hand only: the page's list also holds the ones found from presets ("auto").
+    for item in [i for i in value if isinstance(i, dict) and not i.get("auto")][:8]:
         units = []
         for unit in (item.get("units") if isinstance(item.get("units"), list) else [])[:8]:
             kind = unit.get("kind") if isinstance(unit, dict) else None

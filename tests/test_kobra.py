@@ -262,6 +262,10 @@ class NoKobraBookingTest(unittest.TestCase):
 class KindTest(unittest.TestCase):
     def setUp(self):
         self.originals = (sp.is_moonraker, sp.kx_info)
+        # No Elegoo UDP probe: it resolves the name and would send to that host (SPL-087).
+        patch = mock.patch.object(sp._anycubic._elegoo, "answers", return_value=False)
+        patch.start()
+        self.addCleanup(patch.stop)
 
     def tearDown(self):
         sp.is_moonraker, sp.kx_info = self.originals
@@ -362,11 +366,21 @@ class SessionTest(unittest.TestCase):
 
 class KeyFileTest(unittest.TestCase):
     def test_key_files_avoid_words_orca_blocks(self):
-        # The key pair is written to disk briefly; OrcaSlicer blocks plugin paths containing "cert".
-        import inspect
-        source = inspect.getsource(sp._kx_session)
-        self.assertIn('.kx-', source)
-        self.assertNotRegex(source.split("files = ")[1].split("\n")[0], r"(?i)cert|conf|secret")
+        # The key pair is written to disk briefly; OrcaSlicer blocks plugin paths containing "cert" (SPL-110: the
+        # paths _kx_session hands over, not its source text).
+        given = []
+
+        def socket_for(host, bundle, files):
+            given.extend(files)
+            raise ConnectionError("stop here")
+        bundle = {"modelId": "20025", "deviceId": "dev1", "devicecrt": "C", "devicepk": "K"}
+        with mock.patch.object(sp, "kx_credentials", return_value=bundle), mock.patch.object(sp, "_kx_socket", socket_for), \
+                mock.patch.object(sp, "get_settings", return_value={}), self.assertRaises(ConnectionError):
+            sp._kx_session("auto-certified-printer", {"ip": "http://192.0.2.7", "name": "Kobra"}, threading.Event())
+        self.assertEqual(len(given), 2)
+        for path in given:
+            self.assertTrue(path.name.startswith(".kx-"), path.name)
+            self.assertNotRegex(path.name, r"(?i)cert|conf|secret")
 
 
 if __name__ == "__main__":

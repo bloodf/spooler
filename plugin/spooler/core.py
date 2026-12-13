@@ -44,6 +44,7 @@ LOW_DEFAULT = 100  # grams
 FEEDBACK_URL = "https://github.com/bloodf/spooler/issues"
 SPOOLMAN_HELP = "https://github.com/Donkie/Spoolman"  # Settings > Requirements: how to install it
 RELEASE_API = "https://api.github.com/repos/bloodf/spooler/releases/latest"
+RELEASES_URL = "https://github.com/bloodf/spooler/releases/"   # the only release links opened from Settings
 
 # webbrowser can only open a URL; it can't use the browser's default search engine.
 SEARCH_URL = "https://www.google.com/search?q={query}"
@@ -122,12 +123,15 @@ log.addHandler(logging.NullHandler())
 # pages are never logged whole (see message_summary); this filter is the second line: it masks the
 # user:password part of URLs, secret-looking query values and secret-looking JSON/form fields in
 # every record, whatever the message or exception text holds.
-_SECRET_NAMES = r"(?:pass(?:word|wd)?|access[_-]?token|refresh[_-]?token|token|secret|api[_-]?key|key|code|tfa[_-]?(?:key|code)|auth(?:orization)?|cookie|session)"
+# Any prefix before the name too: access_code, x-api-key, device_secret.
+_SECRET_NAMES = r"(?:[a-z0-9]+[_-])*(?:pass(?:word|wd)?|access[_-]?token|refresh[_-]?token|token|secret|api[_-]?key|key|code|tfa[_-]?(?:key|code)|auth(?:orization)?|cookie|session)"
 _REDACTIONS = (
     (re.compile(r"(?i)\b([a-z][a-z0-9+.-]*://)[^/\s]+@"), r"\1***@"),   # up to the last @: a password may hold one
     (re.compile(r"(?i)([?&;]" + _SECRET_NAMES + r"=)[^&;\s#'\"]+"), r"\1***"),
     (re.compile(r"(?i)(['\"]" + _SECRET_NAMES + r"['\"]\s*:\s*)(['\"])(?:\\.|(?!\2).)*\2"), r"\1\2***\2"),
-    (re.compile(r"(?i)(\bBearer\s+)[A-Za-z0-9._~+/=-]+"), r"\1***"),
+    (re.compile(r"(?i)(\b(?:Bearer|Basic)\s+)[A-Za-z0-9._~+/=-]+"), r"\1***"),
+    # user:password@host typed without a scheme
+    (re.compile(r"(?i)(?<![/\w.@:-])[\w.%+-]+:[^\s/@]+@(?=[\w.-]+(?::\d+)?\b)"), "***@"),
 )
 
 
@@ -232,6 +236,7 @@ def _report(key: str, error: str | None, exc_info: bool = False) -> None:
 
 
 _denied_reads: set = set()   # settings files the sandbox refused this session
+_last_settings: dict = {}   # {path: the settings file as read last in this process}
 # True while the permission targets are worked out inside register_capabilities: before request_permissions
 # OrcaSlicer refuses or asks about any write, so a damaged settings file is read (its last good copy, in memory)
 # but left as it is; the next read after the grant repairs it.
@@ -264,10 +269,15 @@ def get_settings() -> dict:
                 saved = _filament_profiles.read_json_kept(path, mode=0o600, repair=not _read_only["on"])
             else:
                 saved = json.loads(path.read_text(encoding="utf-8-sig"))  # -sig: a Windows editor may add a BOM
-        except PermissionError:
-            # OrcaSlicer's sandbox refused it: not asked again on every refresh (each refusal is a log line and,
-            # off the UI thread, may queue a permission prompt). Read again after a restart.
-            _denied_reads.add(path)
+        except PermissionError as exc:
+            # OrcaSlicer's sandbox refused it (no errno): not asked again on every refresh (each refusal is a log
+            # line and, off the UI thread, may queue a permission prompt). Read again after a restart. The system's
+            # own refusal (a Windows sharing violation while another window replaces the file, antivirus) passes:
+            # tried again on the next call. Either way the settings read last stand in, never the defaults.
+            if exc.errno is None and getattr(exc, "winerror", None) is None:
+                _denied_reads.add(path)
+            if path == SETTINGS_FILE and _last_settings.get(path) is not None:
+                return dict(_last_settings[path])
             continue
         except ValueError:
             continue
@@ -276,6 +286,9 @@ def get_settings() -> dict:
         if isinstance(saved, dict):
             if "save_calibration" not in saved and not parse_flag(saved.get("send_saved_copies"), True):
                 saved = {**saved, "save_calibration": "never"}  # the older on/off setting
+            if path == SETTINGS_FILE:
+                _last_settings.clear()
+                _last_settings[path] = {**defaults, **saved}
             return {**defaults, **saved}
     return defaults
 
@@ -456,7 +469,14 @@ def dried_date(spool: dict) -> datetime.date | None:
     raw = (spool.get("extra") or {}).get(DRIED_FIELD) if isinstance(spool, dict) else None
     try:
         raw = json.loads(raw) if isinstance(raw, str) else raw
-        return datetime.date.fromisoformat(raw[:10]) if isinstance(raw, str) else None
+        if not isinstance(raw, str):
+            return None
+        stamp = datetime.datetime.fromisoformat(raw.replace("Z", "+00:00")) if len(raw) > 10 else None
+        if stamp is not None and stamp.tzinfo is not None and stamp.time() != datetime.time():
+            # An instant (Spoolman's own form stores the local midnight in UTC): the day it is here. Spooler's own
+            # "<day>T00:00:00+00:00" is a day, not an instant, and reads as written.
+            return stamp.astimezone().date()
+        return datetime.date.fromisoformat(raw[:10])
     except ValueError:
         return None
 
@@ -511,6 +531,29 @@ LOCK_WAIT = 10.0   # seconds to wait for another window's lock on a shared file 
 class LockBusy(OSError):
     """Another OrcaSlicer window holds a shared file's lock (or its lock file can't be opened): the
     read-modify-write did not run. An OSError, so a caller reporting a failed save reports this too."""
+
+
+# Leftovers of a crash (OrcaSlicer killed mid-write): temp files and Anycubic key pairs carry a process and thread id,
+# so no later run reuses them. A key pair lives for a TLS handshake, a temp file at most for a job download.
+LEFTOVERS = ((".kx-*.pem", 5 * 60), (".*.tmp", 60 * 60))
+
+
+def sweep_leftovers() -> int:
+    """Delete stale temp files and key pairs in the data folder (at load). Never raises; returns how many went."""
+    gone, now = 0, time.time()
+    for pattern, age in LEFTOVERS:
+        try:
+            found = list(DATA_DIR.glob(pattern))
+        except OSError:
+            continue
+        for path in found:
+            try:
+                if path.is_file() and now - path.stat().st_mtime > age:
+                    path.unlink()
+                    gone += 1
+            except OSError as exc:
+                log.debug("Could not remove %s: %s", path.name, exc)
+    return gone
 
 
 def tmp_name(path: Path) -> Path:
@@ -767,7 +810,7 @@ def get_spools(spoolman_url: str) -> dict:
     return {"ok": True, "spools": data}
 
 
-_low_seen: dict = {"url": None, "ids": set()}
+_low_seen: dict = {"url": None, "ids": set(), "limit": None}
 _low_lock = threading.Lock()
 
 
@@ -778,9 +821,10 @@ def low_stock_crossed(url: str, spools: list[dict]) -> list[str]:
     low = {str(s.get("id")): s for s in spools
            if limit > 0 and isinstance(s.get("remaining_weight"), (int, float)) and s["remaining_weight"] < limit}
     with _low_lock:
-        seeded = _low_seen["url"] == url
+        # A new address or a new limit only seeds the set: raising the limit is not a spool dropping under it.
+        seeded = _low_seen["url"] == url and _low_seen.get("limit") in (None, limit)
         fresh = [s for key, s in low.items() if key not in _low_seen["ids"]]
-        _low_seen.update(url=url, ids=set(low))
+        _low_seen.update(url=url, ids=set(low), limit=limit)
     if not seeded or not display_settings()["low_notice"]:
         return []
     return [_i18n.tr("Spooler: {spool} is down to {grams} g", spool=_rfid._spool_label(s), grams=_i18n.fmt_num(s["remaining_weight"]))
@@ -822,14 +866,20 @@ _REDIRECTS = (301, 302, 303, 307, 308)
 class LanResponse:
     """What urlopen hands back, for the parts Spooler uses: a context manager with read(), status/code and headers."""
 
-    def __init__(self, resp: http.client.HTTPResponse, conn: http.client.HTTPConnection, url: str):
+    def __init__(self, resp: http.client.HTTPResponse, conn: http.client.HTTPConnection, url: str,
+                 timeout: float = TIMEOUT):
         self._resp, self._conn, self.url = resp, conn, url
+        self._deadline = time.monotonic() + max(timeout, 1.0) * READ_TIME_FACTOR
         self.status = self.code = resp.status
         self.reason = resp.reason
         self.headers = resp.headers
 
     def read(self, amt: int | None = None) -> bytes:
-        return self._resp.read() if amt is None or amt < 0 else self._resp.read(amt)
+        """The body (or amt bytes of it), at most READ_MAX bytes and within the read deadline; URLError past either:
+        a server that never stops sending can't hold the worker or fill OrcaSlicer's memory."""
+        if amt is not None and amt >= 0:
+            return self._resp.read(amt)
+        return read_capped(self._resp, READ_MAX, self._deadline)
 
     def getcode(self) -> int:
         return self.status
@@ -853,22 +903,56 @@ class LanResponse:
         self.close()
 
 
+READ_MAX = 64 * 1024 * 1024   # bytes of one answer (a Spoolman spool list is a few MB)
+ERROR_MAX = 1024 * 1024        # bytes of an error answer's body
+READ_TIME_FACTOR = 6           # a whole answer within this many socket timeouts
+
+
+def read_capped(resp, limit: int, deadline: float) -> bytes:
+    """Read a response to its end in chunks, raising URLError past limit bytes or the deadline (time.monotonic())."""
+    chunks, size = [], 0
+    while True:
+        chunk = resp.read(65536)
+        if not chunk:
+            return b"".join(chunks)
+        size += len(chunk)
+        if size > limit:
+            raise urllib.error.URLError(f"the answer is larger than {limit} bytes")
+        if time.monotonic() > deadline:
+            raise urllib.error.URLError("the answer took too long to arrive")
+        chunks.append(chunk)
+
+
 def lan_urlopen(req, timeout: float = TIMEOUT, redirects: int = 3) -> LanResponse:
     """urllib.request.urlopen for an address on the user's network (Spoolman, Moonraker), through http.client so
     OrcaSlicer asks once per host instead of once per URL. Raises like urlopen: URLError (reason = the OSError)
     when nothing answers, HTTPError for an answer outside 2xx. Redirects are followed only on the same host."""
     if isinstance(req, str):
-        req = urllib.request.Request(req)
+        try:
+            req = urllib.request.Request(req)
+        except ValueError as exc:
+            raise urllib.error.URLError(f"not a usable address: {exc}") from exc
     url, method, data = req.full_url, req.get_method(), req.data
     headers = {k: v for k, v in req.header_items()}
     headers.setdefault("Connection", "close")
     for _ in range(redirects + 1):
-        parts = urllib.parse.urlsplit(url)
+        try:   # a bad port ("host:99999", "host:abc") or bracket ("[::1") is not sent: URLError, as promised
+            parts = urllib.parse.urlsplit(url)
+            port = parts.port
+        except ValueError as exc:
+            raise urllib.error.URLError(f"not a usable address: {exc}") from exc
         if parts.scheme not in ("http", "https") or not parts.hostname:
             raise urllib.error.URLError(f"not an http(s) address: {url[:80]}")
         kind = http.client.HTTPSConnection if parts.scheme == "https" else http.client.HTTPConnection
-        conn = kind(parts.hostname, parts.port, timeout=timeout)
+        conn = kind(parts.hostname, port, timeout=timeout)
         target = (parts.path or "/") + (f"?{parts.query}" if parts.query else "")
+        try:   # the connection on its own first: a failure here (machine off, no route, timeout) sent nothing
+            conn.connect()
+        except OSError as exc:
+            conn.close()
+            failed = urllib.error.URLError(exc)
+            failed.not_sent = True   # read by rfid.maybe_applied: a booking stays open, not "unknown"
+            raise failed from exc
         try:
             conn.request(method, target, body=data, headers=headers)
             resp = conn.getresponse()
@@ -882,18 +966,22 @@ def lan_urlopen(req, timeout: float = TIMEOUT, redirects: int = 3) -> LanRespons
             conn.close()
             if not same_place(new, url):   # its user name, password or API key go nowhere else: no other port or scheme
                 raise urllib.error.HTTPError(url, resp.status, "redirected to another host", resp.headers, None)
-            if resp.status == 303 or (resp.status in (301, 302) and method not in ("GET", "HEAD")):
+            if resp.status in (301, 302) and method not in ("GET", "HEAD", "POST"):
+                # As browsers and curl: only a POST becomes a GET. A PATCH, PUT or DELETE re-sent as a GET would be
+                # a read answered 200, and the write reported done though nothing changed.
+                raise urllib.error.HTTPError(url, resp.status, "redirected; the request was not applied", resp.headers, None)
+            if resp.status == 303 or (resp.status in (301, 302) and method == "POST"):
                 method, data = "GET", None
                 headers = {k: v for k, v in headers.items() if k.lower() not in ("content-type", "content-length")}
             url = new
             continue
         if not 200 <= resp.status < 300:
             try:
-                body = resp.read()
+                body = resp.read(ERROR_MAX)
             finally:
                 conn.close()
             raise urllib.error.HTTPError(url, resp.status, resp.reason, resp.headers, io.BytesIO(body))
-        return LanResponse(resp, conn, url)
+        return LanResponse(resp, conn, url, timeout)
     raise urllib.error.HTTPError(url, 310, "too many redirects", None, None)
 
 # ---- Network permission origins (GitHub #168) ----------------------------------------------------------------------
@@ -913,7 +1001,9 @@ def permission_origin(address: object) -> str:
         host = parts.hostname
     except ValueError:
         return ""
-    if parts.scheme not in ("http", "https") or not host or not re.fullmatch(r"[a-z0-9.\-:]+", host):
+    # OrcaSlicer's own grant matcher (PluginAuditManager::normalize_network_url) takes any host but one with
+    # white space or /?#@ in it: "spool_man" and "müller.local" are asked about and granted like any other.
+    if parts.scheme not in ("http", "https") or not host or re.search(r"[\s/?#@\\]", host):
         return ""
     return f"{parts.scheme}://[{host}]" if ":" in host else f"{parts.scheme}://{host}"
 

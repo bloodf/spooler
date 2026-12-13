@@ -447,6 +447,8 @@ class SpoolerWindow(orca.script.ScriptPluginCapabilityBase):
         )
         _core.sync_config(self)
         _live_updates.resume_workers()
+        # Booking follows a print from the start, not once the page loads (returns at once with no link to keep).
+        _filament_profiles.spawn(_live_updates._local_sync)
         _peers.start_presence()
         self._open()
 
@@ -848,6 +850,8 @@ if _core._PAGES:
             )
             _core.sync_config(self)
             _live_updates.resume_workers()
+            # Booking follows a print from the start, not once the page loads (returns at once with no link to keep).
+            _filament_profiles.spawn(_live_updates._local_sync)
             _peers.start_presence()   # called on load even when the tab is disabled in the Plugins dialog
 
         def on_unload(self):

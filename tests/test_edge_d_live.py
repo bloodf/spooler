@@ -205,13 +205,13 @@ class WsThreads(unittest.TestCase):
         waits = []
 
         def session(url, ev):
-            if len(waits) >= 3:
+            if len(waits) >= 5:
                 stop.set()
             raise OSError()
         with mock.patch.object(sp, "_ws_session", session), mock.patch.object(stop, "wait", waits.append), \
                 mock.patch.object(sp, "_report") as report:
             sp._ws_run("ws://pi/api/v1/spool", stop)
-        self.assertEqual(waits[:3], [5.0, 15.0, 15.0])
+        self.assertEqual(waits[:5], [5.0, 15.0, 60.0, 300.0, 300.0])   # SPL-103: a long ceiling for a refused upgrade
         self.assertEqual(report.call_args.args, (sp.WS_KEY, "OSError"))
 
 
@@ -326,6 +326,28 @@ class LinkThreads(unittest.TestCase):
                 mock.patch.object(sp, "_mqtt_run", fake_run):
             sp._local_session("bx", dict(self.LINK), stop)
         return replies
+
+    def test_a_report_applied_while_the_printer_is_removed_leaves_no_state(self):
+        """SPL-102: the stop that lands between the check and live_apply drops the state it wrote back."""
+        stop = threading.Event()
+        real = sp._live_updates.live_apply
+
+        def apply_then_removed(*a, **k):
+            real(*a, **k)
+            stop.set()   # _local_sync_locked stopped and popped the printer meanwhile
+
+        def fake_run(sock, user, code, topics, push, on_report, alive):
+            on_report("DEV1", {"print": {"ams": {"ams": []}}})
+        wrapped = mock.MagicMock()
+        wrapped.__enter__.return_value = wrapped
+        wrapped.getpeercert.side_effect = lambda binary_form: b"\x06\x03\x55\x04\x03\x0c\x09SER123456"
+        context = mock.Mock(wrap_socket=mock.Mock(return_value=wrapped))
+        with mock.patch.object(sp.socket, "create_connection", return_value=mock.MagicMock()), \
+                mock.patch.object(sp.ssl, "create_default_context", return_value=context), \
+                mock.patch.object(sp, "_mqtt_run", fake_run), \
+                mock.patch.object(sp._live_updates, "live_apply", apply_then_removed):
+            sp._local_session("bx", dict(self.LINK), stop)
+        self.assertNotIn("bx", sp._live["printers"])
 
     def test_serial_from_the_certificate(self):
         replies = self.session()

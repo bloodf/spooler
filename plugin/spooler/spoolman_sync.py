@@ -619,11 +619,11 @@ def _ask_origins(settings: dict) -> dict:
     return {str(k): v for k, v in saved.items() if isinstance(v, str)} if isinstance(saved, dict) else {}
 
 
-def _asks(foreign: bool = False) -> dict:
+def _asks(foreign: bool = False, settings: dict | None = None) -> dict:
     """Change sets waiting for Save or Skip, kept in the settings file so a restart doesn't lose
     them: {Spooler preset name: {setting: (new, old)}}, oldest first. Only the current spool source's:
     another server's preset of the same name is another filament (foreign: only the other sources')."""
-    settings = _core.get_settings()
+    settings = _core.get_settings() if settings is None else settings
     saved = settings.get("calibration_asks")
     origins, here = _ask_origins(settings), origin_tag(current_origin()[0])
     asks = {}
@@ -636,16 +636,22 @@ def _asks(foreign: bool = False) -> dict:
     return {name: changes for name, changes in asks.items() if changes}
 
 
-def _save_asks(asks: dict) -> None:
-    """Save the current spool source's waiting change sets; the other sources' stay as they are."""
+def _edit_asks(edit) -> bool:
+    """Change the current spool source's waiting change sets to edit(them now), the other sources' left as they are,
+    in one locked read-modify-write of the settings file: a prompt another OrcaSlicer window added meanwhile is kept.
+    True when saved."""
     # ponytail: one entry per preset name, so a set for a same-named preset on another server replaces it; key by
     # (source, name) if people keep calibrating on two servers at once.
     here = origin_tag(current_origin()[0])
-    kept = {name: changes for name, changes in _asks(foreign=True).items() if name not in asks}
-    _core.update_settings({
-        "calibration_asks": {name: {key: list(pair) for key, pair in changes.items()} for name, changes in {**kept, **asks}.items()},
-        "calibration_origin": {**{name: tag for name, tag in _ask_origins(_core.get_settings()).items() if name in kept},
-                               **{name: here for name in asks}}})
+
+    def change(now: dict) -> dict:
+        asks = edit(_asks(settings=now))
+        kept = {name: changes for name, changes in _asks(foreign=True, settings=now).items() if name not in asks}
+        return {"calibration_asks": {name: {key: list(pair) for key, pair in changes.items()}
+                                     for name, changes in {**kept, **asks}.items()},
+                "calibration_origin": {**{name: tag for name, tag in _ask_origins(now).items() if name in kept},
+                                       **{name: here for name in asks}}}
+    return _core.update_settings(change)
 
 
 def calibration_asks() -> list[dict]:
@@ -676,11 +682,11 @@ def offer_calibration(target: str, changes: dict) -> None:
         # Skipped values aren't asked about again until they change.
         if _skipped(_core.get_settings()).get(target) == _calib_mark(changes):
             return
-        asks = _asks()
-        if asks.get(target) == changes:
+        if _asks().get(target) == changes:
             return
-        asks.pop(target, None)
-        _save_asks({**asks, target: changes})
+        if not _edit_asks(lambda asks: {**{k: v for k, v in asks.items() if k != target}, target: changes}):
+            _core.log.warning("The calibrated values of %s could not be kept for Save or Skip", target)
+            return   # not saved: no notice pointing at a prompt the page won't show
     _plate_check.push_notice("info", _i18n.tr("Spooler: {name} has new calibrated values. Open Spooler to save them to "
                            "Spoolman or skip them.", name=target))
     _post_asks()
@@ -716,10 +722,13 @@ def answer_calibration(data: dict, post) -> None:
     name = str(data.get("name") or "")
     skip = data.get("type") == "calibration_skip"
     with _calib_lock:
-        asks = _asks()
-        changes = asks.pop(name, None)
+        changes = _asks().get(name)
         if changes is not None:
-            _save_asks(asks)
+            if not _edit_asks(lambda asks: {k: v for k, v in asks.items() if k != name}):
+                # Not saved: the prompt would come back after the values were sent; nothing is sent, it stays.
+                post({"type": "sent", "ok": False, "text": _i18n.tr("Could not save the settings.")})
+                post({"type": "calibration", "asks": calibration_asks()})
+                return
             if skip:
                 _core.update_settings(lambda now: {"calibration_skipped": {
                     **_skipped(now), name: _calib_mark(changes)}})
@@ -735,11 +744,10 @@ def answer_calibration(data: dict, post) -> None:
         # On the worker thread, while the UI thread may be adding a prompt: hence the lock.
         with _calib_lock:
             if not result.get("ok"):
-                asks = _asks()
                 # Not written: still waiting, unless a newer set replaced it, or Settings moved to another server
                 # (it would be kept as that server's).
-                if name not in asks and origin_tag(current_origin()[0]) == tag:
-                    _save_asks({**asks, name: changes})
+                if origin_tag(current_origin()[0]) == tag:
+                    _edit_asks(lambda asks: asks if name in asks else {**asks, name: changes})
             elif name in _skipped(_core.get_settings()):
                 _core.update_settings(lambda now: {"calibration_skipped": {
                     k: v for k, v in _skipped(now).items() if k != name}})

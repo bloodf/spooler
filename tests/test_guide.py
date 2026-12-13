@@ -158,6 +158,13 @@ class Actions(GuideCase):
         self.assertTrue(save({"values": {"url": " http://192.0.2.10:7912/ "}})["ok"])
         self.assertEqual((self.settings["spool_source"], self.settings["spoolman_url"]), ("spoolman", "http://192.0.2.10:7912"))
 
+    def test_a_saved_address_takes_the_open_tab_to_its_spools(self):
+        """SPL-038: the first-run tab leaves its empty Settings form and reads the new address."""
+        posted = []
+        with mock.patch.dict(sp._live_updates._ws, {"post": posted.append}):
+            self.assertTrue(guide.actions()["spoolman_save"]({"values": {"url": "http://192.0.2.10:7912"}})["ok"])
+        self.assertEqual(posted, [{"type": "show_view", "view": "main"}, {"type": "spool_changed"}])
+
     def test_the_check_says_whether_spoolman_answers(self):
         self.settings.update(spool_source="spoolman", spoolman_url="http://192.0.2.10:7912")
         check = guide.actions()["spoolman_check"]

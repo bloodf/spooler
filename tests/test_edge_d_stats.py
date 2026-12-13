@@ -84,6 +84,17 @@ class History(Base):
                                           {"spool": 2, "grams": 5, "state": "open"}]}, {})
         self.assertFalse(sp.HISTORY_FILE.exists())
 
+    def test_booking_keeps_entries_the_stats_filter_hides(self):
+        """SPL-028: a booking writes back the history as read, not the Stats tab's cleaned view."""
+        odd = [{"id": "a", "rows": [{"spool": 1, "grams": "12.5"}]},
+               {"id": "b", "time": "2026-01-01", "rows": [{"spool": 2, "grams": 3.0, "ws": 0.1}]},
+               {"id": "c", "note": "no rows"}]
+        self.save(odd)
+        sp.hist_note({"id": "new", "time": 5, "rows": [{"spool": 3, "grams": 2.0, "state": "booked"}]}, {})
+        hist = json.loads(sp.HISTORY_FILE.read_text(encoding="utf-8"))
+        self.assertEqual([e for e in hist if e["id"] != "new"], odd)
+        self.assertEqual([e["id"] for e in sp.hist_load()], ["a", "b", "new"])
+
     def test_note_drops_a_print_undone(self):
         self.save([{"id": "x", "time": 1, "rows": [{"spool": 1, "grams": 5}]}])
         sp.hist_note({"id": "x", "rows": [{"spool": 1, "grams": 5, "state": "undone"}]}, {})
@@ -97,6 +108,21 @@ class Currency(Base):
             self.assertEqual(sp.spoolman_currency("http://a"), "EUR")
             self.assertEqual(sp.spoolman_currency("http://a"), "EUR")
         self.assertEqual(read.call_count, 1)
+
+    def test_a_failed_read_is_retried_after_one_interval_and_keeps_the_last_good_code(self):
+        """SPL-031"""
+        clock = [1000.0]
+        with mock.patch.dict(sp._cur, {"url": "", "code": "", "time": 0.0}), \
+                mock.patch.object(sp._stats.time, "monotonic", lambda: clock[0]):
+            with mock.patch.object(sp, "_spoolman_open", return_value={"value": '"USD"'}):
+                self.assertEqual(sp.spoolman_currency("http://a"), "USD")
+            clock[0] += sp.CACHE_SECS * 5 + 1
+            with mock.patch.object(sp, "_spoolman_open", side_effect=OSError("down")):
+                self.assertEqual(sp.spoolman_currency("http://a"), "USD", "the last good code, not EUR")
+            clock[0] += sp.CACHE_SECS + 1
+            with mock.patch.object(sp, "_spoolman_open", return_value={"value": '"BRL"'}) as read:
+                self.assertEqual(sp.spoolman_currency("http://a"), "BRL")
+            read.assert_called_once()
 
     def test_json_quoted_currency(self):
         with mock.patch.dict(sp._cur, {"url": "", "code": "", "time": 0.0}), \
@@ -180,6 +206,31 @@ class Actions(Base):
                 self.assertIn("could not save", sp.usage_action({"type": "usage_undo", "run": "r"})["notice"])
             with mock.patch.object(sp, "usage_book", side_effect=sp.NotSent("not sent")):
                 self.assertEqual(sp.usage_action({"type": "usage_book", "run": "r"})["notice"], "not sent")
+
+    def test_any_failure_still_answers_the_page(self):
+        """SPL-029: an error of any other type is logged and answered with a notice."""
+        with mock.patch.object(sp, "usage_state", return_value={}), \
+                mock.patch.object(sp, "usage_undo", side_effect=AttributeError("'str' object has no attribute 'get'")), \
+                self.assertLogs(sp.log, "ERROR"):
+            out = sp.usage_action({"type": "usage_undo", "run": "r"})
+        self.assertEqual((out["notice"], out["tone"]), (sp.tr("Spooler could not finish that. Check the spool in Spoolman."), "error"))
+
+    def test_odd_prints_and_rows_in_usage_json_are_left_out(self):
+        with mock.patch.object(sp._netprinters, "USAGE_FILE", Path(self.dir.name) / "usage.json"):
+            sp._netprinters.USAGE_FILE.write_text(json.dumps({"prints": [
+                "oops", None, {"id": 5, "state": "pending", "rows": []}, {"id": "x", "rows": "no"},
+                {"id": "r", "state": "pending", "rows": ["bad", {"slot": 1}, {"slot": 2, "state": "open", "grams": 3}]}]}))
+            prints = sp.usage_load()["prints"]
+        # Not a print: left out. A print with no usable id, state or rows still counts (pending before 0.30).
+        self.assertEqual([(e["id"], e["state"], e["rows"]) for e in prints],
+                         [("kept-2", "pending", []), ("x", "pending", []),
+                          ("r", "pending", [{"slot": 2, "state": "open", "grams": 3}])])
+
+    def test_a_lone_surrogate_is_written_escaped_and_no_temp_file_is_left(self):
+        path = Path(self.dir.name) / "usage.json"
+        sp._write_json(path, {"prints": [{"name": "\ud83d"}]}, keep=True)
+        self.assertEqual(json.loads(path.read_text(encoding="utf-8")), {"prints": [{"name": "\ud83d"}]})
+        self.assertEqual(sorted(p.name for p in Path(self.dir.name).iterdir()), ["usage.json", "usage.json.bak"])
 
     def test_resolve_bad_outcome_and_missing_row(self):
         self.assertEqual(sp.usage_resolve("r", 1, "maybe"), "")

@@ -64,18 +64,22 @@ def usage_action(data: dict) -> dict:
                     "was sending are marked for you to check in Spoolman.", file=_netprinters.USAGE_FILE.name)
     except _spoolman_sync.NotSent as exc:
         notice, tone = str(exc), "error"
+    except Exception:  # noqa: BLE001 - the page waits for this answer: it always gets one
+        _core.log.exception("Booking action %s failed", kind)
+        notice, tone = _i18n.tr("Spooler could not finish that. Check the spool in Spoolman."), "error"
     return {**_netprinters.usage_state(), "notice": notice, "tone": tone}
 
 
 HISTORY_FILE = _core.DATA_DIR / "history.json"
 CUR_SIGNS = {"GBP": "£", "EUR": "€", "USD": "$"}
 PERIODS = {"30": 30, "90": 90, "year": 0, "all": -1}
-_cur = {"url": "", "code": "", "time": 0.0}
+_cur = {"url": "", "code": "", "time": 0.0, "ok": True, "good": None}
 
 
-def hist_load(strict: bool = False) -> list[dict]:
-    """history.json; empty when there is none. strict, for a writer: a file that is there but can't be read raises
-    OSError, so nothing is saved over the history (and its last good copy)."""
+def hist_raw(strict: bool = False) -> list:
+    """history.json as written, entries the Stats tab can't read included; empty when there is none. strict, for a
+    writer: a file that is there but can't be read raises OSError, so nothing is saved over the history (and its
+    last good copy)."""
     try:
         data = _filament_profiles.read_json_kept(HISTORY_FILE)
     except FileNotFoundError:
@@ -87,7 +91,18 @@ def hist_load(strict: bool = False) -> list[dict]:
             raise
         _core.log.exception("Could not read %s", HISTORY_FILE)
         return []
-    return [e for e in (_hist_entry(e) for e in data) if e] if isinstance(data, list) else []
+    return data if isinstance(data, list) else []
+
+
+def hist_load(strict: bool = False) -> list[dict]:
+    """history.json as the Stats tab reads it (_hist_entry). Writers change hist_raw() instead, so what this filter
+    hides stays in the file."""
+    return [e for e in (_hist_entry(e) for e in hist_raw(strict)) if e]
+
+
+def _when(e: object) -> float:
+    t = e.get("time") if isinstance(e, dict) else None
+    return t if isinstance(t, (int, float)) and not isinstance(t, bool) else 0
 
 
 def _hist_entry(e: object) -> dict | None:
@@ -122,10 +137,12 @@ def scrub_origins() -> None:
             raw = _filament_profiles.read_json_kept(_netprinters.USAGE_FILE) if _netprinters.USAGE_FILE.exists() else {}
             if json.dumps(raw.get("prints") if isinstance(raw, dict) else None) != json.dumps(data["prints"]):
                 _netprinters.usage_save(data)
-            raw = _filament_profiles.read_json_kept(HISTORY_FILE) if HISTORY_FILE.exists() else []
-            if isinstance(raw, list) and any(isinstance(e, dict) and isinstance(e.get("origin"), str)
-                                             and e["origin"] != _spoolman_sync.origin_tag(e["origin"]) for e in raw):
-                _filament_profiles._write_json(HISTORY_FILE, hist_load(strict=True), keep=True)
+            raw = hist_raw(strict=True)
+            dirty = lambda e: isinstance(e, dict) and isinstance(e.get("origin"), str) \
+                and e["origin"] != _spoolman_sync.origin_tag(e["origin"])  # noqa: E731
+            if any(dirty(e) for e in raw):   # only the origins change: every other entry stays as written
+                _filament_profiles._write_json(HISTORY_FILE, [{**e, "origin": _spoolman_sync.origin_tag(e["origin"])}
+                                                              if dirty(e) else e for e in raw], keep=True)
     except (_core.LockBusy, OSError, ValueError) as exc:
         _scrubbed["done"] = False   # tried again next session start
         _core.log.warning("Could not clean the Spoolman address out of the booking files: %s", exc)
@@ -156,8 +173,24 @@ def _cost(sp: dict, grams: float) -> float | None:
 def hist_note(entry: dict, by_id: dict) -> None:
     """Keep the uncapped history in step with a print's booked rows. Holds _usage_lock. Raises OSError when the
     history can't be read or written."""
-    hist = hist_load(strict=True)
-    old = next((e for e in hist if e.get("id") == entry["id"]), None)
+    hist_note_many([(entry, by_id)])
+
+
+def hist_note_many(notes: list) -> None:
+    """hist_note for several (entry, by_id) at once: the history is read and written once."""
+    raw = hist_raw(strict=True)   # written back as read but these prints' entries: the Stats filter drops nothing
+    changed = False
+    for entry, by_id in notes:
+        raw, one = _hist_apply(raw, entry, by_id)
+        changed = changed or one
+    if changed:
+        _filament_profiles._write_json(HISTORY_FILE, raw, keep=True)  # one step; raises OSError for the caller to report
+
+
+def _hist_apply(raw: list, entry: dict, by_id: dict) -> tuple[list, bool]:
+    """(history with this print's entry made from its booked rows, whether anything changed)."""
+    mine = lambda e: isinstance(e, dict) and e.get("id") == entry["id"]  # noqa: E731
+    old = next((_hist_entry(e) for e in raw if mine(e)), None)
     prev: dict = {}   # spool -> its rows in order: two slots on one spool keep a row each
     for r in (old or {}).get("rows") or []:
         prev.setdefault(r.get("spool"), []).append(r)
@@ -175,7 +208,9 @@ def hist_note(entry: dict, by_id: dict) -> None:
                      "material": p.get("material") or row.get("material") or "",
                      "colour": p.get("colour") or _sources._hex6(row.get("colour")), "cost": p.get("cost"),
                      **{k: row[k] for k in ("ws", "wp") if isinstance(row.get(k), (int, float))}})
-    hist = [e for e in hist if e.get("id") != entry["id"]]
+    if not rows and old is None:
+        return raw, False
+    hist = [e for e in raw if not mine(e)]
     if rows:
         hist.append({"id": entry["id"], "time": entry.get("time") or time.time(), "name": entry.get("name") or "",
                      "printer": entry.get("printer") or "", "result": entry.get("result") or "",
@@ -185,25 +220,29 @@ def hist_note(entry: dict, by_id: dict) -> None:
                      # When and which print it was: a second window's run of the same print is found as its twin.
                      **({"start": entry["start"]} if isinstance(entry.get("start"), (int, float)) else {}),
                      **({"job": entry["job"]} if isinstance(entry.get("job"), dict) and entry["job"] else {})})
-        hist.sort(key=lambda e: e.get("time") or 0)
-    elif old is None:
-        return
-    _filament_profiles._write_json(HISTORY_FILE, hist, keep=True)  # one step; raises OSError for the caller to report
+        hist.sort(key=_when)
+    return hist, True
 
 
 def spoolman_currency(url: str) -> str:
-    """Spoolman's own currency setting, cached; EUR is Spoolman's default."""
-    if _cur["url"] == url and time.monotonic() - _cur["time"] < _core.CACHE_SECS * 5:
+    """Spoolman's own currency setting, cached; EUR is Spoolman's default. A failed read answers the last good code
+    of that address (else EUR) and is tried again after one refresh interval, not the whole cache time."""
+    keep = _core.CACHE_SECS * (5 if _cur.get("ok", True) else 1)
+    if _cur["url"] == url and time.monotonic() - _cur["time"] < keep:
         return _cur["code"]
-    code = "EUR"
+    last_good = _cur.get("good") if _cur["url"] == url else None
+    code, ok = last_good or "EUR", False
     try:
         val = _sources._spoolman_open(url, "setting/currency").get("value")
         val = json.loads(val) if isinstance(val, str) and val.startswith('"') else val
+        ok = True
         if isinstance(val, str) and re.fullmatch(r"[A-Za-z]{3}", val.strip()):
             code = val.strip().upper()
+        else:
+            code = "EUR"
     except Exception as exc:
         _core.log.info("Could not read the currency from Spoolman: %s", exc)
-    _cur.update(url=url, code=code, time=time.monotonic())
+    _cur.update(url=url, code=code, time=time.monotonic(), ok=ok, good=code if ok else last_good)
     return code
 
 

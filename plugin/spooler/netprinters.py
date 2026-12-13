@@ -67,7 +67,9 @@ def _net_request(link: dict, path: str, headers: dict | None = None, timeout: fl
     else:
         req.add_header("X-Api-Key", link.get("code") or "")
     try:
-        return urllib.request.build_opener(*handlers, _SameHostRedirect).open(req, timeout=timeout)
+        # ProxyHandler({}): straight to the printer on the LAN, like every other printer request (a system proxy would
+        # get the API key and fail anyway).
+        return urllib.request.build_opener(urllib.request.ProxyHandler({}), *handlers, _SameHostRedirect).open(req, timeout=timeout)
     except urllib.error.HTTPError as exc:
         if exc.code in (401, 403):
             raise NetAuthError(f"the printer refused the {'password' if handlers else 'API key'}") from exc
@@ -312,13 +314,14 @@ def _moon_open(link: dict, path: str, headers: dict | None = None):
     return _moonraker.moon_open(base, req)
 
 
-def moon_items(meta: dict) -> list[dict] | None:
-    """Grams per slot from Moonraker's file metadata (filament_weights, as OrcaSlicer's G-code states it)."""
+def moon_items(meta: dict, any_total: bool = False) -> list[dict] | None:
+    """Grams per slot from Moonraker's file metadata (filament_weights, as OrcaSlicer's G-code states it). An older
+    Moonraker gives only the total: used for a one-filament print, or with any_total (no better source left)."""
     weights = meta.get("filament_weights")
+    types = _plate_check.split_list(meta.get("filament_type") or "")
     if not isinstance(weights, list):
         total = _pos_num(meta.get("filament_weight_total"))
-        weights = [total] if total else []
-    types = _plate_check.split_list(meta.get("filament_type") or "")
+        weights = [total] if total and (any_total or len(types) <= 1) else []
     colours = meta.get("filament_colors") if isinstance(meta.get("filament_colors"), list) else []
     names = _plate_check.split_list(meta.get("filament_name") or "")
     items = []
@@ -338,10 +341,13 @@ def moon_fetch_job(link: dict, job: dict) -> list[dict] | None:
         return None
     base = _moonraker.moon_base(link.get("ip"))
     try:
-        items = moon_items(_moonraker._moon_get(base, "/server/files/metadata?filename=" + urllib.parse.quote(file)))
+        meta = _moonraker._moon_get(base, "/server/files/metadata?filename=" + urllib.parse.quote(file))
     except (urllib.error.HTTPError, ValueError):
-        items = None
-    return items or _gcode_tail_items(link, "/server/files/gcodes/" + urllib.parse.quote(file, safe="/"), _moon_open)
+        meta = {}
+    meta = meta if isinstance(meta, dict) else {}
+    # A multi-filament print's total alone would all land on filament 1: the G-code's own figures first.
+    return (moon_items(meta) or _gcode_tail_items(link, "/server/files/gcodes/" + urllib.parse.quote(file, safe="/"), _moon_open)
+            or moon_items(meta, any_total=True))
 
 
 def _same_host(a: str, b: str) -> bool:
@@ -553,6 +559,14 @@ def usage_load(strict: bool = False) -> dict:
         data["prints"] = keep_prints([dict(e, state="pending") for e in data["pending"] if isinstance(e, dict)])
     out = {key: data.get(key) if isinstance(data.get(key), kind) else kind()
            for key, kind in (("prints", list), ("active", dict), ("last", dict), ("done", list))}
+    # Only prints and rows of the shape every reader indexes: a hand-edited or damaged one would raise in booking,
+    # undo, resolve and at a print's end (and stop that thread for good).
+    # A print with no id or state of its own (pending before 0.30) is still owed: it gets one, never dropped.
+    out["prints"] = [{**e, "id": e["id"] if isinstance(e.get("id"), str) else f"kept-{i}",
+                      "state": e["state"] if isinstance(e.get("state"), str) else "pending",
+                      "rows": [r for r in (e["rows"] if isinstance(e.get("rows"), list) else [])
+                               if isinstance(r, dict) and isinstance(r.get("state"), str)]}
+                     for i, e in enumerate(out["prints"]) if isinstance(e, dict)]
     # A row saved as "sending" was on its way to Spoolman when Spooler stopped (or couldn't save
     # the answer): whether Spoolman applied it is unknown, so it is never sent again by itself.
     # Every reader holds _usage_lock, and booking holds it throughout, so none is mid-send here.

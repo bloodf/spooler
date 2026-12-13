@@ -306,6 +306,8 @@ def _session(pid: str, link: dict, serial: str, code: str, stop: threading.Event
             return
         result = _dict(doc.get("result"))
         method, failed = doc.get("method"), result.get("error_code", 0) != 0
+        # Any client may publish on this broker: only a number is a method (a list or object would raise below).
+        method = method if isinstance(method, int) and not isinstance(method, bool) else None
         if method in CC2_EVERY:
             got[method] = asked[method] = now
         # A first CANVAS answer without trays (or an error) still lets the print show.

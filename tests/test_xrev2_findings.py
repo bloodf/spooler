@@ -140,9 +140,8 @@ class OtherWindowHoldsTheUsageLock(unittest.TestCase):
                 mock.patch.object(sp._peers.json, "loads", return_value={"schema": sp._peers.KOBRA_PRINTS_SCHEMA, "version": 1,
                                                                         "prints": [{}]}), \
                 mock.patch.object(sp._filament_profiles, "_orca_data_dir", return_value=self.dir), \
-                mock.patch.object(sp._peers, "KOBRACONTROL", "."), mock.patch.object(sp._peers, "KOBRA_PRINTS", path.name), \
-                self.assertLogs(core.log, "WARNING"):
-            sp._peers.note_kobra_prints()   # no LockBusy out of the peer tick
+                mock.patch.object(sp._peers, "KOBRACONTROL", "."), mock.patch.object(sp._peers, "KOBRA_PRINTS", path.name):
+            sp._peers.note_kobra_prints()   # no LockBusy out of the peer tick, and no wait on the lock (SPL-043)
         self.assertIsNone(sp._peers._peer["prints"], "marked done though nothing was noted")
 
 

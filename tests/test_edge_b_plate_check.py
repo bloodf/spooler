@@ -317,7 +317,11 @@ class ReleaseAndLinksTest(unittest.TestCase):
             return sp.get_release()
 
     def test_release(self):
-        self.assertEqual(self.release({"tag_name": "v1.2.3", "html_url": "u"}), {"ok": True, "version": "1.2.3", "url": "u"})
+        page = "https://github.com/bloodf/spooler/releases/tag/v1.2.3"
+        self.assertEqual(self.release({"tag_name": "v1.2.3", "html_url": page}), {"ok": True, "version": "1.2.3", "url": page})
+        # SPL-104: anything else (not text, another site) opens nothing
+        for odd in ("u", ["x"], "https://evil.example/bloodf/spooler/releases/", None):
+            self.assertEqual(self.release({"tag_name": "v1.2.3", "html_url": odd})["url"], "")
         self.assertFalse(self.release([1])["ok"])
         self.assertIn("No published release", self.release(error=urllib.error.HTTPError("u", 404, "x", {}, None))["error"])
         self.assertIn("503", self.release(error=urllib.error.HTTPError("u", 503, "x", {}, None))["error"])

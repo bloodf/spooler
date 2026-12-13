@@ -581,7 +581,7 @@ class AssignTest(unittest.TestCase):
         self.spools = [dict(s) for s in SPOOLS]
         self.calls = []
         for patch in (mock.patch.dict(sp._spool_cache, {"spools": self.spools}), mock.patch.dict(sp._ui_snap, clear=True),
-                      mock.patch.object(sp, "spoolman_call", side_effect=lambda *a: self.calls.append(a) or {})):
+                      mock.patch.object(sp, "spoolman_call", side_effect=lambda *a: {} if a[0] == "GET" else self.calls.append(a) or {})):
             patch.start()
             self.addCleanup(patch.stop)
         before = list(sp._auto_printers)
@@ -632,7 +632,7 @@ class LinkTest(unittest.TestCase):
         self.addCleanup(sp.stop_workers)
         codes = {}
         with mock.patch.object(sp, "printers_cfg", lambda: [self.PRINTER]), mock.patch.object(sp, "_moon_run", run), \
-                mock.patch.object(sp, "read_codes", lambda: codes):
+                mock.patch.object(sp, "read_codes", lambda strict=False: codes):
             for _ in range(2):  # waiting for a code: not started again
                 sp._local_sync()
                 sp._local[self.PRINTER["id"]]["thread"].join(2)

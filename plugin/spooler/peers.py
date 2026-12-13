@@ -135,7 +135,7 @@ KOBRA_FAMILY = "kobra-lan"   # a printer whose one MQTT client its plugin holds 
 # another published printer (location_names, location_others).
 PEER_LOCATIONS = 32     # printers read from one peer's "locations"
 _peer: dict = {"session": "", "started": 0.0, "users": 0, "stop": None, "thread": None, "locations": {},
-               "seq": 0, "stock_at": 0.0, "served": None, "links": 0, "seen": {}, "kobra": None, "prints": None,
+               "seq": 0, "stock_at": 0.0, "served": None, "links": 0, "seen": {}, "kobra": None, "prints": None, "kobra_empty": set(),
                "mesh": None, "leader": False, "caps": {}}
 _peer_lock = threading.Lock()
 
@@ -205,13 +205,13 @@ def _read_peer(plugin: str) -> dict | None:
         return None
     if peer.source != "memory":
         return peer.legacy
-    try:
+    try:   # an entry of an odd shape (caps a list, printers a dict) raises in Peer's helpers: nothing read
         doc = _entry_doc(peer)
         file = _view()._legacy_peer(plugin)
+        return _merged(doc, peer, file.legacy) if file is not None and file.running else doc
     except Exception:  # noqa: BLE001
         _core.log.exception("Could not read %s's presence", plugin)
         return None
-    return _merged(doc, peer, file.legacy) if file is not None and file.running else doc
 
 
 def _merged(doc: dict, peer: "_mesh.Peer", file: dict) -> dict:
@@ -400,6 +400,9 @@ def refresh_stock(wants: dict) -> None:
         result = _core.get_spools(origin[0])   # publishes through its hook when the read succeeds
         if not result.get("ok"):
             publish_stock(origin[0], [], result.get("error") or _i18n.tr("Spoolman could not be read"), wants["request"])
+    # Read: the next one is due in STOCK_EVERY, whether stock.json was written or not (a window that isn't the
+    # presence leader writes none, nor does a refused write), so Spoolman isn't read again on every 5 s beat.
+    _peer["stock_at"] = time.monotonic()
 
 
 def links_changed() -> None:
@@ -481,6 +484,7 @@ def watch_peer_links() -> None:
 # one in its print history once (by id), like a U1 print (rfid._record): it never books them in Spoolman.
 KOBRA_PRINTS = "prints.json"
 KOBRA_PRINTS_SCHEMA = "kobracontrol-prints"
+KOBRA_PRINTS_MAX = 200   # the contract's "last 200": a longer list is not read past them
 
 
 def kobra_entry(rec: object) -> dict | None:
@@ -492,10 +496,29 @@ def kobra_entry(rec: object) -> dict | None:
     rows = [{"spool": s["spool"], "grams": round(s["grams"], 1), "state": "booked", "label": "", "material": "", "colour": ""}
             for s in slots if isinstance(s, dict) and isinstance(s.get("spool"), int) and not isinstance(s["spool"], bool)
             and num(s.get("grams"))]
-    text = lambda v: " ".join(str(v).split())[:80] if isinstance(v, str) else ""  # noqa: E731
+    text = lambda v, n=80: " ".join(str(v).split())[:n] if isinstance(v, str) else ""  # noqa: E731
     return {"id": "kobra-" + rec["id"][:64], "time": rec["finished_at"], "name": text(rec.get("file")).rsplit("/", 1)[-1],
             "printer": text(rec.get("printer")) or text(rec.get("model")) or "Anycubic", "result": "finished", "pct": 100,
-            "rows": rows, "origin": text(rec.get("spoolman"))}
+            "rows": rows, "origin": text(rec.get("spoolman"), 2000)}
+
+
+def same_origin(a: object, b: object) -> bool:
+    """Whether two Spoolman addresses are one, spelled as Kobra Control's normalize_origin does: scheme and host in
+    lower case, "http://" when there is no scheme, the default port and a trailing "/" dropped, no credentials."""
+    def key(url: object) -> str:
+        text = str(url or "").strip()
+        text = text if "://" in text else "http://" + text
+        try:
+            parts = urllib.parse.urlsplit(text)
+            host, port, scheme = parts.hostname, parts.port, parts.scheme.lower()
+        except ValueError:
+            return ""
+        if not host or scheme not in ("http", "https"):
+            return ""
+        port = "" if port in (None, {"http": 80, "https": 443}[scheme]) else f":{port}"
+        return f"{scheme}://{f'[{host}]' if ':' in host else host}{port}{parts.path.rstrip('/')}"
+    ka = key(a)
+    return bool(ka) and ka == key(b)
 
 
 def note_kobra_prints() -> None:
@@ -517,26 +540,33 @@ def note_kobra_prints() -> None:
     own = _spoolman_sync.current_origin()[0]
     spools = _core._spool_cache["spools"] if own and _core._spool_cache["url"] == own else None
     by_id = {sp.get("id"): sp for sp in spools or []}
-    done = True
+    # Never wait on the booking lock here (a booking holds it across Spoolman requests and this is the heartbeat):
+    # another window or thread holding it means the next beat tries again.
+    if not _netprinters._usage_lock.acquire(blocking=False):
+        return
+    done, skip = True, _peer.setdefault("kobra_empty", set())
     try:
-        with _netprinters._usage_lock:
-            seen = {e.get("id") for e in _stats.hist_load()}
-            for entry in filter(None, map(kobra_entry, doc["prints"])):
-                if entry["id"] in seen:
-                    continue
-                here = bool(own) and public_url(own).lower() == entry["origin"].lower()
-                if here and spools is None:
-                    done = False   # labels and costs come from Spooler's spool list: try again once it is read
-                    continue
-                try:
-                    # Spooler's own address (it may carry a password Kobra Control left out) so the Stats tab shows it.
-                    _stats.hist_note({**entry, "origin": own if here else entry["origin"]}, by_id if here else {})
-                except OSError:
-                    _core.log.exception("Could not note a Kobra Control print in Spooler's history")
-                    done = False
-    except _core.LockBusy as exc:   # another window is booking: the next heartbeat tries again
-        _core.log.warning("Kobra Control prints not noted yet: %s", exc)
+        seen = {e.get("id") for e in _stats.hist_raw() if isinstance(e, dict)} | skip
+        notes = []
+        for entry in filter(None, map(kobra_entry, doc["prints"][-KOBRA_PRINTS_MAX:])):
+            if entry["id"] in seen:
+                continue
+            here = bool(own) and same_origin(own, entry["origin"])
+            if here and spools is None:
+                done = False   # labels and costs come from Spooler's spool list: try again once it is read
+                continue
+            if not entry["rows"]:
+                skip.add(entry["id"])   # no linked spool: nothing to note, and not looked at again this session
+                continue
+            # Spooler's own address (it may carry a password Kobra Control left out) so the Stats tab shows it.
+            notes.append(({**entry, "origin": own if here else entry["origin"]}, by_id if here else {}))
+        if notes:
+            _stats.hist_note_many(notes)   # the history read and written once for the whole backlog
+    except OSError:
+        _core.log.exception("Could not note Kobra Control's prints in Spooler's history")
         done = False
+    finally:
+        _netprinters._usage_lock.release()
     if done:
         _peer["prints"] = stamp
 

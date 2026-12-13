@@ -490,6 +490,26 @@ class SyncTest(unittest.TestCase):
         self.assertTrue((self.bundle_dir("4242") / "filament").is_dir())
         self.assertFalse(self.bundle_dir("default").exists())
 
+    def test_a_refusing_folder_tried_first_is_left_clean(self):
+        """SPL-065: the bundle written into an account folder OrcaSlicer doesn't use is removed again."""
+        for account in ("1111", "2222"):
+            (self.root / "user" / account).mkdir(parents=True)
+        original = orca.host.preset.bundles.reload_local
+
+        def only_2222(bundle_id):
+            if not self.bundle_dir("2222").exists():
+                raise RuntimeError("Local bundle directory does not exist")
+            orca.reloads.append(bundle_id)
+
+        orca.host.preset.bundles.reload_local = only_2222
+        try:
+            state = sp.profile_sync([spool(1, filament(1, "Black", "PETG"))], dict(snapshot(), folder=""))
+        finally:
+            orca.host.preset.bundles.reload_local = original
+        self.assertEqual(state["error"], "")
+        self.assertTrue((self.bundle_dir("2222") / "filament").is_dir())
+        self.assertFalse(self.bundle_dir("1111").exists())
+
 
 if __name__ == "__main__":
     unittest.main()

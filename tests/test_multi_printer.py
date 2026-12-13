@@ -32,7 +32,7 @@ class MultiBase(PeerFiles):
         PeerFiles.setUp(self)
         sp._peer.update(locations={})
         for patch in (mock.patch.dict(sp._ui_snap, {"printers": PRINTERS}, clear=True),
-                      mock.patch.object(sp, "spoolman_call", side_effect=lambda *a: self.calls.append(a) or {})):
+                      mock.patch.object(sp, "spoolman_call", side_effect=lambda *a: {} if a[0] == "GET" else self.calls.append(a) or {})):
             patch.start()
             self.addCleanup(patch.stop)
         before = list(sp._auto_printers)

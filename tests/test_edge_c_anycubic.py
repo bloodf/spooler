@@ -148,7 +148,9 @@ class RedactTest(unittest.TestCase):
         self.assertEqual(out["data"]["list"][0]["token"], "<redacted>")
         self.assertEqual(out["data"]["list"][1], "printer at <ip>")
         self.assertEqual(out["data"]["list"][2], "ÜNÏCÖDE 日本")
-        self.assertEqual(out["data"]["name"], "<id>")
+        self.assertEqual(out["data"]["name"], "<redacted>")   # SPL-107: printer and file names too
+        out = sp.kx_redact({"data": {"filename": "my secret project.gcode", "printer_name": "Workshop", "progress": 40}})
+        self.assertEqual(out["data"], {"filename": "<redacted>", "printer_name": "<redacted>", "progress": 40})
 
     def test_capture_once_per_type(self):
         seen = set()
@@ -321,7 +323,8 @@ class MoonRunTest(unittest.TestCase):
                         mock.patch.object(sp._live_updates, "live_apply"),
                         mock.patch.object(sp._moonraker, "moon_found"),
                         mock.patch.object(sp._peers, "kobra_holds", return_value=None),
-                        mock.patch.object(sp._core, "_report")):
+                        mock.patch.object(sp._core, "_report"),
+                        mock.patch.dict(sp._anycubic._kinds, {}, clear=True)):
             patcher.start()
             self.addCleanup(patcher.stop)
 

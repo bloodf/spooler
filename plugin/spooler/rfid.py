@@ -317,6 +317,9 @@ def _ended(run: dict, printer: str, result: str, pct: int, pid: str = "") -> dic
     return {**run, "printer": printer, "printer_id": pid, "result": result, "pct": 100 if result == "finished" else pct}
 
 
+RESTART_PCT, RESTART_DROP = 2, 10   # a run seen at 12 % or more, then at 2 % or less: another attempt
+
+
 def usage_track(dev_id: str, state: dict, has_state: bool) -> list[tuple]:
     """Track a printer through a print; returns events to handle outside the lock. Holds _live_lock.
 
@@ -400,6 +403,12 @@ def usage_track(dev_id: str, state: dict, has_state: bool) -> list[tuple]:
             if not any(e[0] == "missed" for e in events):
                 events.append(("last", dev_id, ident))
         return events
+    if gcode in LIVE_STATES and pct <= RESTART_PCT and run["pct"] - pct >= RESTART_DROP:
+        # Back near the start of the same file: cancelled and started again between two polls (Moonraker and
+        # OctoPrint name no job id). The first attempt ends cancelled at its last percentage; the new one starts.
+        state["run"], state["idle_seen"] = None, True
+        events.append(("end", dev_id, {**_ended(run, state["name"], "cancelled", run["pct"], dev_id), "record": record}))
+        return events + usage_track(dev_id, state, has_state)
     if gcode in LIVE_STATES:
         # A report that leaves a field out (a file name not given yet, or no more) keeps what the run knew.
         merged = {**run["job"], **{k: v for k, v in ident.items() if v not in ("", "0")}}
@@ -836,6 +845,11 @@ def _spool_label(spool: dict) -> str:
     return word if word != _i18n.tr("(no name)") else _i18n.tr("Spool without a name")
 
 
+def tray_identity(tray: dict | None) -> dict:
+    """What match_spool reads of a tray: its tag and the spool id it reports. Empty when it has neither."""
+    return {k: tray[k] for k in ("tag_uid", "tray_uuid", "spool_id") if tray and tray.get(k) not in (None, "")}
+
+
 def usage_finish(run: dict, dev_id: str = "", fetch: bool = True) -> bool | None:
     """Work out each slot's spool and grams, then ask or book. Each run is booked once. False when nothing was
     saved (another OrcaSlicer window held usage.json, or it couldn't be read or written): the caller keeps the run
@@ -857,7 +871,8 @@ def usage_finish(run: dict, dev_id: str = "", fetch: bool = True) -> bool | None
     moved = isinstance(run.get("origin"), str) and bool(run["origin"]) and run["origin"] != origin
     if moved:
         origin = run["origin"]
-    spools = (_plate_check.plate_spools(url) if url and url != _sources.BAMBU_KEY and not moved else None) or []
+    listed = _plate_check.plate_spools(url) if url and url != _sources.BAMBU_KEY and not moved else None
+    spools = listed or []
     by_id = {sp.get("id"): sp for sp in spools}
     share = run["pct"] / 100 if run["result"] == "cancelled" else 1.0
     rows = []
@@ -867,7 +882,11 @@ def usage_finish(run: dict, dev_id: str = "", fetch: bool = True) -> bool | None
     for item in items:
         tray, fits = _run_fit(run, item, len(items))
         spool = _netprinters.match_spool(tray, spools)
-        how = "rfid" if spool else ""
+        # "rfid" only for a tag match: a spool id the printer reports (a Klipper lane, a toolhead assigned on its
+        # card) is "id", which the page shows without the RFID chip.
+        by_tray_id = spool is not None and bool(tray) and tray.get("spool_id") not in (None, "") and \
+            _moonraker._spool_by_id(tray["spool_id"], [spool]) is spool
+        how = ("id" if by_tray_id else "rfid") if spool else ""
         if spool is None and bambu and tray and (tray.get("tray_type") or tray.get("tray_color")):   # no RFID match: the hand-linked spool
             spool = _live_updates.bambu_linked(spools, str(run.get("printer") or ""), _live_updates._int(tray.get("key")))
             how = "link" if spool else ""
@@ -878,7 +897,9 @@ def usage_finish(run: dict, dev_id: str = "", fetch: bool = True) -> bool | None
         rows.append({"slot": item["n"], "grams": grams, "preset": item["preset"], "material": item["material"],
                      "colour": item["colour"], "spool": spool["id"] if spool else None,
                      "how": how, "label": _spool_label(by_id[spool["id"]]) if spool else "",
-                     "state": "open", "error": "", **{k: item[k] for k in ("ws", "wp") if k in item}})
+                     "state": "open", "error": "", **{k: item[k] for k in ("ws", "wp") if k in item},
+                     # Spoolman didn't answer: the tray's tag and spool id are kept to match when booking.
+                     **({"tray": tray_identity(tray)} if spool is None and listed is None and tray_identity(tray) else {})})
     late = bool(run.get("late")) or run["result"] == "unknown" or moved
     entry = {"id": run["id"], "printer": run["printer"], "printer_id": run.get("printer_id") or "", "name": run["name"], "result": run["result"],
              "pct": run["pct"], "time": time.time(), "rows": rows, "late": late, "src": src, "state": "pending",
@@ -970,7 +991,7 @@ def maybe_applied(exc: Exception) -> bool:
     if isinstance(exc, urllib.error.HTTPError):
         return exc.code >= 500
     if isinstance(exc, urllib.error.URLError):
-        return not isinstance(exc.reason, (ConnectionRefusedError, socket.gaierror))
+        return not (getattr(exc, "not_sent", False) or isinstance(exc.reason, (ConnectionRefusedError, socket.gaierror)))
     return True
 
 

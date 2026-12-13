@@ -101,6 +101,32 @@ class AskTest(unittest.TestCase):
         self.assertEqual(len(self.sent), 1)
         self.assertEqual([ask["name"] for ask in posted[-1]["asks"]], [NAME])
 
+    def test_a_prompt_another_window_added_meanwhile_is_kept(self):
+        """SPL-032: the waiting sets are rebuilt inside the locked write, from the file as it is then."""
+        self.save_copy()
+        other = {"Other preset": {"filament_flow_ratio": ["0.9", "1.0"]}}
+        real = sp.update_settings
+
+        def another_window_first(changes):
+            self.settings["calibration_asks"] = {**self.settings.get("calibration_asks", {}), **other}
+            return real(changes)
+        with mock.patch.object(sp, "update_settings", another_window_first):
+            self.answer("calibration_skip")
+        self.assertEqual([a["name"] for a in sp.calibration_asks()], ["Other preset"])
+
+    def test_no_notice_when_the_prompt_was_not_saved(self):
+        with mock.patch.object(sp, "update_settings", return_value=False):
+            self.save_copy()
+        self.assertEqual((self.notices, sp.calibration_asks()), ([], []))
+
+    def test_a_save_whose_prompt_could_not_be_cleared_sends_nothing(self):
+        self.save_copy()
+        with mock.patch.object(sp, "update_settings", return_value=False):
+            posted = self.answer("calibration_save")
+        self.assertEqual(self.sent, [])
+        self.assertFalse(posted[0]["ok"])
+        self.assertEqual([a["name"] for a in posted[-1]["asks"]], [NAME])
+
     def test_skip_writes_nothing_and_is_not_asked_again_for_the_same_values(self):
         self.save_copy()
         posted = self.answer("calibration_skip")

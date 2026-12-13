@@ -103,6 +103,18 @@ class JoinsTheMesh(MeshCase):
         self.assertEqual((cap["gen"], cap["count"], cap["rows"]), (5, 0, []))
 
 
+class OddMeshEntries(MeshCase):
+    def test_an_entry_of_an_odd_shape_raises_out_of_no_reader(self):
+        """SPL-105: caps a list, printers a dict: readers documented as never raising answer as with no companion."""
+        registry().entries["kobracontrol"] = dict(entry("kobracontrol"), caps=["slot_links"], printers={"a": 1})
+        self.legacy("kobracontrol", printers=[{"host": "10.0.0.5", "connected": True}])
+        with self.assertLogs(sp.log, "ERROR"):
+            self.assertIsNone(sp._peers._read_peer("kobracontrol"))
+            sp.kobra_holds("10.0.0.5")
+            sp.peer_wants("kobracontrol")
+            sp.watch_peer_links()
+
+
 class ReadsCompanionsFromTheMesh(MeshCase):
     """A companion that publishes everything on the mesh (slot_links capability, printers with their slots)."""
 
@@ -248,6 +260,17 @@ class TwoWindows(MeshCase):
         with mock.patch.object(sp._spoolman_sync, "current_origin", return_value=(sp.clean_url(URL), 2)):
             self.assertFalse(sp.publish_stock(URL, SPOOLS))
         self.assertIsNone(self.read("spooler", "stock.json"))
+
+    def test_the_follower_reads_spoolman_once_per_interval_not_every_beat(self):
+        """SPL-039: stock_at moves after a read even when no stock.json was written."""
+        self.other_window()
+        self.start()
+        self.legacy("u1control")
+        with mock.patch.object(sp._spoolman_sync, "current_origin", return_value=(sp.clean_url(URL), 2)), \
+                mock.patch.object(sp._core, "get_spools", return_value={"ok": True, "spools": SPOOLS}) as reads:
+            for _ in range(4):
+                sp.peer_tick()
+        self.assertEqual(reads.call_count, 1)
 
     def test_the_follower_takes_over_once_the_leader_is_gone(self):
         self.other_window(ts=time.time() - 60)

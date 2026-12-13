@@ -111,6 +111,13 @@ def spoolman_save(args: dict) -> dict:
     if not _core.update_settings({"spool_source": "spoolman", "spoolman_url": url}):
         return {"ok": False, "text": _i18n.tr("Could not save the settings.")}
     _core._spool_cache["time"] = float("-inf")   # the open tab reads the new source at once
+    post = _live_updates._ws["post"]   # the open Spooler tab: leave the first-run Settings view and list the spools
+    if post is not None:
+        try:
+            post({"type": "show_view", "view": "main"})
+        except Exception as exc:   # closed meanwhile
+            _core.log.debug("Could not tell the Spooler tab about the new address: %s", exc)
+        _live_updates._ws_notify()
     return {"ok": True}
 
 
@@ -202,6 +209,7 @@ def attach(mesh) -> None:
 # Modules used only when a function runs, imported last: they may import this one in turn.
 from . import core as _core  # noqa: E402
 from . import i18n as _i18n  # noqa: E402
+from . import live_updates as _live_updates  # noqa: E402
 from . import peers as _peers  # noqa: E402
 from . import plate_check as _plate_check  # noqa: E402
 from . import sources as _sources  # noqa: E402

@@ -7,6 +7,7 @@ import socket
 import tempfile
 import unittest
 import urllib.error
+import urllib.request
 import zipfile
 from pathlib import Path
 from unittest import mock
@@ -663,6 +664,12 @@ class ErrorsTest(unittest.TestCase):
         self.assertFalse(sp.maybe_applied(_http(404)))
         self.assertTrue(sp.maybe_applied(_http(502)))
         self.assertFalse(sp.maybe_applied(urllib.error.URLError(ConnectionRefusedError())))
+        # SPL-054: a connection that never opened (machine off, no route) sent nothing, whatever the cause.
+        with mock.patch("http.client.HTTPConnection.connect", side_effect=TimeoutError("timed out")), \
+                self.assertRaises(urllib.error.URLError) as caught:
+            sp.lan_urlopen(urllib.request.Request("http://192.0.2.1:7912/api/v1/spool/1/use", data=b"{}", method="PUT"))
+        self.assertFalse(sp.maybe_applied(caught.exception))
+        self.assertTrue(sp.maybe_applied(urllib.error.URLError(TimeoutError("read timed out"))))
         self.assertFalse(sp.maybe_applied(urllib.error.URLError(socket.gaierror())))
         self.assertTrue(sp.maybe_applied(urllib.error.URLError(TimeoutError())))
         self.assertTrue(sp.maybe_applied(ValueError()))

@@ -54,6 +54,13 @@ class NetRequestTest(unittest.TestCase):
             out = sp._net_request(link, path)
         return out, opener.requests, build.call_args[0]
 
+    def test_no_system_proxy(self):
+        """SPL-048: the printer is asked directly, never through a system proxy."""
+        with mock.patch.dict("os.environ", {"http_proxy": "http://proxy.invalid:3128"}):
+            handlers = self.open(OCTO, Resp(b"{}"))[2]
+        proxies = [h for h in handlers if isinstance(h, urllib.request.ProxyHandler)]
+        self.assertEqual([h.proxies for h in proxies], [{}])
+
     def test_paths_off_the_printer_refused(self):
         for path in ("api/job", "//evil.example/x", "http://evil/x"):
             with self.assertRaises(ValueError, msg=path):
@@ -65,12 +72,12 @@ class NetRequestTest(unittest.TestCase):
         _, reqs, handlers = self.open(OCTO, Resp(b"{}"), "/downloads/files/local/peça 1#.gcode")
         self.assertEqual(reqs[0].get_header("X-api-key"), "KEY")
         self.assertEqual(reqs[0].full_url, "http://10.0.0.6:5000/downloads/files/local/pe%C3%A7a%201%23.gcode")
-        self.assertEqual(handlers, (sp._SameHostRedirect,))
+        self.assertEqual(handlers[1:], (sp._SameHostRedirect,))
 
     def test_digest_for_prusalink_user(self):
         _, reqs, handlers = self.open(PRUSA, Resp(b"{}"))
         self.assertIsNone(reqs[0].get_header("X-api-key"))
-        self.assertIsInstance(handlers[0], urllib.request.HTTPDigestAuthHandler)
+        self.assertIsInstance(handlers[1], urllib.request.HTTPDigestAuthHandler)
         _, reqs, _ = self.open(dict(PRUSA, user=""), Resp(b"{}"))   # PrusaLink with an API key instead
         self.assertEqual(reqs[0].get_header("X-api-key"), "pw")
 
@@ -301,6 +308,18 @@ class FetchJobTest(unittest.TestCase):
                 self.assertIsNone(sp.moon_fetch_job(link, {"file": "a.gcode"}))
             self.assertEqual(tail.call_args[0][1], "/server/files/gcodes/a.gcode")
 
+    def test_a_multi_filament_total_is_not_put_on_filament_1(self):
+        """SPL-049: an older Moonraker's total of a two-filament print: the G-code's per-filament figures win."""
+        meta = {"filament_weight_total": 30.0, "filament_type": "PLA;PETG", "filament_name": "A;B"}
+        self.assertIsNone(sp.moon_items(meta))
+        tail = [{"n": 1, "grams": 10.0}, {"n": 2, "grams": 20.0}]
+        with mock.patch.object(sp._moonraker, "_moon_get", return_value=meta), \
+                mock.patch.object(sp._netprinters, "_gcode_tail_items", return_value=tail):
+            self.assertEqual(sp.moon_fetch_job({"ip": "10.0.0.9"}, {"file": "a.gcode"}), tail)
+        with mock.patch.object(sp._moonraker, "_moon_get", return_value=meta), \
+                mock.patch.object(sp._netprinters, "_gcode_tail_items", return_value=None):
+            self.assertEqual(sp.moon_fetch_job({"ip": "10.0.0.9"}, {"file": "a.gcode"})[0]["grams"], 30.0)
+
     def test_moon_items_total_only(self):
         self.assertEqual(sp.moon_items({"filament_weight_total": 12.5})[0]["grams"], 12.5)
         self.assertIsNone(sp.moon_items({"filament_weight_total": 0}))
@@ -376,8 +395,10 @@ class UsageFileTest(unittest.TestCase):
         self.assertEqual((out["active"], out["done"]), ({}, []))
         sp.USAGE_FILE.write_text(json.dumps({"prints": ["junk", {"rows": "x"}, {"rows": ["r", {"state": "sending"}]}]}))
         out = sp.usage_load()
-        self.assertEqual(out["prints"][2]["state"], "unknown")
-        self.assertTrue(out["prints"][2]["rows"][1]["error"])
+        # Not a print: left out (SPL-029). A row that isn't one is dropped; a print keeps its owed rows.
+        self.assertEqual(len(out["prints"]), 2)
+        self.assertEqual(out["prints"][1]["state"], "unknown")
+        self.assertTrue(out["prints"][1]["rows"][0]["error"])
 
 
 class TakePlanTest(unittest.TestCase):

@@ -51,7 +51,9 @@ class DataDirTest(unittest.TestCase):
         def refused(self, *a, **k):
             reads.append(self)
             raise PermissionError('Plugin attempted audited operation "open" without permission')
-        with mock.patch.object(sp, "_denied_reads", set()), mock.patch.object(Path, "read_text", refused):
+        # No read of it succeeded yet in this process (SPL-011 keeps the last good one): defaults.
+        with mock.patch.object(sp, "_denied_reads", set()), mock.patch.dict(sp._core._last_settings, {}, clear=True), \
+                mock.patch.object(Path, "read_text", refused):
             for _ in range(3):   # the 5 s refresh
                 self.assertEqual(sp.get_settings()["spoolman_url"], "")
         self.assertEqual(reads, [sp.SETTINGS_FILE, sp.OLD_SETTINGS])

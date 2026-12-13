@@ -47,6 +47,17 @@ class PresetMatchTest(Settings):
         self.assertTrue(sp.pick_parent(f, U1, None)["ok"])
         self.assertNotIn("filament:1", json.loads(self.path.read_text())["entries"])
 
+    def test_a_choice_is_kept_per_spoolman(self):
+        """SPL-067: filament ids are only unique per Spoolman; a choice made on one is not used on another."""
+        f = filament(1, "Preto", "PLA", vendor="3D Procer")
+        silk = "Generic PLA Silk @U1 0.4 nozzle"
+        with mock.patch.object(sp._spoolman_sync, "current_origin", return_value=("http://alice:pw@a:7912", 1)):
+            self.assertTrue(sp.pick_parent(f, U1, silk)["ok"])
+            self.assertEqual(sp.remembered_parent(f, U1, PARENTS, sp.load_matches(self.path))[0], silk)
+        self.assertIn("filament:1@http://a:7912", json.loads(self.path.read_text())["entries"])
+        with mock.patch.object(sp._spoolman_sync, "current_origin", return_value=("http://b:7912", 2)):
+            self.assertEqual(sp.remembered_parent(f, U1, PARENTS, sp.load_matches(self.path))[0], "")
+
     def test_refusals(self):
         f = filament(1, "Preto", "PLA", vendor="3D Procer")
         for target, name in ((U1, "Generic PETG @U1 0.4 nozzle"), (U1, "Nope"), ("Other printer", "Generic PLA @System"), (U1, 5)):

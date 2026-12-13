@@ -93,7 +93,16 @@ _ignored_keys: set = set()
 # The G-code keys are text too (never in ORCA_SETTINGS_KEYS: they are only read from Spoolman, never sent back).
 TEXT_KEYS = frozenset({"filament_notes", "adaptive_pressure_advance_model", "filament_start_gcode", "filament_end_gcode"})
 # Settings with a fixed shape (PrintConfig.cpp): on/off (written "1"/"0"), one of OrcaSlicer's choices, a number in range.
-BOOL_KEYS = frozenset({"dont_slow_down_outer_wall"})
+BOOL_KEYS = frozenset({"dont_slow_down_outer_wall", "enable_pressure_advance", "adaptive_pressure_advance",
+                       "adaptive_pressure_advance_overhangs"})
+# The listed settings OrcaSlicer holds as nullable per-filament overrides (PrintConfig.cpp
+# is_filament_extruder_override_key): only these take "nil"; OrcaSlicer refuses the whole bundle for "nil" elsewhere.
+NULLABLE_KEYS = frozenset({"filament_retraction_length", "filament_retraction_speed", "filament_deretraction_speed",
+                           "filament_z_hop", "filament_ironing_flow", "filament_ironing_speed", "filament_ironing_spacing",
+                           "filament_ironing_inset"})
+NOTES_MAX = 4000  # characters of filament_notes from orca_settings
+# A number as OrcaSlicer's own reader takes it whole (no "1_000", "1e3", " 5 " or "nan").
+_PLAIN_NUMBER = re.compile(r"-?\d+(\.\d+)?%?")
 ENUM_KEYS = {"overhang_fan_threshold": frozenset({"0%", "10%", "25%", "50%", "75%", "95%"})}
 RANGE_KEYS = {"fan_cooling_layer_time": (0.0, 1000.0, False), "chamber_minimal_temperature": (0.0, 1500.0, True)}  # low, high, whole
 # Filament start/end G-code from orca_settings, only with Settings > Presets > "G-code from Spoolman" on (off by default):
@@ -182,8 +191,20 @@ def _num(value: object) -> float | None:
     return value
 
 
+def _finite(value: object) -> float | None:
+    """A JSON number as a finite float; None for true/false, NaN, infinity or an integer too large for a float."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    try:
+        number = float(value)
+    except OverflowError:
+        return None
+    return number if math.isfinite(number) else None
+
+
 def _fmt(value: float) -> str:
-    return str(int(value)) if float(value).is_integer() else f"{value:.4g}"
+    number = float(value)
+    return str(int(number)) if number.is_integer() else f"{number:.4g}"
 
 
 def profile_colour(filament: dict) -> str:
@@ -278,7 +299,7 @@ def extra_number(filament: dict, field: str) -> float | None:
         return None
     if isinstance(value, str):
         value = _number(value)
-    return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+    return _finite(value)
 
 
 _fields_ready: set = set()
@@ -354,15 +375,21 @@ def _shaped_value(key: str, value: object) -> str | None:
     if key in ENUM_KEYS:
         return value.strip() if isinstance(value, str) and value.strip() in ENUM_KEYS[key] else None
     low, high, whole = RANGE_KEYS[key]
-    number = (None if "%" in value else _number(value.strip())) if isinstance(value, str) else float(value)
-    if number is None or not math.isfinite(number) or not low <= number <= high or (whole and number != int(number)):
+    number = (None if "%" in value else _plain_number(value.strip())) if isinstance(value, str) else _finite(value)
+    if number is None or not low <= number <= high or (whole and number != int(number)):
         return None
     return _fmt(number)
 
 
+def _plain_number(text: str) -> float | None:
+    """Text holding one finite number or percentage the way OrcaSlicer reads it whole, else None."""
+    return _number(text) if _PLAIN_NUMBER.fullmatch(text) else None
+
+
 def _one_value(key: str, value: object) -> bool:
-    """A value OrcaSlicer can take for the setting: text holding one number, percentage or "nil"
-    for a number setting, since "0,95" would reach it as the two values 0 and 95."""
+    """A value OrcaSlicer can take for the setting: text holding one number or percentage (or "nil" for a
+    nullable override) for a number setting, since "0,95" would reach it as the two values 0 and 95; a finite
+    number; notes of at most NOTES_MAX characters."""
     if key in BOOL_KEYS or key in ENUM_KEYS or key in RANGE_KEYS:
         return _shaped_value(key, value) is not None
     if isinstance(value, bool) or not isinstance(value, (str, int, float)):
@@ -372,7 +399,18 @@ def _one_value(key: str, value: object) -> bool:
             return False
         lines = [line for line in str(value).replace("\r", "").split("\n") if line.strip()]
         return bool(lines) and len(value) <= 4000 and all(_PA_MODEL_LINE.fullmatch(line) for line in lines)
-    return key in TEXT_KEYS or not isinstance(value, str) or value == "nil" or _number(value) is not None
+    if key == "filament_notes":
+        return isinstance(value, str) and len(value) <= NOTES_MAX
+    if key in TEXT_KEYS:
+        return True
+    if not isinstance(value, str):
+        return _finite(value) is not None
+    return (value == "nil" and key in NULLABLE_KEYS) or _plain_number(value) is not None
+
+
+def _notes_text(value: str) -> str:
+    """Notes from orca_settings without control characters (line ends and tabs kept)."""
+    return "".join(c for c in value.replace("\r\n", "\n") if c in "\n\t" or not unicodedata.category(c).startswith("C"))
 
 
 def _skip(filament: dict, key: str, why: str, said: str) -> None:
@@ -421,7 +459,7 @@ def orca_settings(filament: dict, target: str, parent_config: dict | None = None
     if not data:
         return {}
     low = target.lower()
-    sections = [data.get("*")] + [v for k, v in data.items() if k != "*" and k.lower() in low]
+    sections = [data.get("*")] + [v for k, v in data.items() if k != "*" and k.strip() and k.lower() in low]
     out, codes, modes = {}, {}, {}
     for section in sections:
         for key, value in (section.items() if isinstance(section, dict) else ()):
@@ -432,7 +470,8 @@ def orca_settings(filament: dict, target: str, parent_config: dict | None = None
                 modes[key[:-5]] = value
             elif key in ORCA_SETTINGS_KEYS and values and all(_one_value(key, v) for v in values):
                 shaped = key in BOOL_KEYS or key in ENUM_KEYS or key in RANGE_KEYS
-                out[key] = [_shaped_value(key, v) if shaped else v if isinstance(v, str) else _fmt(v) for v in values]
+                out[key] = [_shaped_value(key, v) if shaped else _notes_text(v) if key == "filament_notes"
+                            else v if isinstance(v, str) else _fmt(v) for v in values]
             else:
                 if key in ORCA_SETTINGS_KEYS:
                     _skip(filament, key, SKIP_VALUE, _i18n.tr(SKIP_VALUE))
@@ -444,7 +483,7 @@ def orca_settings(filament: dict, target: str, parent_config: dict | None = None
             _skip(filament, key, SKIP_GCODE_OFF, _i18n.tr(SKIP_GCODE_OFF))
         elif text is None:
             _skip(filament, key, SKIP_GCODE_TEXT, _i18n.tr(SKIP_GCODE_TEXT))
-        elif mode not in GCODE_MODES:
+        elif not isinstance(mode, str) or mode not in GCODE_MODES:
             _skip(filament, f"{key}_mode", SKIP_VALUE, _i18n.tr(SKIP_VALUE))
         else:
             parent = _parent_gcode(parent_config, key) if mode == "append" else []
@@ -696,32 +735,60 @@ def stocked_filaments(spools: list[dict]) -> list[dict]:
     return [seen[key] for key in sorted(seen, key=lambda k: str(k).zfill(12))]
 
 
+def _label(text: str) -> str:
+    """A printer's label for preset names, at most LABEL_MAX characters: a long one keeps its last word (the
+    nozzle, "0.6") and loses the end of the model, so "<model> 0.4" and "<model> 0.6" stay apart."""
+    name = _safe_name(text)
+    if len(name) <= LABEL_MAX:
+        return name
+    head, _, tail = name.rpartition(" ")
+    if head and len(tail) <= 10:
+        return f"{head[:LABEL_MAX - len(tail) - 1].strip()} {tail}"
+    return name[:LABEL_MAX].strip()
+
+
+NAME_BYTES = 180  # a preset name's UTF-8 bytes: with ".json" and the temp file's suffix it stays under 255
+
+
+def _named(base: str, marks: list[str], label: str, taken: set) -> str:
+    """The first of "<base><mark> @<label>" (then "<last mark>-2", "-3"...) not taken ignoring case, added to
+    taken. base is cut so the whole name fits NAME_BYTES."""
+    for n in range(1, 1000):
+        for mark in marks if n == 1 else [f"{marks[-1]}-{n}"]:
+            tail = f"{mark} @{label}"
+            room = max(NAME_BYTES - len(tail.encode("utf-8")), 1)
+            name = base.encode("utf-8")[:room].decode("utf-8", "ignore").rstrip(" .") + tail
+            if name.casefold() not in taken:
+                taken.add(name.casefold())
+                return name
+    raise ValueError("no free preset name")
+
+
 def profile_names(spools: list[dict], printers: list[dict]) -> dict:
     """{(filament id, printer preset): preset name}, unique ignoring case."""
     by_key: dict = {}
     taken: set[str] = set()
     for printer in printers:
-        label = _safe_name(printer["label"])[:LABEL_MAX].strip()
+        label = _label(printer["label"])
         for filament in stocked_filaments(spools):
-            name = f"{profile_name(filament)} @{label}"
-            if name.casefold() in taken:
-                name = f"{profile_name(filament)} #{_safe_name(str(filament['id']))} @{label}"
-            taken.add(name.casefold())
-            by_key[(filament["id"], printer["target"])] = name
+            by_key[(filament["id"], printer["target"])] = _named(
+                profile_name(filament), ["", f" #{_safe_name(str(filament['id']))}"], label, taken)
     return by_key
 
 
 def spool_profile_names(spools: list[dict], printers: list[dict], loaded: dict) -> dict:
     """{(filament id, printer preset, spool id): preset name} for each spool not archived, on the
     printers spool_targets() gives it. The spool id keeps names unique and the same across syncs."""
-    labels = {p["target"]: _safe_name(p["label"])[:LABEL_MAX].strip() for p in printers}
+    labels = {p["target"]: _label(p["label"]) for p in printers}
     by_key: dict = {}
+    taken: set[str] = set()
     for spool in sorted(_core.active_spools(spools or []), key=lambda s: str(s.get("id")).zfill(12)):
         filament = spool.get("filament")
         if not isinstance(filament, dict) or filament.get("id") is None or spool.get("id") is None:
             continue
         for target in spool_targets(spool, printers, loaded):
-            by_key[(filament["id"], target, spool["id"])] = f"{profile_name(filament)} #{_safe_name(str(spool['id']))} @{labels[target]}"
+            by_key[(filament["id"], target, spool["id"])] = _named(
+                profile_name(filament), [f" #{_safe_name(str(spool['id']))}"], labels[target], taken)
     return by_key
 
 
@@ -753,7 +820,7 @@ def preset_problem(preset: dict) -> str:
             return f"{key} is not a filament setting"
         elif not isinstance(value, list) or not value or not all(isinstance(v, str) for v in value):
             return f"{key} is not a list of text"
-        elif key not in PRESET_TEXT and not all(v == "nil" or _finite_text(v) for v in value):
+        elif key not in PRESET_TEXT and not all((v == "nil" and (key in NULLABLE_KEYS or key not in ORCA_SETTINGS_KEYS)) or _finite_text(v) for v in value):
             return f"{key} is not a number"
     return ""
 
@@ -826,6 +893,14 @@ def matches_path() -> Path:
 
 
 def filament_key(filament_id: object) -> str:
+    """matches.json's key for a Spoolman filament: "filament:<id>@<source>" (ids are only unique per Spoolman; the
+    source as origin_tag gives it, never with credentials). legacy_key is the one before 0.43."""
+    origin = getattr(_spoolman_sync._op, "origin", None) or _spoolman_sync.current_origin()
+    tag = _spoolman_sync.origin_tag(origin[0])
+    return f"filament:{filament_id}@{tag}" if tag else legacy_key(filament_id)
+
+
+def legacy_key(filament_id: object) -> str:
     return f"filament:{filament_id}"
 
 
@@ -852,7 +927,7 @@ def remembered_parent(filament: dict, target: str, parents: list[dict], store: d
     """(parent, OFD preset or None) picked by hand for this filament on this printer, while it still fits; else
     ("", None). An OFD pick is its preset's parent with the preset's values (see build_preset)."""
     usable = {c["name"]: c for c in parents}
-    for name in recall([store], [filament_key(filament.get("id"))], target):
+    for name in recall([store], [filament_key(filament.get("id")), legacy_key(filament.get("id"))], target):
         layer = _ofd_layer(name, filament, target, usable)
         if layer:
             return layer
@@ -972,7 +1047,8 @@ def pick_parent(filament: object, target: object, name: object, ofd: object = No
     elif name not in (None, ""):
         return refused
     try:
-        store = remember(str(matches_path()), {filament_key(filament["id"]): name or ""}, target)
+        forget = {} if name else {legacy_key(filament["id"]): ""}   # "" forgets the pre-0.43 choice too
+        store = remember(str(matches_path()), {filament_key(filament["id"]): name or "", **forget}, target)
     except OSError as exc:   # unreadable, a newer plugin's, locked or not written: filmatch left the file as it was
         _core.log.warning("Saving the preset choice failed: %s", exc)
         return {"ok": False, "text": _i18n.tr(MATCH_NOT_SAVED)}
@@ -1067,7 +1143,11 @@ def profile_files(spools: list[dict], snapshot: dict, opts: dict | None = None,
         holder = by_spool.get(key[2]) if len(key) > 2 else {"filament": filaments[key[0]]}
         if spool_link(holder, key[1], snapshot):
             continue  # linked to your own preset that fits this printer (orca_filament_preset): Spooler makes none
-        preset = build_preset(filaments[key[0]], name, key, snapshot, opts, spools, store)
+        try:
+            preset = build_preset(filaments[key[0]], name, key, snapshot, opts, spools, store)
+        except Exception as exc:  # noqa: BLE001 - one filament's odd data must not stop every other preset
+            _core._report(f"Preset {name}", f"could not be built: {exc!r}")
+            continue
         if preset is None:
             continue
         problem = preset_problem(preset)
@@ -1306,11 +1386,18 @@ def _write_json(path: Path, value: object, mode: int | None = None, indent: int 
         # By path with an opener, never os.fdopen(fd): OrcaSlicer's audit hook shows an "open" by descriptor as a
         # permission prompt with no target.
         with open(tmp, "w", encoding="utf-8", opener=lambda p, flags: os.open(p, flags, 0o666 if mode is None else mode)) as handle:
-            handle.write(json.dumps(value, indent=indent, ensure_ascii=False, **({} if indent else {"separators": (",", ":")})))
+            text = json.dumps(value, indent=indent, ensure_ascii=False, **({} if indent else {"separators": (",", ":")}))
+            if not text.isascii() and any("\ud800" <= c <= "\udfff" for c in text):
+                # A lone surrogate (JSON "\ud83d" in a printer's job name) can't be written as UTF-8: escaped instead.
+                text = json.dumps(value, indent=indent, ensure_ascii=True, **({} if indent else {"separators": (",", ":")}))
+            handle.write(text)
+            if keep:   # settings and matches: on disk before the rename, so a power cut never leaves an empty file
+                handle.flush()
+                os.fsync(handle.fileno())
         if mode is not None:
             os.chmod(tmp, mode)  # a leftover temp file from a crash keeps its old mode through O_CREAT
         _replace(tmp, path)
-    except OSError:
+    except BaseException:
         tmp.unlink(missing_ok=True)
         raise
     if keep:
@@ -1429,7 +1516,7 @@ def _install_locked(root: Path, snapshot: dict, files: dict, digest: str, force:
                 write_profiles(target, files)
             orca.host.preset.bundles.reload_local(PROFILE_BUNDLE)
         except Exception as exc:
-            if saved is not None:
+            if not written:   # what this pass wrote goes: the earlier bundle back, or no folder when it had none
                 restore_bundle(target, saved)
             if not isinstance(exc, RuntimeError):
                 raise

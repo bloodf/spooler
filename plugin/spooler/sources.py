@@ -327,6 +327,7 @@ def bambu_sign_in(data: dict) -> dict:
                 raise BambuError(_i18n.tr("Spooler couldn't remove your saved Bambu sign-in.")) from None
             _pending.clear()
             _core._spool_cache.update(url="", time=0.0, spools=[])
+            listed_forget(BAMBU_KEY)   # the account's filament list goes with the sign-in
             return {"ok": True, "step": "out"}
         if action == "password":
             region = parse_region(data.get("region"))
@@ -364,7 +365,10 @@ def _bambu_page(auth: dict, offset: int) -> dict:
         "User-Agent": BAMBU_UA,
     })
     with urllib.request.urlopen(request, timeout=BAMBU_TIMEOUT) as resp:
-        data = json.loads(resp.read().decode("utf-8"))
+        body = resp.read(_core.READ_MAX + 1)
+        if len(body) > _core.READ_MAX:
+            raise ValueError(_i18n.tr("Bambu Cloud sent a reply Spooler doesn't understand"))
+        data = json.loads(body.decode("utf-8"))
     if isinstance(data, dict) and "hits" not in data and isinstance(data.get("data"), dict):
         data = data["data"]
     if not isinstance(data, dict) or not isinstance(data.get("hits"), list):
@@ -446,6 +450,9 @@ def map_bambu(item: dict) -> dict | None:
     return spool
 
 
+_skip_logged: list = [(0, "")]
+
+
 def bambu_fetch() -> dict:
     """``{"ok": True, "auth", "spools"}`` or ``{"ok": False, "error", "account"}``."""
     auth = read_auth()
@@ -467,6 +474,12 @@ def bambu_fetch() -> dict:
                 "account": auth["account"]}
     except urllib.error.URLError as exc:
         return {"ok": False, "error": no_answer(exc, "Bambu Cloud"), "account": auth["account"]}
+    except (OSError, http.client.HTTPException) as exc:   # a timeout or a dropped connection while reading the body
+        return {"ok": False, "error": no_answer(exc, "Bambu Cloud"), "account": auth["account"], "detail": str(exc)[:200]}
+    except ValueError as exc:   # not JSON, or not the shape Spooler reads
+        _core.log.warning("Bambu Cloud sent a reply Spooler doesn't understand: %s", exc)
+        return {"ok": False, "error": _i18n.tr("Bambu Cloud sent a reply Spooler doesn't understand"),
+                "account": auth["account"], "detail": str(exc)[:200]}
     except Exception as exc:
         _core.log.exception("Bambu Cloud request failed")
         return {"ok": False, "error": str(exc), "account": auth["account"]}
@@ -476,10 +489,13 @@ def bambu_fetch() -> dict:
     if seen != _ams_logged:
         _ams_logged[:] = seen
         _core.log.info("Spools in printers (printer, ams, slot): %s", seen)
-    if len(spools) != len(hits):
-        _core.log.info("Skipped %d Bambu Cloud spools with no remaining weight", len(hits) - len(spools))
-    if hits and not spools:
-        _core.log.warning("No Bambu Cloud spool had a netWeight (keys: %s)", ", ".join(sorted(hits[0])))
+    skipped = (len(hits) - len(spools), ", ".join(sorted(hits[0])) if hits and not spools else "")
+    if skipped != _skip_logged[0]:   # once per change, like the AMS line: not every 30 s refresh
+        _skip_logged[0] = skipped
+        if skipped[0]:
+            _core.log.info("Skipped %d Bambu Cloud spools with no remaining weight", skipped[0])
+        if skipped[1]:
+            _core.log.warning("No Bambu Cloud spool had a netWeight (keys: %s)", skipped[1])
     return {"ok": True, "auth": auth, "spools": spools}
 
 
@@ -533,8 +549,11 @@ LIST_FILE = "spool-list.json"
 _listed: dict = {"key": "", "spools": None, "sig": "", "at": 0.0}  # at: when it was read (epoch s)
 
 
-def list_key(origin_key: str) -> str:
-    return hashlib.sha256(f"{origin_key}\n{_core.display_settings()['archived']}".encode("utf-8")).hexdigest()[:16]
+def list_key(origin_key: str, archived: bool | None = None) -> str:
+    """The hash a kept list is filed under: of the address without its password (origin_tag), so the file holds
+    nothing a password could be tested against."""
+    archived = _core.display_settings()["archived"] if archived is None else archived
+    return hashlib.sha256(f"{_spoolman_sync.origin_tag(origin_key)}\n{archived}".encode("utf-8")).hexdigest()[:16]
 
 
 def listed_put(origin_key: str, spools: list[dict]) -> None:
@@ -548,6 +567,19 @@ def listed_put(origin_key: str, spools: list[dict]) -> None:
             _filament_profiles._write_json(_core.DATA_DIR / LIST_FILE, {"key": key, "spools": spools}, indent=None)
         except OSError as exc:
             _core.log.warning("Could not write %s: %s", LIST_FILE, exc)
+
+
+def listed_forget(origin_key: str) -> None:
+    """Drop the kept list of this source, in memory and on disk (Bambu Cloud sign-out). Never raises."""
+    keys = {list_key(origin_key, archived) for archived in (True, False)}
+    if _listed["key"] in keys:
+        _listed.update(key="", spools=None, sig="", at=0.0)
+    path = _core.DATA_DIR / LIST_FILE
+    try:
+        if json.loads(path.read_text(encoding="utf-8")).get("key") in keys:
+            path.unlink()
+    except (OSError, ValueError, AttributeError):
+        pass
 
 
 def listed_get(origin_key: str) -> list[dict] | None:

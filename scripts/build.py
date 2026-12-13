@@ -23,6 +23,7 @@ ROOT = Path(__file__).resolve().parent.parent
 DIST = ROOT / "dist"
 PACKAGE = ROOT / "plugin" / "spooler"
 PAGE = PACKAGE / "app.html"
+LICENSE_FILES = ("LICENSE", "NOTICE.md")
 
 
 def build():
@@ -67,6 +68,8 @@ def build_wheel(text, package):
             "Wheel-Version: 1.0\nGenerator: spooler build.py\nRoot-Is-Purelib: true\nTag: py3-none-any\n"
         ).encode("utf-8"),
         f"{dist_info}/top_level.txt": b"spooler\n",
+        # GPL-3.0 section 4: the licence goes with every copy, and the fork notice with it.
+        **{f"{dist_info}/licenses/{name}": (ROOT / name).read_bytes() for name in LICENSE_FILES},
     }
     record = [_record_line(name, data) for name, data in files.items()] + [f"{dist_info}/RECORD,,"]
     files[f"{dist_info}/RECORD"] = ("\n".join(record) + "\n").encode("utf-8")

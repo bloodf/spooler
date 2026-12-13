@@ -56,7 +56,10 @@ def get_release() -> dict:
     else:
         version = str(data.get("tag_name", "")).lstrip("v")
         _core.log.info("Latest release is %s", version)
-        return {"ok": True, "version": version, "url": data.get("html_url", "")}
+        url = data.get("html_url")
+        # Only this project's own release pages are opened from Settings.
+        url = url if isinstance(url, str) and url.startswith(_core.RELEASES_URL) else ""
+        return {"ok": True, "version": version, "url": url}
     _core.log.warning("Update check failed: %s", error)
     return {"ok": False, "error": error}
 

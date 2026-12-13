@@ -40,6 +40,10 @@ test('dried: whole days since the stored date, never negative; unreadable is non
   assert.equal(driedDays({ id: 1, extra: {} }, now), null);
   assert.equal(driedDays({ id: 1 }, now), null);
   assert.equal(typeof driedDays({ id: 1, extra: { dried: '"2020-01-01"' } }), 'number');
+  // SPL-035: an instant (Spoolman's form: local midnight stored in UTC) is the local day; Spooler's own day stays.
+  const local = new Date(2026, 11, 2, 0, 0, 0);
+  assert.equal(driedDays({ id: 1, extra: { dried: JSON.stringify(new Date(local.getTime() + 60000).toISOString()) } }, now), 2);
+  assert.equal(driedDays({ id: 1, extra: { dried: '"2026-12-02T00:00:00+00:00"' } }, now), 2);
   assert.ok(driedOld({ id: 1, dry_days: 5 }, 6));
   assert.ok(!driedOld({ id: 1, dry_days: 5 }, 5));
   assert.ok(!driedOld({ id: 1 }, 99), 'no limit set');

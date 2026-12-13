@@ -4,6 +4,7 @@ field changed in Spoolman meanwhile keeps Spoolman's value."""
 
 import json
 import unittest
+import urllib.error
 from unittest import mock
 
 import spoolman_rules as rules
@@ -59,6 +60,10 @@ class Spoolman:
 
 
 class EditorTest(Settings):
+    def setUp(self):
+        super().setUp()
+        sp._versions.clear()   # a cached version of another test's fake Spoolman must not decide a write (SPL-088)
+
     def run_action(self, data, server=None):
         server = server or Spoolman()
         with mock.patch.object(sp, "spoolman_call", server):
@@ -230,6 +235,18 @@ class EditorTest(Settings):
         self.run_action({"action": "save", "id": 7, "spool": {"initial_weight": 1200, "remaining_weight": 500},
                          "was": {"spool": {"initial_weight": 1000.0, "remaining_weight": 500.0}}}, server)
         self.assertEqual((server.spool["first_used"], server.spool["last_used"]), ("2026-01-01T00:00:00", "2026-02-01T00:00:00"))
+
+    def test_a_save_whose_answer_was_lost_says_it_may_have_gone_through(self):
+        """SPL-069: a retry would find the starting weight already saved and skip the grams-left step."""
+        class Lost(Spoolman):
+            def __call__(self, method, path, body=None):
+                if method == "PATCH":
+                    raise urllib.error.URLError(TimeoutError("timed out"))
+                return super().__call__(method, path, body)
+        result, _ = self.run_action({"action": "save", "id": 7, "spool": {"initial_weight": 1200},
+                                     "was": {"spool": {"initial_weight": 1000.0}}}, Lost())
+        self.assertFalse(result["ok"])
+        self.assertTrue(result["text"].startswith(sp.tr("Spoolman may have applied this anyway. Check the spool in Spoolman before you try again.")))
 
     def test_a_lower_starting_weight_on_an_old_spoolman_sends_the_grams_left(self):
         server = Spoolman(version="0.17.0")   # can't take grams back in one step

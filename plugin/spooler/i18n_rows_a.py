@@ -1095,4 +1095,12 @@ TEXT_ROWS: dict[str, tuple[str, str, str, str, str, str]] = {
         "Dodano szpule {name} ({count}).",
         "Добавлено катушек: {count} ({name}).",
     ),
+    "Spooler could not finish that. Check the spool in Spoolman.": (
+        "O Spooler não conseguiu concluir isso. Confira a bobina no Spoolman.",
+        "Spooler no pudo terminar esto. Revisa el carrete en Spoolman.",
+        "Spooler konnte das nicht abschließen. Prüfen Sie die Spule in Spoolman.",
+        "Spooler 无法完成此操作。请在 Spoolman 中检查料盘。",
+        "Spooler nie mógł tego dokończyć. Sprawdź szpulę w Spoolmanie.",
+        "Spooler не смог это завершить. Проверьте катушку в Spoolman.",
+    ),
 }
