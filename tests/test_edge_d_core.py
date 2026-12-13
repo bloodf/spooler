@@ -258,6 +258,7 @@ class PluginManager(unittest.TestCase):
         sp.sync_config(object())
 
     def test_bad_value_ignored_rest_taken(self):
+        self.settings["config_synced"] = {"spoolman_url": "http://a", "low_stock_grams": 100}   # synced before, then edited there
         cap = self.Cap(json.dumps({"low_stock_grams": 5, "spool_columns": None, "spoolman_url": "http://b/"}))
         with mock.patch.dict(sp.CONFIG_KEYS, {"low_stock_grams": mock.Mock(side_effect=ValueError)}):
             sp.sync_config(cap)

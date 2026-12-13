@@ -12,6 +12,7 @@ Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); 
 ### Fixed
 - U1 Control 0.33.0+ and Kobra Control 0.24.0+ get Spooler's stock list again, and a spool linked in either one shows in Spooler right away: Spooler now also reads what they keep in their presence file while they are on the plugin mesh (SPL-001).
 - A Kobra printer held by Kobra Control 0.24.0+ shows its ACE slots in Spooler again, and the printer name Kobra Control shows still links both ways (SPL-002).
+- A Spoolman address saved in the setup guide, or a setting changed by hand in `spooler_settings.json` while OrcaSlicer was closed, is no longer put back to its old value by the plugin manager's copy at the next start; Spooler now keeps the copy it last synced in its settings file (SPL-003).
 
 ### Changed
 - An `orca_settings` key Spooler doesn't apply, or a value OrcaSlicer wouldn't take, is now said once in OrcaSlicer's notifications, naming the filament and the key, not only in the log (GitHub #202, thanks @Anarhyst266).
