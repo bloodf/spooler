@@ -9,6 +9,12 @@ Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); 
 - `orca_settings` takes four more filament settings: `dont_slow_down_outer_wall`, `overhang_fan_threshold` (one of OrcaSlicer's choices, 0% to 95%), `fan_cooling_layer_time` and `chamber_minimal_temperature`, each checked for the values OrcaSlicer takes, also in per-printer and per-nozzle sections (GitHub #202, thanks @Anarhyst266).
 - Filament start and end G-code from `orca_settings`, behind a new **Settings > Presets > G-code from Spoolman** toggle that is off by default. The text is added after the inherited preset's G-code (or replaces it with `"filament_start_gcode_mode": "replace"`), capped at 4000 characters and cleaned of control characters; a notification names the filament whose presets carry it. Turn it on only if you trust everyone who can edit your Spoolman (GitHub #202, thanks @Anarhyst266).
 
+### Fixed
+- U1 Control 0.33.0+ and Kobra Control 0.24.0+ get Spooler's stock list again, and a spool linked in either one shows in Spooler right away: Spooler now also reads what they keep in their presence file while they are on the plugin mesh (SPL-001).
+- A Kobra printer held by Kobra Control 0.24.0+ shows its ACE slots in Spooler again, and the printer name Kobra Control shows still links both ways (SPL-002).
+- A Spoolman address saved in the setup guide, or a setting changed by hand in `spooler_settings.json` while OrcaSlicer was closed, is no longer put back to its old value by the plugin manager's copy at the next start; Spooler now keeps the copy it last synced in its settings file (SPL-003).
+- Spooler follows OrcaSlicer's language on released OrcaSlicer (2.5 and newer) again: it reads it from `orca.host.app_info()`, since `app_language()` exists only in pre-release builds. Before, the page and notices used the system's language or English (ORG-001).
+
 ### Changed
 - An `orca_settings` key Spooler doesn't apply, or a value OrcaSlicer wouldn't take, is now said once in OrcaSlicer's notifications, naming the filament and the key, not only in the log (GitHub #202, thanks @Anarhyst266).
 

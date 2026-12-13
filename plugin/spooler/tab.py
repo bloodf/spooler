@@ -144,15 +144,30 @@ def _json_for_html(data: object) -> str:
     return json.dumps(data).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
 
 
+_host_lang: dict = {"value": None}   # the last language OrcaSlicer gave, for a thread app_info refuses
+
+
 def host_language() -> str | None:
-    """OrcaSlicer's UI language (`orca.host.app_language()`, e.g. "pt_BR"), or None when the host doesn't offer it.
-    The page and tr() map it to a language Spooler has, else English; an explicit choice wins."""
+    """OrcaSlicer's UI language (e.g. "pt_BR"): `orca.host.app_info()["language"]` on OrcaSlicer 2.5+ (UI thread
+    only; on another thread the last one read), else `orca.host.app_language()` of the pre-release builds that
+    had it, else None. The page and tr() map it to a language Spooler has, else English; an explicit choice wins."""
+    refused = False
     try:
-        attr = orca.host.app_language
-        lang = attr() if callable(attr) else attr
-    except Exception:  # noqa: BLE001 - an optional host call; the page has its own fallback
-        return None
-    return lang if isinstance(lang, str) and lang else None
+        lang = orca.host.app_info().get("language")
+    except AttributeError:   # no app_info, or it gave no dict
+        lang = None
+    except Exception:  # noqa: BLE001 - app_info answers on the UI thread only
+        lang, refused = None, True
+    if not (isinstance(lang, str) and lang):
+        try:
+            attr = orca.host.app_language
+            lang = attr() if callable(attr) else attr
+        except Exception:  # noqa: BLE001 - an optional host call; the page has its own fallback
+            lang = None
+    if isinstance(lang, str) and lang:
+        _host_lang["value"] = lang
+        return lang
+    return _host_lang["value"] if refused else None
 
 
 def ui_language() -> str:

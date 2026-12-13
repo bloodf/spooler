@@ -149,8 +149,15 @@ class ConfigTest(unittest.TestCase):
         sp.sync_config(cap)
         self.assertEqual(len(cap.saved), before)  # nothing left to copy either way
 
+    def edited(self, **values):
+        """The plugin manager's copy after a sync, then edited there."""
+        cap = Capability()
+        sp.sync_config(cap)
+        cap.stored = json.dumps({**json.loads(cap.stored), **values})
+        return cap
+
     def test_bad_values_are_cleaned(self):
-        cap = Capability({"spoolman_url": "spoolman:7912/ ", "weight_display": "nonsense", "plate_check": "no"})
+        cap = self.edited(spoolman_url="spoolman:7912/ ", weight_display="nonsense", plate_check="no")
         sp.sync_config(cap)
         settings = sp.get_settings()
         self.assertEqual(settings["spoolman_url"], sp.clean_url("spoolman:7912/ "))
@@ -159,7 +166,7 @@ class ConfigTest(unittest.TestCase):
 
     def test_a_value_that_fails_its_check_is_skipped(self):
         with mock.patch.dict(sp.CONFIG_KEYS, {"low_stock_grams": lambda v: 1 / 0}):
-            sp.sync_config(Capability({"low_stock_grams": 5, "spoolman_url": None, "show_cart": True}))
+            sp.sync_config(self.edited(low_stock_grams=5, spoolman_url=None, show_cart=True))
         settings = sp.get_settings()
         self.assertEqual(settings["low_stock_grams"], 150)
         self.assertEqual(settings["spoolman_url"], "http://spoolman:7912")
@@ -187,6 +194,42 @@ class ConfigTest(unittest.TestCase):
         window._save_settings("http://page:7912", 90)
         self.assertEqual(sp.get_settings()["spoolman_url"], sp.clean_url("http://page:7912"))
         self.assertEqual(json.loads(cap.stored)["spoolman_url"], sp.clean_url("http://page:7912"))
+
+    def restart(self):
+        sp._config["last"] = None   # a new OrcaSlicer session: only what is on disk is left
+
+    def test_a_save_without_a_sync_survives_the_next_start(self):
+        """SPL-003: the setup guide saves the address with no sync after it; the next start must keep it."""
+        cap = Capability()
+        sp.sync_config(cap)
+        sp.update_settings({"spoolman_url": "http://192.0.2.10:7912"})
+        self.restart()
+        sp.sync_config(cap)
+        self.assertEqual(sp.get_settings()["spoolman_url"], "http://192.0.2.10:7912")
+        self.assertEqual(json.loads(cap.stored)["spoolman_url"], "http://192.0.2.10:7912")
+
+    def test_a_hand_edit_while_closed_keeps_its_values_and_credentials(self):
+        cap = Capability()
+        sp.sync_config(cap)
+        self.restart()
+        sp.save_settings({**sp.get_settings(), "auto_send": False, "spoolman_url": "http://user:pw@192.0.2.20:7912"})
+        sp.sync_config(cap)
+        settings = sp.get_settings()
+        self.assertFalse(settings["auto_send"])
+        self.assertEqual(settings["spoolman_url"], "http://user:pw@192.0.2.20:7912")
+        self.assertEqual(json.loads(cap.stored)["spoolman_url"], "http://192.0.2.20:7912")   # never the credentials
+
+    def test_an_edit_in_the_plugin_manager_in_an_earlier_session_still_wins(self):
+        cap = self.edited(low_stock_grams=300)
+        self.restart()
+        sp.sync_config(cap)
+        self.assertEqual(sp.get_settings()["low_stock_grams"], 300.0)
+
+    def test_with_no_record_the_file_wins(self):
+        cap = Capability({"spoolman_url": "http://old:7912", "low_stock_grams": 40})
+        sp.sync_config(cap)
+        self.assertEqual(sp.get_settings()["spoolman_url"], "http://spoolman:7912")
+        self.assertEqual(json.loads(cap.stored)["low_stock_grams"], 150)
 
     def test_builds_without_the_config_api_are_left_alone(self):
         sp.sync_config(object())

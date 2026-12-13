@@ -653,6 +653,7 @@ CONFIG_KEYS = {
     "spoolman_refresh_s": lambda v: _capabilities.parse_refresh(v),
 }
 _config: dict = {"last": None}
+CONFIG_SYNCED = "config_synced"   # in the settings file: the plugin manager's copy as last synced
 
 
 def config_view(settings: dict) -> dict:
@@ -670,17 +671,24 @@ def public_config(settings: dict) -> dict:
 
 def sync_config(capability) -> None:
     """Keep the plugin manager's copy and the settings file the same. A change made in the
-    plugin manager since the last sync wins; otherwise the file is copied there. Never raises."""
+    plugin manager since the last sync (also one of an earlier session) wins; otherwise the file is copied there.
+    Never raises."""
     if not (callable(getattr(capability, "get_config", None)) and callable(getattr(capability, "save_config", None))):
         return
     try:
         raw = json.loads(capability.get_config() or "{}")
         stored = config_view(raw) if isinstance(raw, dict) else {}
+        unsynced = stored   # with no record of the last sync: the copy as if nothing was edited there since
         if isinstance(raw, dict) and "save_calibration" not in raw and "send_saved_copies" in raw \
                 and not parse_flag(raw["send_saved_copies"], True):
             stored = {**stored, "save_calibration": "never"}  # an older config's "don't send saved copies"
         settings = get_settings()
         here, last = public_config(settings), _config["last"]
+        if last is None:
+            # A new session: the copy synced last, kept in the file, since the plugin manager keeps its copy across
+            # restarts. Without one, the file wins: an old copy there must never undo a later save or hand edit.
+            # (An older version's "don't send saved copies" is still taken over.)
+            last = settings.get(CONFIG_SYNCED) if isinstance(settings.get(CONFIG_SYNCED), dict) else unsynced
         if stored and stored != last and stored != here:
             changed = {}
             for key, value in stored.items():
@@ -704,6 +712,8 @@ def sync_config(capability) -> None:
             log.warning("OrcaSlicer did not store Spooler's settings in the plugin manager")
             return
         _config["last"] = current
+        if settings.get(CONFIG_SYNCED) != current:
+            update_settings({CONFIG_SYNCED: current})
     except Exception:
         log.exception("Could not sync the plugin manager's settings")
 
