@@ -7,7 +7,7 @@ import InputNumber from 'primevue/inputnumber';
 import { longList, OuiDisclosure, OuiIcon, OuiPanel, OuiStatus, OuiSwatch } from '@orca-plugins/ui-foundation/src/components';
 import { clipboard, undo as undoIcon } from '@orca-plugins/ui-foundation/src/icons';
 import * as bridge from '../core/bridge';
-import { m, spoolName, usageState, type UsagePrint } from '../state/main';
+import { m, spoolName, usageState, type UsagePrint, type UsageRow } from '../state/main';
 import { t, tn, fmt, locale } from '../core/i18n';
 import { formatWeight, shown, textOrder } from '../logic/spools';
 import { rememberOpener, restoreFocus } from '../core/dialog';
@@ -60,7 +60,15 @@ const spoolOptions = (material?: string) => {
 // Only open rows are booked: a booked row is done, an undone one was taken back on purpose and is never booked again.
 const toBook = (r: UsagePrint['rows'][number]) => !['booked', 'undone', 'unknown', 'sending'].includes(String(r.state));
 // The plugin books 0 to 5,000 g per slot (0: nothing used from it); anything else would stay unbooked silently.
-const bookable = (p: UsagePrint) => p.rows.filter(toBook).every(r => { const v = gramsOf(p, r); return typeof v === 'number' && v >= 0 && v <= 5000; });
+const weightsReady = (p: UsagePrint) => p.rows.filter(toBook).every(r => {
+  const v = gramsOf(p, r);
+  return typeof v === 'number' && v >= 0 && v <= 5000;
+});
+const assigned = (p: UsagePrint, r: UsageRow) => Number(edits[p.id]?.[r.slot]?.spool ?? r.spool) > 0;
+const needsSpool = (p: UsagePrint, r: UsageRow) => toBook(r) && Number(gramsOf(p, r)) > 0 && !assigned(p, r) && !r.can_match;
+// A zero settles the slot without a deduction. A saved tray lets the host try a late match.
+// Other ready slots can still be booked while the unmatched ones stay pending.
+const bookable = (p: UsagePrint) => weightsReady(p) && p.rows.some(r => toBook(r) && !needsSpool(p, r));
 function book(p: UsagePrint) {
   if (busy.value || !bookable(p)) return;
   const rows = p.rows.filter(toBook).map(r => {
@@ -109,7 +117,7 @@ const left = (id?: number | null) => m.spools.find(s => s.id === id)?.remaining_
       <template #title>{{ t('usage.recent') }} <span class="oui-meta">{{ tn('usage.lastN', list.length) }}</span></template>
       <template v-if="todo" #meta><OuiStatus state="pending">{{ tn('usage.toBook', todo) }}</OuiStatus></template>
     <div v-if="open" id="us-list" class="us-list">
-      <article v-for="p in list" :key="p.id" class="us-card" :class="{ undone: p.state === 'undone' }" :data-run="p.id">
+      <article v-for="(p, index) in list" :key="p.id" class="us-card" :class="{ undone: p.state === 'undone' }" :data-run="p.id">
         <div class="us-head">
           <div class="us-id"><strong class="us-name">{{ p.name }}</strong><span class="oui-meta">{{ p.printer }} · {{ result(p) }} · {{ when(p.time) }}</span>
             <span v-if="p.state === 'pending' && (p.src === 'slice' || p.src === 'none')" class="oui-chip" data-test="usage-src">{{ t(p.src === 'slice' ? 'usage.fromSlice' : 'usage.useUnknown') }}</span></div>
@@ -128,11 +136,12 @@ const left = (id?: number | null) => m.spools.find(s => s.id === id)?.remaining_
           <template v-if="p.state === 'pending'">
             <span class="us-spool">
               <template v-if="r.state === 'booked'">{{ r.label }} <OuiStatus state="ok" variant="plain">{{ t('usage.booked', { g: g(r.grams) }) }}</OuiStatus></template>
-              <template v-else-if="r.spool">{{ r.label }} <span v-if="r.how === 'rfid'" class="oui-chip">{{ t('usage.rfid') }}</span><span v-else-if="r.how === 'link'" class="oui-chip">{{ t('usage.linked') }}</span></template>
+              <template v-else-if="Number(r.spool) > 0">{{ r.label }} <span v-if="r.how === 'rfid'" class="oui-chip">{{ t('usage.rfid') }}</span><span v-else-if="r.how === 'link'" class="oui-chip">{{ t('usage.linked') }}</span></template>
               <template v-else><Select :model-value="edit(p, r.slot).spool ?? null" size="small" :options="spoolOptions(r.material)" option-label="label" option-value="value"
                 :virtual-scroller-options="longList(spoolOptions(r.material).length, 32)" filter
+                :invalid="needsSpool(p, r)" :pt="{ label: { 'aria-describedby': needsSpool(p, r) ? 'us-choice-' + index + '-' + r.slot : undefined } }"
                 :placeholder="t('usage.choose')" :aria-label="t('usage.chooseFor', { n: r.slot })" class="us-sel" @update:model-value="v => (edit(p, r.slot).spool = v)" />
-                <OuiStatus state="warn" variant="plain">{{ t('usage.notIdentified') }}</OuiStatus></template>
+                <OuiStatus v-if="!assigned(p, r) && gramsOf(p, r) !== 0" state="warn" variant="plain">{{ t('usage.notIdentified') }}</OuiStatus></template>
             </span>
             <span v-if="toBook(r)" class="us-g" @keypress.capture="gramKeys.onKeypress" @paste.capture="gramKeys.onPaste"><InputNumber
               :model-value="gramsOf(p, r)" size="small" :min="0" :max="5000" :max-fraction-digits="1" :use-grouping="false" :locale="locale" suffix=" g"
@@ -140,6 +149,7 @@ const left = (id?: number | null) => m.spools.find(s => s.id === id)?.remaining_
               @input="e => (edit(p, r.slot).grams = typeof e.value === 'number' ? e.value : null)" @update:model-value="v => (edit(p, r.slot).grams = v)" /></span>
           </template>
           <template v-else><span class="us-spool">{{ r.label }}</span><span class="oui-num">{{ g(r.grams) }}</span></template>
+          <p v-if="p.state === 'pending' && needsSpool(p, r)" :id="'us-choice-' + index + '-' + r.slot" class="us-full oui-meta" role="status">{{ t('usage.pickSpool') }}</p>
           <p v-if="r.error" class="us-full" role="status"><OuiStatus state="error" variant="plain">{{ r.error }}</OuiStatus></p>
           <div v-if="r.state === 'unknown'" class="us-full oui-row">
             <span class="oui-meta us-ask">{{ r.op === 'undo' ? t('usage.askUndo') : t('usage.askBook') }}</span>
@@ -148,7 +158,7 @@ const left = (id?: number | null) => m.spools.find(s => s.id === id)?.remaining_
           </div>
         </div>
         <p v-if="p.state === 'pending' && (p.late || p.result !== 'finished')" class="us-note"><OuiStatus state="warn" variant="plain">{{ p.late ? t('usage.late') : t('usage.estimate') }}</OuiStatus></p>
-        <p v-if="p.state === 'pending' && !bookable(p)" class="us-note us-why"><OuiStatus state="warn" variant="plain">{{ t('usage.gramsNeeded') }}</OuiStatus></p>
+        <p v-if="p.state === 'pending' && !weightsReady(p)" class="us-note us-why"><OuiStatus state="warn" variant="plain">{{ t('usage.gramsNeeded') }}</OuiStatus></p>
       </article>
     </div>
     </OuiDisclosure>

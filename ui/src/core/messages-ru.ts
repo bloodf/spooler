@@ -259,6 +259,7 @@ export const ru: Record<MessageKey, string> = {
   'usage.undo': 'Отменить', 'usage.book': 'Списать', 'usage.booking': 'Списание…', 'usage.slot': 'Слот {n}', 'usage.fromSlice': 'Граммы из последней нарезки', 'usage.useUnknown': 'Расход филамента неизвестен: введите граммы', 'usage.rfid': 'Найдено по RFID',
   'usage.choose': 'Выберите катушку…', 'usage.chooseFor': 'Катушка для слота {n}', 'usage.notIdentified': 'Не определена', 'usage.gramsFor': 'Расход в граммах из слота {n}',
   'usage.gramsNeeded': 'Для каждого слота нужны граммы (0 или больше) перед списанием.',
+  'usage.pickSpool': 'Выберите катушку для учёта расхода в этом слоте или введите 0 г, если пластик не использовался.',
   'usage.askBook': 'Spooler не смог подтвердить это списание. Проверьте катушку в Spoolman и скажите, что произошло:',
   'usage.askUndo': 'Spooler не смог подтвердить возврат. Проверьте катушку в Spoolman и скажите, что произошло:',
   'usage.wasBooked': 'Списание прошло', 'usage.wasntBooked': 'Списания не было', 'usage.wasAddedBack': 'Расход вернулся', 'usage.wasntAddedBack': 'Расход не вернулся',

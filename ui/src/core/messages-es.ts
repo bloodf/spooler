@@ -257,6 +257,7 @@ export const es: Record<MessageKey, string> = {
   'usage.undo': 'Deshacer', 'usage.book': 'Registrar', 'usage.booking': 'Registrando…', 'usage.slot': 'Ranura {n}', 'usage.fromSlice': 'Gramos de tu último laminado', 'usage.useUnknown': 'Uso de filamento desconocido: introduce los gramos', 'usage.rfid': 'Identificado por RFID',
   'usage.choose': 'Elige un carrete…', 'usage.chooseFor': 'Carrete para la ranura {n}', 'usage.notIdentified': 'No identificado', 'usage.gramsFor': 'Gramos usados de la ranura {n}',
   'usage.gramsNeeded': 'Cada ranura necesita gramos (0 o más) antes de registrar.',
+  'usage.pickSpool': 'Elige un carrete para registrar el uso de esta ranura o indica 0 g si no usaste filamento.',
   'usage.askBook': 'Spooler no pudo confirmar este registro. Revisa el carrete en Spoolman y di qué ocurrió:',
   'usage.askUndo': 'Spooler no pudo confirmar la devolución. Revisa el carrete en Spoolman y di qué ocurrió:',
   'usage.wasBooked': 'Se registró', 'usage.wasntBooked': 'No se registró', 'usage.wasAddedBack': 'Se devolvió', 'usage.wasntAddedBack': 'No se devolvió',

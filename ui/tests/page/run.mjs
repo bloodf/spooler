@@ -1794,6 +1794,44 @@ test('booking: grams editable and required, chosen spool sent with origin; undo 
   await click(q('[data-usage="unbook"]'));
   eq(lastOf('usage_undo'), {type: 'usage_undo', run: 'b', grams: 5}, 'undo sent with the weight confirmed');
 `);
+test('booking: positive grams require a destination and explain it on the correct picker', `
+  const pendingSlot = {slot: 1, grams: null, state: 'open', label: '', spool: null, material: 'PLA'};
+  const run = (id, rows) => ({id, name: 'Cube', printer: 'X1', result: 'finished', time: Date.now() / 1000, state: 'pending', src: 'none', rows});
+  const usage = {enabled: true, mode: 'ask', prints: [run('a', [pendingSlot]), run('b', [{...pendingSlot, grams: 9}])]};
+  await spools(SPOOLS, {usage}); await tab('printer');
+  if (!q('#us-list')) await click(q('.us-toggle summary'));
+  const a = q('[data-run="a"]'), input = q('.us-g input', a), book = q('[data-usage="book"]', a);
+  await type(input, '15');
+  assert(book.disabled && !lastOf('usage_book'), 'positive weight without a destination cannot be sent');
+  const picker = q('.us-sel [role="combobox"]', a);
+  const why = document.getElementById(picker.getAttribute('aria-describedby'));
+  assert(picker.getAttribute('aria-invalid') === 'true' && why && a.contains(why) && text(why).includes('Choose a spool'), 'the affected combobox describes its own error');
+  assert(!text(a).includes('needs grams'), 'valid grams are not flagged');
+  await type(input, '0');
+  assert(!book.disabled && !picker.hasAttribute('aria-invalid') && !picker.hasAttribute('aria-describedby'), 'zero needs no spool');
+  await click(book);
+  eq(lastOf('usage_book').rows, [{slot: 1, grams: 0}], 'zero explicitly settles the slot');
+  await post({type: 'usage', usage});
+  await type(input, '15');
+  await pick(q('.us-sel', a), 'Acme · Black · Shelf A · 400 g');
+  assert(!book.disabled && !picker.hasAttribute('aria-invalid') && !text(a).includes('Not identified'), 'the selected spool clears the warning');
+`, {width: 380});
+test('booking: a saved tray can match later and a mixed print can book its ready slots', `
+  const pendingSlot = {slot: 1, grams: 15, state: 'open', label: '', spool: null, material: 'PLA'};
+  const run = (id, rows) => ({id, name: 'Cube', printer: 'X1', result: 'finished', time: Date.now() / 1000, state: 'pending', rows});
+  const usage = {enabled: true, mode: 'ask', prints: [run('late', [{...pendingSlot, can_match: true}]), run('mixed', [pendingSlot, {...pendingSlot, slot: 2, spool: 2, label: 'Black'}])]};
+  await spools(SPOOLS, {usage}); await tab('printer');
+  if (!q('#us-list')) await click(q('.us-toggle summary'));
+  const late = q('[data-run="late"]'), mixed = q('[data-run="mixed"]');
+  assert(!q('.us-sel [aria-invalid="true"]', late), 'a deferred identity is usable without a manual pick');
+  await click(q('[data-usage="book"]', late));
+  eq(lastOf('usage_book').rows, [{slot: 1, grams: 15}], 'the host checks the saved identity');
+  await post({type: 'usage', usage: {...usage, notice: 'Choose a spool for slot 1.'}});
+  assert(toasts().includes('Choose a spool for slot 1'), 'a failed deferred lookup explains how to continue');
+  assert(q('.us-sel [aria-invalid="true"]', mixed) && !q('[data-usage="book"]', mixed).disabled, 'the ready slot can be booked while the other one waits');
+  await click(q('[data-usage="book"]', mixed));
+  eq(lastOf('usage_book').run, 'mixed', 'the pending print was submitted');
+`);
 test('booking: Undo shows the actual combined credit to a spool used by two slots', `
   const usage = {enabled: true, mode: 'ask', prints: [{id: 'shared', name: 'Cube', printer: 'X1', result: 'finished',
     time: Date.now() / 1000, state: 'booked', rows: [10, 4].map((grams, i) => ({slot: i + 1, grams, label: 'Black', spool: 1, state: 'booked'}))}]};

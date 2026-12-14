@@ -257,6 +257,7 @@ export const de: Record<MessageKey, string> = {
   'usage.undo': 'Rückgängig', 'usage.book': 'Buchen', 'usage.booking': 'Wird gebucht…', 'usage.slot': 'Slot {n}', 'usage.fromSlice': 'Gramm aus Ihrem letzten Slicen', 'usage.useUnknown': 'Filamentverbrauch unbekannt: Gramm eingeben', 'usage.rfid': 'Per RFID erkannt',
   'usage.choose': 'Spule auswählen…', 'usage.chooseFor': 'Spule für Slot {n}', 'usage.notIdentified': 'Nicht erkannt', 'usage.gramsFor': 'Verbrauchte Gramm aus Slot {n}',
   'usage.gramsNeeded': 'Vor dem Buchen braucht jeder Slot eine Grammangabe (0 oder mehr).',
+  'usage.pickSpool': 'Wähle eine Spule für diesen Slot oder gib 0 g ein, wenn kein Filament verbraucht wurde.',
   'usage.askBook': 'Spooler konnte diese Buchung nicht bestätigen. Prüfen Sie die Spule in Spoolman und geben Sie an, was geschehen ist:',
   'usage.askUndo': 'Spooler konnte die Rückbuchung nicht bestätigen. Prüfen Sie die Spule in Spoolman und geben Sie an, was geschehen ist:',
   'usage.wasBooked': 'Wurde gebucht', 'usage.wasntBooked': 'Wurde nicht gebucht', 'usage.wasAddedBack': 'Wurde zurückgebucht', 'usage.wasntAddedBack': 'Wurde nicht zurückgebucht',

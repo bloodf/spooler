@@ -596,6 +596,23 @@ def usage_save(data: dict) -> None:
 _usage_seen: dict = {"prints": []}
 
 
+def _booking_for_page(entry: dict) -> dict:
+    """The picker needs to know if booking can retry a saved identity. Keep tags and addresses on the host."""
+    item = {k: v for k, v in entry.items() if k not in ("origin", "job")}
+    if not item.get("rows"):
+        return item
+    rows = []
+    for saved in item["rows"]:
+        row = dict(saved)
+        tray = row.pop("tray", None)
+        if isinstance(tray, dict) and not row.get("spool"):
+            row["can_match"] = bool(re.fullmatch(r"[1-9][0-9]*", str(tray.get("spool_id"))) or
+                                    _tag_ids([tray.get("tag_uid"), tray.get("tray_uuid")]))
+        rows.append(row)
+    item["rows"] = rows
+    return item
+
+
 def usage_state() -> dict:
     """The booking list for the page. Called on OrcaSlicer's UI thread, so it never waits: while a booking
     holds _usage_lock (it does so across Spoolman requests, which can take long when Spoolman is slow or
@@ -607,7 +624,7 @@ def usage_state() -> dict:
         finally:
             _usage_lock.release()
     shown = _usage_seen["prints"][:USAGE_PRINTS + USAGE_OWED_MAX]   # the newest first; older owed ones stay saved
-    return {"enabled": enabled, "mode": usage_mode(), "prints": shown if enabled else []}
+    return {"enabled": enabled, "mode": usage_mode(), "prints": [_booking_for_page(e) for e in shown] if enabled else []}
 
 
 def usage_plan(slots: list[dict], host: str = "", preset: str = "") -> None:

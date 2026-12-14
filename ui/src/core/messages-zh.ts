@@ -257,6 +257,7 @@ export const zhCN: Record<MessageKey, string> = {
   'usage.undo': '撤销', 'usage.book': '登记', 'usage.booking': '正在登记…', 'usage.slot': '槽位 {n}', 'usage.fromSlice': '克数来自您上次切片', 'usage.useUnknown': '耗材用量未知：请输入克数', 'usage.rfid': '通过 RFID 匹配',
   'usage.choose': '选择料盘…', 'usage.chooseFor': '槽位 {n} 的料盘', 'usage.notIdentified': '未识别', 'usage.gramsFor': '槽位 {n} 使用的克数',
   'usage.gramsNeeded': '登记前，每个槽位都需要填写克数（0 或更多）。',
+  'usage.pickSpool': '选择料盘以登记此槽位的用量；如果没有使用耗材，请输入 0 克。',
   'usage.askBook': 'Spooler 无法确认这次登记。请在 Spoolman 中检查料盘，然后说明实际情况：',
   'usage.askUndo': 'Spooler 无法确认是否已加回。请在 Spoolman 中检查料盘，然后说明实际情况：',
   'usage.wasBooked': '已登记', 'usage.wasntBooked': '未登记', 'usage.wasAddedBack': '已加回', 'usage.wasntAddedBack': '未加回',

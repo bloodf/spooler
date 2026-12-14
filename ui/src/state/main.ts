@@ -10,7 +10,7 @@ import { computeInUse, liveSig, type LivePrinter, type ManualPrinter, type Slice
 import type { RfidOffer } from '../logic/rfid';
 
 export interface UsageRow { slot: number; grams: number; colour?: string; material?: string; label?: string; spool?: number | null;
-  how?: string; state?: string; error?: string; op?: string }
+  how?: string; state?: string; error?: string; op?: string; can_match?: boolean }
 export interface UsagePrint { id: string; name: string; printer: string; result: string; pct?: number; time: number; state: string;
   late?: boolean; src?: string; rows: UsageRow[] }
 export interface Usage { enabled: boolean; mode: 'ask' | 'auto' | 'off'; prints: UsagePrint[]; notice?: string; tone?: 'warn' | 'error' }

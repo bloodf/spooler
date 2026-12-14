@@ -867,6 +867,7 @@ def usage_book(entry_id: str, chosen: list | None) -> str:
     """Book the open rows to their spools; chosen holds manual picks. Returns a notice for the
     page, "" when there is none. Raises OSError when the booking state can't be saved."""
     wanted = {}
+    missing = []
     for item in chosen if isinstance(chosen, list) else []:
         if isinstance(item, dict):
             wanted[_live_updates._int(item.get("slot"))] = item
@@ -904,7 +905,8 @@ def usage_book(entry_id: str, chosen: list | None) -> str:
                     _netprinters.usage_save(data)
                     continue
                 if not isinstance(spool, int) or isinstance(spool, bool) or spool <= 0:
-                    continue   # no spool picked, or no Spoolman id (0, -5): nothing is sent
+                    missing.append(_i18n.tr("Choose a spool for slot {slot} to book its weight.", slot=row["slot"]))
+                    continue
                 picked = {key: row.get(key) for key in ("spool", "label")}
                 # Named before the request: a row left unknown says which spool to check in Spoolman.
                 label = (_rfid._spool_label(by_id[spool]) if spool in by_id else
@@ -920,7 +922,7 @@ def usage_book(entry_id: str, chosen: list | None) -> str:
                 _netprinters.usage_save(data)
             entry["state"] = _book_state(entry)
             _netprinters.usage_save(data)
-            return _hist_after(entry, by_id)
+            return " ".join(filter(None, [*missing, _hist_after(entry, by_id)]))
 
 
 def _note_use(sid: int, grams: float) -> str:

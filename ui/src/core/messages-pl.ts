@@ -281,6 +281,7 @@ export const pl: Record<MessageKey, string> = {
   'usage.booking': 'Księgowanie…', 'usage.slot': 'Slot {n}', 'usage.fromSlice': 'Gramy z ostatniego cięcia', 'usage.useUnknown': 'Zużycie filamentu nieznane: wpisz gramy', 'usage.rfid': 'Dopasowano przez RFID', 'usage.choose': 'Wybierz szpulę…',
   'usage.chooseFor': 'Szpula dla slotu {n}', 'usage.notIdentified': 'Nie rozpoznano', 'usage.gramsFor': 'Gramy zużyte ze slotu {n}',
   'usage.gramsNeeded': 'Przed zaksięgowaniem każdy slot potrzebuje liczby gramów (0 lub więcej).',
+  'usage.pickSpool': 'Wybierz szpulę, aby zapisać zużycie w tym slocie, lub wpisz 0 g, jeśli nie użyto filamentu.',
   'usage.askBook': 'Spooler nie mógł potwierdzić tego księgowania. Sprawdź szpulę w Spoolmanie, a potem wskaż, co się stało:',
   'usage.askUndo': 'Spooler nie mógł potwierdzić zwrotu. Sprawdź szpulę w Spoolmanie, a potem wskaż, co się stało:',
   'usage.wasBooked': 'Zaksięgowano', 'usage.wasntBooked': 'Nie zaksięgowano', 'usage.wasAddedBack': 'Zwrócono', 'usage.wasntAddedBack': 'Nie zwrócono',

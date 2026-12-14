@@ -423,6 +423,43 @@ class UsageTest(unittest.TestCase):
         self.assertEqual(calls, [(1, 10.0)], "undo sends only what was booked")
         self.assertEqual(self.stored_entry()["state"], "undone")
 
+    def test_unassigned_slots_explain_what_is_pending_after_partial_booking(self):
+        self.entry()
+        entry = self.stored_entry()
+        entry["rows"].append({"state": "open", "slot": 2, "spool": None, "grams": None, "label": ""})
+        sp.USAGE_FILE.write_text(json.dumps({"prints": [entry]}), encoding="utf-8")
+        with self.use():
+            notice = sp.usage_book("job", [{"slot": 1, "grams": 10}, {"slot": 2, "grams": 15}])
+            self.assertIn("Choose a spool for slot 2", notice)
+            self.assertEqual(self.ledger, [(1, 10.0)])
+            self.assertEqual(self.stored_entry()["state"], "pending")
+            notice = sp.usage_book("job", [{"slot": 2, "grams": 15, "spool": 3}])
+        self.assertFalse(notice)
+        self.assertEqual(self.ledger, [(1, 10.0), (3, 15.0)])
+        self.assertEqual(self.stored_entry()["state"], "booked")
+
+    def test_deferred_booking_exposes_only_whether_the_host_can_match(self):
+        self.entry()
+        entry = self.stored_entry()
+        entry["rows"] = [{"state": "open", "slot": i, "spool": None, "grams": 10.0, "label": "", "tray": tray}
+                         for i, tray in enumerate([{"tag_uid": "112233445566"}, {"spool_id": "3"},
+                                                   {"tray_uuid": "00000000"}, {"spool_id": False}, {}], 1)]
+        sp.USAGE_FILE.write_text(json.dumps({"prints": [entry]}), encoding="utf-8")
+        view = sp.usage_state()["prints"][0]
+        self.assertEqual([r.get("can_match", False) for r in view["rows"]], [True, True, False, False, False])
+        self.assertNotIn("origin", view)
+        self.assertNotIn("112233445566", json.dumps(view))
+        self.assertEqual(self.stored_entry()["rows"][0]["tray"]["tag_uid"], "112233445566")
+        with self.use():
+            result = sp.usage_action({"type": "usage_book", "run": "job"})
+            self.assertIn("Choose a spool for slot 1", result["notice"])
+            self.assertEqual(self.ledger, [])
+            with mock.patch.object(sp, "plate_spools", return_value=[{"id": 2, "tags": ["112233445566"]}, {"id": 3}]):
+                notice = sp.usage_book("job", [{"slot": n, "grams": 0} for n in (3, 4, 5)])
+        self.assertFalse(notice)
+        self.assertEqual(self.ledger, [(2, 10.0), (3, 10.0)])
+        self.assertEqual(self.stored_entry()["state"], "booked")
+
     def test_out_of_range_grams_are_still_skipped(self):
         self.entry()
         with self.use():
