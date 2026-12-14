@@ -9,7 +9,7 @@ export interface LivePrinter { id?: string; link?: string; name: string; heads?:
    *  'C' Elegoo CANVAS slots, 'A' a Bambu printer's trays on Live Link (both Spooler's own). */
   bind?: '' | 'T' | 'S' | 'C' | 'A';
   /** 'kobracontrol': the slots come from Kobra Control, which holds the printer (Spooler doesn't connect to it). */
-  via?: '' | 'kobracontrol' }
+  via?: '' | 'kobracontrol'; boxes_reported?: boolean; manual_holder?: boolean }
 export interface Job { state: string; name?: string; pct?: number; stage?: string; layer?: number; layers?: number; left?: number | null;
   took?: number; end?: number; tray?: { unit: number | string; slot: number } | null }
 export type UnitKind = 'ams' | 'ht' | 'ext' | 'tool' | 'gate';

@@ -286,13 +286,20 @@ preset's name.
 | Snapmaker U1 | All four toolheads | By the spool id the printer reports, else by RFID tag, else by vendor, material and colour |
 | Klipper with a filament changer run by AFC, Happy Hare or another tool that writes Moonraker's `lane_data` (for example Elegoo Centauri Carbon with CANVAS on OpenCentauri) | Every lane | By the spool id the lane reports, else by vendor, material and colour |
 | Single-extruder Klipper (for example Sovol SV06 with Klipper) | The spool Moonraker's Spoolman integration has marked as active | It is that spool |
-| Anycubic Kobra X, and other Anycubic printers in LAN mode | Each slot of the multi-colour box (ACE) and the external spool | By material and colour |
+| Anycubic Kobra X, and other Anycubic printers in LAN mode | Reported ACE slots and the spool holder | By assigned spool first, then by material and colour |
 | Elegoo Centauri Carbon 2, and Centauri Carbon on Elegoo's firmware | Each slot of the CANVAS and the running print | By the spool you assigned to the slot, else by brand, material and colour (see [Elegoo Centauri Carbon](#elegoo-centauri-carbon)) |
 
 For an Anycubic printer, turn on LAN mode on the printer and put its IP address in the printer
-preset's host field. Hover a slot to see which OrcaSlicer preset matches it. Hosts that aren't
-Moonraker are ignored. A PrusaLink or OctoPrint printer whose address is on a preset is added under
-Live Link with that address: its card then replaces the one found from the preset.
+preset's host field. Hover a slot to see which OrcaSlicer preset matches it.
+
+**Live via Kobra Control** means Kobra Control owns the connection in this OrcaSlicer window.
+Spooler reads the slots it shares and leaves the printer connection alone. If no slots arrive within
+45 seconds, check the printer in Kobra Control in the same window and select **Refresh** in Spooler.
+When Kobra Control reports no feeder, Spooler says so. A holder material set by hand in Kobra Control
+is labelled separately. It does not identify a physical spool or measure how much is left.
+
+A PrusaLink or OctoPrint printer whose address is on a preset is added under Live Link with that
+address. Its card then replaces the one found from the preset.
 
 On a single-extruder Klipper printer, **Change spool** picks another non-archived spool and
 **Clear** unsets it, so Moonraker books the next print to the right spool. While the printer prints

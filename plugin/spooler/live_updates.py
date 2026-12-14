@@ -539,7 +539,8 @@ def live_snapshot() -> dict:
                              "units": units, "ext": ext, "job": _live_prog(state),
                              "heads": bool(state.get("heads")), "unit_label": state.get("unit_label", ""),
                              "spool_set": bool(state.get("spool_set")), "hh": bool(state.get("hh")),
-                             "bind": state.get("bind") or "", "via": state.get("via") or ""})
+                             "bind": state.get("bind") or "", "via": state.get("via") or "",
+                             **{k: True for k in ("boxes_reported", "manual_holder") if state.get("via") == "kobracontrol" and state.get(k)}})
         return {"links": {**_live["links"], **{pid: "cert" for pid in list(_cert_refused)}}, "printers": printers}
 
 

@@ -482,12 +482,24 @@ def _kx_from_kobra(pid: str, link: dict, held: dict, stop: threading.Event | Non
         _live_updates._live["links"][pid] = "kobra_wait"
         return
     report = kx_report(held["boxes"], None, _core.current_spools(), _peers.target_for_host(link["ip"]), link["ip"])
+    if held.get("holder"):
+        # This is a user-entered material, not a measured or detected spool. Never infer an inventory link.
+        report["print"]["vt_tray"] = kx_tray(_moonraker.MOON_EXT, held["holder"], [], "")
     if stop is not None and stop.is_set():
         return  # removed while Kobra Control's report was read
     _live_updates.live_apply(pid, link["name"], report, link=pid, full=True)
     with _live_updates._live_lock:
         if pid in _live_updates._live["printers"]:
-            _live_updates._live["printers"][pid].update(bind="S", via="kobracontrol")
+            state = _live_updates._live["printers"][pid]
+            state.update(bind="S", via="kobracontrol")
+            if held.get("boxes_reported") is True:
+                state["boxes_reported"] = True
+            else:
+                state.pop("boxes_reported", None)
+            if held.get("holder"):
+                state["manual_holder"] = True
+            else:
+                state.pop("manual_holder", None)
     _live_updates._live["links"][pid] = "live"
 
 

@@ -4,7 +4,7 @@ import Button from 'primevue/button';
 import { OuiHint, OuiStatus } from '@orca-plugins/ui-foundation/src/components';
 import TrayCard from './TrayCard.vue';
 import SpoolPicker from './SpoolPicker.vue';
-import { m, spoolIn, words } from '../state/main';
+import { m, refresh, spoolIn, words } from '../state/main';
 import { ui, moonSet, bindSlot } from '../state/printers';
 import { ask } from '../core/dialog';
 import { t } from '../core/i18n';
@@ -58,13 +58,15 @@ async function unbind(slot: number, tr: Tray) {
 }
 
 // A printer that hasn't reported a slot yet: a turning mark while it may still come, then why it may not.
-const waiting = computed(() => !moon.value && !units.value.length && !props.lv.ext);
+const kobra = computed(() => props.lv.via === 'kobracontrol');
+const noSlots = computed(() => !moon.value && !units.value.length && !props.lv.ext);
+const emptyReport = computed(() => noSlots.value && kobra.value && props.lv.boxes_reported);
+const waiting = computed(() => noSlots.value && !emptyReport.value);
 const late = ref(false);
 let timer: ReturnType<typeof setTimeout> | undefined;
 watch(waiting, on => { clearTimeout(timer); late.value = false; if (on) timer = setTimeout(() => { late.value = true; }, WAIT_SLOTS_MS); }, { immediate: true });
 onBeforeUnmount(() => clearTimeout(timer));
-// Only a printer that has slots to report (U1 toolheads, a Happy Hare MMU) is warned about; one without stays a wait.
-const warnLate = computed(() => late.value && (!!props.lv.heads || !!props.lv.hh));
+const warnLate = computed(() => late.value && (kobra.value || props.lv.bind === 'S' || !!props.lv.heads || !!props.lv.hh));
 </script>
 <template>
   <div class="lu oui-stack">
@@ -97,7 +99,7 @@ const warnLate = computed(() => late.value && (!!props.lv.heads || !!props.lv.hh
         </div>
       </template>
       <template v-if="lv.ext && !lv.heads">
-        <h3 class="oui-label">{{ t('printer.external') }}</h3>
+        <h3 class="oui-label">{{ t(lv.manual_holder ? 'printer.kobraHolder' : 'printer.external') }}</h3>
         <div class="oui-cards">
           <TrayCard :tray="lv.ext" label="E" :active="!!act && act.unit === 'ext'">
             <SpoolPicker v-if="lv.bind === 'A' && canBind(lv.ext) && isBinding(BAMBU_EXT)" :label="t(bound(lv.ext) ? 'bind.change' : 'bind.assign')" :selected="lv.ext.spool == null ? null : Number(lv.ext.spool)" @pick="id => bindPick(BAMBU_EXT, id)" @close="ui.picking = null" />
@@ -110,9 +112,13 @@ const warnLate = computed(() => late.value && (!!props.lv.heads || !!props.lv.hh
           </TrayCard>
         </div>
       </template>
-      <div v-if="waiting" class="lu-wait oui-well" role="status" data-test="waiting">
-        <OuiStatus :state="warnLate ? 'warn' : 'connecting'">{{ warnLate ? t('printer.waitLate') : lv.heads ? t('printer.waitingHeads') : t('printer.waitingSlots') }}</OuiStatus>
-        <OuiHint v-if="warnLate" :label="t('printer.waitLate')" :text="t('printer.waitLateHelp')" />
+      <div v-if="noSlots" class="lu-wait oui-well" role="status" data-test="waiting">
+        <OuiStatus v-if="emptyReport" state="idle">{{ t('printer.kobraEmpty') }}</OuiStatus>
+        <OuiStatus v-else :state="warnLate ? 'warn' : 'connecting'">{{ warnLate ? t('printer.waitLate') : lv.heads ? t('printer.waitingHeads') : t('printer.waitingSlots') }}</OuiStatus>
+        <span v-if="kobra && warnLate" class="oui-meta">{{ t('printer.kobraLate') }}</span>
+        <OuiHint v-else-if="warnLate" :label="t('printer.waitLate')" :text="t('printer.waitLateHelp')" />
+        <Button v-if="emptyReport || (warnLate && (kobra || lv.bind === 'S'))" severity="secondary" size="small"
+                :label="t('list.refresh')" data-test="slot-refresh" @click="refresh" />
       </div>
     </template>
   </div>

@@ -1451,6 +1451,33 @@ test('a slot write asked about keeps the list its spool was picked from (r6)', L
   await yes();
   eq(lastOf('spool_action').origin, 3, 'the list it was picked from, not the one read while asking');
 `);
+test('Kobra Control distinguishes loading, a missing report, no feeder, a saved holder and live slots', LIVE_SLOTS + `
+  await spools(SPOOLS, {printers: [auto('auto-k', 'Anycubic Kobra X')], live_ok: true});
+  await tab('printer');
+  const printer = LIVE3().printers[0];
+  const report = extra => post({type: 'live', live: {links: {'auto-k': 'live'},
+    printers: [{...printer, via: 'kobracontrol', units: [], ...extra}]}});
+  await report({});
+  const kobraPanel = panelOf('Anycubic Kobra X');
+  assert(text(kobraPanel).includes('Live via Kobra Control'), 'connected');
+  assert(text(kobraPanel).includes('Waiting for the printer'), 'starts waiting');
+  await until(() => byTest('slot-refresh'), 'recovery after 45 seconds');
+  assert(text(kobraPanel).includes('Check the slots in Kobra Control'), 'recovery instructions');
+  await click(byTest('slot-refresh'));
+  assert(lastOf('refresh').manual, 'requests a new read');
+  await report({boxes_reported: true});
+  assert(text(kobraPanel).includes('Kobra Control reports no ACE or holder slots'), 'confirmed empty');
+  assert(!text(kobraPanel).includes('Waiting for the printer'), 'no unbounded wait');
+  await report({boxes_reported: true, manual_holder: true, ext: lt(0, null, '')});
+  assert(text(kobraPanel).includes('Holder material set in Kobra Control'), 'manual source stated');
+  assert(!q('[data-act="bind"]', kobraPanel), 'no invented slot');
+  await report({boxes_reported: true, units: printer.units});
+  assert(q('[data-act="bind"]', kobraPanel) && !byTest('waiting'), 'slots replace the empty state');
+  await report({via: ''});
+  await until(() => byTest('slot-refresh'), 'a direct Kobra link also offers recovery');
+  assert(!text(kobraPanel).includes('Check the slots in Kobra Control'), 'no companion required for a direct link');
+  assert(document.documentElement.scrollWidth <= innerWidth, 'no horizontal scroll');
+`, {width: 380, host: 'const timer=window.setTimeout;window.setTimeout=(f, ms, ...a)=>timer(f, ms===45000?400:ms,...a);'});
 test('printer notes once at the top, one true chip per printer, no made-up printer percentage, one plus on Add printer', LIVE_SLOTS + `
   await three();
   const all = text(q('.pv'));  // the collapsed How booking works counts too

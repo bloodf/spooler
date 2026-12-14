@@ -114,6 +114,27 @@ class DeferTest(KobraCase):
         self.run_link(lambda: sp._live["links"].get("auto-kx") == "kobra_wait")
         self.assertEqual(self.logins, [])
 
+    def test_empty_report_and_saved_holder_are_different_from_no_report(self):
+        def snapshot(**report):
+            self.kobra([{"host": "10.0.0.9", "connected": True, "boxes": [], **report}])
+            sp._kx_from_kobra("auto-kx", LINK, sp.kobra_holds(LINK["ip"]))
+            return sp.live_snapshot()["printers"][0]
+
+        self.assertFalse(snapshot().get("boxes_reported"), "an empty legacy list might still be loading")
+        self.assertFalse(snapshot(boxes_reported=False).get("boxes_reported"))
+        empty = snapshot(boxes_reported=True)
+        self.assertTrue(empty.get("boxes_reported"))
+        self.assertEqual((empty["units"], empty["ext"]), ([], None))
+        holder = snapshot(boxes_reported=True, holder={"type": "PLA", "color": [254, 2, 1]})
+        self.assertTrue(holder.get("manual_holder"))
+        self.assertEqual(holder["ext"]["type"], "PLA")
+        self.assertIsNone(holder["ext"]["spool"], "a manual choice is not a detected spool")
+        self.assertIsNone(holder["ext"]["remain"])
+        recovered = snapshot(boxes=ACE, boxes_reported=True)
+        self.assertEqual((recovered["units"][0]["source"], recovered["ext"]), ("ace", None))
+        self.assertFalse(recovered.get("manual_holder"))
+        self.assertEqual(self.logins, [])
+
 
 class EndlessSocket(FakeSocket):
     """The box report, then a printer that keeps the session open."""
