@@ -91,15 +91,15 @@ each one once, in OrcaSlicer's notifications and in its log, naming the filament
 
 #### Filament start and end G-code
 
-New since 0.42.0: this and the four keys `dont_slow_down_outer_wall`, `overhang_fan_threshold`,
-`fan_cooling_layer_time` and `chamber_minimal_temperature` are in the next release, not in 0.42.0.
+Version 0.43.0 added this option along with the four keys `dont_slow_down_outer_wall`,
+`overhang_fan_threshold`, `fan_cooling_layer_time` and `chamber_minimal_temperature`.
 
 `filament_start_gcode` and `filament_end_gcode` in `orca_settings` are used only when **Settings >
 Presets > G-code from Spoolman** is on. It is off by default. Spoolman may be shared or reachable
 by other people, and this text runs on your printer every time the filament is used, so turn it on
 only if you trust everyone who can edit your Spoolman. Off, those keys are ignored and Spooler says
-so once per filament. The switch is for the Spoolman it was turned on for: after you move to another
-Spoolman address it shows off, and that server's G-code is ignored until you turn it on again.
+so once per filament. Changing the source or address turns the switch off. Testing the new connection
+does not grant permission. Enable the switch again only if you trust the new server's editors.
 
 ```json
 {"*": {"filament_start_gcode": "SET_PA_NONLINEAR OFFSET=0.11 VELOCITY=1.5 TIME_OFFSET=0"},

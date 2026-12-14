@@ -264,7 +264,7 @@ onMounted(follow);
       <span v-if="saveWhy" id="save-why" class="oui-meta">{{ saveWhy }}</span>
       <span class="oui-spacer" />
       <Button severity="secondary" text :label="t('common.cancel')" data-test="cancel" @click="leave" />
-      <Button :label="t('set.save')" :disabled="!ready || !dirty" :loading="saving" aria-describedby="save-why" data-test="save" @click="save"><template #icon><OuiIcon :icon="saveIcon" :size="14" /></template></Button>
+      <Button :label="t('set.save')" :disabled="!ready || !dirty" :loading="saving" :aria-describedby="saveWhy ? 'save-why' : undefined" data-test="save" @click="save"><template #icon><OuiIcon :icon="saveIcon" :size="14" /></template></Button>
     </template>
   </OuiSettingsPages>
   </div>

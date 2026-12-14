@@ -66,17 +66,26 @@ def source_unchanged(src: str, url: str) -> bool:
     return src == "bambu" or _sources.clean_url(url) == _sources.clean_url(_core.get_settings().get("spoolman_url"))
 
 
-def save_form_extras(data: dict) -> None:
-    """The Settings form's groups saved beside the source: only once the save is let through."""
-    _core.save_display(data.get("display"))
-    _core.save_drying(data.get("drying"))
-    url = _sources.clean_url((data.get("url") or "").strip()) if _sources.parse_source(data.get("source")) == "spoolman" else ""
-    _filament_profiles.save_presets(data.get("presets"), url or None)
-    _capabilities.save_auto_keep(data.get("auto_keep_slots"))
-    _capabilities.save_refresh(data.get("refresh_s"))
-    _core.save_spool_view(data.get("spool_view"))
-    _spoolman_sync.save_calibration_mode(data.get("save_calibration"))
-    _spoolman_sync.save_auto_send(data.get("auto_send"))
+def _form_update(now: dict, settings: dict, data: dict) -> dict:
+    """Collect all submitted fields under update_settings' lock. Nothing takes effect until the write succeeds."""
+    changes = dict(settings)
+    for key, parse in (("display", _core.parse_display), ("drying", _core.parse_drying)):
+        if isinstance(data.get(key), dict):
+            changes[key] = parse(data[key])
+    if isinstance(data.get("presets"), dict):
+        changes["presets"] = _filament_profiles.form_presets(
+            now, data["presets"], _spoolman_sync._origin_key(settings), data.get("confirm_gcode") is True)
+    for key in ("auto_keep_slots", "auto_send"):
+        if isinstance(data.get(key), bool):
+            changes[key] = data[key]
+    refresh = data.get("refresh_s")
+    if type(refresh) is int and _capabilities.parse_refresh(refresh) == refresh:
+        changes["spoolman_refresh_s"] = refresh
+    if data.get("spool_view") is not None:
+        changes["spool_view"] = _core.parse_view(data["spool_view"])
+    if data.get("save_calibration") in _spoolman_sync.CALIBRATION_MODES:
+        changes["save_calibration"] = data["save_calibration"]
+    return changes
 
 
 # Settings handlers shared by both hosts: the separate window (SpoolerWindow, OrcaSlicer without plugin pages) and
@@ -85,10 +94,12 @@ def save_form_extras(data: dict) -> None:
 # (_SettingsView) is always open.
 def _host_save_settings(self, url, low_stock, plate_check=True,
                    plate_margin=_core.DEFAULT_MARGIN, weight="both", cart=False, src="spoolman",
-                   progress=None, columns=None, stats=None):
+                        progress=None, columns=None, stats=None, data=None):
     _core.sync_config(self)  # take a pending plugin-manager edit first, so this save wins over it
     settings = _core.settings_form(url, low_stock, plate_check, plate_margin, weight, cart, src, progress, columns, stats)
-    if _core.update_settings(settings):
+    if _core.update_settings(lambda now: _form_update(now, settings, data or {})):
+        if data and isinstance(data.get("auto_keep_slots"), bool):
+            _capabilities.auto_keep_check()
         _core.log.info("Settings saved (url=%s, low stock=%s g, filament check=%s, margin=%s%%)",
                  _core.split_auth(url or "")[0], settings["low_stock_grams"], settings["plate_check"],
                  settings["plate_margin_percent"])
@@ -189,8 +200,6 @@ def _host_on_settings(self, data):
         src = _sources.parse_source(data.get("source"))
         verified = source_unchanged(src, url) or (
             self._verified_bambu if src == "bambu" else _sources.clean_url(url) == self._verified_url)
-        if verified:
-            save_form_extras(data)
         if not verified:
             if self._settings_window is not None:
                 self._settings_window.post({
@@ -204,11 +213,13 @@ def _host_on_settings(self, data):
         saved = self._save_settings(url, data.get("low_stock"), data.get("plate_check"),
                                     data.get("plate_margin"), data.get("weight_display"),
                                     data.get("show_cart"), src, data.get("progress"),
-                                    data.get("spool_columns"), data.get("stats"))
+                                    data.get("spool_columns"), data.get("stats"), data=data)
         if saved:
             self._after_save()
             if self._settings_window is not None:
                 self._settings_window.close()
+        elif self._settings_window is not None:
+            self._settings_window.post({"type": "settings_error"})  # the host dialog already explains the failure
     elif msg_type == "open_guide":
         _guide.open_guide()
     elif msg_type == "rfid_unskip":

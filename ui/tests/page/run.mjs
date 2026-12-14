@@ -2371,6 +2371,33 @@ test('settings: G-code from Spoolman is off by default, says it runs on the prin
   await click(q('#gcode-on'));
   await click(byTest('save'));
   eq(lastOf('save').presets.gcode, true, 'turned on, saved on');
+  eq(lastOf('save').confirm_gcode, true, 'the user turned it on for this address');
+`);
+test('settings: changing the source drops G-code consent until explicitly granted for that address', `
+  const a = 'https://a.example', b = 'https://b.example';
+  const show = () => post({type: 'show_view', view: 'settings', url: a, source: 'spoolman', low_stock: 100,
+    presets: {per_spool: false, tuning: false, materials: {}, ofd: false, gcode: true, gcode_origin: a},
+    display: DEFAULTS, drying: {}, progress: {}, stats: {}});
+  await show();
+  await until(() => q('#gcode-on')?.checked, 'A already has consent');
+  q('#url').value += '/';
+  q('#url').dispatchEvent(new Event('input', {bubbles: true})); await settle();
+  assert(q('#gcode-on').checked, 'trailing slash keeps the saved address');
+  await type(q('#url'), b);
+  assert(!q('#gcode-on').checked, 'B has no consent');
+  await click(byTest('test'));
+  await post({type: 'test_result', source: 'spoolman', ok: true, url: b, view: 'settings'});
+  await click(byTest('save'));
+  assert(!lastOf('save').presets.gcode && !lastOf('save').confirm_gcode, 'connection test did not give consent');
+  await post({type: 'settings_error', view: 'settings'});
+  await click(q('#gcode-on'));
+  await click(byTest('save'));
+  assert(lastOf('save').presets.gcode && lastOf('save').confirm_gcode, 'explicit consent after save failure and retry');
+  await type(q('#url'), a);
+  assert(!q('#gcode-on').checked, 'switching back does not transplant consent');
+  await show();
+  await click(q('label[for="src-bambu"]'));
+  assert(!q('#gcode-on').checked && q('#gcode-on').disabled, 'Bambu does not use Spoolman G-code');
 `);
 
 test('settings: the Open Filament Database consent is shown, not a toggle, with Revoke; nothing about its kept list, and nothing asked of it', `

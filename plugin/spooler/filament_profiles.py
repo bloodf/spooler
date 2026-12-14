@@ -614,20 +614,28 @@ def presets_settings() -> dict:
     settings = _core.get_settings()
     opts = parse_presets(settings.get("presets"))
     here = _spoolman_sync.origin_tag(_spoolman_sync._origin_key(settings))   # read only: current_origin drops caches
-    if opts["gcode"] and opts["gcode_origin"] and opts["gcode_origin"] != here:
+    if not here or here == _sources.BAMBU_KEY or opts["gcode_origin"] != here:
         opts["gcode"] = False
     return opts
+
+
+def form_presets(now: dict, value: dict, origin: str, confirmed: bool) -> dict:
+    """Keep the independently managed OFD consent. Only a new user choice grants G-code on a new source."""
+    before = parse_presets(now.get("presets"))
+    opts = parse_presets(value)
+    here = _spoolman_sync.origin_tag(origin)
+    keep = (before["gcode"] and before["gcode_origin"] == here == opts["gcode_origin"]
+            and _spoolman_sync._origin_key(now) == origin)
+    allow = opts["gcode"] and bool(here) and here != _sources.BAMBU_KEY and (confirmed or keep)
+    return {**opts, "ofd": before["ofd"], "gcode": allow, "gcode_origin": here if allow else ""}
 
 
 def save_presets(value: object, origin: str | None = None) -> None:
     """Save Settings > Presets on its own, like the display flags. The OFD consent ("ofd") is kept as stored: it is
     given in Add Spool and revoked in Settings by their own messages (set_ofd_consent), never by a form saved later."""
     if isinstance(value, dict):
-        # Read under the settings lock: a consent another window gave meanwhile is not written back out.
-        # origin: the Spoolman the same Save is setting, else the current one.
-        here = _spoolman_sync.origin_tag(_spoolman_sync._origin_key(_core.get_settings()) if origin is None else origin)
-        _core.update_settings(lambda now: {"presets": {**parse_presets(value), "ofd": parse_presets(now.get("presets"))["ofd"],
-                                                       "gcode_origin": here if parse_presets(value)["gcode"] else ""}})
+        _core.update_settings(lambda now: {"presets": form_presets(
+            now, value, _spoolman_sync._origin_key(now) if origin is None else origin, confirmed=True)})
 
 
 def set_ofd_consent(on: bool) -> None:
