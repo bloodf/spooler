@@ -6,6 +6,8 @@
 2. Push a `v<version>` tag. `release.yml` runs the tests, builds `spooler_any.whl` and opens a draft GitHub release with the notes from CHANGELOG.md.
 3. Publish the draft. `publish-orcacloud.yml` then downloads the release's own `spooler_any.whl`, verifies its attestation (`gh attestation verify spooler_any.whl -R bloodf/spooler`) and publishes that file to Orca Cloud. A pre-release (a `v1.0.0-rc1` tag) is not published to Orca Cloud.
 
+Both workflows run in two jobs: the one that runs npm, the tests and the build (or the version check) has read-only rights, and only the second one, which runs none of that code, holds the write rights and the OIDC token: in `release.yml` it attests the wheel and creates the draft, in `publish-orcacloud.yml` it sends the checked wheel to Orca Cloud. Every action is pinned to a commit SHA with its version in a comment; Renovate (`helpers:pinGitHubActionDigests`) keeps them current.
+
 The release and CI runs skip the headless-Chrome page tests; run the manual **Page tests** workflow on the release commit before tagging.
 
 The draft release also carries the 512 px store tile, copied from `assets/orca-cloud/spooler-tile.png`.
