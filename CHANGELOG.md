@@ -107,6 +107,9 @@ Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); 
 - The setup guide takes an address typed without `http://`, and leaves Bambu Cloud as the source for a Bambu Cloud user (SPL-068).
 - Up to 16 printers can be added by hand (was 8) (SPL-008).
 - Behind the scenes: both Settings hosts (the native tab and the separate window used by OrcaSlicer builds without plugin pages) now share one save path: the source check first, then one helper that writes the other setting groups (SPL-106, first part).
+- Behind the scenes: every GitHub Action in the workflows is pinned to a commit SHA with its version in a comment, and Renovate keeps the pins current (`helpers:pinGitHubActionDigests`). `release.yml` and `publish-orcacloud.yml` each run in two jobs: npm, the tests and the build run with read-only rights, and only a second job that runs none of that code holds the write rights and the OIDC token; checkouts no longer keep the token (SPL-017).
+- Behind the scenes: Dependabot's config is removed; Renovate alone updates the GitHub Actions, so one bump no longer arrives as two pull requests (SPL-135).
+- Behind the scenes: the privacy check also looks for private network addresses outside the documented examples, MAC addresses, serial-like values, Windows home paths, tokens and private keys, and text metadata in tracked PNG and WebP images; on a pull request or push it reads the range's commit messages too and lists the binary files it adds (SPL-094).
 
 ### Changed
 - An `orca_settings` key Spooler doesn't apply, or a value OrcaSlicer wouldn't take, is now said once in OrcaSlicer's notifications, naming the filament and the key, not only in the log (GitHub #202, thanks @Anarhyst266).

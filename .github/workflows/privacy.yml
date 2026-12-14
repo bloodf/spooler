@@ -11,5 +11,18 @@ jobs:
   privacy:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - run: sh scripts/check-privacy.sh
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # the commit messages and binary files of the pushed range
+      # The tracked files and images, plus the commit messages of the pull request or push (a new branch has no "before").
+      - name: Privacy check
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          if [ -n "$BASE" ] && ! printf '%s' "$BASE" | grep -Eq '^0+$' && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            sh scripts/check-privacy.sh "$BASE..$HEAD"
+          else
+            sh scripts/check-privacy.sh
+          fi

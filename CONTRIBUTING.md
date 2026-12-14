@@ -96,4 +96,9 @@ device identifiers, Wi-Fi names, or secrets.
 
 Use example addresses such as `192.0.2.10` or `10.0.0.5` (never the address of your own network), example domains, `printer-1`,
 `<serial>`, and `$HOME/...`. Keep hardware findings and redact the identifying
-details. Run `sh scripts/check-privacy.sh` before submitting changes.
+details. Run `sh scripts/check-privacy.sh` before submitting changes (with a range,
+`sh scripts/check-privacy.sh origin/main..HEAD`, it also reads your commit messages and lists the binary files
+you add). It looks for private network addresses outside the example ones (`10.0.0.x`, `192.168.1.x`), MAC
+addresses, serial-like values under a serial or device-id key, home paths, tokens and private keys, and text
+metadata (PNG `tEXt`/`iTXt`/`eXIf`, WebP EXIF/XMP) in tracked images. The Privacy workflow runs it on every
+push and pull request.
