@@ -32,7 +32,7 @@ def jobs(text: str) -> dict:
         if match:
             if name:
                 own = block(lines, 4)
-                found[name] = ("\n".join(lines), own if any(l == "    permissions:" for l in lines) else default)
+                found[name] = ("\n".join(lines), own if "    permissions:" in lines else default)
             name, lines = match.group(1), []
         else:
             lines.append(line)
