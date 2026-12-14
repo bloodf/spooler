@@ -37,12 +37,11 @@ def usage_resolve(entry_id: str, slot: object, outcome: object) -> str:
         # A row from another Spoolman (or one not noted, as usage_book treats it) keeps its history as it was: the
         # same spool id there may be another spool.
         mine = bool(url) and _spoolman_sync.origin_tag(entry.get("origin")) == _spoolman_sync.origin_tag(url)
-        if undo:
-            entry["credit_history_pending"] = True
+        entry["history_pending"] = True
+        if not undo and not applied:
+            row.pop("booking_detail", None)
         _netprinters.usage_save(data)
-        if undo:
-            return _editor._finish_credit(data, entry, by_id if mine else {})
-        return _editor._hist_after(entry, by_id if mine else {})
+        return _editor._finish_history(data, entry, by_id if mine else {})
 
 
 def usage_action(data: dict) -> dict:
@@ -109,11 +108,11 @@ def hist_load(strict: bool = False, *, kept: list | None = None) -> list[dict]:
     raw = hist_raw(strict)
     if not strict:
         # A reader cannot take another window's lock or rewrite either file. Project confirmed
-        # credits onto the old history until the next writer finishes the interrupted update.
+        # bookings and credits onto the old history until the next writer finishes the interrupted update.
         if kept is None:
             kept = _netprinters.usage_load()["prints"]
         for entry in kept:
-            if entry.get("credit_history_pending"):
+            if entry.get("history_pending"):
                 raw, _ = _hist_apply(raw, entry, {})
     return [e for e in (_hist_entry(e) for e in raw) if e]
 
@@ -188,6 +187,12 @@ def _cost(sp: dict, grams: float) -> float | None:
     return round(price / wt * grams, 4)
 
 
+def _history_detail(row: dict, sp: dict) -> dict:
+    f = sp.get("filament") or {}
+    return {"label": row.get("label") or _rfid._spool_label(sp), "material": f.get("material") or row.get("material") or "",
+            "colour": _hex(sp) or _sources._hex6(row.get("colour")), "cost": _cost(sp, row["grams"])}
+
+
 def hist_note(entry: dict, by_id: dict) -> None:
     """Keep the uncapped history in step with a print's booked rows. Holds _usage_lock. Raises OSError when the
     history can't be read or written."""
@@ -222,10 +227,10 @@ def _hist_apply(raw: list, entry: dict, by_id: dict) -> tuple[list, bool]:
         sp, p = by_id.get(row["spool"]), (same.pop(match) if same else {})
         if entry.get("receipt") and p.get("grams") != row["grams"]:
             p = {**p, "cost": None}   # the prior estimate's price was for a different weight
-        if sp:
-            f = sp.get("filament") or {}
-            p = {"label": row.get("label") or _rfid._spool_label(sp), "material": f.get("material") or row.get("material") or "",
-                 "colour": _hex(sp) or _sources._hex6(row.get("colour")), "cost": _cost(sp, row["grams"])}
+        if isinstance(row.get("booking_detail"), dict):
+            p = row["booking_detail"]
+        elif sp:
+            p = _history_detail(row, sp)
         rows.append({"spool": row["spool"], "grams": row["grams"], "label": p.get("label") or row.get("label") or "",
                      "material": p.get("material") or row.get("material") or "",
                      "colour": p.get("colour") or _sources._hex6(row.get("colour")), "cost": p.get("cost"),

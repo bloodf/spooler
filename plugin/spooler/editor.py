@@ -917,17 +917,22 @@ def usage_book(entry_id: str, chosen: list | None) -> str:
                 label = (_rfid._spool_label(by_id[spool]) if spool in by_id else
                          row.get("label") if spool == row["spool"] and row.get("label") else _rfid.spool_word(spool))
                 row.update(spool=spool, grams=round(grams, 1), label=label)
+                # Save only the display and cost fields needed to restore history after an interrupted write.
+                row.pop("booking_detail", None)
+                if by_id.get(spool):
+                    row["booking_detail"] = _stats._history_detail(row, by_id[spool])
                 if not _send_row(data, row, "book", lambda: _rfid.spoolman_use(spool, grams)):
                     if row["state"] == "open":   # certainly not applied: the slot's own spool or the picker again
                         row.update(picked)
+                        row.pop("booking_detail", None)
                         _netprinters.usage_save(data)
                     continue
                 row.update(state="booked", error="")
                 _core.log.info("Booked %.1f g to Spoolman spool %s", grams, spool)
+                entry.update(state=_book_state(entry), history_pending=True)
                 _netprinters.usage_save(data)
             entry["state"] = _book_state(entry)
-            _netprinters.usage_save(data)
-            return " ".join(filter(None, [*missing, _hist_after(entry, by_id)]))
+            return " ".join(filter(None, [*missing, _finish_history(data, entry, by_id)]))
 
 
 def _note_use(sid: int, grams: float) -> str:
@@ -992,19 +997,19 @@ def usage_undo(entry_id: str, spool: int | None = None, grams: object = None) ->
                 _core.log.info("Added %.1f g back to Spoolman spool %s", row["grams"], row["spool"])
                 # History is written once for the whole print. A stop before the next intent must
                 # leave the remaining weight and the need to update history together on disk.
-                entry.update(state=_book_state(entry), credit_history_pending=True)
+                entry.update(state=_book_state(entry), history_pending=True)
                 _netprinters.usage_save(data)
             entry["state"] = _book_state(entry)
-            return _finish_credit(data, entry, {})
+            return _finish_history(data, entry, {})
 
 
-def _finish_credit(data: dict, entry: dict, by_id: dict) -> str:
+def _finish_history(data: dict, entry: dict, by_id: dict) -> str:
     """Clear the local recovery flag only after history has caught up with the ledger."""
     notice = _hist_after(entry, by_id)
     if notice:
-        entry["credit_history_pending"] = True
+        entry["history_pending"] = True
     else:
-        entry.pop("credit_history_pending", None)
+        entry.pop("history_pending", None)
     _netprinters.usage_save(data)
     return notice
 

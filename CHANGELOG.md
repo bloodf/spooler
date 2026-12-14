@@ -11,6 +11,7 @@ Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); 
 
 ### Fixed
 
+- **Stats** recovers interrupted deductions and credits from the local record, without repeating the change in Spoolman. A repeated slot waits for any uncertain result to be checked first.
 - **Stats** keeps weekly dates and weights separate in narrow docks. The print history heading wraps above the totals and the table has a named keyboard scroll area.
 - Settings save together and report a failed save. Changing spool source or Spoolman address turns off filament G-code until you enable it for the new server.
 - **Show archived** and delayed replies no longer release a pending weight change. Each write waits for its own reply.

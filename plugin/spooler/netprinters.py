@@ -531,7 +531,7 @@ _usage_lock = _core.SharedLock(lambda: USAGE_FILE)   # also the history: every w
 def keep_prints(prints: list) -> list:
     """Keep recent prints and older ones still to book, check or copy to history."""
     owed = [e for e in prints[USAGE_PRINTS:] if isinstance(e, dict) and
-            (e.get("state") in ("pending", "unknown") or e.get("credit_history_pending"))]
+            (e.get("state") in ("pending", "unknown") or e.get("history_pending"))]
     return prints[:USAGE_PRINTS] + owed
 
 
@@ -582,15 +582,15 @@ def usage_load(strict: bool = False) -> dict:
         if any(isinstance(r, dict) and r.get("state") == "unknown" for r in entry["rows"]):
             entry["state"] = "unknown"
     if strict:   # only a writer holds the full lock and can finish the local history update
-        pending = [e for e in out["prints"] if e.get("credit_history_pending")]
+        pending = [e for e in out["prints"] if e.get("history_pending")]
         if pending:
             try:
                 _stats.hist_note_many([(e, {}) for e in pending])
             except OSError as exc:
-                _core.log.warning("Could not update credited prints in history: %s", exc)
+                _core.log.warning("Could not update bookings in history: %s", exc)
             else:
                 for entry in pending:
-                    entry.pop("credit_history_pending")
+                    entry.pop("history_pending")
     return out
 
 
@@ -608,12 +608,13 @@ _usage_seen: dict = {"prints": []}
 
 def _booking_for_page(entry: dict) -> dict:
     """The picker needs to know if booking can retry a saved identity. Keep tags and addresses on the host."""
-    item = {k: v for k, v in entry.items() if k not in ("origin", "job", "credit_history_pending")}
+    item = {k: v for k, v in entry.items() if k not in ("origin", "job", "history_pending")}
     if not item.get("rows"):
         return item
     rows = []
     for saved in item["rows"]:
         row = dict(saved)
+        row.pop("booking_detail", None)
         tray = row.pop("tray", None)
         if isinstance(tray, dict) and not row.get("spool"):
             row["can_match"] = bool(re.fullmatch(r"[1-9][0-9]*", str(tray.get("spool_id"))) or

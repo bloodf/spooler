@@ -48,6 +48,79 @@ class HistoricalCredit(unittest.TestCase):
     def check_writes(self, *amounts):
         self.assertEqual(self.writes, [(URL, "PUT", f"spool/{sid}/use", {"use_weight": grams}) for sid, grams in amounts])
 
+    def start_booking(self):
+        rows = [{"slot": 1, "spool": 7, "grams": 10.0, "state": "open"},
+                {"slot": 2, "spool": 9, "grams": 4.0, "state": "open"}]
+        first.usage_save({"prints": [{"id": "job", "origin": URL, "time": 1000, "state": "pending", "rows": rows}]})
+
+    def test_interrupted_deduction_in_stats_before_next_intent(self):
+        self.start_booking()
+        save = first.usage_save
+
+        def stop_after_first_answer(data):
+            save(data)
+            if data["prints"][0]["rows"][0]["state"] == "booked":
+                raise SystemExit
+
+        with mock.patch.object(first, "usage_save", stop_after_first_answer), self.assertRaises(SystemExit):
+            first.usage_book("job", None)
+        self.check_writes((7, 10.0))
+        self.assertEqual(other.stats_data("all")["grams"], 10.0)
+        self.assertEqual(other.spool_detail(7)["cost"], 0.20)
+        self.assertFalse(other.HISTORY_FILE.exists(), "the reader cannot repair the file itself")
+        other.usage_book("job", None)
+        self.assertEqual(other.stats_data("all")["grams"], 14.0)
+        self.check_writes((7, 10.0), (9, 4.0))
+
+    def test_failed_history_after_booking_preserves_weight_and_price(self):
+        self.start_booking()
+        with mock.patch.object(first, "hist_note", side_effect=OSError("history locked")):
+            self.assertIn("history file", first.usage_book("job", None))
+        self.check_writes((7, 10.0), (9, 4.0))
+        self.assertEqual(other.stats_data("all")["grams"], 14.0)
+        with mock.patch.object(other, "plate_spools", return_value=[]):
+            other._store(lambda data: None)
+            self.assertEqual(other.spool_detail(7)["cost"], 0.20)
+            self.assertEqual(other.spool_detail(9)["cost"], 0.08)
+        self.assertEqual(len(json.loads(other.HISTORY_FILE.read_text())), 1)
+        self.check_writes((7, 10.0), (9, 4.0))
+
+    def test_recovering_a_deduction_does_not_reprice_it_or_expose_private_fields(self):
+        self.start_booking()
+        save = first.usage_save
+
+        def stop_after_first_answer(data):
+            save(data)
+            if data["prints"][0]["rows"][0]["state"] == "booked":
+                raise SystemExit
+
+        with mock.patch.object(first, "usage_save", stop_after_first_answer), self.assertRaises(SystemExit):
+            first.usage_book("job", None)
+        [entry] = other.usage_state()["prints"]
+        self.assertNotIn("history_pending", entry)
+        self.assertNotIn("booking_detail", entry["rows"][0])
+        with mock.patch.object(other, "plate_spools", return_value=[dict(sp, price=40) for sp in SPOOLS]):
+            other.usage_book("job", None)
+        self.assertEqual(other.spool_detail(7)["cost"], 0.20)
+        self.assertEqual(other.spool_detail(9)["cost"], 0.16)
+        self.check_writes((7, 10.0), (9, 4.0))
+
+    def test_interrupted_resolution_of_a_confirmed_deduction(self):
+        self.start_booking()
+        with mock.patch.object(first, "spoolman_use", side_effect=TimeoutError("unknown")):
+            first.usage_book("job", None)
+        save = other.usage_save
+
+        def stop_after_check(data):
+            save(data)
+            raise SystemExit
+
+        with mock.patch.object(other, "usage_save", stop_after_check), self.assertRaises(SystemExit):
+            other.usage_resolve("job", 1, "applied")
+        self.assertEqual(first.spool_detail(7)["grams"], 10.0)
+        self.assertEqual(first.spool_detail(9)["grams"], 0)
+        self.check_writes()
+
     def test_interrupted_before_next_intent_can_retry_from_the_remaining_preview(self):
         self.book((7, 10.0), (7, 4.0), (9, 4.0))
         save = first.usage_save
