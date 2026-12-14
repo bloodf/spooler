@@ -58,6 +58,26 @@ def _spawn_refresh(view, worker) -> None:
         raise
 
 
+def _start_spool_detail(data: dict, post) -> None:
+    """Keep history and the presets read on the UI thread on the same server and list generation."""
+    origin = _spoolman_sync.current_origin()
+    generation = data.get("origin", origin[1])
+    if type(generation) is not int or generation != origin[1] or origin[0] == _sources.BAMBU_KEY:
+        return
+    sid, ref = data.get("id"), data.get("ref")
+    send = _spoolman_sync.sendable(sid)
+
+    def worker():
+        if not _spoolman_sync.origin_live(origin):
+            return
+        detail = _stats.spool_detail(sid, send)
+        if _spoolman_sync.origin_live(origin):
+            post({"type": "spool_detail", "detail": detail, "origin": generation,
+                  **({"ref": ref} if type(ref) is int else {})})
+
+    _filament_profiles.spawn(worker, name="spooler-detail")
+
+
 def source_unchanged(src: str, url: str) -> bool:
     """Whether Save keeps the spool source and address already saved: that needs no new connection test, so the
     other settings save while Spoolman is unreachable (owner, SPL-047). A changed source needs a passed test."""
@@ -382,8 +402,7 @@ class SpoolerWindow(orca.script.ScriptPluginCapabilityBase):
         elif msg_type == "stats_export":
             _filament_profiles.spawn(lambda: self._post({"type": "stats_export", **_stats.export_history(data.get("period"))}), name="spooler-export")
         elif msg_type == "spool_detail":
-            send = _spoolman_sync.sendable(data.get("id"))  # on the UI thread, where the presets are read
-            _filament_profiles.spawn(lambda: self._post({"type": "spool_detail", "detail": _stats.spool_detail(data.get("id"), send)}), name="spooler-detail")
+            _start_spool_detail(data, self._post)
         elif msg_type == "send":
             _spoolman_sync.start_send(self._post, chosen=data)
         elif msg_type in ("calibration_save", "calibration_skip"):
@@ -623,8 +642,7 @@ if _core._PAGES:
                 elif msg_type == "stats_export":
                     _filament_profiles.spawn(lambda: self.post_message({"type": "stats_export", **_stats.export_history(data.get("period"))}))
                 elif msg_type == "spool_detail":
-                    send = _spoolman_sync.sendable(data.get("id"))  # on the UI thread, where the presets are read
-                    _filament_profiles.spawn(lambda: self.post_message({"type": "spool_detail", "detail": _stats.spool_detail(data.get("id"), send)}))
+                    _start_spool_detail(data, self.post_message)
                 elif msg_type == "plate_recheck":
                     _filament_profiles.spawn(_plate_check.recheck)
                 elif msg_type == "plate_dismiss":

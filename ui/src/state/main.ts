@@ -255,7 +255,7 @@ function onMessage(d: any): void {
     case 'plate_clear': m.plate = null; listeners.plate.forEach(h => h()); break;
     // Only a stop is an error; the rest (try again, check Spoolman, history not updated) is a warning.
     case 'usage': if (d.usage?.notice) note(d.usage.tone === 'error' ? 'error' : 'warn', d.usage.notice, 'usage'); setUsage(d.usage, true); if (m.tab === 'stats') askStats(); break;
-    case 'spool_detail': listeners.detail.forEach(h => h(d.detail)); break;
+    case 'spool_detail': listeners.detail.forEach(h => h(d)); break;
     case 'stats_export': listeners.statsExport.forEach(h => h(d)); break;
     case 'stats': listeners.stats.forEach(h => h(d.stats)); break;
     case 'spool_changed': bridge.postMain({ type: 'refresh' }); break;

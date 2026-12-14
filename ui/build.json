@@ -1,6 +1,6 @@
 {
   "file": "ui/dist/spooler-ui.html, served as plugin/spooler/app.html",
-  "sha256": "c65e3dc472c030006521570a486e50809f783d611e74fc04b1529d43f34209fa",
-  "bytes": 805116,
-  "gzip": 566943
+  "sha256": "bbb269f7b3d28c59d9586c695d9c1d7b2ddadaa479abec2d19f69a159a1d64ae",
+  "bytes": 805220,
+  "gzip": 567025
 }

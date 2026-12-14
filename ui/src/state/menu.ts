@@ -11,7 +11,14 @@ import type { RfidOffer } from '../logic/rfid';
 // `stack`: the spools of a stack (×n) whose list is open in the detail; a spool picked from it keeps it for "Back".
 export type MenuMode = '' | 'weigh' | 'use' | 'remain' | 'note' | 'move';
 export const menu = reactive({ stack: null as number[] | null, id: null as number | null, picks: 0, auto: true, shown: null as number | null, from: '', org: null as number | null, mode: '' as MenuMode, val: '', detail: null as any });
-on('detail', d => { if (d && menu.shown === d.id) menu.detail = d; });
+let nextRead = 0;
+let expectedRead: number | null = null;
+on('detail', ({ detail, origin, ref }) => {
+  if (expectedRead === null || ref !== expectedRead || origin !== m.origin || origin !== menu.org ||
+      m.source !== 'spoolman' || menu.shown !== detail?.id) return;
+  expectedRead = null;
+  menu.detail = detail;
+});
 
 export function pickSpool(id: number, fromStack = false): void {
   Object.assign(menu, { id, auto: true, picks: menu.picks + 1, ...(fromStack ? {} : { stack: null }) });
@@ -33,7 +40,9 @@ function askDetail(id: number): void {
   clearTimeout(settle);
   waiting = null;
   // Still the spool shown, from the source it was shown for, and that source has a history (Spoolman only).
-  if (menu.shown === id && menu.from === m.source && m.source === 'spoolman') bridge.postMain({ type: 'spool_detail', id });
+  if (menu.shown !== id || menu.from !== m.source || m.source !== 'spoolman' || menu.org === null || menu.org !== m.origin) return;
+  expectedRead = ++nextRead;
+  bridge.postMain({ type: 'spool_detail', id, origin: menu.org, ref: expectedRead });
 }
 /**
  * The shown spool changed in Spoolman (an action of ours settled, or a newer list arrived): ask its history and
@@ -43,6 +52,7 @@ function askDetail(id: number): void {
 export function refreshDetail(): void {
   const id = menu.shown;
   if (id == null || menu.from !== m.source || m.source !== 'spoolman') return;
+  expectedRead = null;
   clearTimeout(settle);
   waiting = id;
   settle = setTimeout(() => askDetail(id), DETAIL_SETTLE_MS);
@@ -52,6 +62,7 @@ watch(() => m.loadedAt, refreshDetail);
 /** Ids are only unique within one source (and server): a spool shown for another one is a different spool. */
 export function shownSpool(id: number | null): void {
   if (menu.shown === id && menu.from === m.source && menu.org === m.origin) return;
+  expectedRead = null;
   Object.assign(menu, { shown: id, from: m.source, org: m.origin, mode: '', val: '', detail: null });
   clearTimeout(settle);
   waiting = null;

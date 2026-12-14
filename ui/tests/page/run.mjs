@@ -491,7 +491,7 @@ test('details panel renders the history as text', `
   await spools(SPOOLS, {display: {...DEFAULTS, group_same: false}});
   await open(1);
   eq(lastOf('spool_detail').id, 1, 'asked');
-  await post({type: 'spool_detail', detail: {id: 1, sign: '£', grams: 80, cost: 2.5, rate: 20, weeks: 5, prints: [{time: 1700000000, name: '<b>Benchy</b>', grams: 40, cost: 1}]}});
+  await post({...lastOf('spool_detail'), detail: {id: 1, sign: '£', grams: 80, cost: 2.5, rate: 20, weeks: 5, prints: [{time: 1700000000, name: '<b>Benchy</b>', grams: 40, cost: 1}]}});
   const d = text(panel(1));
   for (const s of ['1 print', '20 g a week on average', '£2.50', '<b>Benchy</b>']) assert(d.includes(s), 'detail has ' + s + ': ' + d);
   assert(!d.includes('per week at') && !d.includes('at 20 g'), 'the rate is said once, under Used per week');
@@ -501,7 +501,7 @@ test('details panel renders the history as text', `
 test('a booking is undone from the spool it was booked to, this spool only', `
   await spools(SPOOLS, {display: {...DEFAULTS, group_same: false}});
   await open(1);
-  await post({type: 'spool_detail', detail: {id: 1, sign: '£', grams: 80, cost: 2.5, rate: 20, weeks: 5, prints: [
+  await post({...lastOf('spool_detail'), detail: {id: 1, sign: '£', grams: 80, cost: 2.5, rate: 20, weeks: 5, prints: [
     {time: 1700000000, name: 'Benchy', grams: 40, cost: 1, run: 'p-1700000000', undo: true},
     {time: 1690000000, name: 'Old', grams: 40, cost: 1, run: 'p-1690000000', undo: false}]}});
   const buttons = panel(1).querySelectorAll('[data-act="undo-print"]');
@@ -635,7 +635,7 @@ test('the detail asks for history once the list settles; a pick asks at once; ro
 test('N1: the shown spool is asked again when an action settles and when a newer list arrives', `
   await spools(SPOOLS, {display: {...DEFAULTS, group_same: false}});
   await open(1);
-  await post({type: 'spool_detail', detail: {id: 1, sign: '£', grams: 40, cost: 1, rate: 20, weeks: 20, prints: [{time: 1700000000, name: 'Benchy', grams: 40, cost: 1}]}});
+  await post({...lastOf('spool_detail'), detail: {id: 1, sign: '£', grams: 40, cost: 1, rate: 20, weeks: 20, prints: [{time: 1700000000, name: 'Benchy', grams: 40, cost: 1}]}});
   const asked = () => sentOf('spool_detail').filter(m => m.id === 1).length;
   let n = asked();
   await more(1, 'Mark dried today');
@@ -664,8 +664,37 @@ test('N2: the same id from another source is another spool; only Spoolman is ask
   assert(!/Loading/.test(text(panel(1))), 'no Loading stuck on the Bambu spool: ' + text(panel(1)));
   await spools([SPOOLS[0]], {source: 'spoolman', display: {...DEFAULTS, group_same: false}});
   await until(() => sentOf('spool_detail').length > n, 'back on Spoolman: asked afresh for the same id');
-  await post({type: 'spool_detail', detail: {id: 1, sign: '£', grams: 0, cost: 0, rate: null, weeks: null, prints: []}});
+  await post({...lastOf('spool_detail'), detail: {id: 1, sign: '£', grams: 0, cost: 0, rate: null, weeks: null, prints: []}});
   assert(!/Loading/.test(text(panel(1))), 'the answer shows: ' + text(panel(1)));
+`);
+test('history refuses superseded replies across servers and refreshes of the same spool', `
+  const load = origin => spools([SPOOLS[0]], {origin, display: {...DEFAULTS, group_same: false}});
+  const history = name => ({id: 1, sign: '£', grams: 40, cost: 1, rate: 20, weeks: 20, prints: [{time: 1700000000, name, grams: 40, cost: 1}]});
+  await load(3);
+  await open(1);
+  const old = lastOf('spool_detail');
+  await load(4);
+  await open(1);
+  const first = lastOf('spool_detail');
+  await post({...first, detail: history('New server')});
+  await post({...old, detail: history('Previous server')});
+  assert(text(panel(1)).includes('New server') && !text(panel(1)).includes('Previous server'), 'the former server cannot replace this history');
+  eq([old.origin, first.origin], [3, 4], 'the reads identify their list');
+  const refresh = async () => {
+    const n = sentOf('spool_detail').length;
+    await load(4);
+    await until(() => sentOf('spool_detail').length > n, 'fresh detail asked');
+    return lastOf('spool_detail');
+  };
+  const earlier = await refresh(), latest = await refresh();
+  assert(Number.isInteger(latest.ref) && earlier.ref !== latest.ref, 'each refresh has its own ref');
+  await post({...earlier, detail: history('Superseded')});
+  await post({...latest, origin: 3, detail: history('Wrong server')});
+  await post({type: 'spool_detail', detail: history('Unidentified')});
+  assert(text(panel(1)).includes('New server'), 'only the latest request for this server can replace the old answer');
+  await post({...latest, detail: history('Newest')});
+  await post({...earlier, detail: history('Older')});
+  assert(text(panel(1)).includes('Newest'), 'a slower refresh cannot put old history back');
 `);
 test('detail facts follow the Display switches', `
   await spools([{...SPOOLS[0], price: 20, extra: {dried: '"2026-11-01"'}, rfid_tags: ['04AB']}], {display: {...DEFAULTS, group_same: false, location: false, dried: false, rfid: false}});
@@ -855,7 +884,12 @@ test('S03: Send acts on the preset picked in the spool detail, and explains itse
   await spools(SPOOLS, {display: {...DEFAULTS, group_same: false}});
   await open(1);
   assert(!byTest('send'), 'no Send before the detail says which presets the spool has');
-  await post({type: 'spool_detail', detail: {id: 1, sign: '£', grams: 0, cost: null, rate: null, weeks: null, prints: [],
+  const nextDetail = async () => {
+    const n = sentOf('spool_detail').length;
+    await spools(SPOOLS, {display: {...DEFAULTS, group_same: false}});
+    await until(() => sentOf('spool_detail').length > n, 'a new detail request');
+  };
+  await post({...lastOf('spool_detail'), detail: {id: 1, sign: '£', grams: 0, cost: null, rate: null, weeks: null, prints: [],
     presets: [{name: '_local/spooler/PLA #1 @Snapmaker U1', label: 'Snapmaker U1', linked: false}, {name: '_local/spooler/PLA #1 @Sovol SV06', label: 'Sovol SV06', linked: false}]}});
   await until(() => byTest('send'), 'Send shown');
   eq(text(byTest('send')), 'Send to Spoolman', 'label');
@@ -865,26 +899,31 @@ test('S03: Send acts on the preset picked in the spool detail, and explains itse
   eq(text(q('label', byTest('detail-preset'))), 'Send settings from', 'the field says what it is for');
   await click(byTest('send'));
   eq(lastOf('send'), {type: 'send', spool: 1, preset: '_local/spooler/PLA #1 @Snapmaker U1', origin: 3}, 'sent with the spool, the picked preset and the list origin');
-  await post({type: 'spool_detail', detail: {id: 1, sign: '£', grams: 0, cost: null, rate: null, weeks: null, prints: [],
+  await nextDetail();
+  await post({...lastOf('spool_detail'), detail: {id: 1, sign: '£', grams: 0, cost: null, rate: null, weeks: null, prints: [],
     presets: [{name: 'My PLA', label: 'Snapmaker U1', linked: true}]}});
   await until(() => text(byTest('preset-pick')).includes('My PLA · your preset'), 'a linked preset is named as yours');
   await post({type: 'sent', ok: true, text: 'Sent.'});
   await until(() => !byTest('send').disabled, 'a filament link sends');
-  await post({type: 'spool_detail', detail: {id: 1, sign: '£', grams: 0, cost: null, rate: null, weeks: null, prints: [],
+  await nextDetail();
+  await post({...lastOf('spool_detail'), detail: {id: 1, sign: '£', grams: 0, cost: null, rate: null, weeks: null, prints: [],
     presets: [{name: 'My PLA', label: 'Snapmaker U1', linked: true, own: true}, {name: '_local/spooler/PLA #1 @Sovol SV06', label: 'Sovol SV06', linked: false}]}});
   await until(() => byTest('send').disabled, 'a link of this spool alone is not sent');
   assert(text(byTest('send-help')).includes('Linked to this spool only'), 'and says why');
   assert(text(q('#' + byTest('send').getAttribute('aria-describedby'))).includes('Linked to this spool only'), 'Send is described by the reason itself, not by the (i) button');
-  await post({type: 'spool_detail', detail: {id: 1, sign: '£', grams: 0, cost: null, rate: null, weeks: null, prints: [], presets: []}});
+  await nextDetail();
+  await post({...lastOf('spool_detail'), detail: {id: 1, sign: '£', grams: 0, cost: null, rate: null, weeks: null, prints: [], presets: []}});
   await until(() => byTest('no-presets'), 'no preset yet: says how to get one');
   assert(!byTest('send'), 'nothing to send');
   // The plugin says which presets have something to send: only those are offered, and with none the block is gone.
-  await post({type: 'spool_detail', detail: {id: 1, sign: '£', grams: 0, cost: null, rate: null, weeks: null, prints: [],
+  await nextDetail();
+  await post({...lastOf('spool_detail'), detail: {id: 1, sign: '£', grams: 0, cost: null, rate: null, weeks: null, prints: [],
     presets: [{name: '_local/spooler/PLA #1 @Snapmaker U1', label: 'Snapmaker U1', linked: false, send: false},
               {name: '_local/spooler/PLA #1 @Sovol SV06', label: 'Sovol SV06', linked: false, send: true}]}});
   await until(() => byTest('send'), 'Send shown for the preset with edits');
   eq(text(q('.p-select-label', byTest('preset-pick'))), 'Sovol SV06', 'only the preset with something to send is offered');
-  await post({type: 'spool_detail', detail: {id: 1, sign: '£', grams: 0, cost: null, rate: null, weeks: null, prints: [],
+  await nextDetail();
+  await post({...lastOf('spool_detail'), detail: {id: 1, sign: '£', grams: 0, cost: null, rate: null, weeks: null, prints: [],
     presets: [{name: '_local/spooler/PLA #1 @Snapmaker U1', label: 'Snapmaker U1', linked: false, send: false}]}});
   await until(() => !byTest('detail-preset'), 'nothing to send: no Send block');
   assert(!byTest('no-presets'), 'and no "no presets" note: the spool has one');
@@ -2758,7 +2797,7 @@ test('review r1: a number typed in Low stock counts before the field is left; th
 test('review r1: less than a week left, in Russian, takes its own wording', `
   await spools(SPOOLS, {display: {...DEFAULTS, group_same: false}});
   await open(1);
-  await post({type: 'spool_detail', detail: {id: 1, sign: '£', grams: 80, cost: 2.5, rate: 900, weeks: 0.4, prints: []}});
+  await post({...lastOf('spool_detail'), detail: {id: 1, sign: '£', grams: 80, cost: 2.5, rate: 900, weeks: 0.4, prints: []}});
   const d = text(panel(1));
   assert(d.includes('< 1 нед.') && !d.includes('< 1 неделя'), 'genitive: ' + d);
 `, { lang: 'ru_RU' });

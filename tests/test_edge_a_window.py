@@ -73,6 +73,40 @@ class Base(unittest.TestCase):
 # --- SpoolerWindow: main messages ----------------------------------------------------------------------------
 
 
+class DetailReads(Base):
+    def test_both_bridges_bind_each_detail_to_its_request_and_origin(self):
+        window = sp.SpoolerWindow()
+        window._panel = FakeWindow()
+        page = sp.SpoolerPage()
+        out = []
+        page.post_message = out.append
+        jobs = []
+        self.m["spawn"].side_effect = lambda fn, **kwargs: jobs.append(fn)
+        current = ("https://a.invalid", 3)
+        changed = ("https://b.invalid", 4)
+        with mock.patch.object(sp._spoolman_sync, "current_origin") as source:
+            for host, posted in ((window, window._panel.posted), (page, out)):
+                with self.subTest(host=type(host).__name__):
+                    source.return_value = current
+                    request = {"type": "spool_detail", "id": 1, "origin": 3, "ref": 42}
+                    host.on_message(request)
+                    jobs.pop()()
+                    self.assertEqual(posted, [{"type": "spool_detail", "detail": {"d": 1}, "origin": 3, "ref": 42}])
+                    posted.clear()
+                    self.m["spool_detail"].reset_mock()
+                    host.on_message(request)
+                    source.return_value = changed
+                    jobs.pop()()
+                    self.m["spool_detail"].assert_not_called()
+                    host.on_message(request)
+                    self.assertEqual(jobs, [])
+                    source.return_value = current
+                    host.on_message(request)
+                    with mock.patch.object(sp._stats, "spool_detail", side_effect=lambda *_: setattr(source, "return_value", changed)):
+                        jobs.pop()()
+                    self.assertEqual(posted, [])
+
+
 class WindowMain(Base):
     def setUp(self):
         super().setUp()

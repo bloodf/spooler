@@ -83,7 +83,7 @@ await settle();
 // (Narrower than the list-and-detail split, no spool is open until one is picked: nothing is asked.)
 await until(() => SCN === 'nourl' || SCN === 'empty' || document.querySelector('.sv').clientWidth < 900 || __t.sent.some(m => m.type === 'spool_detail'), 'detail asked (after the list settles)');
 const ask = [...__t.sent].reverse().find(m => m.type === 'spool_detail');
-if (ask) __t.handler({type: 'spool_detail', detail: {id: ask.id, sign: '€', grams: 360, cost: 7.2, rate: 45, weeks: 1.6,
+if (ask) __t.handler({...ask, detail: {id: ask.id, sign: '€', grams: 360, cost: 7.2, rate: 45, weeks: 1.6,
   prints: [96, 94.3, 31.5, 12.5, 125.7].map((g, i) => ({time: now - i * 4 * 86400 - 3600, name: ['Desk_Organiser_Plate_1', 'Headphone_Stand', 'Cable_Clip_x12', 'Benchy', 'Drawer_Divider_Set'][i], grams: g, cost: g * .02}))}});
 if (SCN.startsWith('stack')) { document.querySelector(SCN === 'stackcards' ? '.sc-card[data-stack]' : 'tr[data-stack]').click(); await settle(); }
 if (SCN === 'stackspool') { document.querySelector('[data-pick="1"]').click(); await settle(); }
