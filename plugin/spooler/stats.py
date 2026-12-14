@@ -204,6 +204,8 @@ def _hist_apply(raw: list, entry: dict, by_id: dict) -> tuple[list, bool]:
         # A partial Undo may have removed an earlier slot on the same spool. Keep the surviving row's cost.
         match = next((i for i, prior in enumerate(same) if prior["grams"] == row["grams"]), 0)
         sp, p = by_id.get(row["spool"]), (same.pop(match) if same else {})
+        if entry.get("receipt") and p.get("grams") != row["grams"]:
+            p = {**p, "cost": None}   # the prior estimate's price was for a different weight
         if sp:
             f = sp.get("filament") or {}
             p = {"label": row.get("label") or _rfid._spool_label(sp), "material": f.get("material") or row.get("material") or "",
@@ -220,6 +222,7 @@ def _hist_apply(raw: list, entry: dict, by_id: dict) -> tuple[list, bool]:
                      "printer": entry.get("printer") or "", "result": entry.get("result") or "",
                      "pct": entry.get("pct"), "rows": rows,
                      **({"origin": _spoolman_sync.origin_tag(entry["origin"])} if entry.get("origin") else {}),
+                     **{k: entry[k] for k in ("u1_key", "receipt") if entry.get(k)},
                      **({"printer_id": entry["printer_id"]} if entry.get("printer_id") else {}),
                      # When and which print it was: a second window's run of the same print is found as its twin.
                      **({"start": entry["start"]} if isinstance(entry.get("start"), (int, float)) else {}),

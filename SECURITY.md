@@ -74,9 +74,11 @@ Knowing this helps judge a report:
   (`matches.json`), the setup guide's state (`wizard.json`), the Open Filament Database cache (`ofd`), CSV exports (`exports`) and, for
   Bambu Cloud, the sign-in token (`bambu_auth.json`). It also keeps `presence.json` (that
   Spooler runs, its version and Spoolman address without credentials) and, only while a companion
-  plugin asks for it, `stock.json` (the live spool list). It reads the `presence.json` of U1
-  Control and Kobra Control and the `prints.json` Kobra Control writes in `<OrcaSlicer data
-  folder>/kobracontrol/`. Plugins also find each other through OrcaSlicer's in-memory plugin
+  plugin asks for it, `stock.json` (the live spool list). It reads `presence.json` and, when available,
+  `prints.json` from the `u1control` and `kobracontrol` folders in OrcaSlicer's data directory.
+  Confirmed U1 receipts add file names, printer labels, timestamps, spool IDs and weights to local
+  history for the matching server. Importing them never changes inventory. Plugins also find each
+  other through OrcaSlicer's in-memory plugin
   list, which holds the same kind of information as `presence.json`. Every plugin can read that
   folder. Printer access codes are kept there, never sent anywhere
   but the printer. The log never holds what the pages send (passwords, codes); addresses have

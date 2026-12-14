@@ -395,6 +395,8 @@ def usage_track(dev_id: str, state: dict, has_state: bool) -> list[tuple]:
                                 "ask": _link_kind(dev_id) in _printers.ASK_ONLY,
                                 # The Spoolman its tray spools belong to: booked only there (usage_finish).
                                 "origin": _spoolman_sync.origin_tag(_spoolman_sync.current_origin()[0])}
+                if record:
+                    state["run"]["u1_key"] = _u1history.job_key(dev_id, ident)
                 events.append(("start", dev_id, dict(state["run"])))
         if not same_job(state.get("last"), ident) and (ident["name"] or ident["file"]):
             state["last"] = ident
@@ -418,6 +420,9 @@ def usage_track(dev_id: str, state: dict, has_state: bool) -> list[tuple]:
         step = pct // 5 != run["pct"] // 5 or run["job"] != merged
         run["pct"] = max(run["pct"], pct)
         run["job"] = merged
+        if record and not run.get("u1_key") and merged.get("file"):
+            run["u1_key"] = _u1history.job_key(dev_id, merged)
+            step = step or bool(run["u1_key"])
         if step:
             events.append(("save", dev_id, dict(run)))
         return events
@@ -775,6 +780,8 @@ def _end(dev_id: str, run: dict) -> None:
     # Finish first: if Orca closes in between, the saved run is picked up and finished again.
     # Not saved (another window held usage.json, or it couldn't be read or written): tried again here, with the run
     # as it ended, so a next print taking the printer's active slot can't lose it.
+    if run.get("record"):
+        run = {**run, "ended": time.time(), "u1_key": run.get("u1_key") or _u1history.job_key(dev_id, run.get("job") or {})}
     if not run.get("file") and dev_id and run.get("job"):
         # Read once: each try again would download the job file from the printer again (fetch=False below).
         run = {**run, "file": _try_fetch(dev_id, run["job"])}
@@ -784,7 +791,10 @@ def _end(dev_id: str, run: dict) -> None:
         if attempt + 1 < END_TRIES:
             time.sleep(END_RETRY)
     else:
-        _core.log.warning("A print ended but could not be saved; book it in Spoolman by hand")
+        if run.get("record"):
+            _core.log.warning("Could not save a print in history. Its usage is handled by another tool.")
+        else:
+            _core.log.warning("A print ended but could not be saved; book it in Spoolman by hand")
         return
 
     def drop(d):
@@ -865,8 +875,11 @@ def usage_finish(run: dict, dev_id: str = "", fetch: bool = True) -> bool | None
     # A print booked elsewhere is noted from its own job file only: the last slice may be another print.
     items = items or (None if run.get("record") else run.get("plan"))
     if not items:
+        if run.get("record"):
+            _u1history.note_u1_prints()   # the controller's confirmed weights need no job file
+            return
         _core.log.info("A print ended but its filament use is unknown")
-        if run.get("record") or run["result"] == "unknown":
+        if run["result"] == "unknown":
             return
         src = "none"   # listed anyway, one slot with no grams: the user enters them and picks the spool (owner, SPL-009)
     url = _spoolman_sync.current_origin()[0]
@@ -918,7 +931,12 @@ def usage_finish(run: dict, dev_id: str = "", fetch: bool = True) -> bool | None
              "origin": origin,  # the Spoolman these spool ids belong to; only booked there
              "job": run.get("job") or {}, **({"start": run["start"]} if isinstance(run.get("start"), (int, float)) else {})}
     if run.get("record"):
-        return _record(run, entry, by_id)
+        entry["time"] = run.get("ended") or entry["time"]
+        entry["u1_key"] = run.get("u1_key") or _u1history.job_key(dev_id, entry["job"])
+        waiting = listed is None and bool(url) and url != _sources.BAMBU_KEY and not moved and run["result"] != "unknown"
+        if waiting:
+            _u1history.note_u1_prints()
+        return _record(run, entry, by_id, waiting)
     try:
         with _netprinters._usage_lock:
             data = _netprinters.usage_load(strict=True)
@@ -957,7 +975,7 @@ def usage_finish(run: dict, dev_id: str = "", fetch: bool = True) -> bool | None
             _core.log.warning("Booking %s: %s", entry["id"], notice)
 
 
-def _record(run: dict, entry: dict, by_id: dict) -> bool | None:
+def _record(run: dict, entry: dict, by_id: dict, waiting: bool = False) -> bool | None:
     """Note a print that u1control, Kobra Control or Moonraker books in Spoolman in Spooler's history
     only, so the Stats tab shows it; nothing is sent to Spoolman. A print that ended unseen is skipped."""
     rows = [dict(r, state="booked") for r in entry["rows"] if r["spool"] is not None]
@@ -966,19 +984,29 @@ def _record(run: dict, entry: dict, by_id: dict) -> bool | None:
             data = _netprinters.usage_load(strict=True)
             if run["id"] in data["done"]:
                 return
+            history = _stats.hist_load(strict=True)
+            paired = _u1history.pair_live({**entry, "rows": rows}, history)
+            if any(e.get("id") == run["id"] for e in history) or _twin_in(history, run, entry.get("printer_id") or ""):
+                _core.log.info("A print ended that another OrcaSlicer window already noted; not noted again")
+            elif waiting and not paired.get("receipt"):
+                # A list outage is not proof that no spool was linked. The worker retries this same run.
+                return False
+            elif paired["rows"] and run["result"] != "unknown":
+                # Save the retrieved file with the active run before writing history. A failed write can then
+                # be retried with the same data. History is keyed by print id, so a replay replaces that entry.
+                active = data.get("active", {}).get(entry.get("printer_id"))
+                if isinstance(active, dict) and active.get("id") == run["id"]:
+                    active["file"] = run.get("file")
+                _netprinters.usage_save(data)
+                _stats.hist_note(paired, by_id)
             data["done"] = [run["id"]] + data["done"][:USAGE_DONE - 1]
             _netprinters.usage_save(data)
-            if _twin_in(_stats.hist_load(), run, entry.get("printer_id") or ""):
-                _core.log.info("A print ended that another OrcaSlicer window already noted; not noted again")
-                return
-            if rows and run["result"] != "unknown":
-                _stats.hist_note({**entry, "rows": rows}, by_id)
     except _core.LockBusy as exc:
         _core.log.warning("A print ended but %s; it is kept to note later", exc)
         return False
     except OSError:
         _core.log.exception("Could not note a print in Spooler's history")
-        return
+        return False
     _core.log.info("A print ended (%s, %d%%), booked by another tool: %d slots noted in the history",
                    run["result"], run["pct"], len(rows))
 
@@ -1045,3 +1073,4 @@ from . import printers as _printers  # noqa: E402
 from . import sources as _sources  # noqa: E402
 from . import spoolman_sync as _spoolman_sync  # noqa: E402
 from . import stats as _stats  # noqa: E402
+from . import u1history as _u1history  # noqa: E402

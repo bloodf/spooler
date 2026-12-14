@@ -562,23 +562,25 @@ def kobra_entry(rec: object) -> dict | None:
             "rows": rows, "origin": text(rec.get("spoolman"), 2000)}
 
 
+def origin_key(url: object) -> str:
+    text = str(url or "").strip()
+    text = text if "://" in text else "http://" + text
+    try:
+        parts = urllib.parse.urlsplit(text)
+        host, port, scheme = parts.hostname, parts.port, parts.scheme.lower()
+    except ValueError:
+        return ""
+    if not host or scheme not in ("http", "https"):
+        return ""
+    port = "" if port in (None, {"http": 80, "https": 443}[scheme]) else f":{port}"
+    return f"{scheme}://{f'[{host}]' if ':' in host else host}{port}{parts.path.rstrip('/')}"
+
+
 def same_origin(a: object, b: object) -> bool:
     """Whether two Spoolman addresses are one, spelled as Kobra Control's normalize_origin does: scheme and host in
     lower case, "http://" when there is no scheme, the default port and a trailing "/" dropped, no credentials."""
-    def key(url: object) -> str:
-        text = str(url or "").strip()
-        text = text if "://" in text else "http://" + text
-        try:
-            parts = urllib.parse.urlsplit(text)
-            host, port, scheme = parts.hostname, parts.port, parts.scheme.lower()
-        except ValueError:
-            return ""
-        if not host or scheme not in ("http", "https"):
-            return ""
-        port = "" if port in (None, {"http": 80, "https": 443}[scheme]) else f":{port}"
-        return f"{scheme}://{f'[{host}]' if ':' in host else host}{port}{parts.path.rstrip('/')}"
-    ka = key(a)
-    return bool(ka) and ka == key(b)
+    ka = origin_key(a)
+    return bool(ka) and ka == origin_key(b)
 
 
 def note_kobra_prints() -> None:
@@ -645,6 +647,7 @@ def peer_tick() -> None:
         publish_presence()
         watch_peer_links()
         note_kobra_prints()
+        _u1history.note_u1_prints()
         wants = stock_wants()
         if wants is None:
             return
@@ -943,4 +946,5 @@ from . import rfid as _rfid  # noqa: E402
 from . import sources as _sources  # noqa: E402
 from . import spoolman_sync as _spoolman_sync  # noqa: E402
 from . import stats as _stats  # noqa: E402
+from . import u1history as _u1history  # noqa: E402
 from . import ui_build as _ui_build  # noqa: E402

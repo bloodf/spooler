@@ -115,6 +115,18 @@ Bambu Live Link prints are booked here; PrusaLink, OctoPrint and Klipper printer
 Prints on `auto-` printers that book themselves (u1control books the U1, Moonraker with its Spoolman
 integration books other Klipper printers) are never sent to Spoolman: `usage_finish()` only notes
 them in `history.json` (`_record()`), from the job file's grams, so the Stats tab shows them.
+If the spool list is unavailable, the worker retries the same run. A write failure leaves the
+run eligible for retry. The history write precedes the completed marker in `usage.json`.
+
+U1 Control can also share up to 200 confirmed prints in the local `u1control/prints.json` file.
+While usage is enabled, `u1history.note_u1_prints()` reads receipts for the selected Spoolman on
+the peer heartbeat. It needs neither a printer connection nor a new inventory request. A receipt
+ID identifies one print across restarts and partial toolhead retries. Matching an independent
+live estimate requires the same server, a digest of the printer address and job path, and print
+times consistent with the same run. The confirmed weights take precedence in either arrival order.
+Repeated uses of the same path remain separate prints. The cached spool list can supply names and
+costs after a server outage. The receipt reader has no booking or Undo path.
+
 Anycubic printers report no print state to Spooler; the Kobra prints Kobra Control books are noted
 from its `prints.json` instead (see Presence). Each booked print records the Spoolman
 it belongs to and is only booked there; prints recorded before that are left for booking by hand.

@@ -455,11 +455,21 @@ With [U1 Control](https://github.com/bloodf/u1control) installed, the Printer ta
 U1 Control bound to each toolhead (on stock firmware it is the spool's Spoolman location,
 `Snapmaker U1 T1` and so on). Spooler publishes its preset names in
 `<OrcaSlicer data folder>/spooler/profiles.json` so both pick the same preset, and while Keep Slots
-Synced runs U1 Control leaves the plate's slots to it. Filament use on the U1 is booked by
-U1 Control, not Spooler. Prints on an Anycubic Kobra are booked by Kobra Control in the same way, and
-Spooler shows them in its history. The binding is found when U1 Control's printer name is Spooler's printer
+Synced runs U1 Control leaves the plate's slots to it.
+
+On stock firmware, U1 Control sends the weight change to Spoolman. With compatible versions of both
+plugins, Spooler can read the confirmed weights even if it missed the print or could not read its file.
+Look in **Stats** under **Print history**. A receipt makes no second deduction and adds no action to
+Recent bookings. Both plugins must use the same Spoolman server. Under **When a print finishes**,
+select **Ask me before booking** or **Book automatically**. The spool name and cost can appear
+later when Spooler reads the inventory.
+For a cancelled print or an uncertain response, check Spoolman before making any manual change.
+
+The binding is found when U1 Control's printer name is Spooler's printer
 label or model, or ends in "U1" (the default "Snapmaker U1", or for example "Workshop U1"); with two
 U1s name them apart in U1 Control.
+
+Kobra Control also shares the prints it books on an Anycubic Kobra with Spooler for history.
 
 ## Currency and language
 
