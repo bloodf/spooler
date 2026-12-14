@@ -140,6 +140,10 @@ def _num(value):
 # --- Peer ------------------------------------------------------------------------------------------
 
 
+def _of(value, kind):
+    return value if isinstance(value, kind) else kind()
+
+
 class Peer:
     """What one plugin knows of another. source "memory" (layer A, exact) or "file" (layer B, an older version)."""
 
@@ -148,10 +152,11 @@ class Peer:
         self.id, self.state, self.source = pid, state, source
         self.name = entry.get("name") or CATALOG.get(pid, {}).get("name") or pid
         self.version = entry.get("version") or (legacy or {}).get("plugin_version") or ""
-        self.caps = entry.get("caps") or {}
-        self.printers = entry.get("printers") or []
-        self.page = entry.get("page") or {}
-        self.wizard = entry.get("wizard") or {}
+        # Written by another plugin's copy of this module, maybe of another version: a field of the wrong shape is empty.
+        self.caps = _of(entry.get("caps"), dict)
+        self.printers = _of(entry.get("printers"), list)
+        self.page = _of(entry.get("page"), dict)
+        self.wizard = _of(entry.get("wizard"), dict)
         self.session = entry.get("session") or (legacy or {}).get("session") or ""
         self.legacy = legacy
 
@@ -345,11 +350,17 @@ class Mesh:
             self.touch()
             if legacy is not None:
                 self.sync_legacy(legacy())
-            for request in self.drain_inbox():
-                if handle is not None and not self._left:
-                    handle(request)
+            requests = self.drain_inbox()
         except Exception as e:
             self.log("mesh: beat failed (%r)" % (e,))
+            return
+        for request in requests:   # each on its own: drained requests are gone from the registry
+            if handle is None or self._left:
+                return
+            try:
+                handle(request)
+            except Exception as e:
+                self.log("mesh: request %r failed (%r)" % (request.get("action"), e))
 
     # Layer B: the legacy presence file
 
