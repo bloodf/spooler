@@ -598,9 +598,8 @@ def editor_save(sid: int, data: dict) -> dict:
                 _rfid.spoolman_use(sid, keep_left)
             except Exception as exc:
                 _core.log.warning("Keeping the grams left of spool #%s after a new starting weight failed: %s", sid, exc)
-                # Existing texts only (i18n.py is at Orca Cloud's size limit): saved, but check its grams left.
-                return no(_i18n._sentences([_i18n.tr("Saved spool {spool}.", spool=_rfid.spool_word(sid)),
-                                            _i18n.tr("{text} ({detail})", text=_i18n.tr(MAYBE_APPLIED), detail=_error_text(exc))]))
+                return no(_i18n.tr("{text} ({detail})", text=_i18n.tr(KEEP_LEFT_FAILED, spool=_rfid.spool_word(sid)),
+                                   detail=_error_text(exc)))
             dates = {key: now.get(key) for key in ("first_used", "last_used")}
             try:   # the use above is no print: the spool's use dates stay as they were
                 _spoolman_sync.spoolman_call("PATCH", f"spool/{sid}", dates)
@@ -718,6 +717,7 @@ def stale_list(data: dict) -> bool:
     return isinstance(origin, int) and not isinstance(origin, bool) and origin != pinned[1]
 
 
+KEEP_LEFT_FAILED = "Saved spool {spool}, but Spoolman may not have kept its grams left. Check them in Spoolman."
 MAYBE_APPLIED = "Spoolman may have applied this anyway. Check the spool in Spoolman before you try again."
 CREATE_MAYBE = ("Created filament {filament}, but Spoolman may have added the spool anyway. Check Spoolman before you "
                 "try again. ({error})")

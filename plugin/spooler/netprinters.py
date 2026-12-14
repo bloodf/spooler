@@ -643,7 +643,7 @@ def take_plan(dev_id: str) -> list | None:
     if plan.get("printer") in links:
         meant = {plan["printer"]}
     else:
-        meant = {pid for pid, host in links.items() if plan.get("host") and host == plan["host"]}
+        meant = {pid for pid, host in links.items() if _peers.same_host(host, plan.get("host") or "")}
     return plan["slots"] if len(links) <= 1 or not meant or dev_id in meant else None
 
 

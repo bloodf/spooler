@@ -110,6 +110,9 @@ Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); 
 - Behind the scenes: every GitHub Action in the workflows is pinned to a commit SHA with its version in a comment, and Renovate keeps the pins current (`helpers:pinGitHubActionDigests`). `release.yml` and `publish-orcacloud.yml` each run in two jobs: npm, the tests and the build run with read-only rights, and only a second job that runs none of that code holds the write rights and the OIDC token; checkouts no longer keep the token (SPL-017).
 - Behind the scenes: Dependabot's config is removed; Renovate alone updates the GitHub Actions, so one bump no longer arrives as two pull requests (SPL-135).
 - Behind the scenes: the privacy check also looks for private network addresses outside the documented examples, MAC addresses, serial-like values, Windows home paths, tokens and private keys, and text metadata in tracked PNG and WebP images; on a pull request or push it reads the range's commit messages too and lists the binary files it adds (SPL-094).
+- Two printers behind one host on different ports (two Moonraker instances on one Pi) keep their own slot link names: addresses from U1 Control and Kobra Control are compared by host and port when both give a port; an address without a port still matches its host, as Kobra Control publishes it (SPL-136). docs/how-it-works.md says so.
+- When Spoolman refuses to keep a spool's grams left after a new starting weight, the message now says that in its own words (SPL-015 follow-up).
+- Behind the scenes: the Spooler tab and the separate Settings window run the same Settings handlers instead of two copies that had drifted apart (SPL-106).
 
 ### Changed
 - An `orca_settings` key Spooler doesn't apply, or a value OrcaSlicer wouldn't take, is now said once in OrcaSlicer's notifications, naming the filament and the key, not only in the log (GitHub #202, thanks @Anarhyst266).

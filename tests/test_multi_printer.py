@@ -264,3 +264,13 @@ class RemovedReportTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TwoMoonrakersOnOneHost(unittest.TestCase):
+    """SPL-136: two printers behind one host on different ports keep their own link names."""
+
+    def test_each_port_reads_its_own_name(self):
+        with mock.patch.dict(sp._peer, {"locations": {"u1control": [("pi.local:7125", "Left U1"), ("pi.local:7126", "Right U1")]}}):
+            self.assertEqual(sp._peers.location_write("", "http://pi.local:7125"), "Left U1")
+            self.assertEqual(sp._peers.location_write("", "http://pi.local:7126"), "Right U1")
+            self.assertIn("Right U1", sp._peers.location_others("http://pi.local:7125"))

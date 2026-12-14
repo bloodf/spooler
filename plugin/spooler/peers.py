@@ -224,7 +224,8 @@ def _merged(doc: dict, peer: "_mesh.Peer", file: dict) -> dict:
     out["printers"] = held if any(isinstance(p.get("boxes"), list) for p in held) or not isinstance(listed, list) else listed
     locations = file.get("locations") if isinstance(file.get("locations"), list) else []
     hosts = {_hostname(item.get("host")) for item in locations if isinstance(item, dict)}
-    out["locations"] = locations + [item for item in doc["locations"] if _hostname(item.get("host")) not in hosts]
+    out["locations"] = locations + [item for item in doc["locations"]
+                                    if not any(same_host(_hostname(item.get("host")), h) for h in hosts)]
     return out
 
 
@@ -427,11 +428,26 @@ KOBRA_BOXES = 16
 
 
 def _hostname(address: object) -> str:
+    """A printer address as compared between plugins: its host name, with ":port" when the address gives one
+    (scheme, case and path left out). "" when it isn't an address."""
     text = address.strip() if isinstance(address, str) else ""
     try:
-        return (urllib.parse.urlsplit(text if "://" in text else "http://" + text).hostname or "") if text else ""
+        parts = urllib.parse.urlsplit(text if "://" in text else "http://" + text)
+        host, port = parts.hostname or "", parts.port
     except ValueError:
         return ""
+    return (f"{host}:{port}" if port else host) if text and host else ""
+
+
+def same_host(a: str, b: str) -> bool:
+    """Whether two _hostname values are one printer: the same host name, and the same port when both name one
+    (SPL-136: two Moonraker instances on one Pi, 7125 and 7126, are two printers). A side that names no port
+    matches any: each plugin may reach one device on its own port (Kobra Control's MQTT, Spooler's 18910)."""
+    if not a or not b:
+        return False
+    host_a, _, port_a = a.rpartition(":") if a.rsplit(":", 1)[-1].isdigit() else (a, "", "")
+    host_b, _, port_b = b.rpartition(":") if b.rsplit(":", 1)[-1].isdigit() else (b, "", "")
+    return host_a == host_b and (not port_a or not port_b or port_a == port_b)
 
 
 def kobra_holds(address: str) -> dict | None:
@@ -453,7 +469,7 @@ def kobra_holds(address: str) -> dict | None:
 
 def _held(printers: list, host: str) -> dict | None:
     for held in printers:
-        if isinstance(held, dict) and _hostname(held.get("host")) == host:
+        if isinstance(held, dict) and same_host(_hostname(held.get("host")), host):
             boxes = held.get("boxes") if held.get("connected") is True and isinstance(held.get("boxes"), list) else []
             return {"connected": held.get("connected") is True, "device": str(held.get("device") or "")[:64],
                     "boxes": boxes[:KOBRA_BOXES]}
@@ -676,10 +692,10 @@ def location_others(host: str, own: str = "") -> tuple:
     for a card that links under its own name (own, an Elegoo), the other cards' names. A location naming one of
     them never binds here, not even by the loose "ends in U1" rule."""
     here, key = _hostname(host), _moonraker._location_key
-    mine = {key(n) for h, n in _published() if here and h == here} | {key(own)}
-    others = [n for h, n in _published() if h != here]
+    mine = {key(n) for h, n in _published() if same_host(h, here)} | {key(own)}
+    others = [n for h, n in _published() if not same_host(h, here)]
     if own:
-        others += [p["name"] for p in _moonraker._auto_printers if _hostname(p["ip"]) != here]
+        others += [p["name"] for p in _moonraker._auto_printers if not same_host(_hostname(p["ip"]), here)]
     return tuple(n for n in dict.fromkeys(others) if n and key(n) not in mine)
 
 
@@ -691,13 +707,13 @@ def location_names(target: str, host: str = "", own: str = "") -> tuple:
     model also when they are an own-name card's and another card shares its preset."""
     printer = next((p for p in _filament_profiles._ui_snap.get("printers") or [] if p["target"] == target), {})
     here = _hostname(host)
-    mine = [n for h, n in _published() if here and h == here]
+    mine = [n for h, n in _published() if same_host(h, here)]
     kobra = _peer["kobra"]
     if kobra and here:
-        legacy = kobra["name"] if _hostname(kobra["host"]) == here else None
+        legacy = kobra["name"] if same_host(_hostname(kobra["host"]), here) else None
     else:
         legacy = kobra["name"] if kobra and target and target_for_host(kobra["host"]) == target else None
-    shared = own and any(_hostname(p["ip"]) != here and target_for_host(p["ip"]) == target for p in _moonraker._auto_printers)
+    shared = own and any(not same_host(_hostname(p["ip"]), here) and target_for_host(p["ip"]) == target for p in _moonraker._auto_printers)
     model = () if shared else (printer.get("label"), printer.get("model"))
     others = {_moonraker._location_key(n) for n in location_others(host, own)}
     if not mine:
@@ -713,14 +729,14 @@ def location_known(host: str, own: str = "") -> bool:
     """Whether the other printers' link names are known here (a peer publishes this host or others, or the card
     links under its own name): only then may linking clear exact links alone (slot_bind)."""
     here = _hostname(host)
-    return bool(location_others(host, own)) or any(here and h == here for h, _ in _published())
+    return bool(location_others(host, own)) or any(same_host(h, here) for h, _ in _published())
 
 
 def location_write(target: str, host: str = "", own: str = "") -> str:
     """The printer name Spooler writes a slot link with: the name a peer publishes for this host, else own, else
     the last of location_names (Kobra Control's name, else the model) as before."""
     here = _hostname(host)
-    mine = [n for h, n in _published() if here and h == here]
+    mine = [n for h, n in _published() if same_host(h, here)]
     if mine or own:
         return mine[0] if mine else own
     names = location_names(target, host, own)
@@ -854,7 +870,7 @@ def target_for_host(host: str) -> str:
             return printer["target"]
     # An address as typed ("10.0.0.5", as Kobra Control publishes it) for a preset's http://10.0.0.5.
     name = _hostname(host)
-    return next((p["target"] for p in printers if name and any(_hostname(h) == name for h in p["hosts"])), "")
+    return next((p["target"] for p in printers if name and any(same_host(_hostname(h), name) for h in p["hosts"])), "")
 
 
 def profile_for_spool(spool: dict | None, target: str) -> str:

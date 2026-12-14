@@ -264,7 +264,9 @@ class EditorTest(Settings):
         result, _ = self.run_action({"action": "save", "id": 7, "spool": {"initial_weight": 1200, "remaining_weight": 500},
                                      "was": {"spool": {"initial_weight": 1000.0, "remaining_weight": 500.0}}}, Refusing())
         self.assertFalse(result["ok"])
-        self.assertIn("Check the spool in Spoolman", result["text"])
+        # Its own sentence (SPL-015 follow-up): the starting weight is saved, the grams left may have moved.
+        self.assertTrue(result["text"].startswith(sp.tr(
+            "Saved spool {spool}, but Spoolman may not have kept its grams left. Check them in Spoolman.", spool=sp.spool_word(7))))
 
     def test_filament_changes_never_land_on_a_filament_the_spool_moved_to(self):
         moved = {**SPOOL, "filament": {**FILAMENT, "id": 12}}
