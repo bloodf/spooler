@@ -79,6 +79,173 @@ def save_form_extras(data: dict) -> None:
     _spoolman_sync.save_auto_send(data.get("auto_send"))
 
 
+# Settings handlers shared by both hosts: the separate window (SpoolerWindow, OrcaSlicer without plugin pages) and
+# the tab (SpoolerPage). Plain functions assigned in each class body, not a mixin: no multiple inheritance with a
+# pybind11 base class (SPL-106). Written for the window, where the Settings window may be closed; the tab's view
+# (_SettingsView) is always open.
+def _host_save_settings(self, url, low_stock, plate_check=True,
+                   plate_margin=_core.DEFAULT_MARGIN, weight="both", cart=False, src="spoolman",
+                   progress=None, columns=None, stats=None):
+    _core.sync_config(self)  # take a pending plugin-manager edit first, so this save wins over it
+    settings = _core.settings_form(url, low_stock, plate_check, plate_margin, weight, cart, src, progress, columns, stats)
+    if _core.update_settings(settings):
+        _core.log.info("Settings saved (url=%s, low stock=%s g, filament check=%s, margin=%s%%)",
+                 _core.split_auth(url or "")[0], settings["low_stock_grams"], settings["plate_check"],
+                 settings["plate_margin_percent"])
+        _core.sync_config(self)
+        return True
+    orca.host.ui.message(
+        _i18n.tr("Could not write settings to {file}. Check that this folder is writable.", file=_core.SETTINGS_FILE),
+        title=_core.PLUGIN_NAME,
+        icon="error",
+    )
+    return False
+
+def _host_check_connection(self, url, window, src=None, asked=False):
+    src = _sources.parse_source(src or _sources.source())
+    if src != "bambu" and not asked:
+        # Here, on the thread the press came on, before a Test is queued: OrcaSlicer asks about a new address only
+        # on the UI thread, and refuses it on the worker (where a queued Test runs), so it failed with no prompt.
+        _core.ask_origin(url)
+    with _test_lock:   # the check-and-queue and the worker's clear-and-take can't interleave
+        if self._testing:
+            # A Test pressed while another check runs goes next, not nowhere: dropped, the page stayed on "Testing…".
+            self._queued_test = (url, window, src)
+            return
+        self._testing = True
+
+    def worker():
+        try:
+            _test_answer()
+        except Exception:
+            _core.log.exception("Connection test failed")
+        finally:   # whatever failed after the ping, _testing never stays set: every later Test would wait behind it
+            with _test_lock:
+                queued, self._queued_test = self._queued_test, None
+                self._testing = False
+        if queued:
+            self._check_connection(*queued, asked=True)
+
+    def _test_answer():
+        try:
+            info = _sources.bambu_ping() if src == "bambu" else _sources.ping(url)
+        except Exception as exc:
+            _core.log.exception("Connection test failed")
+            info = _sources.unread(exc)
+        _sources.heard(_sources.BAMBU_KEY if src == "bambu" else url, info.get("ok"),
+              (info.get("account") or info.get("version")) if info.get("ok") else info.get("error"), sure=True)
+        if src == "bambu":
+            self._verified_bambu = bool(info.get("ok"))
+        elif info.get("ok"):
+            self._verified_url = _sources.clean_url(url)
+        try:
+            if window.is_open():
+                window.post({"type": "test_result", "source": src, "url": url, **info, "requirements": _sources.requirements()})
+        except Exception as exc:   # closed between the check and the post
+            _core.log.debug("Could not post the test result: %s", exc)
+
+    try:
+        _filament_profiles.spawn(worker)
+    except BaseException:
+        with _test_lock:
+            self._testing = False   # no thread: never testing for good
+        raise
+
+def _host_bambu_sign_in(self, data, window):
+    if data.get("action") == "sign_out":
+        self._verified_bambu = False
+
+    def worker():
+        result = _sources.bambu_sign_in(data)
+        if window.is_open():
+            window.post({"type": "bambu_auth_result", **result})
+
+    _filament_profiles.spawn(worker)
+
+
+@_never_raises
+def _host_on_settings(self, data):
+    msg_type = data.get("type") if isinstance(data, dict) else None
+    if msg_type == "page_error":
+        _core.log_page_error(data)
+    elif msg_type in ("ready", "requirements"):  # Check again: the same test, counted at once
+        # Only check the connection once the page confirms its message
+        # listener is registered, so the result can never arrive too early.
+        if self._settings_window is not None:
+            self._check_connection(self._spoolman_url(), self._settings_window)
+    elif msg_type == "test":
+        url = (data.get("url") or "").strip()
+        if self._settings_window is not None:
+            self._check_connection(url, self._settings_window, data.get("source"))
+    elif msg_type == "ofd":   # Settings > Presets: the Open Filament Database consent; revoke (refresh: read its list now, no longer offered by the page)
+        window = self._settings_window
+        if data.get("revoke") is True:
+            _filament_profiles.set_ofd_consent(False)
+        if window is not None:
+            _filament_profiles.spawn(lambda: window.is_open() and window.post({"type": "ofd_state", **_filament_profiles.ofd_status(data.get("refresh") is True)}))
+    elif msg_type == "save":
+        # The page already gates Save; enforce it here too, before anything is written (SPL-047).
+        url = (data.get("url") or "").strip()
+        src = _sources.parse_source(data.get("source"))
+        verified = source_unchanged(src, url) or (
+            self._verified_bambu if src == "bambu" else _sources.clean_url(url) == self._verified_url)
+        if verified:
+            save_form_extras(data)
+        if not verified:
+            if self._settings_window is not None:
+                self._settings_window.post({
+                    "type": "test_result",
+                    "source": src,
+                    "ok": False,
+                    "url": url,
+                    "error": _i18n.tr("Test the connection successfully before saving."),
+                })
+            return
+        saved = self._save_settings(url, data.get("low_stock"), data.get("plate_check"),
+                                    data.get("plate_margin"), data.get("weight_display"),
+                                    data.get("show_cart"), src, data.get("progress"),
+                                    data.get("spool_columns"), data.get("stats"))
+        if saved:
+            self._after_save()
+            if self._settings_window is not None:
+                self._settings_window.close()
+    elif msg_type == "open_guide":
+        _guide.open_guide()
+    elif msg_type == "rfid_unskip":
+        _rfid.rfid_unskip()
+        if self._settings_window is not None:
+            self._settings_window.post({"type": "rfid_skipped", "count": _rfid.rfid_skipped_count()})
+    elif msg_type == "bambu_auth":
+        if self._settings_window is not None:
+            self._bambu_sign_in(data, self._settings_window)
+    elif msg_type == "feedback":
+        _plate_check.open_url(_core.FEEDBACK_URL)
+    elif msg_type == "spoolman_help":
+        _plate_check.open_url(_core.SPOOLMAN_HELP)
+    elif msg_type == "check_update":
+        if self._checking_update or self._settings_window is None:
+            return
+        self._checking_update = True
+        window = self._settings_window
+
+        def worker():
+            result = _plate_check.get_release()
+            self._checking_update = False
+            if result["ok"]:
+                self._release_url = result["url"]
+                result["newer"] = _plate_check.is_newer(result["version"], _core.PLUGIN_VERSION)
+            if window.is_open():
+                window.post({"type": "update_result", **result})
+
+        _filament_profiles.spawn(worker)
+    elif msg_type == "release" and self._release_url.startswith("https://"):
+        _plate_check.open_url(self._release_url)
+    elif msg_type == "cancel" and self._settings_window is not None:
+        self._settings_window.close()
+    elif msg_type == "ui_language":
+        _tab.save_ui_language(data.get("value"))
+
+
 class SpoolerWindow(orca.script.ScriptPluginCapabilityBase):
     def __init__(self):
         super().__init__()
@@ -98,24 +265,6 @@ class SpoolerWindow(orca.script.ScriptPluginCapabilityBase):
 
     def _spoolman_url(self):
         return _core.get_settings().get("spoolman_url", "")
-
-    def _save_settings(self, url, low_stock, plate_check=True,
-                       plate_margin=_core.DEFAULT_MARGIN, weight="both", cart=False, src="spoolman",
-                       progress=None, columns=None, stats=None):
-        _core.sync_config(self)  # take a pending plugin-manager edit first, so this save wins over it
-        settings = _core.settings_form(url, low_stock, plate_check, plate_margin, weight, cart, src, progress, columns, stats)
-        if _core.update_settings(settings):
-            _core.log.info("Settings saved (url=%s, low stock=%s g, filament check=%s, margin=%s%%)",
-                     _core.split_auth(url or "")[0], settings["low_stock_grams"], settings["plate_check"],
-                     settings["plate_margin_percent"])
-            _core.sync_config(self)
-            return True
-        orca.host.ui.message(
-            _i18n.tr("Could not write settings to {file}. Check that this folder is writable.", file=_core.SETTINGS_FILE),
-            title=_core.PLUGIN_NAME,
-            icon="error",
-        )
-        return False
 
     def _after_save(self):
         self._open_panel()
@@ -147,148 +296,10 @@ class SpoolerWindow(orca.script.ScriptPluginCapabilityBase):
             on_close=self._on_settings_close,
         )
 
-    def _check_connection(self, url, window, src=None, asked=False):
-        src = _sources.parse_source(src or _sources.source())
-        if src != "bambu" and not asked:
-            # Here, on the thread the press came on, before a Test is queued: OrcaSlicer asks about a new address only
-            # on the UI thread, and refuses it on the worker (where a queued Test runs), so it failed with no prompt.
-            _core.ask_origin(url)
-        with _test_lock:   # the check-and-queue and the worker's clear-and-take can't interleave
-            if self._testing:
-                # A Test pressed while another check runs goes next, not nowhere: dropped, the page stayed on "Testing…".
-                self._queued_test = (url, window, src)
-                return
-            self._testing = True
-
-        def worker():
-            try:
-                _test_answer()
-            except Exception:
-                _core.log.exception("Connection test failed")
-            finally:   # whatever failed after the ping, _testing never stays set: every later Test would wait behind it
-                with _test_lock:
-                    queued, self._queued_test = self._queued_test, None
-                    self._testing = False
-            if queued:
-                self._check_connection(*queued, asked=True)
-
-        def _test_answer():
-            try:
-                info = _sources.bambu_ping() if src == "bambu" else _sources.ping(url)
-            except Exception as exc:
-                _core.log.exception("Connection test failed")
-                info = _sources.unread(exc)
-            _sources.heard(_sources.BAMBU_KEY if src == "bambu" else url, info.get("ok"),
-                  (info.get("account") or info.get("version")) if info.get("ok") else info.get("error"), sure=True)
-            if src == "bambu":
-                self._verified_bambu = bool(info.get("ok"))
-            elif info.get("ok"):
-                self._verified_url = _sources.clean_url(url)
-            try:
-                if window.is_open():
-                    window.post({"type": "test_result", "source": src, "url": url, **info, "requirements": _sources.requirements()})
-            except Exception as exc:   # closed between the check and the post
-                _core.log.debug("Could not post the test result: %s", exc)
-
-        try:
-            _filament_profiles.spawn(worker)
-        except BaseException:
-            with _test_lock:
-                self._testing = False   # no thread: never testing for good
-            raise
-
-    def _bambu_sign_in(self, data, window):
-        if data.get("action") == "sign_out":
-            self._verified_bambu = False
-
-        def worker():
-            result = _sources.bambu_sign_in(data)
-            if window.is_open():
-                window.post({"type": "bambu_auth_result", **result})
-
-        _filament_profiles.spawn(worker)
-
-    @_never_raises
-    def _on_settings(self, data):
-        msg_type = data.get("type") if isinstance(data, dict) else None
-        if msg_type == "page_error":
-            _core.log_page_error(data)
-        elif msg_type in ("ready", "requirements"):  # Check again: the same test, counted at once
-            # Only check the connection once the page confirms its message
-            # listener is registered, so the result can never arrive too early.
-            if self._settings_window is not None:
-                self._check_connection(self._spoolman_url(), self._settings_window)
-        elif msg_type == "test":
-            url = (data.get("url") or "").strip()
-            if self._settings_window is not None:
-                self._check_connection(url, self._settings_window, data.get("source"))
-        elif msg_type == "ofd":   # Settings > Presets: the Open Filament Database consent; revoke (refresh: read its list now, no longer offered by the page)
-            window = self._settings_window
-            if data.get("revoke") is True:
-                _filament_profiles.set_ofd_consent(False)
-            if window is not None:
-                _filament_profiles.spawn(lambda: window.is_open() and window.post({"type": "ofd_state", **_filament_profiles.ofd_status(data.get("refresh") is True)}))
-        elif msg_type == "save":
-            # The page already gates Save; enforce it here too, before anything is written (SPL-047).
-            url = (data.get("url") or "").strip()
-            src = _sources.parse_source(data.get("source"))
-            verified = source_unchanged(src, url) or (
-                self._verified_bambu if src == "bambu" else _sources.clean_url(url) == self._verified_url)
-            if verified:
-                save_form_extras(data)
-            if not verified:
-                if self._settings_window is not None:
-                    self._settings_window.post({
-                        "type": "test_result",
-                        "source": src,
-                        "ok": False,
-                        "url": url,
-                        "error": _i18n.tr("Test the connection successfully before saving."),
-                    })
-                return
-            saved = self._save_settings(url, data.get("low_stock"), data.get("plate_check"),
-                                        data.get("plate_margin"), data.get("weight_display"),
-                                        data.get("show_cart"), src, data.get("progress"),
-                                        data.get("spool_columns"), data.get("stats"))
-            if saved:
-                self._after_save()
-                if self._settings_window is not None:
-                    self._settings_window.close()
-        elif msg_type == "open_guide":
-            _guide.open_guide()
-        elif msg_type == "rfid_unskip":
-            _rfid.rfid_unskip()
-            if self._settings_window is not None:
-                self._settings_window.post({"type": "rfid_skipped", "count": _rfid.rfid_skipped_count()})
-        elif msg_type == "bambu_auth":
-            if self._settings_window is not None:
-                self._bambu_sign_in(data, self._settings_window)
-        elif msg_type == "feedback":
-            _plate_check.open_url(_core.FEEDBACK_URL)
-        elif msg_type == "spoolman_help":
-            _plate_check.open_url(_core.SPOOLMAN_HELP)
-        elif msg_type == "check_update":
-            if self._checking_update or self._settings_window is None:
-                return
-            self._checking_update = True
-            window = self._settings_window
-
-            def worker():
-                result = _plate_check.get_release()
-                self._checking_update = False
-                if result["ok"]:
-                    self._release_url = result["url"]
-                    result["newer"] = _plate_check.is_newer(result["version"], _core.PLUGIN_VERSION)
-                if window.is_open():
-                    window.post({"type": "update_result", **result})
-
-            _filament_profiles.spawn(worker)
-        elif msg_type == "release" and self._release_url.startswith("https://"):
-            _plate_check.open_url(self._release_url)
-        elif msg_type == "cancel" and self._settings_window is not None:
-            self._settings_window.close()
-        elif msg_type == "ui_language":
-            _tab.save_ui_language(data.get("value"))
+    _save_settings = _host_save_settings
+    _check_connection = _host_check_connection
+    _bambu_sign_in = _host_bambu_sign_in
+    _on_settings = _host_on_settings
 
     def _on_settings_close(self):
         self._settings_window = None
@@ -499,9 +510,8 @@ if _core._PAGES:
     class SpoolerPage(orca.pages.PagesPluginCapabilityBase):
         """The Spooler tab, with Settings as a second view inside it.
 
-        Used instead of SpoolerWindow when orca.pages exists. Its settings methods duplicate
-        SpoolerWindow's rather than share a mixin, to avoid multiple inheritance with a
-        pybind11 base class.
+        Used instead of SpoolerWindow when orca.pages exists. Its Settings handlers are the module's _host_*
+        functions, shared with SpoolerWindow (no mixin: no multiple inheritance with a pybind11 base class).
         """
 
         def __init__(self):
@@ -674,24 +684,6 @@ if _core._PAGES:
 
             _spawn_refresh(self, worker)
 
-        def _save_settings(self, url, low_stock, plate_check=True,
-                           plate_margin=_core.DEFAULT_MARGIN, weight="both", cart=False, src="spoolman",
-                           progress=None, columns=None, stats=None):
-            _core.sync_config(self)  # take a pending plugin-manager edit first, so this save wins over it
-            settings = _core.settings_form(url, low_stock, plate_check, plate_margin, weight, cart, src, progress, columns, stats)
-            if _core.update_settings(settings):
-                _core.log.info("Settings saved (url=%s, low stock=%s g, filament check=%s, margin=%s%%)",
-                         _core.split_auth(url or "")[0], settings["low_stock_grams"], settings["plate_check"],
-                         settings["plate_margin_percent"])
-                _core.sync_config(self)
-                return True
-            orca.host.ui.message(
-                _i18n.tr("Could not write settings to {file}. Check that this folder is writable.", file=_core.SETTINGS_FILE),
-                title=_core.PLUGIN_NAME,
-                icon="error",
-            )
-            return False
-
         def _after_save(self):
             self._push_data()
 
@@ -721,133 +713,10 @@ if _core._PAGES:
             })
             self._check_connection(saved_url, self._settings_window)
 
-        def _check_connection(self, url, window, src=None, asked=False):
-            src = _sources.parse_source(src or _sources.source())
-            if src != "bambu" and not asked:
-                _core.ask_origin(url)   # on the UI thread before a Test is queued, as in the Settings window: the worker can't be asked
-            with _test_lock:   # the check-and-queue and the worker's clear-and-take can't interleave
-                if self._testing:
-                    # A Test pressed while another check runs goes next, not nowhere: dropped, the page stayed on "Testing…".
-                    self._queued_test = (url, window, src)
-                    return
-                self._testing = True
-
-            def worker():
-                try:
-                    _test_answer()
-                except Exception:
-                    _core.log.exception("Connection test failed")
-                finally:   # whatever failed after the ping, _testing never stays set: every later Test would wait behind it
-                    with _test_lock:
-                        queued, self._queued_test = self._queued_test, None
-                        self._testing = False
-                if queued:
-                    self._check_connection(*queued, asked=True)
-
-            def _test_answer():
-                try:
-                    info = _sources.bambu_ping() if src == "bambu" else _sources.ping(url)
-                except Exception as exc:
-                    _core.log.exception("Connection test failed")
-                    info = _sources.unread(exc)
-                _sources.heard(_sources.BAMBU_KEY if src == "bambu" else url, info.get("ok"),
-                      (info.get("account") or info.get("version")) if info.get("ok") else info.get("error"), sure=True)
-                if src == "bambu":
-                    self._verified_bambu = bool(info.get("ok"))
-                elif info.get("ok"):
-                    self._verified_url = _sources.clean_url(url)
-                try:
-                    if window.is_open():
-                        window.post({"type": "test_result", "source": src, "url": url, **info, "requirements": _sources.requirements()})
-                except Exception as exc:   # closed between the check and the post
-                    _core.log.debug("Could not post the test result: %s", exc)
-
-            try:
-                _filament_profiles.spawn(worker)
-            except BaseException:
-                with _test_lock:
-                    self._testing = False   # no thread: never testing for good
-                raise
-
-        def _bambu_sign_in(self, data, window):
-            if data.get("action") == "sign_out":
-                self._verified_bambu = False
-
-            def worker():
-                result = _sources.bambu_sign_in(data)
-                if window.is_open():
-                    window.post({"type": "bambu_auth_result", **result})
-
-            _filament_profiles.spawn(worker)
-
-        def _on_settings(self, data):
-            msg_type = data.get("type")
-            if msg_type in ("ready", "requirements"):  # Check again: the same test, counted at once
-                self._check_connection(self._spoolman_url(), self._settings_window)
-            elif msg_type == "test":
-                url = (data.get("url") or "").strip()
-                self._check_connection(url, self._settings_window, data.get("source"))
-            elif msg_type == "ofd":   # Settings > Presets: the Open Filament Database consent; revoke (refresh: read its list now, no longer offered by the page)
-                window = self._settings_window
-                if data.get("revoke") is True:
-                    _filament_profiles.set_ofd_consent(False)
-                _filament_profiles.spawn(lambda: window.post({"type": "ofd_state", **_filament_profiles.ofd_status(data.get("refresh") is True)}))
-            elif msg_type == "save":
-                url = (data.get("url") or "").strip()
-                src = _sources.parse_source(data.get("source"))
-                verified = source_unchanged(src, url) or (
-                    self._verified_bambu if src == "bambu" else _sources.clean_url(url) == self._verified_url)
-                if verified:
-                    save_form_extras(data)
-                if not verified:
-                    self._settings_window.post({
-                        "type": "test_result",
-                        "source": src,
-                        "ok": False,
-                        "url": url,
-                        "error": _i18n.tr("Test the connection successfully before saving."),
-                    })
-                    return
-                saved = self._save_settings(url, data.get("low_stock"), data.get("plate_check"),
-                                            data.get("plate_margin"), data.get("weight_display"),
-                                            data.get("show_cart"), src, data.get("progress"),
-                                            data.get("spool_columns"), data.get("stats"))
-                if saved:
-                    self._after_save()
-                    self._settings_window.close()
-            elif msg_type == "open_guide":
-                _guide.open_guide()
-            elif msg_type == "rfid_unskip":
-                _rfid.rfid_unskip()
-                self._settings_window.post({"type": "rfid_skipped", "count": _rfid.rfid_skipped_count()})
-            elif msg_type == "bambu_auth":
-                if self._settings_window is not None:
-                    self._bambu_sign_in(data, self._settings_window)
-            elif msg_type == "feedback":
-                _plate_check.open_url(_core.FEEDBACK_URL)
-            elif msg_type == "spoolman_help":
-                _plate_check.open_url(_core.SPOOLMAN_HELP)
-            elif msg_type == "check_update":
-                if self._checking_update:
-                    return
-                self._checking_update = True
-                window = self._settings_window
-
-                def worker():
-                    result = _plate_check.get_release()
-                    self._checking_update = False
-                    if result["ok"]:
-                        self._release_url = result["url"]
-                        result["newer"] = _plate_check.is_newer(result["version"], _core.PLUGIN_VERSION)
-                    window.post({"type": "update_result", **result})
-
-                _filament_profiles.spawn(worker)
-            elif msg_type == "release" and self._release_url.startswith("https://"):
-                _plate_check.open_url(self._release_url)
-            elif msg_type == "cancel":
-                self._settings_window.close()
-            elif msg_type == "ui_language":
-                _tab.save_ui_language(data.get("value"))
+        _save_settings = _host_save_settings
+        _check_connection = _host_check_connection
+        _bambu_sign_in = _host_bambu_sign_in
+        _on_settings = _host_on_settings
 
         def get_default_config(self):
             return _core.default_config()

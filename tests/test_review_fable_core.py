@@ -373,3 +373,11 @@ class SlotTieIsNotGuessed(unittest.TestCase):
         self.assertEqual((two["spool_id"], two["tray_sub_brands"]), (None, "PLA Red"))
         one = sp._moonraker.slot_tray(0, None, "", "Acme", "PLA", "FF0000FF", "", [self.spool(1)], "")
         self.assertEqual(one["spool_id"], 1)
+
+
+class BothHostsShareTheSettingsHandlers(unittest.TestCase):
+    """SPL-106: the tab and the separate window run the same Settings code, so a fix can't land in one only."""
+
+    def test_same_functions(self):
+        for name in ("_save_settings", "_check_connection", "_bambu_sign_in", "_on_settings"):
+            self.assertIs(getattr(sp._windows.SpoolerPage, name), getattr(sp._windows.SpoolerWindow, name), name)

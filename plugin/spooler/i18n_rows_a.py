@@ -1103,4 +1103,12 @@ TEXT_ROWS: dict[str, tuple[str, str, str, str, str, str]] = {
         "Spooler nie mógł tego dokończyć. Sprawdź szpulę w Spoolmanie.",
         "Spooler не смог это завершить. Проверьте катушку в Spoolman.",
     ),
+    "Saved spool {spool}, but Spoolman may not have kept its grams left. Check them in Spoolman.": (
+        "Bobina {spool} salva, mas o Spoolman pode não ter mantido os gramas restantes. Confira no Spoolman.",
+        "Carrete {spool} guardado, pero puede que Spoolman no haya mantenido sus gramos restantes. Revísalos en Spoolman.",
+        "Spule {spool} gespeichert, aber Spoolman hat ihre Restgramm vielleicht nicht beibehalten. Prüfen Sie sie in Spoolman.",
+        "已保存料盘 {spool}，但 Spoolman 可能未保留其剩余克数。请在 Spoolman 中检查。",
+        "Zapisano szpulę {spool}, ale Spoolman mógł nie zachować jej pozostałych gramów. Sprawdź je w Spoolmanie.",
+        "Катушка {spool} сохранена, но Spoolman мог не сохранить её остаток в граммах. Проверьте его в Spoolman.",
+    ),
 }

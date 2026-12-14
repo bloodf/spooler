@@ -132,7 +132,17 @@ class Addresses(unittest.TestCase):
     def test_hostname(self):
         self.assertEqual(sp._hostname(" http://[::1"), "")
         self.assertEqual(sp._hostname(5), "")
-        self.assertEqual(sp._hostname("10.0.0.5:7125"), "10.0.0.5")
+        self.assertEqual(sp._hostname("10.0.0.5:7125"), "10.0.0.5:7125")
+        self.assertEqual(sp._hostname("HTTP://Box.local/"), "box.local")
+
+    def test_same_host(self):
+        """SPL-136: the port counts when both addresses name one; a side without a port matches any."""
+        key = sp._hostname
+        self.assertFalse(sp.same_host(key("http://192.0.2.7:7125"), key("192.0.2.7:7126")))
+        self.assertTrue(sp.same_host(key("http://192.0.2.7:7125"), key("192.0.2.7:7125")))
+        self.assertTrue(sp.same_host(key("10.0.0.5"), key("http://10.0.0.5:18910")))   # Kobra Control types no port
+        self.assertFalse(sp.same_host(key("10.0.0.5"), key("10.0.0.6")))
+        self.assertFalse(sp.same_host("", key("10.0.0.5")))
 
     def test_kobra_holds_odd_files(self):
         for doc in (None, presence("kobracontrol", printers="x"), presence("kobracontrol", printers=["x", {"host": "10.0.0.9"}])):

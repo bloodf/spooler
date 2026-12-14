@@ -177,8 +177,12 @@ that preset. It writes nothing to the printer and is refused for other printers.
 printer they know and the name its slot links use:
 `"locations": [{"host": "<address as typed: 10.0.0.5 or http://10.0.0.5:7125>", "name": "<printer name>"}]`.
 Spooler reads at most 32 entries per plugin, each a short `host` and `name` string (others are
-skipped), and compares addresses by host name only (no scheme or port), as it does for
-`"printers"` and Kobra's `"printer"`. A card then reads the name published for its own address
+skipped), and compares addresses by host name and port, as it does for `"printers"` and Kobra's
+`"printer"`: scheme, case and path are ignored, and the port counts when both addresses give one, so
+two printers behind one host on different ports (two Moonraker instances on one Pi) stay apart. An
+address with no port matches the same host on any port, because each plugin may reach a device on its
+own port (Kobra Control's MQTT, Spooler's 18910). A plugin that publishes `"locations"` for several
+printers on one host should therefore give each address its port. A card then reads the name published for its own address
 first, keeps the label and model, and drops any name another printer publishes (an address with no
 name published yet keeps its label and model even then). A slice plan books the printer it was sliced
 for when that printer is linked; it stays for a reprint until the next slice. A location whose
