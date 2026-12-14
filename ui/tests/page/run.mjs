@@ -1222,6 +1222,20 @@ test('a printer found from the presets can be removed, stays removed, and comes 
   assert(!q('.oui-menu'), 'nothing removed: Add printer adds at once');
   eq(lastOf('printers').printers.filter(p => !p.auto).length, 1, 'a new hand-added printer');
 `);
+for (const [lang, width] of [['de_DE', 320], ['pt_BR', 380], ['ru_RU', 380]]) {
+  test('empty printer panel keeps Add printer in view in ' + lang, `
+    await spools(SPOOLS);
+    await tab('printer');
+    const add = byTest('add-printer'), empty = add.closest('.oui-empty');
+    const box = empty.getBoundingClientRect(), button = add.getBoundingClientRect();
+    assert(button.width && button.left >= box.left && button.right <= box.right, 'the full action fits its panel');
+    const title = q('.oui-empty-text', empty);
+    assert(title.clientWidth > 0 && title.scrollWidth <= title.clientWidth + 1, 'the printer message is readable');
+    assert(document.documentElement.scrollWidth <= innerWidth, 'no horizontal page scrolling');
+    add.focus(); await press('Enter');
+    await until(() => lastOf('printers')?.printers?.length === 1 && document.activeElement?.matches('input'), 'keyboard adds a printer and focuses its name');
+  `, { width, lang });
+}
 test('Add printer stops at the 16 hand-added printers the plugin keeps, and says so (SPL-008)', `
   const mine = Array.from({length: 16}, (_, i) => ({id: 'm' + i, name: 'Bench ' + i, units: []}));
   const voron = {id: 'auto-v', name: 'Voron', auto: true, kind: 'moonraker', ip: 'http://10.0.0.9', units: []};

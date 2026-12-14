@@ -18,6 +18,7 @@ Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); 
 - Spooler keeps each Kobra Control connection reserved during partial updates. The printer card distinguishes a delayed report from an empty feeder and identifies manually configured holder material.
 - **Book** explains which slots still need a spool. **Undo** shows and checks the combined weight when more than one slot used the same spool.
 - Exporting history twice in a minute keeps both CSV files.
+- **Add printer** stays in view in a narrow dock, including languages with longer labels.
 
 ## [0.43.0] - 2026-12-14
 
