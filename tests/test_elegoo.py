@@ -12,6 +12,7 @@ import unittest
 import urllib.error
 from unittest import mock
 
+from fake_locations import location_api
 from plugin_loader import load
 
 sp, orca = load()
@@ -581,7 +582,7 @@ class AssignTest(unittest.TestCase):
         self.spools = [dict(s) for s in SPOOLS]
         self.calls = []
         for patch in (mock.patch.dict(sp._spool_cache, {"spools": self.spools}), mock.patch.dict(sp._ui_snap, clear=True),
-                      mock.patch.object(sp, "spoolman_call", side_effect=lambda *a: {} if a[0] == "GET" else self.calls.append(a) or {})):
+                      mock.patch.object(sp, "spoolman_call", side_effect=location_api(self.spools, self.calls))):
             patch.start()
             self.addCleanup(patch.stop)
         before = list(sp._auto_printers)

@@ -96,6 +96,14 @@ def _binds(location: object, letter: str, names: tuple, number: int, others: tup
     return _moonraker._location_key(location) in {_moonraker._location_key(_moonraker.location_for(name, letter, number)) for name in names}
 
 
+def _slot_spool(sid: int) -> dict | None:
+    """Read the location just before changing it. Never clear a slot based on cached data."""
+    item = _spoolman_sync.spoolman_call("GET", f"spool/{sid}")
+    if isinstance(item, dict) and _pos_int(item.get("id")) == sid and not item.get("archived"):
+        return item
+    return None
+
+
 def slot_bind(sid: int, pid: object, slot: object, on: bool) -> dict:
     """Link spool sid to a live printer's slot, or unlink it, as the spool's Spoolman location, read back by
     whoever shows the slot: "<printer name> T<n>" for a Snapmaker U1 toolhead (U1 Control), "<printer name> S<n>"
@@ -126,10 +134,13 @@ def slot_bind(sid: int, pid: object, slot: object, on: bool) -> dict:
         location = _moonraker.location_for(_peers.location_write(target, printer["ip"], own) or names[-1], letter, number)
     spools = _core._spool_cache["spools"] or []
     spool = _moonraker._spool_by_id(sid, spools)
-    if spool is None:
+    current = _slot_spool(sid) if spool is not None else None
+    if current is None:
         return no(_i18n.tr("That spool isn't in Spoolman, or it is archived."))
+    if _moonraker._location_key(spool.get("location")) != _moonraker._location_key(current.get("location")):
+        return no(_i18n.tr("The spool's location changed. Refresh and check the slot before trying again."))
     if not on:
-        if not _binds(spool.get("location"), letter, names, number, others):
+        if not _binds(current.get("location"), letter, names, number, others):
             return no(_i18n.tr("Spool {spool} isn't linked to {slot}.", spool=_rfid.spool_word(sid), slot=location))
         _spoolman_sync.spoolman_call("PATCH", f"spool/{sid}", {"location": None})
         spool["location"] = None   # the page's next list is the cached one, already right
@@ -138,22 +149,36 @@ def slot_bind(sid: int, pid: object, slot: object, on: bool) -> dict:
         return {"ok": True, "patched": True, "text": _i18n.tr("Spool {spool} is no longer linked to {slot}.", spool=_rfid.spool_word(sid), slot=location)}
     _spoolman_sync.spoolman_call("PATCH", f"spool/{sid}", {"location": location})
     spool["location"] = location
-    # Spoolman's list as it is now, not the cached one: a spool another plugin or window linked here since the last
-    # read must be cleared too (SPL-109). The cached list stands in when the read fails.
+    # Re-read all occupants after the link and each previous occupant before unlinking. An unavailable
+    # list is never permission to fall back to the cache, which could erase another window's move.
     try:
         live = _spoolman_sync.spoolman_call("GET", "spool")
-    except Exception as exc:  # noqa: BLE001 - the link itself is saved; only the clean-up falls back
-        _core.log.warning("Could not read the spools again before clearing the slot: %s", exc)
-        live = None
-    cached = {s.get("id"): s for s in spools}
-    for other in [s for s in live if isinstance(s, dict)] if isinstance(live, list) else spools:
-        # With the other printers' names known, only this printer's exact links: a loose "<anything> U1 T<n>" may
-        # be another U1's. Without them (an older U1 Control), every link that binds here, so one spool is in a slot.
-        if other.get("id") != sid and not other.get("archived") and _binds(other.get("location"), letter, names, number, others, exact):
-            _spoolman_sync.spoolman_call("PATCH", f"spool/{other['id']}", {"location": None})
-            cached.get(other.get("id"), {})["location"] = None
-    _peers.links_changed()
-    _elegoo.redraw(str(pid))
+        if not isinstance(live, list) or not all(isinstance(s, dict) and _pos_int(s.get("id")) for s in live):
+            raise ValueError("Invalid spool list")
+        linked = _moonraker._spool_by_id(sid, live)
+        if not linked or _moonraker._location_key(linked.get("location")) != _moonraker._location_key(location):
+            raise ValueError("Link no longer current")
+        cached = {s.get("id"): s for s in spools}
+        for other in live:
+            # A loose "<anything> U1 T<n>" may be another U1's. When names are known only exact links count.
+            oid = other["id"]
+            if oid == sid or other.get("archived") or not _binds(other.get("location"), letter, names, number, others, exact):
+                continue
+            fresh = _slot_spool(oid)
+            if fresh is None:
+                raise ValueError("Could not verify slot occupant")
+            if _moonraker._location_key(fresh.get("location")) != _moonraker._location_key(other.get("location")):
+                cached.get(oid, {})["location"] = fresh.get("location")
+                continue
+            _spoolman_sync.spoolman_call("PATCH", f"spool/{oid}", {"location": None})
+            cached.get(oid, {})["location"] = None
+    except Exception as exc:  # the link was saved, even when cleanup failed
+        _core.log.warning("Could not verify the other slot links: %s", exc)
+        return {"ok": False, "patched": True, "text": _i18n.tr(
+            "Spoolman accepted the link, but other links could not be verified. Refresh and check {slot} in Spoolman.", slot=location)}
+    finally:
+        _peers.links_changed()
+        _elegoo.redraw(str(pid))
     return {"ok": True, "patched": True, "text": _i18n.tr("Spool {spool} linked to {slot}.", spool=_rfid.spool_word(sid), slot=location)}
 
 

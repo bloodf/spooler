@@ -5,6 +5,7 @@ and refused for every other printer. No printer and no Spoolman is contacted: sp
 import unittest
 from unittest import mock
 
+from fake_locations import location_api
 from plugin_loader import load
 
 sp, orca = load()
@@ -34,7 +35,7 @@ class Base(unittest.TestCase):
         patch.start()
         self.addCleanup(patch.stop)
         self.calls = []
-        call = mock.patch.object(sp, "spoolman_call", side_effect=lambda *a: {} if a[0] == "GET" else self.calls.append(a) or {})
+        call = mock.patch.object(sp, "spoolman_call", side_effect=location_api(self.spools, self.calls))
         call.start()
         self.addCleanup(call.stop)
 
@@ -47,11 +48,69 @@ class Base(unittest.TestCase):
 
 
 class FreshListTest(Base):
+    def run_link(self, on, *, moved=False, archived=False, fail="", after_read=False):
+        rows = {s["id"]: dict(s) for s in self.spools}
+        sid = 1 if on else 3
+        if moved:
+            rows[sid]["location"] = "Shelf B"
+        if archived:
+            rows[sid]["archived"] = True
+
+        def api(method, path, body=None):
+            if fail == f"{method} {path}":
+                raise TimeoutError("Spoolman stopped answering")
+            if path == "spool":
+                listed = [dict(s) for s in rows.values()]
+                if after_read:
+                    rows[3]["location"] = "Shelf B"
+                return listed
+            item = rows[int(path.split("/")[1])]
+            if method == "PATCH":
+                self.calls.append((method, path, body))
+                item.update(body)
+            return dict(item)
+
+        with mock.patch.object(sp, "spoolman_call", side_effect=api), \
+                mock.patch.object(sp, "links_changed") as changed:
+            result = sp.slot_bind(sid, "auto-u1", 0, on)
+        self.assertEqual(changed.called, bool(self.calls))
+        return result, rows
+
+    def test_a_spool_moved_or_archived_elsewhere_is_left_alone(self):
+        for on in (True, False):
+            for reason in ("moved", "archived"):
+                result, _ = self.run_link(on, **{reason: True})
+                self.assertFalse(result["ok"], (on, reason))
+                self.assertEqual(self.calls, [])
+
+    def test_no_cleanup_from_a_cached_list_after_an_inventory_timeout(self):
+        self.spools[2]["location"] = "Snapmaker U1 T1"
+        result, rows = self.run_link(True, fail="GET spool")
+        self.assertFalse(result["ok"])
+        self.assertTrue(result["patched"])
+        self.assertIn("Spoolman", result["text"])
+        self.assertEqual(rows[1]["location"], "Snapmaker U1 T1")
+        self.assertEqual(rows[3]["location"], "Snapmaker U1 T1")
+        self.assertEqual(len(self.calls), 1)
+
+    def test_cleanup_rechecks_each_occupant_before_clearing_it(self):
+        result, rows = self.run_link(True, after_read=True)
+        self.assertEqual(rows[3]["location"], "Shelf B")
+        self.assertTrue(result["ok"])
+        self.assertEqual(len(self.calls), 1)
+
+    def test_a_partial_link_is_signalled_even_if_the_second_write_failed(self):
+        result, rows = self.run_link(True, fail="PATCH spool/3")
+        self.assertFalse(result["ok"])
+        self.assertTrue(result["patched"])
+        self.assertEqual(rows[1]["location"], "Snapmaker U1 T1")
+        self.assertEqual(rows[3]["location"], "Snapmaker U1 T1")
+
     def test_a_spool_linked_here_since_the_last_read_is_cleared_too(self):
         """SPL-109: the slot is cleared on Spoolman's list as it is now, not on the cached one."""
         now = [spool(1), spool(5, "Snapmaker U1 T1")]   # 5 linked by another window; 3's link already moved off
         calls = []
-        with mock.patch.object(sp, "spoolman_call", side_effect=lambda *a: now if a[:2] == ("GET", "spool") else calls.append(a) or {}):
+        with mock.patch.object(sp, "spoolman_call", side_effect=location_api(now, calls)):
             self.assertTrue(sp.slot_bind(1, "auto-u1", 0, True)["ok"])
         self.assertEqual(calls, [("PATCH", "spool/1", {"location": "Snapmaker U1 T1"}), ("PATCH", "spool/5", {"location": None})])
 
