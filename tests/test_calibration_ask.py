@@ -362,13 +362,16 @@ class AutoSendSwitch(unittest.TestCase):
 
     def test_the_settings_save_writes_it(self):
         window = sp.SpoolerWindow()
-        with mock.patch.object(sp._spoolman_sync, "save_auto_send") as saved, \
-                mock.patch.object(window, "_settings_window", mock.Mock(), create=True):
-            try:
-                window._on_settings({"type": "save", "auto_send": False, "source": "spoolman", "url": ""})
-            except Exception:  # noqa: BLE001 - only the call matters here
-                pass
-        saved.assert_called_once_with(False)
+        window._settings_window = mock.Mock()
+        window._verified_url = "http://saved.invalid"
+        settings = {"auto_send": True}
+        with (mock.patch.object(sp, "sync_config"), mock.patch.object(window, "_after_save") as after,
+              mock.patch.object(sp, "update_settings", side_effect=lambda changes: settings.update(changes(settings)) or True) as saved):
+            window._on_settings({"type": "save", "auto_send": False, "source": "spoolman", "url": window._verified_url})
+        saved.assert_called_once()
+        self.assertIs(settings["auto_send"], False)
+        self.assertEqual(settings["spoolman_url"], window._verified_url)
+        after.assert_called_once()
 
 
 if __name__ == "__main__":

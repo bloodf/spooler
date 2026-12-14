@@ -56,9 +56,10 @@ class MaterialTest(Store):
             sp.save_settings({"spool_source": "spoolman", "spoolman_url": "http://saved.invalid:7912"})
             host._settings_window = mock.Mock()
             host._verified_url = ""
-            host._save_settings = lambda *a: False
-            host._on_settings({"type": "save", "source": "spoolman", "url": "http://saved.invalid:7912",
-                               "drying": {"nylon": 12, "petg": 0}})
+            with mock.patch.object(sp, "sync_config"), mock.patch.object(host, "_after_save") as after:
+                host._on_settings({"type": "save", "source": "spoolman", "url": "http://saved.invalid:7912",
+                                   "drying": {"nylon": 12, "petg": 0}})
+            after.assert_called_once()
             self.assertEqual(sp.drying_settings(), {"NYLON": 12, "PETG": 0})
             sp.save_drying("nonsense")
             self.assertEqual(sp.drying_settings(), {"NYLON": 12, "PETG": 0})

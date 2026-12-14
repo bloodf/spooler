@@ -93,10 +93,14 @@ class WindowBridgeNeverRaises(Base):
 
     def test_settings_message_handler_raises(self):
         self.win._settings_window = FakeWindow()
-        with mock.patch.object(sp, "save_display", side_effect=RuntimeError("bad display")), \
-                self.assertLogs(sp.log, "ERROR") as logs:
-            self.win._on_settings({"type": "save", "display": object()})
+        self.win._verified_url = "http://saved.invalid"
+        with (mock.patch.object(sp, "sync_config"),
+              mock.patch.object(sp, "update_settings", side_effect=lambda changes: changes({})),
+              mock.patch.object(sp, "parse_display", side_effect=RuntimeError("bad display")),
+              self.assertLogs(sp.log, "ERROR") as logs):
+            self.win._on_settings({"type": "save", "url": self.win._verified_url, "display": {"dried": True}})
         self.assertIn("bad display", "\n".join(logs.output))
+        self.assertTrue(self.win._settings_window.is_open())
 
     def test_wrong_typed_url_on_test(self):
         self.win._settings_window = FakeWindow()
