@@ -181,10 +181,14 @@ def material_key(material):
     return re.sub(r"[^A-Z0-9+]", "", str(material or "").upper())
 
 
+# A nylon grade between the polymer and its filler: 'PA6-CF', 'PA12', 'PAHT-CF', 'PPA6'.
+_GRADE_RE = re.compile(r"(?<![A-Z0-9])(P?PA)(?:6|11|12|66|612|HT)(?![A-Z0-9])")
+
+
 def generic_family(material, families=FILAMENT_FAMILIES):
     """OrcaFilamentLibrary family of a material, or None: the table, else the longest family named in it as a
-    whole word."""
-    text = " ".join(str(material or "").split()).upper()
+    whole word. A nylon grade is its nylon ('PA6-CF' -> 'PA-CF', 'PA12' -> 'PA'), never no family."""
+    text = _GRADE_RE.sub(r"\1", " ".join(str(material or "").split()).upper())
     return families.get(text) or next(
         (families[k] for k in sorted(families, key=len, reverse=True)
          if re.search(r"(?<![A-Z0-9])%s(?![A-Z0-9])" % re.escape(k), text)), None)
@@ -350,7 +354,9 @@ def _preset_scorer(head, tag, printer_hint):
     vendor = (tag.get("vendor") or tag.get("manufacturer") or head.get("vendor") or "").lower()
     # The subtype words of the type itself ("PLA Matte") count as the filament's subtype.
     sub = (_words(tag.get("sub_type") or head.get("sub_type")) | (_words(ftype) & SUB_TYPE_WORDS)) - {"basic"}
-    on_printer = re.compile(r"@\s*(snapmaker\s*)?%s\b" % re.escape(printer_hint), re.I)
+    # No printer known: no preset is "this printer's" (an empty hint matched every "@printer") and none is another's.
+    hint = str(printer_hint or "").strip()
+    on_printer = re.compile(r"@\s*(snapmaker\s*)?%s\b" % re.escape(hint), re.I) if hint else None
 
     def score(name):
         n, up = name.lower(), name.upper()
@@ -367,7 +373,9 @@ def _preset_scorer(head, tag, printer_hint):
         elif "generic" in n:
             s += 5
             reasons.append(["generic", ""])
-        if on_printer.search(name):
+        if on_printer is None:
+            pass
+        elif on_printer.search(name):
             s += 10
             reasons.append(["printer", ""])
         elif "@" in name:
@@ -591,6 +599,8 @@ def _remember(path, choices, printer, now):
     try:
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(store, f, indent=1, sort_keys=True, ensure_ascii=False)
+            f.flush()
+            os.fsync(f.fileno())   # on disk before the replace: a crash never leaves an empty matches file
         if damaged:
             _replace(path, path + ".bad")
         _replace(tmp, path)
@@ -649,22 +659,33 @@ def _ofd_read(folder):
     except (OSError, ValueError):
         return [], {}
     stamp = (st.st_mtime_ns, st.st_size)
-    cached = _ofd_parsed.get(path)
-    if not cached or cached[0] != stamp:
-        try:
-            with open(path, encoding="utf-8") as f:
-                cached = _ofd_parsed[path] = (stamp, ofd_profiles(json.load(f)))
-        except (OSError, ValueError):
-            return [], {}
+    with _ofd_lock:   # the parsed cache only: never held across a fetch, so readers of the kept index don't wait
+        cached = _ofd_parsed.get(path)
+        if not cached or cached[0] != stamp:
+            try:
+                with open(path, encoding="utf-8") as f:
+                    cached = _ofd_parsed[path] = (stamp, ofd_profiles(json.load(f)))
+            except (OSError, ValueError):
+                return [], {}
     return cached[1], meta if isinstance(meta, dict) else {}
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """A redirect is an error: the OFD fetch reaches OFD_ORIGIN only, never another host, plain http or the LAN."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise urllib.error.HTTPError(req.full_url, code, "redirect refused: %s" % msg, headers, fp)
+
+
+_OFD_OPENER = urllib.request.build_opener(_NoRedirect)
+
+
 def _ofd_get(url, headers=None):
-    """(status, body bytes, response headers) of one GET; raises on a network error."""
+    """(status, body bytes, response headers) of one GET, redirects refused; raises on a network error."""
     request = urllib.request.Request(url, headers={"User-Agent": "orca-plugins-filmatch", "Accept": "application/json",
                                                    **(headers or {})})
     try:
-        with urllib.request.urlopen(request, timeout=OFD_TIMEOUT) as response:
+        with _OFD_OPENER.open(request, timeout=OFD_TIMEOUT) as response:
             body = response.read(OFD_MAX_BYTES + 1)
             if len(body) > OFD_MAX_BYTES:
                 raise ValueError("the answer is too large")
@@ -682,6 +703,8 @@ def _write_bytes(path, data):
     try:
         with open(tmp, "wb") as f:
             f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
         _replace(tmp, path)
     except OSError:
         try:
@@ -697,21 +720,20 @@ def ofd_index(folder, force=False, now=None, get=None, offline=False):
     the kept index is used as it is. offline: never fetch (only what is kept). Call it from a worker thread."""
     now = time.time() if now is None else now
     get = get or _ofd_get
-    with _ofd_lock:
-        profiles, meta = _ofd_read(folder)
-        fetched = meta.get("fetched") if isinstance(meta.get("fetched"), (int, float)) else 0
-        error = ""
-        # A fetch time ahead of now (a clock that ran fast) counts as old, not as fresh until that time.
-        old = not 0 <= now - fetched < OFD_TTL
-        if not offline and (force or not profiles or old):
-            try:
-                with _file_lock(os.path.join(folder, OFD_INDEX), wait=3 * OFD_TIMEOUT):
-                    profiles, meta, fetched = _ofd_fetch(folder, force, now, get)
-                old = False
-            except Exception as e:   # offline, refused, or not an index: the kept one stays in use
-                error = str(e) or e.__class__.__name__
-        return {"profiles": profiles, "version": str(meta.get("version") or ""), "fetched": fetched,
-                "stale": bool(profiles) and old, "error": error}
+    profiles, meta = _ofd_read(folder)
+    fetched = meta.get("fetched") if isinstance(meta.get("fetched"), (int, float)) else 0
+    error = ""
+    # A fetch time ahead of now (a clock that ran fast) counts as old, not as fresh until that time.
+    old = not 0 <= now - fetched < OFD_TTL
+    if not offline and (force or not profiles or old):
+        try:   # the file lock serialises fetchers (threads and windows); the index is replaced atomically
+            with _file_lock(os.path.join(folder, OFD_INDEX), wait=3 * OFD_TIMEOUT):
+                profiles, meta, fetched = _ofd_fetch(folder, force, now, get)
+            old = False
+        except Exception as e:   # offline, refused, or not an index: the kept one stays in use
+            error = str(e) or e.__class__.__name__
+    return {"profiles": profiles, "version": str(meta.get("version") or ""), "fetched": fetched,
+            "stale": bool(profiles) and old, "error": error}
 
 
 def _ofd_fetch(folder, force, now, get):
@@ -942,13 +964,26 @@ def install_bundle(root, folders, bundle_id, bundle_name, version, presets, relo
             raise ValueError("not a preset file name: %r" % (name,))
     last = None
     for folder in folders:
+        base = os.path.join(root, "user", folder)
+        chain = [base, os.path.join(base, "_local"), os.path.join(base, "_local", bundle_id),
+                 os.path.join(base, "_local", bundle_id, "filament")]
+        made = [d for d in chain if not os.path.isdir(d)]
+        lock = os.path.join(base, bundle_id + ".install")
         try:
-            with _file_lock(os.path.join(root, "user", folder, bundle_id + ".install")):
+            with _file_lock(lock):
                 return _install_into(root, folder, bundle_id, bundle_name, version, presets, reload)
         except RuntimeError as e:
             if "does not exist" not in str(e):
                 raise
             last = e
+        # Refused: take away what this call created (an empty bundle folder OrcaSlicer might list; the user folder and
+        # its lock when they weren't there). The lock of a folder that was there stays: another window may wait on it.
+        if base in made:
+            with contextlib.suppress(OSError):
+                os.remove(os.path.join(base, ".%s.lock" % os.path.basename(lock)))
+        for d in reversed(made):
+            with contextlib.suppress(OSError):
+                os.rmdir(d)   # only when empty
     raise last or RuntimeError("no OrcaSlicer user folder took the presets")
 
 

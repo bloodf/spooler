@@ -5,6 +5,8 @@ Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); 
 
 ## [Unreleased]
 
+## [0.43.0] - 2026-12-14
+
 ### Added
 - `orca_settings` takes four more filament settings: `dont_slow_down_outer_wall`, `overhang_fan_threshold` (one of OrcaSlicer's choices, 0% to 95%), `fan_cooling_layer_time` and `chamber_minimal_temperature`, each checked for the values OrcaSlicer takes, also in per-printer and per-nozzle sections (GitHub #202, thanks @Anarhyst266).
 - Filament start and end G-code from `orca_settings`, behind a new **Settings > Presets > G-code from Spoolman** toggle that is off by default. The text is added after the inherited preset's G-code (or replaces it with `"filament_start_gcode_mode": "replace"`), capped at 4000 characters and cleaned of control characters; a notification names the filament whose presets carry it. Turn it on only if you trust everyone who can edit your Spoolman (GitHub #202, thanks @Anarhyst266).
@@ -115,14 +117,15 @@ Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); 
 - Behind the scenes: the Spooler tab and the separate Settings window run the same Settings handlers instead of two copies that had drifted apart (SPL-106).
 
 ### Changed
+- Shared Orca UI foundation 5.27.0: graded nylons (PA6, PA12, PAHT, PA12-CF) match their family's presets, a page that loses a message gets it again, and setup guide and settings fixes.
 - An `orca_settings` key Spooler doesn't apply, or a value OrcaSlicer wouldn't take, is now said once in OrcaSlicer's notifications, naming the filament and the key, not only in the log (GitHub #202, thanks @Anarhyst266).
-
 - Behind the scenes: unit tests check that every key the page uses exists in its texts; unused number helpers that wrote English units were removed (SPL-126, SPL-130).
 - Behind the scenes: the translation table moved out of `i18n.py` into two data modules (`i18n_rows_a.py`, `i18n_rows_b.py`), so every module is far under Orca Cloud's 150 kB per-file limit; the wheel test now fails at 140,000 bytes to leave a margin (SPL-015).
 
 ### Please test
 - Put the four new keys in a filament's `orca_settings` (also in a `"0.6 nozzle"` section) and check the generated preset shows them.
 - With G-code from Spoolman off, add `filament_start_gcode` and check the notification says it is turned off; turn it on, sync, and check the preset's filament start G-code has the parent's lines followed by yours.
+- Change a setting in the separate Settings window, then open the Spooler tab: it shows the same value.
 
 ## [0.42.0] - 2026-12-11
 

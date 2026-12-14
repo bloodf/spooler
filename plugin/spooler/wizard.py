@@ -49,6 +49,7 @@ STEP_ID = re.compile(r"[a-z][a-z0-9_]{0,31}")
 TEXT_MAX = 2000
 READY_WAIT = 300.0              # s activate() waits for ready() before giving up
 OPEN_DELAY = 1.0                # s after ready() before the window opens: OrcaSlicer finishes loading the plugin first
+ACTION_WAIT = 120.0             # s the page waits for an action's answer before it counts as failed (Back works again)
 LISTING = "https://cloud.orcaslicer.com/p/"
 LOCAL_PAGE = re.compile(r"http://(127\.0\.0\.1|localhost)(:\d+)?/[^\s]*")   # a companion's own page
 HEADS_MAX = 32
@@ -65,7 +66,8 @@ TEXT = {
            "working": "Working…", "none": "Nothing found. Type it in instead.", "required": "Fill this in.",
            "running": "Running", "stale": "Not answering", "other_process": "In another window",
            "update": "Update needed", "newer": "Newer",
-           "absent": "Not running here", "on": "On", "incompatible": "Can't share data", "stopped": "Turned off", "retry": "Try again"},
+           "absent": "Not running here", "on": "On", "incompatible": "Can't share data", "stopped": "Turned off", "retry": "Try again",
+           "timeout": "This is taking too long. Try again.", "passed": "Passed", "failed": "Failed", "nocompanions": "No companion plugins found.", "unsent": "Couldn't ask {name} to open."},
     "pt-BR": {"close": "Fechar", "back": "Voltar", "next": "Avançar", "skip": "Pular configuração", "finish": "Concluir",
               "step": "Etapa {n} de {m}", "again": "Verificar de novo", "rescan": "Buscar de novo", "anyway": "Continuar sem verificar",
               "allow": "Permitir", "allowed": "Permitido", "open": "Abrir", "get": "Obter",
@@ -73,7 +75,8 @@ TEXT = {
               "none": "Nada encontrado. Digite em vez disso.", "required": "Preencha este campo.",
               "running": "Em execução", "stale": "Sem resposta", "other_process": "Em outra janela",
               "update": "Precisa atualizar", "newer": "Mais novo",
-              "absent": "Não está em execução aqui", "on": "Ligado", "incompatible": "Não compartilha dados", "stopped": "Desligado", "retry": "Tentar de novo"},
+              "absent": "Não está em execução aqui", "on": "Ligado", "incompatible": "Não compartilha dados", "stopped": "Desligado", "retry": "Tentar de novo",
+           "timeout": "Isso está demorando demais. Tente de novo.", "passed": "Aprovado", "failed": "Falhou", "nocompanions": "Nenhum plugin complementar encontrado.", "unsent": "Não foi possível pedir a {name} que abra."},
     "es": {"close": "Cerrar", "back": "Atrás", "next": "Siguiente", "skip": "Omitir configuración", "finish": "Terminar",
            "step": "Paso {n} de {m}", "again": "Comprobar de nuevo", "rescan": "Buscar de nuevo", "anyway": "Continuar sin comprobar",
            "allow": "Permitir", "allowed": "Permitido", "open": "Abrir", "get": "Obtener",
@@ -81,7 +84,8 @@ TEXT = {
            "none": "No se encontró nada. Escríbelo.", "required": "Rellena este campo.", "running": "En marcha",
            "stale": "No responde", "other_process": "En otra ventana", "update": "Hay que actualizar",
            "newer": "Más reciente", "absent": "No está en marcha aquí",
-           "on": "Activado", "incompatible": "No comparte datos", "stopped": "Desactivado", "retry": "Reintentar"},
+           "on": "Activado", "incompatible": "No comparte datos", "stopped": "Desactivado", "retry": "Reintentar",
+           "timeout": "Esto está tardando demasiado. Inténtalo de nuevo.", "passed": "Correcto", "failed": "Falló", "nocompanions": "No se encontraron plugins complementarios.", "unsent": "No se pudo pedir a {name} que se abra."},
     "de": {"close": "Schließen", "back": "Zurück", "next": "Weiter", "skip": "Einrichtung überspringen", "finish": "Fertig",
            "step": "Schritt {n} von {m}", "again": "Erneut prüfen", "rescan": "Erneut suchen", "anyway": "Ohne Prüfung fortfahren",
            "allow": "Erlauben", "allowed": "Erlaubt", "open": "Öffnen", "get": "Holen",
@@ -89,12 +93,14 @@ TEXT = {
            "none": "Nichts gefunden. Gib es stattdessen ein.", "required": "Bitte ausfüllen.", "running": "Läuft",
            "stale": "Antwortet nicht", "other_process": "In einem anderen Fenster", "update": "Update nötig",
            "newer": "Neuer", "absent": "Läuft hier nicht",
-           "on": "An", "incompatible": "Teilt keine Daten", "stopped": "Ausgeschaltet", "retry": "Erneut versuchen"},
+           "on": "An", "incompatible": "Teilt keine Daten", "stopped": "Ausgeschaltet", "retry": "Erneut versuchen",
+           "timeout": "Das dauert zu lange. Versuche es erneut.", "passed": "Bestanden", "failed": "Fehlgeschlagen", "nocompanions": "Keine Begleit-Plugins gefunden.", "unsent": "{name} konnte nicht gebeten werden, sich zu öffnen."},
     "zh-CN": {"close": "关闭", "back": "上一步", "next": "下一步", "skip": "跳过设置", "finish": "完成", "step": "第 {n} 步，共 {m} 步",
               "again": "重新检查", "rescan": "重新搜索", "anyway": "不检查直接继续", "allow": "允许", "allowed": "已允许", "open": "打开",
               "get": "获取", "sent": "已请求 {name} 打开。", "unopened": "无法打开浏览器。地址：{url}", "tab": "请打开 {name} 标签页。", "working": "处理中…",
               "none": "未找到。请直接输入。", "required": "请填写此项。", "running": "运行中", "stale": "无响应",
-              "other_process": "在另一个窗口中", "update": "需要更新", "newer": "版本较新", "absent": "未在此运行", "on": "开", "incompatible": "无法共享数据", "stopped": "已关闭", "retry": "重试"},
+              "other_process": "在另一个窗口中", "update": "需要更新", "newer": "版本较新", "absent": "未在此运行", "on": "开", "incompatible": "无法共享数据", "stopped": "已关闭", "retry": "重试",
+           "timeout": "耗时过长，请重试。", "passed": "通过", "failed": "失败", "nocompanions": "未找到配套插件。", "unsent": "无法请求 {name} 打开。"},
     "pl": {"close": "Zamknij", "back": "Wstecz", "next": "Dalej", "skip": "Pomiń konfigurację", "finish": "Zakończ",
            "step": "Krok {n} z {m}", "again": "Sprawdź ponownie", "rescan": "Szukaj ponownie", "anyway": "Kontynuuj bez sprawdzania",
            "allow": "Zezwól", "allowed": "Dozwolone", "open": "Otwórz", "get": "Pobierz",
@@ -102,13 +108,15 @@ TEXT = {
            "none": "Nic nie znaleziono. Wpisz ręcznie.", "required": "Uzupełnij to pole.", "running": "Działa",
            "stale": "Nie odpowiada", "other_process": "W innym oknie", "update": "Wymaga aktualizacji",
            "newer": "Nowsza", "absent": "Nie działa tutaj",
-           "on": "Wł.", "incompatible": "Nie udostępnia danych", "stopped": "Wyłączona", "retry": "Spróbuj ponownie"},
+           "on": "Wł.", "incompatible": "Nie udostępnia danych", "stopped": "Wyłączona", "retry": "Spróbuj ponownie",
+           "timeout": "To trwa zbyt długo. Spróbuj ponownie.", "passed": "Zaliczone", "failed": "Niepowodzenie", "nocompanions": "Nie znaleziono wtyczek towarzyszących.", "unsent": "Nie udało się poprosić {name} o otwarcie."},
     "cs": {"close": "Zavřít", "back": "Zpět", "next": "Další", "skip": "Přeskočit nastavení", "finish": "Dokončit",
            "step": "Krok {n} z {m}", "again": "Zkontrolovat znovu", "rescan": "Hledat znovu", "anyway": "Pokračovat bez kontroly",
            "allow": "Povolit", "allowed": "Povoleno", "open": "Otevřít", "get": "Získat",
            "sent": "{name} byl požádán o otevření.", "unopened": "Prohlížeč se nepodařilo otevřít. Adresa: {url}", "tab": "Otevřete kartu {name}.", "working": "Pracuji…",
            "none": "Nic nenalezeno. Zadejte to ručně.", "required": "Vyplňte toto pole.", "running": "Běží",
-           "stale": "Neodpovídá", "other_process": "V jiném okně", "update": "Nutná aktualizace", "newer": "Novější", "absent": "Zde neběží", "on": "Zap.", "incompatible": "Nesdílí data", "stopped": "Vypnuto", "retry": "Zkusit znovu"},
+           "stale": "Neodpovídá", "other_process": "V jiném okně", "update": "Nutná aktualizace", "newer": "Novější", "absent": "Zde neběží", "on": "Zap.", "incompatible": "Nesdílí data", "stopped": "Vypnuto", "retry": "Zkusit znovu",
+           "timeout": "Trvá to příliš dlouho. Zkuste to znovu.", "passed": "Úspěch", "failed": "Selhalo", "nocompanions": "Nenalezeny žádné doprovodné pluginy.", "unsent": "Nepodařilo se požádat {name} o otevření."},
     "ru": {"close": "Закрыть", "back": "Назад", "next": "Далее", "skip": "Пропустить настройку", "finish": "Готово",
            "step": "Шаг {n} из {m}", "again": "Проверить снова", "rescan": "Искать снова", "anyway": "Продолжить без проверки",
            "allow": "Разрешить", "allowed": "Разрешено", "open": "Открыть", "get": "Получить",
@@ -116,7 +124,8 @@ TEXT = {
            "none": "Ничего не найдено. Введите вручную.", "required": "Заполните это поле.", "running": "Работает",
            "stale": "Не отвечает", "other_process": "В другом окне", "update": "Нужно обновление",
            "newer": "Новее", "absent": "Здесь не запущен",
-           "on": "Вкл.", "incompatible": "Нет обмена данными", "stopped": "Выключен", "retry": "Повторить"},
+           "on": "Вкл.", "incompatible": "Нет обмена данными", "stopped": "Выключен", "retry": "Повторить",
+           "timeout": "Это занимает слишком много времени. Повторите попытку.", "passed": "Пройдено", "failed": "Ошибка", "nocompanions": "Сопутствующие плагины не найдены.", "unsent": "{name}: не удалось отправить запрос на открытие."},
 }
 
 
@@ -258,7 +267,7 @@ def html_for(spec, lang="en", theme="light", art=None):
     """The guide page with its spec and words inside (any '<' in them escaped, so text can't end the script).
     theme: "light", "dark", or "auto" (the page follows the system's prefers-color-scheme: for a plugin with no host
     call for OrcaSlicer's dark mode). art: toolhead_art(), to draw heads as toolheads (without it, colour dots)."""
-    boot = {"spec": spec, "text": TEXT[language(lang)], "listing": LISTING}
+    boot = {"spec": spec, "text": TEXT[language(lang)], "listing": LISTING, "wait": int(ACTION_WAIT * 1000)}
     data = json.dumps(boot, ensure_ascii=False).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
     mode = theme if theme in ("dark", "auto") else "light"
     css = ""
@@ -327,6 +336,9 @@ class Wizard:
         if not self._ready.is_set() or not self.state_path:
             self.log("wizard: state not saved (before ready)")
             return False
+        old = self.state()
+        if flags.get("skipped") and old.get("done") is True and old.get("version") == self.spec["version"]:
+            return True   # a finished guide opened again and closed: still finished, nothing to write or publish
         state = {"done": False, "skipped": False, **flags, "version": self.spec["version"], "at": int(time.time())}
         folder = os.path.dirname(self.state_path)
         tmp = os.path.join(folder, ".%s.%d.%d.tmp" % (os.path.basename(self.state_path), os.getpid(),
@@ -563,8 +575,10 @@ a,button.lk{color:var(--pr)}.dark a,.dark button.lk{color:#5eead4}button.lk,butt
 .heads{display:flex;flex-wrap:wrap;gap:12px;margin:0 0 12px}.hd{position:relative;width:64px;text-align:center}
 .th,.fl{width:64px;height:64px;background:center/contain no-repeat}.fl{position:absolute;left:0;top:0}.hd small{display:block;color:var(--mu)}
 .dot{display:inline-block;width:18px;height:18px;border-radius:50%;border:1px solid var(--bd);margin:6px 0}
-</style>__ART__</head><body><header><small id="n"></small><h1 id="t"></h1></header><main id="m" aria-live="polite"></main>
-<footer><button class="ln" id="skip"></button><span class="sp"></span><button id="back"></button>
+#st{padding:0 20px 8px;color:var(--mu)}#st:empty{display:none}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+</style>__ART__</head><body><header><small id="n"></small><h1 id="t"></h1></header><main id="m"></main>
+<div id="st" role="status" aria-live="polite"></div><footer><button class="ln" id="skip"></button><span class="sp"></span><button id="back"></button>
 <button class="pr" id="next"></button></footer><script>
 (function(){
 var B=__BOOT__,S=B.spec.steps,T=B.text,i=0,busy=false,ok={},vals={},pick={},seq=0,wait={},cmp={},sel={};
@@ -572,8 +586,11 @@ var $=function(id){return document.getElementById(id)},m=$("m");
 function post(o){try{window.orca.postMessage({wizard:o})}catch(e){}}
 function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
 function fmt(s,o){return s.replace(/\\{(\\w+)\\}/g,function(_,k){return o[k]})}
-function run(name,args,cb){var id=++seq;wait[id]=cb;busy=true;paint();post({op:"run",name:name,args:args||{},id:id})}
-function msg(cls,text){if(text)m.appendChild(el("div","msg "+cls,text))}
+function run(name,args,cb){var id=++seq;wait[id]=cb;busy=true;paint();post({op:"run",name:name,args:args||{},id:id});
+ // No answer in time: a failure, so the step shows its error and its way to try again, and Back works again.
+ setTimeout(function(){if(wait[id]){delete wait[id];busy=false;cb({ok:false,text:T.timeout,data:{}})}},B.wait)}
+var note="";
+function msg(cls,text){if(text){var d=el("div","msg "+cls,text);if(cls==="er")d.id="err";m.appendChild(d);if(cls==="er")note=text}}
 function body(s){if(s.body)m.appendChild(el("p",null,s.body));if(s.heads)heads(s.heads)}
 var ART=!!$("art");
 function heads(list){var w=el("div","heads");list.forEach(function(h){var d=el("div","hd"),c=/^#?[0-9a-fA-F]{6}/.test(h.colour||"")?"#"+(h.colour||"").replace("#","").slice(0,6):"";
@@ -583,7 +600,7 @@ function heads(list){var w=el("div","heads");list.forEach(function(h){var d=el("
 function step(){return S[i]}
 function next(){var s=step();if(busy)return;
  if(s.kind==="form"){if("load" in (ok[s.id]||{}))return;var miss=s.fields.filter(function(f){return f.required&&(vals[s.id][f.key]===""||vals[s.id][f.key]==null)});
-  if(miss.length){ok[s.id]={err:T.required};return show()}
+  if(miss.length){ok[s.id]={err:T.required,miss:miss.map(function(f){return f.key})};return show()}
   var v={values:vals[s.id]},k=JSON.stringify(v);return run(s.save,v,function(r){if(r.ok){delete ok[s.id];saved(s,k);fwd()}else{ok[s.id]={err:r.text};show()}})}
  if(s.kind==="scan"){var p=pick[s.id]||{};var a=p.item?{item:p.item}:{typed:p.typed||""},k=JSON.stringify(a);
   return run(s.save,a,function(r){if(r.ok){if(ok[s.id])ok[s.id].err="";saved(s,k);fwd()}
@@ -598,19 +615,23 @@ function go(d){i=Math.max(0,Math.min(S.length-1,i+d));show()}
 function can(){var s=step(),o=ok[s.id]||{};if(busy)return false;
  if(s.kind==="form")return !("load" in o);if(s.kind==="check")return !!(o.pass||o.anyway);if(s.kind==="permission")return !!o.pass;
  if(s.kind==="scan")return !!((pick[s.id]||{}).item||((pick[s.id]||{}).typed||"").trim());return true}
-function paint(){$("back").disabled=i===0||busy;$("next").disabled=!can();
+function paint(){$("back").disabled=i===0||busy;$("next").disabled=!can();$("st").textContent=busy?T.working:note;$("st").className=busy?"":"vh";
  $("next").textContent=B.spec.panel?T.close:i===S.length-1?T.finish:T.next}
 function field(s,f){var v=vals[s.id],w;
  if(f.kind==="switch"){w=el("label","sw");var c=el("input");c.type="checkbox";c.checked=!!v[f.key];
   c.onchange=function(){v[f.key]=c.checked};w.appendChild(c);w.appendChild(el("span",null,f.label));}
  else{w=el("label","f");w.appendChild(el("span",null,f.label));var c;
-  if(f.kind==="select"){c=el("select");f.options.forEach(function(o){var op=el("option",null,o.label);op.value=o.value;c.appendChild(op)})}
+  if(f.kind==="select"){c=el("select");f.options.forEach(function(o){var op=el("option",null,o.label);op.value=o.value;c.appendChild(op)});
+   // A loaded value that is no longer an option (a model a newer version removed) becomes the first option, as shown.
+   if(!f.options.some(function(o){return o.value===v[f.key]}))v[f.key]=f.options[0].value}
   else{c=el("input");c.type=f.kind==="number"?"number":"text";c.placeholder=f.placeholder||""}
+  // A required field left empty: invalid, and described by the error under the form (msg's #err).
+  if(((ok[s.id]||{}).miss||[]).indexOf(f.key)>=0){c.setAttribute("aria-invalid","true");c.setAttribute("aria-describedby","err")}
   c.value=v[f.key]==null?"":v[f.key];c.oninput=c.onchange=function(){v[f.key]=f.kind==="number"&&c.value!==""?Number(c.value):c.value};
   w.appendChild(c)}
  if(f.help)w.appendChild(el("div","hint",f.help));return w}
-function rows(list,mk){var l=el("div","list");list.forEach(function(r){l.appendChild(mk(r))});m.appendChild(l)}
-function show(){var s=step(),o=ok[s.id]||{};m.textContent="";$("t").textContent=s.title||B.spec.title;
+function rows(list,mk,group){var l=el("div","list");if(group){l.setAttribute("role","radiogroup");l.setAttribute("aria-label",group)}list.forEach(function(r){l.appendChild(mk(r))});m.appendChild(l)}
+function show(){var s=step(),o=ok[s.id]||{};m.textContent="";note="";$("t").textContent=s.title||B.spec.title;
  $("n").textContent=B.spec.panel?"":fmt(T.step,{n:i+1,m:S.length});body(s);
  if(s.kind==="form"){if(!vals[s.id]){vals[s.id]={};s.fields.forEach(function(f){vals[s.id][f.key]=f.value==null?(f.kind==="switch"?false:f.kind==="select"?f.options[0].value:""):f.value});
    if(s.load){return run(s.load,{},function(r){if(!r.ok){ok[s.id]={load:r.text||""};return show()}
@@ -623,7 +644,7 @@ function show(){var s=step(),o=ok[s.id]||{};m.textContent="";$("t").textContent=
   var p=pick[s.id]=pick[s.id]||{};if(o.items&&!o.items.length)m.appendChild(el("p","mu",T.none));
   if(o.heads)heads(o.heads);if(o.items&&o.items.length)rows(o.items,function(it){var r=el("label","row"),c=el("input"),g=el("span","g",it.label);
    c.type="radio";c.name="pick";c.checked=p.item&&p.item.id===it.id;c.onchange=function(){p.item=it;p.typed="";if(mi)mi.value="";paint()};
-   if(it.detail)g.appendChild(el("small",null,it.detail));r.appendChild(c);r.appendChild(g);return r});
+   if(it.detail)g.appendChild(el("small",null,it.detail));r.appendChild(c);r.appendChild(g);return r},s.title||B.spec.title);
   var mi=null;if(s.manual){var w=el("label","f"),c=mi=el("input");w.appendChild(el("span",null,s.manual.label));c.type="text";
    c.placeholder=s.manual.placeholder;c.value=p.typed||"";c.oninput=function(){p.typed=c.value;if(c.value){p.item=null;
     m.querySelectorAll("input[name=pick]").forEach(function(r){r.checked=false})}paint()};
@@ -631,14 +652,17 @@ function show(){var s=step(),o=ok[s.id]||{};m.textContent="";$("t").textContent=
   if(o.asked&&(o.items||o.err)){var a=el("button","again",T.rescan);a.onclick=function(){if(busy)return;ok[s.id]={};show()};m.appendChild(a)}}
  if(s.kind==="check"){if(!o.rows&&!o.asked){o.asked=true;ok[s.id]=o;return check(s)}
   if(o.heads)heads(o.heads);if(o.rows)rows(o.rows,function(x){var r=el("div","row"),g=el("span","g",x.label);if(x.detail)g.appendChild(el("small",null,x.detail));
-   r.appendChild(g);r.appendChild(el("span","chip "+(x.ok?"ok":"er"),x.ok?"✓":"✕"));return r});
+   r.appendChild(g);var ch=el("span","chip "+(x.ok?"ok":"er")),gl=el("span",null,x.ok?"✓":"✕");gl.setAttribute("aria-hidden","true");
+   ch.appendChild(gl);ch.appendChild(el("span","vh",x.ok?T.passed:T.failed));r.appendChild(ch);return r});
   msg("er",o.err);var a=el("button",null,T.again);a.onclick=function(){if(busy)return;check(s)};m.appendChild(a);
   if(s.optional&&!o.pass){var w=el("label","sw"),c=el("input");c.type="checkbox";c.checked=!!o.anyway;
    c.onchange=function(){o.anyway=c.checked;paint()};w.appendChild(c);w.appendChild(el("span",null,T.anyway));m.appendChild(w)}}
  if(s.kind==="permission"){var b=el("button",o.pass?null:"pr",o.pass?T.allowed:(s.button||T.allow));b.disabled=!!o.pass;
   b.onclick=function(){if(busy)return;run(s.action,{},function(r){o.pass=r.ok;o.err=r.ok?"":r.text;ok[s.id]=o;show()})};m.appendChild(b);msg("er",o.err)}
  if(s.kind==="companions"){if(!cmp[s.id]){cmp[s.id]={rows:null};post({op:"companions",step:s.id})}
-  var c=cmp[s.id];if(c.rows)rows(c.rows,companion);if(c.note)msg("ok",c.note);msg("er",c.fail)}
+  var c=cmp[s.id];if(!c.rows)m.appendChild(el("p","mu",T.working));else if(c.rows.length)rows(c.rows,companion);
+  else m.appendChild(el("p","mu",T.nocompanions));if(c.note)msg("ok",c.note);msg("er",c.fail);
+  if(c.rows){var a=el("button","again",T.again);a.onclick=function(){cmp[s.id]=null;show()};m.appendChild(a)}}
  paint()}
 function link(text,url){var b=el("button","lk",text);b.onclick=function(){post({op:"open_url",url:url})};return b}
 function companion(x){var r=el("div","row"),g=el("span","g",x.name),st=x.state;
@@ -656,7 +680,7 @@ window.orca&&window.orca.onMessage(function(d){var x=d&&d.wizard;if(!x)return;
  else if(x.op==="companions"&&cmp[x.step]){cmp[x.step].rows=x.rows||[];if(step().id===x.step)show()}
  else if(x.op==="unopened"){var s=step();if(cmp[s.id]){cmp[s.id].fail=fmt(T.unopened,{url:x.url});show()}}
  else if(x.op==="opened"){var s=step();if(cmp[s.id]){var n=(cmp[s.id].rows||[]).filter(function(r){return r.id===x.id})[0];
-  cmp[s.id].note=x.ok&&n?fmt(T.sent,{name:n.name}):"";show()}}});
+  cmp[s.id].note=x.ok&&n?fmt(T.sent,{name:n.name}):"";cmp[s.id].fail=x.ok?"":fmt(T.unsent,{name:n?n.name:x.id});show()}}});
 $("skip").textContent=T.skip;$("back").textContent=T.back;$("skip").onclick=function(){post({op:"skip"})};
 $("back").onclick=function(){go(-1)};if(B.spec.panel){$("skip").hidden=true;$("back").hidden=true}$("next").onclick=next;document.title=B.spec.title;show();post({op:"shown"});
 })();

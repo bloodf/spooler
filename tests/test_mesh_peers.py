@@ -105,14 +105,15 @@ class JoinsTheMesh(MeshCase):
 
 class OddMeshEntries(MeshCase):
     def test_an_entry_of_an_odd_shape_raises_out_of_no_reader(self):
-        """SPL-105: caps a list, printers a dict: readers documented as never raising answer as with no companion."""
+        """SPL-105: caps a list, printers a dict: readers documented as never raising. Since foundation 5.27.0 the
+        mesh reads a field of the wrong shape as empty, so the companion's presence file still answers."""
         registry().entries["kobracontrol"] = dict(entry("kobracontrol"), caps=["slot_links"], printers={"a": 1})
         self.legacy("kobracontrol", printers=[{"host": "10.0.0.5", "connected": True}])
-        with self.assertLogs(sp.log, "ERROR"):
-            self.assertIsNone(sp._peers._read_peer("kobracontrol"))
-            sp.kobra_holds("10.0.0.5")
-            sp.peer_wants("kobracontrol")
-            sp.watch_peer_links()
+        read = sp._peers._read_peer("kobracontrol")
+        self.assertEqual(read["printers"], [{"host": "10.0.0.5", "connected": True}])
+        sp.kobra_holds("10.0.0.5")
+        sp.peer_wants("kobracontrol")
+        sp.watch_peer_links()
 
 
 class ReadsCompanionsFromTheMesh(MeshCase):
