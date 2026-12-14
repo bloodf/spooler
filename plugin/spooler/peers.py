@@ -104,7 +104,7 @@ def label_for_target(target: str) -> str:
 #                    "low_stock_grams", "rows": [stock rows, as stock.json's], "error"}, refreshed on every read;
 #   "stock": {"v": 1}: it also writes stock.json for an older U1 Control or Kobra Control that asks through its file.
 # A companion on the mesh is read from its entry: its "printers" ({"host", "name", "family", "connected", "link_name",
-# and for "kobra-lan" "device" and "boxes"}) and its "slot_links" capability ({"v": 1, "links": <unix ms>}).
+# and for "kobra-lan" "device", "boxes", "boxes_reported" and optional "holder"}) and "slot_links" ({"v": 1, "links": <unix ms>}).
 # An older one is read from <data folder>/<plugin>/presence.json, as before:
 #   {"schema": "orca-plugin-presence", "version": 1, "plugin": "spooler", "plugin_version": ...,
 #    "session": <random per load>, "pid": <process>, "started", "ts": <unix s>, "state": "active"|"stopped", ...}
@@ -185,7 +185,7 @@ def _entry_doc(peer: "_mesh.Peer") -> dict:
     """A companion on the mesh, in the shape an older one's presence file has: "printers" (the ones whose MQTT
     client it holds), "locations" (the name each printer's slot links use) and "links" (its last link change)."""
     printers = [p for p in peer.printers if isinstance(p, dict)]
-    held = [{"host": p.get("host"), "device": p.get("device"), "connected": p.get("connected"), "boxes": p.get("boxes")}
+    held = [{key: p[key] for key in ("host", "device", "connected", "boxes", "boxes_reported", "holder") if p.get(key) is not None}
             for p in printers if p.get("family") == KOBRA_FAMILY]
     links = peer.cap("slot_links", 1) or {}
     return {"printers": held, "locations": [{"host": p.get("host"), "name": p.get("link_name") or p.get("name")}
@@ -205,13 +205,14 @@ def _read_peer(plugin: str) -> dict | None:
         return None
     if peer.source != "memory":
         return peer.legacy
-    try:   # an entry of an odd shape (caps a list, printers a dict) raises in Peer's helpers: nothing read
+    doc = None
+    try:
         doc = _entry_doc(peer)
         file = _view()._legacy_peer(plugin)
         return _merged(doc, peer, file.legacy) if file is not None and file.running else doc
     except Exception:  # noqa: BLE001
         _core.log.exception("Could not read %s's presence", plugin)
-        return None
+        return doc   # unusable legacy data never releases a printer already held in memory
 
 
 def _merged(doc: dict, peer: "_mesh.Peer", file: dict) -> dict:
@@ -221,7 +222,7 @@ def _merged(doc: dict, peer: "_mesh.Peer", file: dict) -> dict:
     out = {key: file[key] for key in ("wants", "printer") if key in file}
     out["links"] = doc["links"] if peer.cap("slot_links", 1) else file.get("links")
     held, listed = doc["printers"], file.get("printers")
-    out["printers"] = held if any(isinstance(p.get("boxes"), list) for p in held) or not isinstance(listed, list) else listed
+    out["printers"] = _merge_holds(held, listed if isinstance(listed, list) else [])
     locations = file.get("locations") if isinstance(file.get("locations"), list) else []
     hosts = {_hostname(item.get("host")) for item in locations if isinstance(item, dict)}
     out["locations"] = locations + [item for item in doc["locations"]
@@ -436,6 +437,8 @@ def _hostname(address: object) -> str:
         host, port = parts.hostname or "", parts.port
     except ValueError:
         return ""
+    if ":" in host:  # IPv6's last group is not a port
+        host = f"[{host}]"
     return (f"{host}:{port}" if port else host) if text and host else ""
 
 
@@ -450,8 +453,30 @@ def same_host(a: str, b: str) -> bool:
     return host_a == host_b and (not port_a or not port_b or port_a == port_b)
 
 
+def _matching_holds(printers: list, host: str) -> list[dict]:
+    """Prefer an exact host and port. Without a port there can be several candidates."""
+    found = [p for p in printers if isinstance(p, dict) and same_host(_hostname(p.get("host")), host)]
+    return [p for p in found if _hostname(p["host"]) == host] or found
+
+
+def _merge_holds(held: list, listed: list) -> list[dict]:
+    """Both sources reserve printers. Fill missing slot data only for an unambiguous match."""
+    merged = []
+    for p in held:
+        matches = _matching_holds(listed, _hostname(p.get("host")))
+        if len(matches) == 1 and _matching_holds(held, _hostname(matches[0]["host"])) == [p]:
+            other = matches[0]
+            # Newer Kobra Control publishes one complete snapshot. Do not revive an old holder or
+            # slots from the file while it is connecting, or after it reported an empty list.
+            if "boxes_reported" not in p and not isinstance(p.get("boxes"), list):
+                p = {**other, **p}
+        merged.append(p)
+    merged.extend(p for p in listed if isinstance(p, dict) and not _matching_holds(held, _hostname(p.get("host"))))
+    return merged
+
+
 def kobra_holds(address: str) -> dict | None:
-    """{"connected", "device", "boxes"} of the printer at this address while a running companion holds its MQTT
+    """{"connected", "device", "boxes", optional "boxes_reported" and "holder"} while a companion holds its MQTT
     client (Kobra Control: an older one's presence "printers", or a "kobra-lan" printer on the mesh), connected or
     still connecting; None when none does. Never raises."""
     host = _hostname(address)
@@ -468,12 +493,31 @@ def kobra_holds(address: str) -> dict | None:
 
 
 def _held(printers: list, host: str) -> dict | None:
-    for held in printers:
-        if isinstance(held, dict) and same_host(_hostname(held.get("host")), host):
-            boxes = held.get("boxes") if held.get("connected") is True and isinstance(held.get("boxes"), list) else []
-            return {"connected": held.get("connected") is True, "device": str(held.get("device") or "")[:64],
-                    "boxes": boxes[:KOBRA_BOXES]}
-    return None
+    matches = _matching_holds(printers, host)
+    if not matches:
+        return None
+    if len(matches) != 1:
+        return {"connected": False, "device": "", "boxes": []}   # reserved, but never guess whose slots to show
+    held = matches[0]
+    live = held.get("connected") is True
+    boxes = held.get("boxes")
+    report = {"connected": live, "device": str(held.get("device") or "")[:64],
+              "boxes": boxes[:KOBRA_BOXES] if live and isinstance(boxes, list) else []}
+    if "boxes_reported" in held:
+        reported = live and held["boxes_reported"] is True and isinstance(boxes, list)
+        report["boxes_reported"] = reported
+        if not reported:
+            report["boxes"] = []
+        # A hand-entered material is not a detected spool. No other holder data crosses to the page.
+        holder = held.get("holder")
+        if reported and not boxes and isinstance(holder, dict) and isinstance(holder.get("type"), str):
+            material = " ".join(holder["type"].split())[:64]
+            if material and "://" not in material:
+                report["holder"] = {"type": material}
+                color = holder.get("color")
+                if isinstance(color, list) and len(color) == 3 and all(type(v) is int and 0 <= v <= 255 for v in color):
+                    report["holder"]["color"] = color[:]
+    return report
 
 
 def watch_peer_links() -> None:
