@@ -1916,6 +1916,29 @@ test('weekly use is split by filament, each part named', `
   await tab('stats');
   eq(sentOf('stats').length, asked + 1, 'opening the tab again asks for fresh figures (SPL-072)');
 `);
+test('stats: narrow docks keep the history heading legible and the last column reachable', `
+  await spools(SPOOLS, {usage: {enabled: true, mode: 'ask', prints: []}, stats: {on: true, cur: 'spoolman'}});
+  await tab('stats');
+  await until(() => lastOf('stats'), 'stats asked');
+  const s = {period: lastOf('stats').period, since: 1700000000, sign: '€', grams: 11380, prints: 14, cost: 241.2, low: 0, mats: [], top: [], soon: [],
+    weeks: Array.from({length: 8}, (_, i) => ({start: 1700000000 + i * 604800, now: i === 7, parts: [{g: 1422.5, label: 'PLA', colour: '112233'}]})),
+    waste: {model: 11000, support: 230, purge: 150, mcost: 234, scost: 4, pcost: 3, cost: 7, prints: 12}, worst: [],
+    failed: {prints: 0, g: 0, cost: 0}, shelf: {g: 800, value: 10, unpriced: 0, mats: []}, history: [{time: 1700000000, name: 'test', printer: 'P', result: 'finished',
+      rows: [{spool: 1, grams: 1422.5, label: 'PLA', material: 'PLA', colour: '112233', cost: 12}]}]};
+  await post({type: 'stats', stats: s});
+  const heading = q('.stv-hh .oui-disclosure-title'), summary = q('.stv-hh summary');
+  assert(heading.clientWidth > 60 && heading.clientHeight < 60, 'the history title has room to wrap between words');
+  const values = qa('.stv-wv').map(el => el.getBoundingClientRect());
+  assert(values.length === 8 && values.every((v, i) => !i || v.top >= values[i - 1].bottom || v.left >= values[i - 1].right), 'weekly weights stay separate');
+  if (!q('.stv-hh').open) await click(summary);
+  summary.focus(); await press('Tab');
+  const scroll = document.activeElement;
+  assert(scroll.contains(q('#stv-hist table')) && scroll.scrollWidth > scroll.clientWidth, 'Tab reaches the wide table');
+  eq(scroll.getAttribute('role'), 'region', 'named scrolling region');
+  eq(scroll.getAttribute('aria-label'), text(heading), 'uses the localized history name');
+  scroll.scrollLeft = scroll.scrollWidth;
+  assert(q('#stv-hist tbody td:last-child').getBoundingClientRect().right <= scroll.getBoundingClientRect().right + 1, 'last column fits');
+`, {width: 320, lang: 'de'});
 test('stats tiles, shelf, waste, failed marker, history and export', `
   await spools(SPOOLS, {usage: {enabled: true, mode: 'ask', prints: []}, stats: {on: true, cur: 'spoolman'}});
   await tab('stats');

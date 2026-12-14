@@ -11,6 +11,7 @@ Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); 
 
 ### Fixed
 
+- **Stats** keeps weekly dates and weights separate in narrow docks. The print history heading wraps above the totals and the table has a named keyboard scroll area.
 - Settings save together and report a failed save. Changing spool source or Spoolman address turns off filament G-code until you enable it for the new server.
 - **Show archived** and delayed replies no longer release a pending weight change. Each write waits for its own reply.
 - Spool history ignores older replies, including those for the same spool number on a previous server. If the editor gets no answer, **Try again** requests the fields afresh.
