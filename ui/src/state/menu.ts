@@ -1,6 +1,6 @@
 import { reactive, watch } from 'vue';
 import * as bridge from '../core/bridge';
-import { m, on, postSpoolWrite, setTab, PENDING_TIMEOUT_MS } from './main';
+import { m, note, on, postSpoolWrite, setTab, PENDING_TIMEOUT_MS } from './main';
 import { whenLost } from '../core/lost';
 import { t } from '../core/i18n';
 import type { RfidOffer } from '../logic/rfid';
@@ -80,7 +80,7 @@ watch(() => m.origin, now => {
 });
 export function setMode(mode: MenuMode, val = ''): void {
   Object.assign(menu, { mode, val });
-  if (mode === 'move') bridge.postMain({ type: 'spool_action', action: 'locations' });
+  if (mode === 'move') bridge.postMain({ type: 'spool_action', action: 'locations', origin: menu.org });
 }
 /** One card action at a time: a second one before the first is answered (a Used typed twice against a slow Spoolman)
  *  would write twice. `id` in extra: the spool the user confirmed, read before a dialog it may have changed under. */
@@ -113,13 +113,28 @@ export const editor = reactive({ open: false, id: null as number | null, origin:
   ofd: null as null | { key: string; busy: boolean; list: OfdProposal[]; error: string } });
 export interface OfdProposal { id: string; name: string }
 // A save or preset change never answered: Save works again (the waiting toast says the result is unknown) (SPL-073).
-whenLost(() => editor.busy && editor.ref, () => { editor.busy = false; editor.error = editor.error || t('common.noAnswer'); }, PENDING_TIMEOUT_MS);
+on('actionDone', d => {
+  if (d.unknown && editor.busy && d.ref === editor.ref) Object.assign(editor, { busy: false, error: t('common.noAnswer') });
+});
+whenLost(() => editor.open && !editor.data && !editor.error && editor.ref,
+  () => { editor.error = t('common.noAnswer'); }, PENDING_TIMEOUT_MS);
+watch(() => m.origin, origin => {
+  m.locations = [];
+  // No draft exists while the initial read is pending. Loaded drafts keep their origin for the host's save guard.
+  if (editor.open && !editor.data && editor.origin !== origin) {
+    editor.open = false;
+    note('warn', t('editor.changedSource'));
+  }
+}, { flush: 'sync' });
 // Each editor opened gets its own ref, which the plugin sends back: an answer for an editor closed since never touches the next one.
 // rfid: Add Spool for a new RFID spool in a printer slot, pre-filled from the printer; its tag goes with the create.
 export function openEditor(id: number | null, rfid: { offer: RfidOffer; where: string } | null = null): void {
   // The list origin it opened on goes with every save: a Settings move meanwhile makes the plugin refuse it.
   Object.assign(editor, { open: true, id, origin: m.origin, data: null, busy: false, error: '', made: null, ref: editor.ref + 1, rfid: id == null ? rfid : null, ofd: null });
   bridge.postMain({ type: 'spool_action', action: 'editor', ...(id == null ? {} : { id }), origin: editor.origin, ref: editor.ref });
+}
+export function retryEditor(): void {
+  if (editor.open && !editor.data && editor.error && editor.origin === m.origin) openEditor(editor.id, editor.rfid);
 }
 export function submitEditor(message: { action: string } & Record<string, unknown>): void {
   postSpoolWrite({ origin: editor.origin, ...(editor.id == null ? {} : { id: editor.id }), ...message, ref: editor.ref },
@@ -151,7 +166,12 @@ on('editor', d => {
     return;
   }
   if (d.action === 'match_parent') { editor.busy = false; if (d.ok && editor.data) editor.data.preset_match = d.match; else if (!d.ok) editor.error = d.text || t('common.unknownError'); return; }
-  if (d.action === 'editor') { if (d.ok) editor.data = d.editor; else editor.error = d.text || t('common.unknownError'); return; }
+  if (d.action === 'editor') {
+    if (editor.data || m.origin !== editor.origin) return;
+    if (d.ok && d.editor) Object.assign(editor, { data: d.editor, error: '' });
+    else editor.error = d.text || t('common.unknownError');
+    return;
+  }
   editor.busy = false;
   if (d.ok) { editor.open = false; return; }
   editor.error = d.text || t('common.unknownError');

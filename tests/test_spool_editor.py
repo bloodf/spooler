@@ -331,6 +331,14 @@ class EditorTest(Settings):
         self.assertFalse(result["ok"])
         self.assertEqual(writes, [])
 
+    def test_a_stale_editor_or_location_read_never_loads_the_new_server(self):
+        with mock.patch.object(sp._editor, "editor_data") as read, mock.patch.object(sp, "spoolman_call") as request:
+            for action in ("editor", "locations"):
+                result = sp.spool_action({"action": action, "id": 7, "origin": 99999})
+                self.assertFalse(result["ok"])
+            read.assert_not_called()
+            request.assert_not_called()
+
     def test_spoolman_refusing_an_edit_is_the_visible_result(self):
         result, _ = self.run_action({"action": "save", "id": 7, "spool": {"location": "B"}, "was": {"spool": {"location": "Shelf A"}}},
                                     Spoolman(fail="spool/7"))

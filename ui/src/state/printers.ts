@@ -103,10 +103,9 @@ export function bindSlot(link: string, slot: number, spool: number, on: boolean,
     () => showBound(link, slot, spool, on));
 }
 
-// Optimistic: the slot shows the spool the moment it is picked; the plugin's answer keeps it or, when the write failed, puts back
-// what the slot showed. A live message that carries the new link replaces it as before.
+// A refusal can undo our preview, never a newer snapshot from the printer.
 const LINKED = { T: 'u1control', S: 'kobracontrol', C: 'spooler', A: 'spooler' } as const;
-let undoBind: LivePrinter[] | null = null;
+let undoBind: { before: LivePrinter[]; preview: LivePrinter[]; key: string } | null = null;
 function showBound(link: string, slot: number, spool: number, on: boolean): void {
   const found = on ? m.spools.find(s => s.id === spool) : null;
   if (on && !found) return;
@@ -117,12 +116,21 @@ function showBound(link: string, slot: number, spool: number, on: boolean): void
     : { ...tr, spool: null, linked: '' });
   const next = before.map(lv => (lv.link !== link ? lv : { ...lv, units: lv.units.map(u => ({ ...u, trays: u.trays.map((tr, i) => (linkSlot(lv, u, i) === slot ? tray(lv, tr) : tr)) })),
     ...(lv.bind === 'A' && slot === BAMBU_EXT && lv.ext ? { ext: tray(lv, lv.ext) } : {}) }));
-  undoBind = before;
   m.live = { ...m.live, printers: next };
+  undoBind = { before, preview: m.live.printers, key: link + ':' + slot };
 }
 on('actionDone', d => {
   if ((d.action === 'bind' || d.action === 'unbind') && undoBind) {
-    if (!d.ok) { m.live = { ...m.live, printers: undoBind }; m.liveKey = ''; }
+    if (!d.ok) {
+      if (m.live.printers === undoBind.preview) m.live = { ...m.live, printers: undoBind.before };
+      // A dropped reply or partial update tells us neither which link was saved nor who occupies the slot.
+      // Accept the very next snapshot even if identical to the one before the preview.
+      m.liveKey = '';
+      if (d.unknown || d.patched) {
+        m.unconfirmedSlots.add(undoBind.key);
+        pollLive();
+      }
+    }
     undoBind = null;
   }
 });

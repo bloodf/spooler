@@ -768,7 +768,7 @@ def spool_action(data: object) -> dict:
         return {"ok": False, "text": _i18n.tr("No spool chosen.")}
     try:
         with _spoolman_sync.pinned_origin():
-            if action not in ("locations", "editor", "ofd_suggest") and stale_list(data):
+            if action != "ofd_suggest" and stale_list(data):
                 return {"ok": False, "text": _i18n.tr(STALE_LIST)}
             if action == "locations":
                 found = _spoolman_sync.spoolman_call("GET", "location")
@@ -817,6 +817,8 @@ def start_spool_action(data: object, post) -> None:
             _rfid._archived_tags["time"] = float("-inf")  # an archive or unarchive changes them
         # A dialog can submit more than once. Its ref identifies the editor, request the individual write.
         ids = {k: data[k] for k in ("ref", "request") if isinstance(data, dict) and type(data.get(k)) is int}
+        if action == "locations" and type(data.get("origin")) is int:
+            ids["origin"] = data["origin"]
         post({"type": "action_result", "action": action, **result, **ids})
     _filament_profiles.spawn(work)
 

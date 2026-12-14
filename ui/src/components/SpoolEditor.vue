@@ -15,7 +15,7 @@ import EditorNumber from './EditorNumber.vue';
 import EditorExtra from './EditorExtra.vue';
 import { boot } from '../core/boot';
 import { m, note, spoolIn, spoolName } from '../state/main';
-import { editor, ofdSuggest, pickParent, submitEditor } from '../state/menu';
+import { editor, ofdSuggest, pickParent, retryEditor, submitEditor } from '../state/menu';
 import { ask } from '../core/dialog';
 import { t, tn, locale } from '../core/i18n';
 import { formatWeight, spoolDirection, spoolPaint, swatchHex, type Filament } from '../logic/spools';
@@ -231,6 +231,7 @@ async function save() {
           @update:visible="v => { if (!v) void close(); }">
     <div class="se">
       <OuiBanner v-if="editor.error" tone="error" :title="editor.error" role="alert" data-test="editor-error" />
+      <Button v-if="!data && editor.error" :label="t('common.retry')" data-test="editor-retry" @click="retryEditor" />
       <OuiBanner v-if="editor.rfid" tone="info" :icon="rfid" :title="t('rfid.editorTitle', { where: editor.rfid.where })" data-test="editor-rfid">{{ t('rfid.editorText') }}</OuiBanner>
       <p v-if="!data && !editor.error" class="oui-meta" role="status">{{ t('common.loading') }}</p>
       <div v-if="data" class="se-grid" :data-solo="listStep || undefined">

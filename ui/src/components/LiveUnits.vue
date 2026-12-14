@@ -41,6 +41,7 @@ const slotOf = (u: LiveUnit, i: number) => linkSlot(props.lv, u, i);
 // A Bambu RFID spool not in Spoolman yet is added from its tag (New RFID spools), not linked by hand.
 const canBind = (tr: Tray) => bindable.value && !tr.empty && tr.linked !== 'printer' && tr.linked !== 'rfid' && !(props.lv.bind === 'A' && tr.rfid);
 const bound = (tr: Tray) => tr.spool != null && ['u1control', 'kobracontrol', 'spooler'].includes(tr.linked || '');
+const unconfirmed = (slot: number) => m.unconfirmedSlots.has(props.link + ':' + slot);
 const isBinding = (slot: number) => !!ui.picking?.bind && ui.picking.p === props.link && ui.picking.s === slot;
 const printing = computed(() => !!props.lv.job && PROG_LIVE.includes(props.lv.job.state));
 async function busyOk(): Promise<boolean> {
@@ -88,8 +89,12 @@ const warnLate = computed(() => late.value && (kobra.value || props.lv.bind === 
         <h3 class="oui-label">{{ x.label }}</h3>
         <div class="oui-cards">
           <TrayCard v-for="(tr, i) in x.u.trays" :key="i" :tray="tr" :label="lv.heads ? 'T' + (i + 1) : String(i + 1)" :tool="tool(i)" :active="!!act && act.unit === x.u.id && act.slot === i">
-            <SpoolPicker v-if="canBind(tr) && isBinding(slotOf(x.u, i))" :label="t(bound(tr) ? 'bind.change' : 'bind.assign')" :selected="tr.spool == null ? null : Number(tr.spool)" @pick="id => bindPick(slotOf(x.u, i), id)" @close="ui.picking = null" />
-            <template v-if="canBind(tr)" #actions>
+            <div v-if="unconfirmed(slotOf(x.u, i))" role="status" data-test="bind-unconfirmed" class="oui-stack">
+              <span class="oui-meta">{{ t('bind.unconfirmed') }}</span>
+              <Button size="small" severity="secondary" :label="t('list.refresh')" @click="refresh" />
+            </div>
+            <SpoolPicker v-else-if="canBind(tr) && isBinding(slotOf(x.u, i))" :label="t(bound(tr) ? 'bind.change' : 'bind.assign')" :selected="tr.spool == null ? null : Number(tr.spool)" @pick="id => bindPick(slotOf(x.u, i), id)" @close="ui.picking = null" />
+            <template v-if="canBind(tr) && !unconfirmed(slotOf(x.u, i))" #actions>
               <Button severity="secondary" size="small" :label="isBinding(slotOf(x.u, i)) ? t('common.cancel') : t(bound(tr) ? 'bind.change' : 'bind.assign')" :aria-expanded="isBinding(slotOf(x.u, i))"
                       :aria-label="t(bound(tr) ? 'bind.changeLabel' : 'bind.assignLabel', { slot: lv.heads ? 'T' + (i + 1) : x.label + ' ' + (i + 1), printer: lv.name })"
                       data-act="bind" @click="ui.picking = isBinding(slotOf(x.u, i)) ? null : { p: link, s: slotOf(x.u, i), bind: true }" />
@@ -102,8 +107,12 @@ const warnLate = computed(() => late.value && (kobra.value || props.lv.bind === 
         <h3 class="oui-label">{{ t(lv.manual_holder ? 'printer.kobraHolder' : 'printer.external') }}</h3>
         <div class="oui-cards">
           <TrayCard :tray="lv.ext" label="E" :active="!!act && act.unit === 'ext'">
-            <SpoolPicker v-if="lv.bind === 'A' && canBind(lv.ext) && isBinding(BAMBU_EXT)" :label="t(bound(lv.ext) ? 'bind.change' : 'bind.assign')" :selected="lv.ext.spool == null ? null : Number(lv.ext.spool)" @pick="id => bindPick(BAMBU_EXT, id)" @close="ui.picking = null" />
-            <template v-if="lv.bind === 'A' && canBind(lv.ext)" #actions>
+            <div v-if="unconfirmed(BAMBU_EXT)" role="status" data-test="bind-unconfirmed" class="oui-stack">
+              <span class="oui-meta">{{ t('bind.unconfirmed') }}</span>
+              <Button size="small" severity="secondary" :label="t('list.refresh')" @click="refresh" />
+            </div>
+            <SpoolPicker v-else-if="lv.bind === 'A' && canBind(lv.ext) && isBinding(BAMBU_EXT)" :label="t(bound(lv.ext) ? 'bind.change' : 'bind.assign')" :selected="lv.ext.spool == null ? null : Number(lv.ext.spool)" @pick="id => bindPick(BAMBU_EXT, id)" @close="ui.picking = null" />
+            <template v-if="lv.bind === 'A' && canBind(lv.ext) && !unconfirmed(BAMBU_EXT)" #actions>
               <Button severity="secondary" size="small" :label="isBinding(BAMBU_EXT) ? t('common.cancel') : t(bound(lv.ext) ? 'bind.change' : 'bind.assign')" :aria-expanded="isBinding(BAMBU_EXT)"
                       :aria-label="t(bound(lv.ext) ? 'bind.changeLabel' : 'bind.assignLabel', { slot: t('printer.external'), printer: lv.name })"
                       data-act="bind" @click="ui.picking = isBinding(BAMBU_EXT) ? null : { p: link, s: BAMBU_EXT, bind: true }" />

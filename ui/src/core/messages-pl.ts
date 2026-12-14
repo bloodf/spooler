@@ -115,6 +115,7 @@ export const pl: Record<MessageKey, string> = {
   'menu.addYes': 'Dodaj', 'menu.addCount': 'Ile szpul', 'menu.addCountInvalid': 'Dodawaj od 1 do 20 szpul naraz.',
 
   'editor.add': 'Dodaj szpulę', 'editor.addTitle': 'Dodaj szpulę', 'editor.editTitle': 'Edytuj szpulę {name}', 'editor.step': 'Krok {n} z 2 · {name}',
+  'editor.changedSource': 'Zmieniono źródło szpul. Otwórz edytor ponownie z bieżącej listy.',
   'editor.stepFilament': 'Który filament', 'editor.stepSpool': 'Ta szpula', 'editor.existing': 'Istniejący filament', 'editor.new': 'Nowy filament',
   'editor.sourceLabel': 'Filament nowej szpuli', 'editor.pick': 'Filament w Spoolmanie', 'editor.pickPh': 'Wybierz filament',
   'editor.pickHelp': 'Uzupełnianie zapasu: nowa szpula przejmuje kolor, temperatury i profile tego filamentu.',
@@ -198,6 +199,7 @@ export const pl: Record<MessageKey, string> = {
   'bind.assignLabel': 'Przypisz szpulę do: {slot}, {printer}',
   'bind.changeLabel': 'Zmień szpulę w: {slot}, {printer}',
   'bind.clear': 'Odepnij',
+  'bind.unconfirmed': 'Nie potwierdzono przypisania. Pokazano ostatni stan zgłoszony przez drukarkę.',
   'bind.clearTitle': 'Odpiąć tę szpulę?',
   'bind.clearText': 'Szpula {name} nie jest już powiązana z tym slotem: jej lokalizacja w Spoolmanie zostanie wyczyszczona.',
   'bind.busyTitle': '{printer} drukuje',

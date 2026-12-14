@@ -53,6 +53,7 @@ export const m = reactive({
   liveOn: false,
   live: { status: 'off', printers: [] as LivePrinter[], links: {} as Record<string, string> },
   liveKey: '',
+  unconfirmedSlots: new Set<string>(),
   rfid: [] as RfidOffer[],   // Bambu RFID spools no Spoolman spool carries (RfidPanel)
   usage: { enabled: false, mode: 'ask', prints: [] } as Usage,
   progress: { ...boot.settings.progress },
@@ -281,7 +282,7 @@ function onMessage(d: any): void {
     case 'stats': listeners.stats.forEach(h => h(d.stats)); break;
     case 'spool_changed': bridge.postMain({ type: 'refresh' }); break;
     case 'action_result':
-      if (d.action === 'locations') { m.locations = d.ok ? d.locations || [] : []; return; }
+      if (d.action === 'locations') { if (d.origin === m.origin) m.locations = d.ok ? d.locations || [] : []; return; }
       if (d.action === 'editor' || d.action === 'ofd_suggest') { listeners.editor.forEach(h => h(d)); return; }
       if (d.action === 'open') { if (d.text) note(d.ok ? 'success' : 'error', d.text); return; }   // nothing written: no wait, no refresh
       if (d.action === 'show_archived') {
@@ -310,7 +311,7 @@ function onMessage(d: any): void {
       if (Array.isArray(d.slice_picks)) m.slicePicks = d.slice_picks;
       if (Array.isArray(d.printer_presets)) m.printerPresets = d.printer_presets;
       const key = liveSig(d.live);
-      if (key !== m.liveKey) { m.liveKey = key; m.live = d.live; }
+      if (key !== m.liveKey) { m.liveKey = key; m.live = d.live; m.unconfirmedSlots.clear(); }
       if (Array.isArray(d.rfid)) m.rfid = d.rfid;   // a live message without offers (a Moonraker spool change) keeps them
       if (d.usage) setUsage(d.usage, false);
       break;

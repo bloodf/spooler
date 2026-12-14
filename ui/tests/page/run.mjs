@@ -1508,6 +1508,42 @@ test('assign spool: a Kobra ACE slot and a U1 toolhead take a spool from a searc
   await click(q('[data-act="unbind"]', u)); await yes();
   eq(lastOf('spool_action'), {type: 'spool_action', action: 'unbind', id: 1, printer: 'auto-u', slot: 0, origin: 3, request: 3}, 'unassign sent for the spool the slot shows (the one just picked)');
 `);
+test('lost reply: a slot waits for fresh data and a late refusal cannot undo the next assignment', LIVE_SLOTS + `
+  await three();
+  const k = panelOf('Anycubic Kobra X');
+  const slot = () => text(qa('.tc', k)[1]);
+  const bind = async () => { await click(qa('[data-act="bind"]', k)[1]); await pickId(2, k); return lastOf('spool_action'); };
+  const n = sentOf('live').length, reads = sentOf('refresh').length;
+  const first = await bind();
+  assert(slot().includes('Shelf B'), 'the new spool initially shows');
+  await until(() => toasts().toLowerCase().includes('unknown'), 'timeout announced');
+  assert(byTest('bind-unconfirmed') && !slot().includes('Shelf B'), 'the assignment is explicitly unconfirmed');
+  assert(sentOf('live').length > n && sentOf('refresh').length > reads, 'requests fresh printer and spool data');
+  for (let i = 0; i < 3; i++) await post({type: 'live', live: LIVE3()});
+  assert(!byTest('bind-unconfirmed') && !slot().includes('Shelf B'), 'identical reports restore the true assignment');
+  const second = await bind();
+  await post({type: 'action_result', request: first.request, action: 'bind', ok: false, text: 'late refusal'});
+  assert(slot().includes('Shelf B') && !toasts().includes('late refusal'), 'the old reply did not roll back the new pick');
+  await post({type: 'action_result', request: second.request, action: 'bind', ok: true, patched: true});
+  assert(slot().includes('Shelf B') && !byTest('bind-unconfirmed'), 'the new pick was confirmed');
+`, shortWait);
+test('lost reply: a partially applied slot change requires verification and newer reports survive refusals', LIVE_SLOTS + `
+  await three();
+  const k = panelOf('Anycubic Kobra X');
+  const slot = () => text(qa('.tc', k)[1]);
+  await click(qa('[data-act="bind"]', k)[1]); await pickId(2, k);
+  await post({type: 'action_result', action: 'bind', request: writeRequest('bind'), ok: false, patched: true, text: 'Partial assignment'});
+  assert(byTest('bind-unconfirmed') && toasts().includes('Partial assignment'), 'a partial change is not presented as a clean refusal');
+  eq(lastOf('refresh'), {type: 'refresh'}, 'partial change must be verified from Spoolman');
+  await post({type: 'live', live: LIVE3()});
+  await click(qa('[data-act="bind"]', k)[1]); await pickId(2, k);
+  const newer = LIVE3();
+  newer.printers[0].units[0].trays[1] = lt(1, 1, 'kobracontrol');
+  await post({type: 'live', live: newer});
+  assert(slot().includes('Shelf A'), 'meanwhile an authoritative assignment came in');
+  await post({type: 'action_result', action: 'bind', request: writeRequest('bind'), ok: false, text: 'refused'});
+  assert(slot().includes('Shelf A'), 'a refusal does not erase a newer snapshot');
+`);
 test('a picked spool shows in its slot at once; a refused write puts the slot back; a plugin-applied one asks for the cached list', LIVE_SLOTS + `
   await three();
   const k = panelOf('Anycubic Kobra X');
@@ -2156,6 +2192,33 @@ test('editor: add a spool of an existing filament, with typed extra fields and a
   await post({type: 'action_result', request: writeRequest('create'), action: 'create', ok: true, text: 'Added spool #44.', ref: editorRef()});
   await until(() => !dialogOpen(), 'the editor closes');
   assert(text(document.body).includes('Added spool #44.'), 'the result is shown');
+`);
+test('lost reply: the editor offers an accessible retry and rejects an older answer', `
+  await spools(SPOOLS);
+  await click(byTest('add-spool'));
+  await until(dialogOpen, 'dialog opens');
+  const first = editorRef();
+  await until(() => byTest('editor-retry'), 'loading has a time limit');
+  assert(byTest('editor-error').getAttribute('role') === 'alert' && text(byTest('editor-error')).includes('No answer'), 'timeout announced');
+  eq(text(byTest('editor-retry')), 'Try again', 'the button says what to do');
+  byTest('editor-retry').focus(); await press('Enter');
+  await until(() => editorRef() > first, 'the retry asks again');
+  assert(!byTest('editor-error'), 'the old error is gone while loading');
+  await post(editorData(null, first));
+  assert(!byTest('editor-pick'), 'a late answer cannot populate the retried dialog');
+  await loaded();
+  assert(byTest('editor-pick') && !byTest('editor-error'), 'the current answer loaded the editor');
+`, shortWait);
+test('lost reply: an editor that is still loading closes on a server change', `
+  await spools(SPOOLS, {display: {...DEFAULTS, group_same: false}});
+  await open(1);
+  await click(byTest('detail-edit'));
+  await until(dialogOpen, 'editing');
+  const first = editorRef();
+  await spools(SPOOLS, {origin: 4});
+  await post(editorData(RAW1, first));
+  await until(() => !dialogOpen(), 'the older form cannot load from the new server');
+  assert(toasts().includes('spool source changed'), 'the dialog explained why it closed');
 `);
 test('editor: a new filament in German, decimals typed with a point, two colours and a choice field', `
   await spools(SPOOLS);
