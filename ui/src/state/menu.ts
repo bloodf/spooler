@@ -1,6 +1,6 @@
 import { reactive, watch } from 'vue';
 import * as bridge from '../core/bridge';
-import { m, note, on, pending, setTab, PENDING_TIMEOUT_MS } from './main';
+import { m, on, postSpoolWrite, setTab, PENDING_TIMEOUT_MS } from './main';
 import { whenLost } from '../core/lost';
 import { t } from '../core/i18n';
 import type { RfidOffer } from '../logic/rfid';
@@ -86,16 +86,17 @@ export function setMode(mode: MenuMode, val = ''): void {
  *  would write twice. `id` in extra: the spool the user confirmed, read before a dialog it may have changed under. */
 export function sendAction(action: string, extra: Record<string, unknown> = {}): void {
   if (menu.shown == null) return;
-  if (pending('spool-action')) { note('info', t('action.wait')); return; }   // said, never dropped without a word (SPL-075)
-  bridge.postMain({ type: 'spool_action', action, id: menu.shown, origin: menu.org, ...extra });
-  note('pending', t('action.sending'), 'spool-action');
-  sentForm = menu.mode ? { mode: menu.mode, id: menu.shown } : null;
+  const id = menu.shown;
+  postSpoolWrite({ action, id, origin: menu.org, ...extra }, () => {
+    sentForm = menu.mode ? { mode: menu.mode, id, origin: menu.org, val: menu.val } : null;
+  });
 }
 // The form (a note, a location, grams) stays open with what was typed until the plugin says it was saved: a refusal or no
 // answer leaves it to correct or send again (SPL-074).
-let sentForm: { mode: MenuMode; id: number } | null = null;
+let sentForm: { mode: MenuMode; id: number; origin: number | null; val: string } | null = null;
 on('actionDone', d => {
-  if (d.ok && sentForm && menu.mode === sentForm.mode && menu.shown === sentForm.id) Object.assign(menu, { mode: '', val: '' });
+  if (d.ok && sentForm && menu.mode === sentForm.mode && menu.shown === sentForm.id &&
+      menu.org === sentForm.origin && menu.val === sentForm.val) Object.assign(menu, { mode: '', val: '' });
   sentForm = null;
 });
 /** Opens the spool's page in Spoolman: nothing changes, so no wait, no other action held off, no refresh (SPL-123). */
@@ -120,18 +121,16 @@ export function openEditor(id: number | null, rfid: { offer: RfidOffer; where: s
   Object.assign(editor, { open: true, id, origin: m.origin, data: null, busy: false, error: '', made: null, ref: editor.ref + 1, rfid: id == null ? rfid : null, ofd: null });
   bridge.postMain({ type: 'spool_action', action: 'editor', ...(id == null ? {} : { id }), origin: editor.origin, ref: editor.ref });
 }
-export function submitEditor(message: Record<string, unknown>): void {
-  if (pending('spool-action')) { note('info', t('action.wait')); return; }   // one action at a time under the one wait key (SPL-124)
-  Object.assign(editor, { busy: true, error: '' });
-  bridge.postMain({ type: 'spool_action', origin: editor.origin, ...(editor.id == null ? {} : { id: editor.id }), ...message, ref: editor.ref });
-  note('pending', t('action.sending'), 'spool-action');
+export function submitEditor(message: { action: string } & Record<string, unknown>): void {
+  postSpoolWrite({ origin: editor.origin, ...(editor.id == null ? {} : { id: editor.id }), ...message, ref: editor.ref },
+    () => Object.assign(editor, { busy: true, error: '' }));
 }
 // Edit Spool > Based on > Change: the plugin remembers the parent preset for the filament on that printer (null forgets it)
 // and answers with the rows again; the presets are rebuilt on the refresh that follows every spool action.
 export function pickParent(filament: number | null, target: string, name: string | null, ofd?: string): void {
   if (filament == null) return;
-  Object.assign(editor, { busy: true, error: '' });
-  bridge.postMain({ type: 'spool_action', action: 'match_parent', filament, target, name, ...(ofd ? { ofd } : {}), origin: editor.origin, ref: editor.ref });
+  postSpoolWrite({ action: 'match_parent', filament, target, name, ...(ofd ? { ofd } : {}), origin: editor.origin, ref: editor.ref },
+    () => Object.assign(editor, { busy: true, error: '' }));
 }
 /**
  * Add Spool > Find a community preset: the plugin contacts the Open Filament Database only after this (consent: the user's click,

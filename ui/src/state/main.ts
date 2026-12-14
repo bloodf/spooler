@@ -105,7 +105,16 @@ export function spoolName(s: Spool | null | undefined, _id?: number | string): s
 }
 export function note(kind: NoteKind, text: string, key?: string): void {
   if (key) stopWait(key);
-  if (kind === 'pending' && key) waits.set(key, window.setTimeout(() => { waits.delete(key); note('unknown', t('status.noAnswer', { action: text }), key); }, PENDING_TIMEOUT_MS));
+  if (kind === 'pending' && key) waits.set(key, window.setTimeout(() => {
+    waits.delete(key);
+    note('unknown', t('status.noAnswer', { action: text }), key);
+    if (key === 'spool-action' && activeWrite) {
+      const lost = activeWrite;
+      activeWrite = null;
+      listeners.actionDone.forEach(h => h({ ...lost, ok: false, unknown: true }));
+      bridge.postMain({ type: 'refresh' });
+    }
+  }, PENDING_TIMEOUT_MS));
   const said = kind === 'error' ? t('status.errorPrefix') : kind === 'unknown' ? t('status.unknownPrefix') : '';
   // An unknown outcome stays until closed, like an error: the user has to check Spoolman before trying again. A waiting
   // toast stays until its answer (or the "result unknown" one) replaces it, however long that takes.
@@ -158,6 +167,18 @@ export const on = <K extends keyof typeof listeners>(k: K, h: Parameters<(typeof
 };
 
 let spoolsSig = '';
+let writeNumber = 0;
+let activeWrite: { action: string; request: number; ref?: unknown } | null = null;
+
+/** A single outstanding change, even across dialogs. A late answer cannot release the next change's wait. */
+export function postSpoolWrite(message: { action: string } & Record<string, unknown>, begin: () => void): void {
+  if (activeWrite) { note('info', t('action.wait')); return; }
+  const request = ++writeNumber;
+  activeWrite = { action: message.action, request, ref: message.ref };
+  begin();
+  note('pending', t('action.sending'), 'spool-action');
+  bridge.postMain({ type: 'spool_action', ...message, request });
+}
 /** The last list the plugin kept (it reads Spoolman again right after): shown at once so a spool can be picked now. Only the
  *  list changes: no read has happened, so no toast, no read time and no pending read are settled by it. */
 function renderCached(p: any): void {
@@ -261,9 +282,16 @@ function onMessage(d: any): void {
     case 'spool_changed': bridge.postMain({ type: 'refresh' }); break;
     case 'action_result':
       if (d.action === 'locations') { m.locations = d.ok ? d.locations || [] : []; return; }
-      if (d.action === 'editor' || d.action === 'create' || d.action === 'save' || d.action === 'match_parent' || d.action === 'ofd_suggest') listeners.editor.forEach(h => h(d));
-      if (d.action === 'editor' || d.action === 'ofd_suggest') return;
+      if (d.action === 'editor' || d.action === 'ofd_suggest') { listeners.editor.forEach(h => h(d)); return; }
       if (d.action === 'open') { if (d.text) note(d.ok ? 'success' : 'error', d.text); return; }   // nothing written: no wait, no refresh
+      if (d.action === 'show_archived') {
+        if (d.ok) bridge.postMain({ type: 'refresh' });
+        else note('error', d.text || t('common.unknownError'));
+        return;
+      }
+      if (!activeWrite || d.action !== activeWrite.action || d.request !== activeWrite.request || d.ref !== activeWrite.ref) return;
+      activeWrite = null;
+      if (d.action === 'create' || d.action === 'save' || d.action === 'match_parent') listeners.editor.forEach(h => h(d));
       if (d.text) settle('spool-action', !!d.ok, d.text); else quiet('spool-action');
       if (d.ok) listeners.actionOk.forEach(h => h());
       listeners.actionDone.forEach(h => h(d));

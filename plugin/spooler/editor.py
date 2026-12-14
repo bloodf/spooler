@@ -756,7 +756,8 @@ def spool_action(data: object) -> dict:
     action = data.get("action")
     if action == "show_archived":
         on = data.get("on") is True   # read under the settings lock: another display change isn't undone
-        _core.update_settings(lambda now: {"display": _core.parse_display({**_core.parse_display(now.get("display")), "archived": on})})
+        if not _core.update_settings(lambda now: {"display": _core.parse_display({**_core.parse_display(now.get("display")), "archived": on})}):
+            return {"ok": False, "text": _i18n.tr("Could not write settings to {file}. Check that this folder is writable.", file=_core.SETTINGS_FILE)}
         return {"ok": True, "text": ""}
     if action not in ("locations", "editor", "create", "save", "match_parent", "ofd_suggest") and action not in SPOOL_ACTIONS:
         return {"ok": False, "text": _i18n.tr("Unknown spool action.")}
@@ -814,9 +815,9 @@ def start_spool_action(data: object, post) -> None:
         if action not in ("locations", "editor", "ofd_suggest"):
             _core._spool_cache["time"] = float("-inf")
             _rfid._archived_tags["time"] = float("-inf")  # an archive or unarchive changes them
-        ref = data.get("ref") if isinstance(data, dict) else None  # the editor's own count: its answer finds the right editor
-        post({"type": "action_result", "action": action, **result,
-              **({"ref": ref} if isinstance(ref, int) and not isinstance(ref, bool) else {})})
+        # A dialog can submit more than once. Its ref identifies the editor, request the individual write.
+        ids = {k: data[k] for k in ("ref", "request") if isinstance(data, dict) and type(data.get(k)) is int}
+        post({"type": "action_result", "action": action, **result, **ids})
     _filament_profiles.spawn(work)
 
 

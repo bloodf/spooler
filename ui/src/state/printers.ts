@@ -1,6 +1,6 @@
 import { reactive } from 'vue';
 import * as bridge from '../core/bridge';
-import { m, note, on, pending, pollLive, sourceOff, spoolIn } from './main';
+import { m, note, on, pending, pollLive, postSpoolWrite, sourceOff, spoolIn } from './main';
 import { t } from '../core/i18n';
 import { ask } from '../core/dialog';
 import { addUnit, BAMBU_EXT, linkSlot, mapPresets, newPrinterId, withGates, type LivePrinter, type ManualPrinter, type PrinterType, type SlicePick, type Tray, type UnitKind } from '../logic/printers';
@@ -99,10 +99,8 @@ function pollSoon(): void {
 export function bindSlot(link: string, slot: number, spool: number, on: boolean, origin: number | null = m.origin): void {
   // One at a time, as every card action: a second optimistic bind would overwrite the first one's undo.
   if (sourceOff.value) return;
-  if (pending('spool-action')) { note('info', t('action.wait')); return; }   // said, never dropped without a word (SPL-075)
-  showBound(link, slot, spool, on);
-  bridge.postMain({ type: 'spool_action', action: on ? 'bind' : 'unbind', id: spool, printer: link, slot, origin });
-  note('pending', t('action.sending'), 'spool-action');
+  postSpoolWrite({ action: on ? 'bind' : 'unbind', id: spool, printer: link, slot, origin },
+    () => showBound(link, slot, spool, on));
 }
 
 // Optimistic: the slot shows the spool the moment it is picked; the plugin's answer keeps it or, when the write failed, puts back

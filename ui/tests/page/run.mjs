@@ -103,7 +103,12 @@ async function pickFilament(label) {
 }
 async function edTab(name) { await click(q('[data-test="editor-tabs"] [data-tab="' + name + '"]')); await settle(); }
 // Spoolman's answer to a card action: the next one waits for it (one at a time).
-const answered = action => post({type: 'action_result', action, ok: true, text: ''});
+const writeRequest = action => {
+  const m = sentOf('spool_action').filter(m => m.action === action).at(-1);
+  assert(Number.isInteger(m?.request) && m.request > 0, 'write request for ' + action);
+  return m.request;
+};
+const answered = action => post({type: 'action_result', action, ok: true, text: '', ...(action === 'show_archived' ? {} : {request: writeRequest(action)})});
 const swatchNames = (root = document) => qa('[data-test="picker"] [data-colour]', root).map(b => b.title.split(' · ')[0]);
 `;
 
@@ -524,6 +529,59 @@ test('a booking notice is an error only when Spooler had to stop', `
   await until(() => toasts().includes('booking state'), 'the stop shows');
   assert(toasts().includes('Error:'), 'a stop is an error: ' + toasts());
 `);
+const shortWait = {host: 'const timer = window.setTimeout; window.setTimeout = (f, ms, ...args) => timer(f, ms === 30000 ? 800 : ms, ...args);'};
+const pendingUse = `
+  await spools(SPOOLS, {display: {...DEFAULTS, group_same: false}});
+  await open(1);
+  await weightForm(1, 'Grams used');
+  await type(q('#sc-in-1'), '50');
+  const go = () => q('[data-detail="1"] [data-act="sp-go"]');
+  await click(go());
+  const first = lastOf('spool_action');
+  eq(first.action, 'use', 'deduction sent');
+  assert(go().disabled, 'the form waits');
+`;
+test('pending weight stays locked when Show archived answers first', pendingUse + `
+  await click(byTest('filters-toggle'));
+  await click(q('label[for="sv-arch"]'));
+  eq(lastOf('spool_action').action, 'show_archived', 'filter requested');
+  const n = sentOf('refresh').length;
+  await answered('show_archived');
+  eq(sentOf('refresh').length, n + 1, 'refreshes the filtered list separately');
+  await spools(SPOOLS, {display: {...DEFAULTS, group_same: false, archived: true}});
+  assert(go() && go().disabled && q('#sc-in-1').value === '50', 'the filter cannot clear the pending form');
+  await post({type: 'action_result', action: 'comment', request: first.request, ok: true});
+  await post({type: 'action_result', action: 'use', ok: true});
+  assert(go() && go().disabled, 'a different action or missing request cannot release the wait');
+  await post({type: 'action_result', action: 'use', request: first.request, ok: false, text: 'refused'});
+  assert(!go().disabled && q('#sc-in-1').value === '50', 'the actual refusal permits correction');
+  eq(sentOf('spool_action').filter(m => m.action === 'use').length, 1, 'one debit only');
+`);
+test('pending weight answers first and a refused filter cannot settle the next write', pendingUse + `
+  await click(byTest('filters-toggle'));
+  await click(q('label[for="sv-arch"]'));
+  await post({type: 'action_result', action: 'use', request: first.request, ok: true});
+  assert(!go(), 'the original write closes its own form');
+  await weightForm(1, 'Grams used');
+  await type(q('#sc-in-1'), '22');
+  await click(go());
+  const second = lastOf('spool_action');
+  await post({type: 'action_result', action: 'show_archived', ok: false, text: 'Filter was not saved'});
+  assert(toasts().includes('Filter was not saved') && go().disabled, 'filter error is shown independently');
+  await post({type: 'action_result', action: 'use', request: second.request, ok: true});
+  assert(!go(), 'the later write closes its own form');
+`);
+test('pending weight ignores an old reply after a timeout and a second attempt', pendingUse + `
+  await until(() => !go().disabled && toasts().toLowerCase().includes('unknown'), 'an unknown result leaves the typed amount to check');
+  await type(q('#sc-in-1'), '35');
+  await click(go());
+  const second = lastOf('spool_action');
+  await post({type: 'action_result', action: 'use', request: first.request, ok: true});
+  assert(go() && go().disabled && q('#sc-in-1').value === '35', 'a late response cannot settle another deduction');
+  assert(Number.isInteger(first.request) && second.request > first.request, 'different request numbers');
+  await post({type: 'action_result', action: 'use', request: second.request, ok: true});
+  assert(!go(), 'own reply closes the form');
+`, shortWait);
 test('weights and grams fields validate before sending (no blank grams)', `
   await spools(SPOOLS, {display: {...DEFAULTS, group_same: false}});
   await open(1);
@@ -576,7 +634,7 @@ test('a note is added, edited and removed from the card', `
   eq(q('#sc-in-1').value, '', 'no note yet: an empty field');
   await type(q('#sc-in-1'), 'Dry before use');
   await click(q('[data-detail="1"] [data-act="sp-go"]'));
-  eq(lastOf('spool_action'), {type: 'spool_action', action: 'comment', id: 1, origin: 3, comment: 'Dry before use'}, 'saved');
+  eq(lastOf('spool_action'), {type: 'spool_action', action: 'comment', id: 1, origin: 3, comment: 'Dry before use', request: 1}, 'saved');
   await answered('comment');
   await open(2);
   await click(btn('Note', panel(2)));
@@ -641,7 +699,7 @@ test('N1: the shown spool is asked again when an action settles and when a newer
   await more(1, 'Mark dried today');
   // The result and the list it refreshes, delivered together: they make one request. (Arriving more than the settle
   // time apart, they would make two; the page only coalesces a burst.)
-  const result = post({type: 'action_result', ok: true, action: 'dried', text: 'Spool #1 updated'});
+  const result = post({type: 'action_result', request: writeRequest('dried'), ok: true, action: 'dried', text: 'Spool #1 updated'});
   await Promise.all([result, spools(SPOOLS, {display: {...DEFAULTS, group_same: false}})]);
   await until(() => asked() > n, 'asked again after the action');
   await sleep(400);
@@ -650,7 +708,8 @@ test('N1: the shown spool is asked again when an action settles and when a newer
   n = asked();
   await spools([{...SPOOLS[0], remaining_weight: 300}, SPOOLS[1]], {display: {...DEFAULTS, group_same: false}});
   await until(() => asked() > n, 'asked again for a newer list');
-  await post({type: 'action_result', ok: false, action: 'dried', text: 'refused'});
+  await more(1, 'Mark dried today');
+  await post({type: 'action_result', request: writeRequest('dried'), ok: false, action: 'dried', text: 'refused'});
   await sleep(400);
   eq(asked(), n + 1, 'a refused action asks nothing');
 `);
@@ -819,7 +878,7 @@ test('a retry that fails with the same error as before still settles its toast',
   assert(alerts().includes('Connection refused'), 'and is shown: ' + alerts());
 `);
 test('B-20: action errors stay until closed and are announced; successes clear', `
-  await spools(SPOOLS);
+  await spools(SPOOLS, {display: {...DEFAULTS, group_same: false}});
   await click(byTest('sync'));
   assert(toasts().includes('Syncing presets'), 'pending announced: ' + toasts());
   await sleep(6000);
@@ -831,15 +890,19 @@ test('B-20: action errors stay until closed and are announced; successes clear',
   assert(alerts().includes('Spoolman refused'), 'still there after 9 s');
   await click(btn('Close', liveToasts().find(x => x.getAttribute('role') === 'alert')));
   await until(() => !alerts(), 'closed');
-  await post({type: 'action_result', ok: true, text: 'Spool #1 updated'});
+  await open(1);
+  await more(1, 'Mark dried today');
+  await post({type: 'action_result', request: writeRequest('dried'), action: 'dried', ok: true, text: 'Spool #1 updated'});
   assert(toasts().includes('Spool #1 updated'), 'success shown');
   await sleep(5600);
   await until(() => !toasts().includes('Spool #1 updated'), 'success clears after 5 s');
 `, { slow: true });
 test('toasts: one stack bottom-right, each with a Close button', `
-  await spools(SPOOLS);
+  await spools(SPOOLS, {display: {...DEFAULTS, group_same: false}});
   await post({type: 'sent', ok: false, text: 'First failure'});
-  await post({type: 'action_result', ok: true, text: 'Spool #2 updated'});
+  await open(2);
+  await more(2, 'Mark dried today');
+  await post({type: 'action_result', request: writeRequest('dried'), action: 'dried', ok: true, text: 'Spool #2 updated'});
   const host = q('.oui-toasts');
   eq(qa('.oui-toasts').length, 1, 'one host');
   assert(host.getAttribute('aria-label') === 'Messages', 'named region');
@@ -1305,7 +1368,7 @@ test('a CANVAS slot takes a spool picked by hand, even while printing', `
   await show([loose]);
   await click(q('[data-act="bind"]'));
   await pickId(2);
-  eq(lastOf('spool_action'), {type: 'spool_action', action: 'bind', id: 2, printer: cc.id, slot: 4, origin: lastOf('spool_action').origin}, 'the second CANVAS counts on from the first');
+  eq(lastOf('spool_action'), {type: 'spool_action', action: 'bind', id: 2, printer: cc.id, slot: 4, origin: lastOf('spool_action').origin, request: 1}, 'the second CANVAS counts on from the first');
   await answered('bind');   // one slot write at a time (r5)
   assert(text(q('.tc')).includes('assigned by you'), 'the slot says it was picked by hand: ' + text(q('.tc')));
   await show([{...loose, spool: 2, linked: 'spooler'}]);
@@ -1327,7 +1390,7 @@ test('a Bambu slot on Live Link takes a spool by hand; an RFID spool keeps its s
   await click(qa('[data-act="bind"]')[0]);
   await pickId(2);
   await yes();
-  eq(lastOf('spool_action'), {type: 'spool_action', action: 'bind', id: 2, printer: a1.id, slot: 5, origin: lastOf('spool_action').origin}, 'AMS 2 slot 2 is tray 5');
+  eq(lastOf('spool_action'), {type: 'spool_action', action: 'bind', id: 2, printer: a1.id, slot: 5, origin: lastOf('spool_action').origin, request: 1}, 'AMS 2 slot 2 is tray 5');
   await answered('bind');   // one slot write at a time (r5)
   assert(text(cards()[1]).includes('assigned by you'), 'a hand link says so: ' + text(cards()[1]));
   await click(qa('[data-act="bind"]')[1]);
@@ -1431,19 +1494,19 @@ test('assign spool: a Kobra ACE slot and a U1 toolhead take a spool from a searc
   eq(sentOf('spool_action').length, 0, 'nothing picked yet');
   await click(q('.oui-spick-list [data-spool="2"]'));
   await until(() => sentOf('spool_action').length, 'picked once the dialog closed');
-  eq(lastOf('spool_action'), {type: 'spool_action', action: 'bind', id: 2, printer: 'auto-k', slot: 1, origin: 3}, 'ACE slot 2 linked, with the list origin');
+  eq(lastOf('spool_action'), {type: 'spool_action', action: 'bind', id: 2, printer: 'auto-k', slot: 1, origin: 3, request: 1}, 'ACE slot 2 linked, with the list origin');
   await answered('bind');   // one slot write at a time (r5)
   await click(qa('[data-act="bind"]', u)[0]);
   await until(() => q('[data-test="picker"]', u), 'the U1 picker');
   assert(q('[data-colour][aria-current="true"]', u), 'the colour of the spool in the slot now is marked');
   await pickId(1, u);
-  eq(lastOf('spool_action'), {type: 'spool_action', action: 'bind', id: 1, printer: 'auto-u', slot: 0, origin: 3}, 'U1 T1 linked');
+  eq(lastOf('spool_action'), {type: 'spool_action', action: 'bind', id: 1, printer: 'auto-u', slot: 0, origin: 3, request: 2}, 'U1 T1 linked');
   await answered('bind');   // one slot write at a time (r5)
   await click(q('[data-act="unbind"]', u));
   await until(dialogOpen, 'unassign asks'); await no();
   eq(sentOf('spool_action').filter(m => m.action === 'unbind').length, 0, 'going back sends nothing');
   await click(q('[data-act="unbind"]', u)); await yes();
-  eq(lastOf('spool_action'), {type: 'spool_action', action: 'unbind', id: 1, printer: 'auto-u', slot: 0, origin: 3}, 'unassign sent for the spool the slot shows (the one just picked)');
+  eq(lastOf('spool_action'), {type: 'spool_action', action: 'unbind', id: 1, printer: 'auto-u', slot: 0, origin: 3, request: 3}, 'unassign sent for the spool the slot shows (the one just picked)');
 `);
 test('a picked spool shows in its slot at once; a refused write puts the slot back; a plugin-applied one asks for the cached list', LIVE_SLOTS + `
   await three();
@@ -1452,14 +1515,14 @@ test('a picked spool shows in its slot at once; a refused write puts the slot ba
   assert(!slot2().includes('Shelf B'), 'the slot holds no spool: ' + slot2());
   await click(qa('[data-act="bind"]', k)[1]); await pickId(2, k);
   assert(slot2().includes('Shelf B') && !slot2().includes('#2') && slot2().includes('Kobra Control'), 'shown before any answer: ' + slot2());
-  await post({type: 'action_result', ok: false, action: 'bind', text: 'refused'});
+  await post({type: 'action_result', request: writeRequest('bind'), ok: false, action: 'bind', text: 'refused'});
   assert(!slot2().includes('Shelf B'), 'put back when refused: ' + slot2());
   eq(lastOf('refresh'), {type: 'refresh'}, 'a refusal reads Spoolman as before');
   await click(qa('[data-act="bind"]', k)[1]); await pickId(2, k);
   const binds = sentOf('spool_action').length;
   await click(qa('[data-act="bind"]', k)[2]); await pickId(1, k);
   eq(sentOf('spool_action').length, binds, 'a second slot write waits for the answer to the first: its undo stays right (r5)');
-  await post({type: 'action_result', ok: true, patched: true, action: 'bind', text: 'linked'});
+  await post({type: 'action_result', request: writeRequest('bind'), ok: true, patched: true, action: 'bind', text: 'linked'});
   assert(slot2().includes('Shelf B'), 'kept when it worked: ' + slot2());
   eq(lastOf('refresh'), {type: 'refresh', cached: true}, 'the list the plugin already changed comes first');
 `);
@@ -2089,8 +2152,8 @@ test('editor: add a spool of an existing filament, with typed extra fields and a
   await type(q('#se-sx-dryer'), 'Box 3');
   await click(byTest('editor-save'));
   eq(lastOf('spool_action'), {type: 'spool_action', origin: 3, action: 'create', filament_id: 5,
-    spool: {remaining_weight: 750, location: 'Shelf C', archived: false, extra: {dryer: 'Box 3', sealed: true}}, ref: 1}, 'create: only filled fields');
-  await post({type: 'action_result', action: 'create', ok: true, text: 'Added spool #44.', ref: editorRef()});
+    spool: {remaining_weight: 750, location: 'Shelf C', archived: false, extra: {dryer: 'Box 3', sealed: true}}, ref: 1, request: 1}, 'create: only filled fields');
+  await post({type: 'action_result', request: writeRequest('create'), action: 'create', ok: true, text: 'Added spool #44.', ref: editorRef()});
   await until(() => !dialogOpen(), 'the editor closes');
   assert(text(document.body).includes('Added spool #44.'), 'the result is shown');
 `);
@@ -2128,8 +2191,8 @@ test('editor: a new filament in German, decimals typed with a point, two colours
   await click(byTest('editor-save'));
   eq(lastOf('spool_action'), {type: 'spool_action', origin: 3, action: 'create', spool: {initial_weight: 1000, remaining_weight: 1000, archived: false},
     filament: {vendor: 'Polymaker', name: 'Galaxy', material: 'PETG', multi_color_hexes: 'FF0000,FF0000', multi_color_direction: 'coaxial', diameter: 2.85, density: 1.27,
-      extra: {grade: 'B', shrink: 0.4}}, ref: 1}, 'create with a new filament');
-  await post({type: 'action_result', action: 'create', ok: false, text: 'Filament #21 angelegt, aber Spoolman hat die Spule abgelehnt', filament: 21, ref: 1});
+      extra: {grade: 'B', shrink: 0.4}}, ref: 1, request: 1}, 'create with a new filament');
+  await post({type: 'action_result', request: writeRequest('create'), action: 'create', ok: false, text: 'Filament #21 angelegt, aber Spoolman hat die Spule abgelehnt', filament: 21, ref: 1});
   assert(dialogOpen() && text(byTest('editor-error')).includes('#21'), 'the refusal stays visible');
   await click(byTest('editor-save'));
   const retry = lastOf('spool_action');
@@ -2180,8 +2243,8 @@ test('editor: edit sends only changes, says the filament is shared, and keeps a 
   await type(q('#se-noz'), '215');
   await click(byTest('editor-save'));
   eq(lastOf('spool_action'), {type: 'spool_action', origin: 3, id: 1, action: 'save', spool: {location: 'Dry box'}, filament: {settings_extruder_temp: 215},
-    was: {spool: {location: 'Shelf A'}, filament: {settings_extruder_temp: null, id: 5}}, ref: 1}, 'only what changed, with what Spoolman held');
-  await post({type: 'action_result', action: 'save', ok: false, text: 'Spoolman refused it (HTTP 422): density', ref: editorRef()});
+    was: {spool: {location: 'Shelf A'}, filament: {settings_extruder_temp: null, id: 5}}, ref: 1, request: 1}, 'only what changed, with what Spoolman held');
+  await post({type: 'action_result', request: writeRequest('save'), action: 'save', ok: false, text: 'Spoolman refused it (HTTP 422): density', ref: editorRef()});
   assert(dialogOpen() && text(byTest('editor-error')).includes('HTTP 422'), 'the refusal stays visible in the editor');
   await click(byTest('editor-cancel'));
   await until(() => q('[data-dlg="confirm"]'), 'unsaved edits: asked before they are thrown away (SPL-076)');
@@ -2206,7 +2269,7 @@ test('another Spoolman meanwhile: the open editor, the detail and a send keep th
   await type(q('#se-loc'), 'Dry box');
   await click(byTest('editor-save'));
   eq([lastOf('spool_action').action, lastOf('spool_action').origin], ['save', 3], 'saved with the origin it opened on: the plugin refuses it');
-  await post({type: 'action_result', action: 'save', ok: false, text: 'refused', ref: editorRef()});
+  await post({type: 'action_result', request: writeRequest('save'), action: 'save', ok: false, text: 'refused', ref: editorRef()});
   await press('Escape'); await until(() => q('[data-dlg="confirm"]'), 'the refused edit is unsaved: asked first (SPL-076)');
   await click(q('[data-dlg="confirm"]')); await until(() => !dialogOpen(), 'editor closed');
   await open(1);
@@ -2290,8 +2353,8 @@ test('rfid: a new RFID spool is offered; Add opens the editor on the matching fi
   assert(text(byTest('preview-weight')).includes('800 g of 1,000 g'), 'weights from the tray: ' + text(byTest('preview-weight')));
   await click(byTest('editor-save'));
   eq(lastOf('spool_action'), {type: 'spool_action', origin: 3, action: 'create', filament_id: 12,
-    spool: {initial_weight: 1000, remaining_weight: 800, archived: false}, tag: TAG, ref: 1}, 'create with the tag');
-  await post({type: 'action_result', action: 'create', ok: true, text: 'Added spool #44.', ref: editorRef()});
+    spool: {initial_weight: 1000, remaining_weight: 800, archived: false}, tag: TAG, ref: 1, request: 1}, 'create with the tag');
+  await post({type: 'action_result', request: writeRequest('create'), action: 'create', ok: true, text: 'Added spool #44.', ref: editorRef()});
   await until(() => !dialogOpen(), 'the editor closes');
   await post({type: 'live', live: {links: {p1: 'live'}, printers: [X1]}, rfid: []});
   assert(!byTest('rfid'), 'known from now on: no offer');
@@ -2348,7 +2411,7 @@ test('editor: Use with picks the printers of a spool preset, and sends only a ch
   await click(byTest('editor-save'));
   eq(lastOf('spool_action').spool, {use_with: ['Sovol SV06 0.4 nozzle']}, 'the printer preset picked');
   eq(lastOf('spool_action').was.spool, {use_with: null}, 'with what Spoolman held');
-  await post({type: 'action_result', action: 'save', ok: true, text: 'Saved spool #1.', ref: editorRef()});
+  await post({type: 'action_result', request: writeRequest('save'), action: 'save', ok: true, text: 'Saved spool #1.', ref: editorRef()});
   await until(() => !dialogOpen(), 'closed');
   await click(q('[data-edit="1"]'));
   await post({...editorData(RAW1), editor: {...editorData(RAW1).editor, use_with: {on: false, printers: ${PRINTERS}, value: null}}});
@@ -2395,14 +2458,20 @@ test('editor: Based on shows each printer\'s preset by its name, with no score o
   await click(mbox.querySelectorAll('.oui-match-option')[1]);
   const picked = lastOf('spool_action');
   eq([picked.action, picked.target, picked.name, picked.filament], ['match_parent', 'Snapmaker U1 (0.4 nozzle)', 'Generic PLA Silk @U1', RAW1.filament.id], 'remembers it at once');
-  await post({type: 'action_result', action: 'match_parent', ok: true, text: '', ref: editorRef(),
+  await post({type: 'action_result', request: writeRequest('match_parent'), action: 'match_parent', ok: true, text: '', ref: editorRef(),
               match: [{...match, name: 'Generic PLA Silk @U1', source: 'remembered', score: 5, reasons: choices[1].reasons}]});
   await until(() => vis(byTest('editor-match')) === 'Snapmaker U1 Generic PLA Silk Change', 'the new pick, by its name, with no score and no tag saying where it came from: ' + vis(byTest('editor-match')));
   assert(dialogOpen(), 'the editor stays open');
-  await post({type: 'action_result', action: 'match_parent', ok: true, text: '', ref: editorRef(), match: [{...match, confident: false}]});
+  await click(byTest('editor-match').querySelector('.oui-match-change'));
+  await until(() => qa('.oui-match-option', byTest('editor-match')).some(o => text(q('.oui-match-option-name', o)) === 'Automatic'), 'choice available');
+  await click(qa('.oui-match-option', byTest('editor-match')).find(o => text(q('.oui-match-option-name', o)) === 'Automatic'));
+  await post({type: 'action_result', request: writeRequest('match_parent'), action: 'match_parent', ok: true, text: '', ref: editorRef(), match: [{...match, confident: false}]});
   await until(() => q('.oui-match-unsure', byTest('editor-match')), 'a pick the plugin was not sure of has a small mark');
   eq(q('.oui-match-unsure', byTest('editor-match')).title, 'Another preset is a close match. Worth a look.', 'which says why, and nothing about scores');
-  await post({type: 'action_result', action: 'match_parent', ok: true, text: '', ref: editorRef(),
+  await click(byTest('editor-match').querySelector('.oui-match-change'));
+  await until(() => qa('.oui-match-option', byTest('editor-match')).some(o => text(o) === 'Generic PLA Silk'), 'choice available');
+  await click(qa('.oui-match-option', byTest('editor-match')).find(o => text(o) === 'Generic PLA Silk'));
+  await post({type: 'action_result', request: writeRequest('match_parent'), action: 'match_parent', ok: true, text: '', ref: editorRef(),
               match: [{...match, name: 'Generic PLA Silk @U1', source: 'remembered', score: 5, reasons: choices[1].reasons}]});
   await click(byTest('editor-match').querySelector('.oui-match-change'));
   await until(() => text(byTest('editor-match')).includes('Automatic'), 'Automatic offered for a pick made by hand');
@@ -2541,7 +2610,7 @@ test('editor: Add Spool looks up the Open Filament Database only after the click
   assert(text(byTest('editor-ofd')).includes('Acme Matte PLA (OFD)') && !text(byTest('editor-ofd')).includes('Spooler chooses automatically'), 'the pick shows');
   await click(byTest('editor-save'));
   eq([lastOf('spool_action').action, lastOf('spool_action').filament_id, lastOf('spool_action').ofd], ['create', 5, 'ee9f'], 'the create carries the OFD id');
-  await post({type: 'action_result', action: 'create', ok: true, text: 'Added spool #44.', ref: editorRef()});
+  await post({type: 'action_result', request: writeRequest('create'), action: 'create', ok: true, text: 'Added spool #44.', ref: editorRef()});
   await until(() => !dialogOpen(), 'the editor closes');
   // Consent given: the next Add Spool looks up as soon as the spool step opens, without a click.
   const before = sentOf('spool_action').filter(m => m.action === 'ofd_suggest').length;
@@ -2750,7 +2819,7 @@ test('review r1: spool actions one at a time while Spoolman answers; a confirmed
   await click(q('[data-detail="1"] [data-act="sp-go"]'));
   eq(sentOf('spool_action').filter(m => m.action === 'use').length, 1, 'sent once');
   assert(q('[data-detail="1"] [data-act="sp-go"]').disabled && q('#sc-in-1').value === '50', 'the form waits for the answer with what was typed (SPL-074)');
-  await post({type: 'action_result', action: 'use', ok: true, text: 'Used 50 g.'});
+  await post({type: 'action_result', request: writeRequest('use'), action: 'use', ok: true, text: 'Used 50 g.'});
   assert(byTest('spool-actions') && !byTest('spool-actions').disabled, 'answered: the form closes and the actions are back');
   await more(1, 'Archive');
   await until(dialogOpen, 'archive asks');
@@ -2764,12 +2833,12 @@ test('a refused card action keeps the form and its text; Open in Spoolman holds 
   await click(btn('Note', panel(1)));
   await type(q('#sc-in-1'), 'Dry before use');
   await click(q('[data-detail="1"] [data-act="sp-go"]'));
-  await post({type: 'action_result', action: 'comment', ok: false, text: 'Spoolman could not be reached.'});
+  await post({type: 'action_result', request: writeRequest('comment'), action: 'comment', ok: false, text: 'Spoolman could not be reached.'});
   eq(q('#sc-in-1') && q('#sc-in-1').value, 'Dry before use', 'still open with the note, to send again');
   assert(!q('[data-detail="1"] [data-act="sp-go"]').disabled, 'and Save works again');
   await click(q('[data-detail="1"] [data-act="sp-go"]'));
   eq(sentOf('spool_action').filter(m => m.action === 'comment').length, 2, 'sent again as typed');
-  await post({type: 'action_result', action: 'comment', ok: true, text: 'Note saved.'});
+  await post({type: 'action_result', request: writeRequest('comment'), action: 'comment', ok: true, text: 'Note saved.'});
   await click(q('[aria-label="Open in Spoolman"]', panel(1)));
   eq(lastOf('spool_action').action, 'open', 'asked to open');
   const reads = sentOf('refresh').length;
