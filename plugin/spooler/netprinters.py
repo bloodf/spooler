@@ -529,9 +529,9 @@ _usage_lock = _core.SharedLock(lambda: USAGE_FILE)   # also the history: every w
 
 
 def keep_prints(prints: list) -> list:
-    """The newest USAGE_PRINTS prints, and every older one still owed (pending, or unknown until the user checks):
-    a booking is never dropped just because newer prints ended."""
-    owed = [e for e in prints[USAGE_PRINTS:] if isinstance(e, dict) and e.get("state") in ("pending", "unknown")]
+    """Keep recent prints and older ones still to book, check or copy to history."""
+    owed = [e for e in prints[USAGE_PRINTS:] if isinstance(e, dict) and
+            (e.get("state") in ("pending", "unknown") or e.get("credit_history_pending"))]
     return prints[:USAGE_PRINTS] + owed
 
 
@@ -581,6 +581,16 @@ def usage_load(strict: bool = False) -> dict:
                 row.update(state="unknown", error=row.get("error") or _i18n.tr(UNKNOWN_TEXT))
         if any(isinstance(r, dict) and r.get("state") == "unknown" for r in entry["rows"]):
             entry["state"] = "unknown"
+    if strict:   # only a writer holds the full lock and can finish the local history update
+        pending = [e for e in out["prints"] if e.get("credit_history_pending")]
+        if pending:
+            try:
+                _stats.hist_note_many([(e, {}) for e in pending])
+            except OSError as exc:
+                _core.log.warning("Could not update credited prints in history: %s", exc)
+            else:
+                for entry in pending:
+                    entry.pop("credit_history_pending")
     return out
 
 
@@ -598,7 +608,7 @@ _usage_seen: dict = {"prints": []}
 
 def _booking_for_page(entry: dict) -> dict:
     """The picker needs to know if booking can retry a saved identity. Keep tags and addresses on the host."""
-    item = {k: v for k, v in entry.items() if k not in ("origin", "job")}
+    item = {k: v for k, v in entry.items() if k not in ("origin", "job", "credit_history_pending")}
     if not item.get("rows"):
         return item
     rows = []
@@ -728,3 +738,4 @@ from . import printers as _printers  # noqa: E402
 from . import rfid as _rfid  # noqa: E402
 from . import sources as _sources  # noqa: E402
 from . import spoolman_sync as _spoolman_sync  # noqa: E402
+from . import stats as _stats  # noqa: E402

@@ -839,6 +839,11 @@ def _book_state(entry: dict) -> str:
     return "booked" if any(row["state"] == "booked" for row in rows) else "undone"
 
 
+def _slot_unknown(entry: dict, row: dict) -> bool:
+    """A job file can repeat a slot. The user's answer identifies only the print and slot."""
+    return any(r["state"] == "unknown" and r.get("slot") == row.get("slot") for r in entry["rows"])
+
+
 def _send_row(data: dict, row: dict, op: str, request) -> bool:
     """One row's write with its intent saved first: "sending" is on disk before the request, and
     the outcome after it. A request that may have been applied leaves the row unknown, never
@@ -882,7 +887,7 @@ def usage_book(entry_id: str, chosen: list | None) -> str:
             if not url or _spoolman_sync.origin_tag(entry.get("origin")) != _spoolman_sync.origin_tag(url):
                 return _i18n.tr(ORIGIN_TEXT)
             for row in entry["rows"]:
-                if row["state"] in ("booked", "undone", "unknown", "sending"):
+                if row["state"] in ("booked", "undone", "unknown", "sending") or _slot_unknown(entry, row):
                     continue   # only open rows: an undone one was taken back on purpose and is never booked again
                 pick = wanted.get(row["slot"], {})
                 spool = _live_updates._int(pick.get("spool")) if pick.get("spool") not in (None, "") else row["spool"]
@@ -976,6 +981,8 @@ def usage_undo(entry_id: str, spool: int | None = None, grams: object = None) ->
                                       round(sum(r.get("grams") or 0 for r in rows), 1) != grams):
                 return _i18n.tr("The booked weight changed. Refresh and check the total before undoing.")
             for row in rows:
+                if _slot_unknown(entry, row):
+                    continue
                 if not row.get("grams"):   # 0 g: nothing was booked, nothing to add back
                     row.update(state="undone", error="")
                     continue
@@ -983,10 +990,23 @@ def usage_undo(entry_id: str, spool: int | None = None, grams: object = None) ->
                     continue
                 row.update(state="undone", error="")
                 _core.log.info("Added %.1f g back to Spoolman spool %s", row["grams"], row["spool"])
+                # History is written once for the whole print. A stop before the next intent must
+                # leave the remaining weight and the need to update history together on disk.
+                entry.update(state=_book_state(entry), credit_history_pending=True)
                 _netprinters.usage_save(data)
             entry["state"] = _book_state(entry)
-            _netprinters.usage_save(data)
-            return _hist_after(entry, {})
+            return _finish_credit(data, entry, {})
+
+
+def _finish_credit(data: dict, entry: dict, by_id: dict) -> str:
+    """Clear the local recovery flag only after history has caught up with the ledger."""
+    notice = _hist_after(entry, by_id)
+    if notice:
+        entry["credit_history_pending"] = True
+    else:
+        entry.pop("credit_history_pending", None)
+    _netprinters.usage_save(data)
+    return notice
 
 
 def _undoable(entry: dict | None) -> bool:

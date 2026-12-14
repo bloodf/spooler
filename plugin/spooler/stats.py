@@ -24,17 +24,24 @@ def usage_resolve(entry_id: str, slot: object, outcome: object) -> str:
     with _netprinters._usage_lock:
         data = _netprinters.usage_load(strict=True)
         entry = next((e for e in data["prints"] if e.get("id") == entry_id), None)
-        row = next((r for r in (entry or {}).get("rows") or [] if r.get("slot") == _live_updates._int(slot)), None)
-        if row is None or row.get("state") != "unknown":
-            return ""
+        number = _live_updates._int(slot)
+        checks = [r for r in (entry or {}).get("rows") or []
+                  if r.get("state") == "unknown" and r.get("slot") == number]
+        if len(checks) != 1:   # an older ledger may have two indistinguishable requests
+            return _i18n.tr(_netprinters.UNKNOWN_TEXT) if checks else ""
+        row = checks[0]
         undo = row.get("op") == "undo"
         applied = outcome == "applied"
         row.update(state=("undone" if applied else "booked") if undo else ("booked" if applied else "open"), error="")
         entry["state"] = _editor._book_state(entry)
-        _netprinters.usage_save(data)
         # A row from another Spoolman (or one not noted, as usage_book treats it) keeps its history as it was: the
         # same spool id there may be another spool.
         mine = bool(url) and _spoolman_sync.origin_tag(entry.get("origin")) == _spoolman_sync.origin_tag(url)
+        if undo:
+            entry["credit_history_pending"] = True
+        _netprinters.usage_save(data)
+        if undo:
+            return _editor._finish_credit(data, entry, by_id if mine else {})
         return _editor._hist_after(entry, by_id if mine else {})
 
 
@@ -96,10 +103,19 @@ def hist_raw(strict: bool = False) -> list:
     return data if isinstance(data, list) else []
 
 
-def hist_load(strict: bool = False) -> list[dict]:
+def hist_load(strict: bool = False, *, kept: list | None = None) -> list[dict]:
     """history.json as the Stats tab reads it (_hist_entry). Writers change hist_raw() instead, so what this filter
     hides stays in the file."""
-    return [e for e in (_hist_entry(e) for e in hist_raw(strict)) if e]
+    raw = hist_raw(strict)
+    if not strict:
+        # A reader cannot take another window's lock or rewrite either file. Project confirmed
+        # credits onto the old history until the next writer finishes the interrupted update.
+        if kept is None:
+            kept = _netprinters.usage_load()["prints"]
+        for entry in kept:
+            if entry.get("credit_history_pending"):
+                raw, _ = _hist_apply(raw, entry, {})
+    return [e for e in (_hist_entry(e) for e in raw) if e]
 
 
 def _when(e: object) -> float:
@@ -294,8 +310,8 @@ def spool_detail(spool_id: object, send: set | None = None) -> dict:
     url = _sources.clean_url(_core.get_settings().get("spoolman_url"))
     code = stats_currency()
     with _netprinters._usage_lock.thread:   # a read: history.json and usage.json are replaced in one step
-        hist = hist_here(hist_load())
         kept = _netprinters.usage_load()["prints"]
+        hist = hist_here(hist_load(kept=kept))
     # A print still in Recent bookings, booked here and to this spool, can be undone from the spool's details.
     here = _spoolman_sync.origin_tag(url)
     undoable = {e.get("id") for e in kept if e.get("state") in ("booked", "pending") and e.get("origin") == here
