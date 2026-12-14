@@ -434,6 +434,15 @@ A set-up integration counts as booking even while it is disconnected from Spoolm
 sends its retained use once it reconnects; when Moonraker doesn't answer, Spooler doesn't book.
 Bambu Cloud has no booking, as there is no way to write to its filament library.
 
+In **Recent bookings**, enter the grams used in each slot. Use **0 g** for a slot that used
+no filament. For a positive weight, choose a spool if Spooler has no saved tag or spool ID
+to check. **Book** can record the ready slots while others stay pending. If a saved tag
+still has no match, choose its spool and book again. Completed slots stay booked.
+
+When two slots used the same spool, **Undo** shows their combined weight. Check that
+total before confirming. If a change gets no reply, check the spool in Spoolman before
+trying again. A timeout alone cannot tell you whether the weight changed.
+
 ## Stats tab
 
 The Stats tab (from Spoolio) shows usage, cost and print history, and estimates how much of each

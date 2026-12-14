@@ -5,6 +5,20 @@ Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); 
 
 ## [Unreleased]
 
+### Added
+
+- **Stats** can import confirmed toolhead weights from U1 Control even when the job file or spool list was unavailable. Spooler reconciles matching live totals without deducting filament again. This requires a U1 Control build that shares receipts (#270).
+
+### Fixed
+
+- Settings save together and report a failed save. Changing spool source or Spoolman address turns off filament G-code until you enable it for the new server.
+- **Show archived** and delayed replies no longer release a pending weight change. Each write waits for its own reply.
+- Spool history ignores older replies, including those for the same spool number on a previous server. If the editor gets no answer, **Try again** requests the fields afresh.
+- **Assign** and **Unassign** check current Spoolman locations before changing them. An uncertain assignment is marked for verification until the next printer report.
+- Spooler keeps each Kobra Control connection reserved during partial updates. The printer card distinguishes a delayed report from an empty feeder and identifies manually configured holder material.
+- **Book** explains which slots still need a spool. **Undo** shows and checks the combined weight when more than one slot used the same spool.
+- Exporting history twice in a minute keeps both CSV files.
+
 ## [0.43.0] - 2026-12-14
 
 ### Added
