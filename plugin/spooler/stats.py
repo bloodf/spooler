@@ -330,10 +330,20 @@ def export_history(period: object) -> dict:
     with _netprinters._usage_lock.thread:
         hist = [e for e in hist_here(hist_load()) if (e.get("time") or 0) >= start]
     folder = _core.DATA_DIR / "exports"
-    path = folder / time.strftime("history-%Y%m%d-%H%M.csv", time.localtime(now))
+    stem = time.strftime("history-%Y%m%d-%H%M", time.localtime(now))
+    path = folder / f"{stem}.csv"
     try:
         folder.mkdir(parents=True, exist_ok=True)
-        with path.open("w", encoding="utf-8-sig", newline="") as fh:
+        # Separate exports, including another window's, may start in the same minute.
+        number = 1
+        while True:
+            try:
+                stream = path.open("x", encoding="utf-8-sig", newline="")
+                break
+            except FileExistsError:
+                number += 1
+                path = folder / f"{stem}-{number}.csv"
+        with stream as fh:
             out = csv.writer(fh)
             out.writerow(["Date", "Print", "Printer", "Result", "Progress %", "Spool ID", "Spool", "Material", "Colour",
                           "Grams", "Cost", "Waste Support g", "Waste Purge g", "Calibration"])
