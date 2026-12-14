@@ -1031,6 +1031,14 @@ TEXT_ROWS: dict[str, tuple[str, str, str, str, str, str]] = {
         "Spooler łączy szpulę tylko z głowicą Snapmaker U1, slotem ACE lub uchwytu na szpule Anycubic Kobra, slotem CANVAS firmy Elegoo albo slotem drukarki Bambu z Live Link.",
         "Spooler может привязать катушку только к головке Snapmaker U1, слоту ACE или держателя катушки Anycubic Kobra, слоту Elegoo CANVAS или слоту принтера Bambu с Live Link.",
     ),
+    "The booked weight changed. Refresh and check the total before undoing.": (
+        "O peso registrado mudou. Atualize e confira o total antes de desfazer.",
+        "El peso registrado ha cambiado. Actualiza y comprueba el total antes de deshacer.",
+        "Das gebuchte Gewicht hat sich geändert. Aktualisieren und prüfen Sie die Summe vor dem Rückgängigmachen.",
+        "已登记的重量发生变化。请刷新并在撤销前检查总重量。",
+        "Zaksięgowana masa się zmieniła. Odśwież i sprawdź sumę przed cofnięciem.",
+        "Списанный вес изменился. Обновите данные и проверьте итог перед отменой.",
+    ),
     "The spool's location changed. Refresh and check the slot before trying again.": (
         "O local da bobina mudou. Atualize e confira a posição antes de tentar novamente.",
         "La ubicación del carrete ha cambiado. Actualiza y revisa la ranura antes de volver a intentarlo.",

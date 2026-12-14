@@ -944,7 +944,7 @@ def _hist_after(entry: dict, by_id: dict) -> str:
     return ""
 
 
-def usage_undo(entry_id: str, spool: int | None = None) -> str:
+def usage_undo(entry_id: str, spool: int | None = None, grams: object = None) -> str:
     """Add a booked print's grams back to its spools, or to that one spool only (undone from the spool's details).
     Returns a notice, "" when there is none."""
     with _spoolman_sync.pinned_origin() as origin:
@@ -963,9 +963,14 @@ def usage_undo(entry_id: str, spool: int | None = None) -> str:
             entry = next((e for e in data["prints"] if e.get("id") == entry_id), None)
             if not _undoable(entry):
                 return ""
-            for row in entry["rows"]:
-                if row["state"] != "booked" or (spool is not None and row.get("spool") != spool):
-                    continue
+            if _spoolman_sync.origin_tag(entry.get("origin")) != _spoolman_sync.origin_tag(origin[0]):
+                return _i18n.tr(ORIGIN_TEXT)
+            rows = [r for r in entry["rows"] if r["state"] == "booked" and (spool is None or r.get("spool") == spool)]
+            # Another window may have booked more slots since the confirmation was shown.
+            if grams is not None and (type(grams) not in (int, float) or
+                                      round(sum(r.get("grams") or 0 for r in rows), 1) != grams):
+                return _i18n.tr("The booked weight changed. Refresh and check the total before undoing.")
+            for row in rows:
                 if not row.get("grams"):   # 0 g: nothing was booked, nothing to add back
                     row.update(state="undone", error="")
                     continue

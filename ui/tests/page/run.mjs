@@ -510,7 +510,7 @@ test('a booking is undone from the spool it was booked to, this spool only', `
   await until(dialogOpen, 'asks first');
   assert(dialogText().includes('Benchy used 40.0 g from this spool'), 'naming the print and the grams: ' + dialogText());
   await yes();
-  eq(lastOf('usage_undo'), {type: 'usage_undo', run: 'p-1700000000', spool: 1}, 'undone for this spool only');
+  eq(lastOf('usage_undo'), {type: 'usage_undo', run: 'p-1700000000', spool: 1, grams: 40}, 'undone for this spool and the amount confirmed only');
   post({type: 'usage', usage: {enabled: true, mode: 'ask', prints: [], notice: ''}});
   await settle();
   assert(!toasts().includes('Error:'), 'a done undo shows no error: ' + toasts());
@@ -1627,7 +1627,18 @@ test('booking: grams editable and required, chosen spool sent with origin; undo 
   await click(q('[data-run="b"] [data-usage="undo"]'));
   await until(dialogOpen, 'undo dialog'); assert(dialogText().includes('400 g + 5') && dialogText().includes('405'), 'shows what goes back: ' + dialogText());
   await click(q('[data-usage="unbook"]'));
-  eq(lastOf('usage_undo'), {type: 'usage_undo', run: 'b'}, 'undo sent');
+  eq(lastOf('usage_undo'), {type: 'usage_undo', run: 'b', grams: 5}, 'undo sent with the weight confirmed');
+`);
+test('booking: Undo shows the actual combined credit to a spool used by two slots', `
+  const usage = {enabled: true, mode: 'ask', prints: [{id: 'shared', name: 'Cube', printer: 'X1', result: 'finished',
+    time: Date.now() / 1000, state: 'booked', rows: [10, 4].map((grams, i) => ({slot: i + 1, grams, label: 'Black', spool: 1, state: 'booked'}))}]};
+  await spools(SPOOLS, {usage}); await tab('printer');
+  if (!q('#us-list')) await click(q('.us-toggle summary'));
+  await click(q('[data-usage="undo"]')); await until(dialogOpen, 'undo dialog');
+  eq(qa('.us-undo li').length, 1, 'one credit per spool');
+  assert(dialogText().includes('400 g + 14 g = 414 g'), 'correct final weight: ' + dialogText());
+  await click(q('[data-usage="unbook"]'));
+  eq(lastOf('usage_undo'), {type: 'usage_undo', run: 'shared', grams: 14}, 'combined total sent');
 `);
 for (const [host, shown, pasted] of [['en', '2.5 g', '7.5 g'], ['de', '2,5 g', '7,5 g'], ['es', '2,5 g', '7,5 g'], ['pt_BR', '2,5 g', '7,5 g']]) {
   test(`usage grams: "2.5" typed and "7.5" pasted keep their decimal in ${host}`, `

@@ -471,13 +471,42 @@ class UsageTest(unittest.TestCase):
         self.assertEqual((notice, writes), ("", [("PUT", "spool/1/use", {"use_weight": -10.0})]))
         self.assertEqual(self.stored_entry()["state"], "undone")
 
-    def two_spool_print(self):
+    def two_spool_print(self, second=2):
         entry = {"id": "job", "state": "booked", "origin": "http://a.invalid", "name": "cube", "time": 1000.0, "rows": [
             {"state": "booked", "slot": 1, "spool": 1, "grams": 10.0, "label": "a"},
-            {"state": "booked", "slot": 2, "spool": 2, "grams": 4.0, "label": "b"}]}
+            {"state": "booked", "slot": 2, "spool": second, "grams": 4.0, "label": "b"}]}
         sp.USAGE_FILE.write_text(json.dumps({"prints": [entry]}), encoding="utf-8")
         with sp._usage_lock:
-            sp.hist_note(entry, {})
+            sp.hist_note(entry, {1: {"price": 20.0, "initial_weight": 1000}})
+
+    def test_shared_spool_undo_previews_the_total_and_retries_only_failed_rows(self):
+        self.two_spool_print(second=1)
+        self.assertEqual(len(sp.hist_load()[0]["rows"]), 2, "keep per-slot data")
+        with mock.patch.object(sp, "spool_presets", return_value=[]):
+            detail = sp.spool_detail(1)
+        self.assertEqual([(p["grams"], p["cost"], p["undo"]) for p in detail["prints"]], [(14.0, 0.28, True)])
+        msg = {"type": "usage_undo", "run": "job", "spool": 1, "grams": 14.0}
+        refused = urllib.error.HTTPError("u", 400, "refused", {}, None)
+        with mock.patch.object(sp, "spoolman_at_least", return_value=True), \
+                mock.patch.object(sp, "spoolman_unuse", side_effect=[None, refused, None]) as undo, \
+                mock.patch.object(sp, "spool_presets", return_value=[]):
+            sp.usage_action(msg)
+            self.assertEqual(undo.call_args_list, [mock.call(1, 10.0), mock.call(1, 4.0)])
+            p = sp.spool_detail(1)["prints"][0]
+            self.assertEqual((p["grams"], p["cost"], p["undo"]), (4.0, 0.08, True))
+            self.assertTrue(sp.usage_action(msg)["notice"], "old confirmation is stale")
+            self.assertEqual(undo.call_count, 2)
+            sp.usage_action({**msg, "grams": 4.0})
+            self.assertEqual(undo.call_args_list[-1], mock.call(1, 4.0))
+        self.assertEqual(self.stored_entry()["state"], "undone")
+
+    def test_a_stale_or_invalid_spool_confirmation_never_credits_a_whole_print(self):
+        self.two_spool_print()
+        with mock.patch.object(sp, "spoolman_at_least", return_value=True), mock.patch.object(sp, "spoolman_unuse") as undo:
+            for spool, grams in ((1, 3.0), ("1", 14.0), (False, 14.0), (1, True)):
+                notice = sp.usage_action({"type": "usage_undo", "run": "job", "spool": spool, "grams": grams})["notice"]
+                self.assertTrue(notice)
+            undo.assert_not_called()
 
     def test_spool_detail_offers_undo_for_its_own_booking(self):
         # A print booked by mistake (twice, say) can be taken back from the spool it was booked to.

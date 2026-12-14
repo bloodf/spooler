@@ -51,8 +51,10 @@ def usage_action(data: dict) -> dict:
                     _editor.usage_book(str(data.get("run") or ""), data.get("rows"))
         elif kind == "usage_undo":
             spool = data.get("spool")
-            notice = _editor.usage_undo(str(data.get("run") or ""),
-                                        spool if isinstance(spool, int) and not isinstance(spool, bool) else None)
+            if "spool" in data and _editor._pos_int(spool) is None:
+                notice = _i18n.tr("No spool chosen.")
+            else:
+                notice = _editor.usage_undo(str(data.get("run") or ""), spool, data.get("grams"))
         elif kind == "usage_resolve":
             notice = usage_resolve(str(data.get("run") or ""), data.get("slot"), data.get("outcome"))
     except _core.LockBusy:
@@ -199,7 +201,9 @@ def _hist_apply(raw: list, entry: dict, by_id: dict) -> tuple[list, bool]:
         if row["state"] != "booked" or not row.get("grams"):
             continue
         same = prev.get(row["spool"]) or []
-        sp, p = by_id.get(row["spool"]), (same.pop(0) if same else {})
+        # A partial Undo may have removed an earlier slot on the same spool. Keep the surviving row's cost.
+        match = next((i for i, prior in enumerate(same) if prior["grams"] == row["grams"]), 0)
+        sp, p = by_id.get(row["spool"]), (same.pop(match) if same else {})
         if sp:
             f = sp.get("filament") or {}
             p = {"label": row.get("label") or _rfid._spool_label(sp), "material": f.get("material") or row.get("material") or "",
@@ -295,10 +299,14 @@ def spool_detail(spool_id: object, send: set | None = None) -> dict:
                 and any(r.get("spool") == sid and r.get("state") == "booked" and r.get("grams") for r in e.get("rows") or [])}
     prints = []
     for e in reversed(hist):
-        for r in e["rows"]:
-            if r["spool"] == sid:
-                prints.append({"time": e.get("time"), "name": e.get("name") or "", "grams": r["grams"], "cost": r.get("cost"),
-                               "run": e.get("id") or "", "undo": e.get("id") in undoable})
+        # Undo is scoped to a print and a spool. Its preview covers every slot it can credit.
+        rows = [r for r in e["rows"] if r["spool"] == sid]
+        if rows:
+            amounts = [r["cost"] for r in rows if isinstance(r.get("cost"), (int, float))]
+            prints.append({"time": e.get("time"), "name": e.get("name") or "",
+                           "grams": round(sum(r["grams"] for r in rows), 1),
+                           "cost": round(sum(amounts), 4) if amounts else None,
+                           "run": e.get("id") or "", "undo": e.get("id") in undoable})
     costs = [p["cost"] for p in prints if isinstance(p["cost"], (int, float))]
     rate = weekly_rates(hist, time.time()).get(sid)
     left = next((sp.get("remaining_weight") for sp in (_plate_check.plate_spools(url) if url else None) or [] if sp.get("id") == sid), None)

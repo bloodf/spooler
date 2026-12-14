@@ -50,7 +50,7 @@ async function undoPrint(p: Detail['prints'][number]) {
   if (!await ask({ title: t('usage.undoTitle'), text: t('detail.undoText', { name: p.name || t('stats.print'), g: `${fmt.number(p.grams, 1)} g` }),
     yes: t('usage.addBack'), no: t('common.goBack') }) || !still(id, org) || usageState.undoing || usageState.booking) return;
   usageState.undoing = true;
-  bridge.postMain({ type: 'usage_undo', run: p.run, spool: id });
+  bridge.postMain({ type: 'usage_undo', run: p.run, spool: id, grams: p.grams });
 }
 
 // The amount, big: grams (or the percentage, when Settings asks for it), with the rest as its sub line.

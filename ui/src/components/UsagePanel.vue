@@ -78,7 +78,22 @@ function resolve(p: UsagePrint, slot: number, outcome: 'applied' | 'not_applied'
 function setMode(mode: string) { m.usage = { ...m.usage, mode: mode as any }; bridge.postMain({ type: 'usage_mode', mode }); }
 const undoRun = ref<string | null>(null);
 const undoPrint = computed(() => m.usage.prints.find(p => p.id === undoRun.value) ?? null);
-function undo() { if (!undoRun.value || usageState.undoing) return; usageState.undoing = true; bridge.postMain({ type: 'usage_undo', run: undoRun.value }); }
+// Each line previews the resulting weight of one spool, including all slots using it.
+const credits = computed(() => {
+  const bySpool = new Map<number, UsagePrint['rows'][number]>();
+  for (const r of undoPrint.value?.rows || []) {
+    if (r.state !== 'booked' || !r.spool || !r.grams) continue;
+    const line = bySpool.get(r.spool);
+    if (line) line.grams += r.grams;
+    else bySpool.set(r.spool, { ...r });
+  }
+  return [...bySpool.values()];
+});
+function undo() {
+  if (!undoPrint.value || usageState.undoing) return;
+  usageState.undoing = true;
+  bridge.postMain({ type: 'usage_undo', run: undoPrint.value.id, grams: Math.round(total(undoPrint.value, true) * 10) / 10 });
+}
 watch(() => usageState.undoing, (now, was) => { if (was && !now) undoRun.value = null; });
 // null: not in the list (archived) or no known weight; the dialog then shows only what comes back.
 const left = (id?: number | null) => m.spools.find(s => s.id === id)?.remaining_weight ?? null;
@@ -142,7 +157,7 @@ const left = (id?: number | null) => m.spools.find(s => s.id === id)?.remaining_
             @update:visible="v => { if (!v && !usageState.undoing) undoRun = null; }" @after-hide="restoreFocus">
       <div v-if="undoPrint" class="oui-stack">
         <p>{{ t('usage.undoText', { name: undoPrint.name, g: g(total(undoPrint, true)) }) }}</p>
-        <ul class="us-undo oui-well"><li v-for="r in undoPrint.rows.filter(x => x.state === 'booked')" :key="r.slot">
+        <ul class="us-undo oui-well"><li v-for="r in credits" :key="r.spool ?? r.slot">
           <OuiSwatch :color="hex(r.colour)" :size="14" /><span class="oui-truncate">{{ r.label }}</span>
           <span v-if="left(r.spool) !== null" class="oui-num">{{ g(left(r.spool) as number) }} + {{ g(r.grams) }} = <strong>{{ g((left(r.spool) as number) + r.grams) }}</strong></span>
           <span v-else class="oui-num">+ {{ g(r.grams) }}</span></li></ul>
