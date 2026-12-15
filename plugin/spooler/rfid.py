@@ -1192,7 +1192,9 @@ def usage_finish(run: dict, dev_id: str = "", fetch: bool = True) -> bool | None
         waiting = listed is None and bool(url) and url != _sources.BAMBU_KEY and not moved and run["result"] != "unknown"
         if waiting:
             _u1history.note_u1_prints()
-        return _record(run, entry, by_id, waiting)
+        # The history takes only a unique active spool: a repeated id names and prices no confirmed row (by_id above
+        # keeps the last copy, which is for the tray match and the live rows, both guarded).
+        return _record(run, entry, _peers._history_spools(spools)[0], waiting)
     try:
         with _netprinters._usage_lock:
             data = _netprinters.usage_load(strict=True)

@@ -950,7 +950,8 @@ def usage_book(entry_id: str, chosen: list | None) -> str:
                 entry.update(state=_book_state(entry), history_pending=True)
                 _netprinters.usage_save(data)
             entry["state"] = _book_state(entry)
-            return " ".join(filter(None, [*missing, _finish_history(data, entry, by_id)]))
+            # The whole entry is written again: a row confirmed earlier with a repeated id must not take a copy's name.
+            return " ".join(filter(None, [*missing, _finish_history(data, entry, _peers._history_spools(spools)[0])]))
 
 
 def _note_use(sid: int, grams: float, by_id: dict | None = None) -> str:

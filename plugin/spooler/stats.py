@@ -22,7 +22,8 @@ def usage_resolve(entry_id: str, slot: object, outcome: object) -> str:
     # The cached list only (no request while usage.json is locked): the history keeps the spool's name and cost.
     url = _spoolman_sync.current_origin()[0]
     cache = _core._spool_cache
-    by_id = {sp.get("id"): sp for sp in (cache["spools"] or []) if isinstance(sp, dict)} if url and cache["url"] == url else {}
+    # Only a unique active spool names or prices a row: a repeated id would pick whichever copy comes last.
+    by_id = _peers._history_spools(cache["spools"])[0] if url and cache["url"] == url else {}
     with _netprinters._usage_lock:
         data = _netprinters.usage_load(strict=True)
         entry = next((e for e in data["prints"] if e.get("id") == entry_id), None)
