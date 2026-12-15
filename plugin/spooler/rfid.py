@@ -233,9 +233,8 @@ def run_tray(run: dict, item: dict, count: int) -> dict | None:
 
 JOB_KEYS = ("task_id", "subtask_id", "gcode_start_time")
 USAGE_DONE = 40
-# Two OrcaSlicer windows each keep a live link to the printer, so each sees one print start. Runs of the same print
-# on the same printer that start this close together are one print, booked once; a reprint of the same file can't
-# start again that soon.
+# Two OrcaSlicer windows can report one print at slightly different times. A quick reprint
+# can also start inside this window, so history compares the observed intervals as well.
 TWIN_SECS = 120.0
 LIVE_STATES = ("PREPARE", "RUNNING", "PAUSE")
 
@@ -273,23 +272,23 @@ def _peek_usage() -> dict | None:
         _netprinters._usage_lock.thread.release()
 
 
-def _twin_run(dev_id: str, ident: dict, data: dict) -> dict | None:
-    """The run another OrcaSlicer window saved (in usage.json's data) for this printer's print, when it is this
-    same print and not finished."""
+def _saved_run(dev_id: str, data: dict, record: bool, ident: dict | None = None) -> dict | None:
+    """Resume the saved run, or join another window's active run when starting the same job."""
     run = data["active"].get(dev_id)
-    if isinstance(run, dict) and run.get("id") not in data["done"] and same_job(run.get("job"), ident):
-        return run
-    return None
+    if not isinstance(run, dict):
+        return None
+    if ident is not None and (run.get("id") in data["done"] or run.get("ended")):
+        return None   # a new start cannot join a worker finishing the previous print
+    if record and run.get("origin"):
+        origin = _spoolman_sync.current_origin()[0]
+        if origin and not _peers.same_origin(run["origin"], origin):
+            return None   # the other server's tray assignments and completion marker are its own
+    return run if ident is None or same_job(run.get("job"), ident) else None
 
 
 def _twin_entry(data: dict, run: dict, dev_id: str) -> bool:
     """Whether a print already kept in usage.json is this run's twin: the same print on the same printer, its run made
     by another window within TWIN_SECS of this one."""
-    return _twin_in(data["prints"], run, dev_id)
-
-
-def _twin_in(entries: list, run: dict, dev_id: str) -> bool:
-    """Whether entries (usage.json's prints, or history.json for a print only noted there) hold this run's twin."""
     start = run.get("start")
     if not isinstance(start, (int, float)) or not dev_id:
         return False
@@ -298,7 +297,60 @@ def _twin_in(entries: list, run: dict, dev_id: str) -> bool:
     return any(e.get("printer_id") == dev_id and isinstance(e.get("start"), (int, float))
                and abs(e["start"] - start) < TWIN_SECS and same_job(e.get("job"), run.get("job"))
                and not (isinstance(e.get("time"), (int, float)) and e["time"] < start)
-               for e in entries if isinstance(e, dict) and e.get("id") != run["id"])
+               for e in data["prints"] if isinstance(e, dict) and e.get("id") != run["id"])
+
+
+def _has_run(entry: dict, run_id: str) -> bool:
+    """A receipt that arrived first keeps its own history id."""
+    job = entry.get("job")
+    return entry.get("id") == run_id or (isinstance(job, dict) and job.get("u1_run_id") == run_id)
+
+
+def _twin_in(entries: list, run: dict, dev_id: str, legacy_id: str | None = None) -> bool:
+    """Compare history observations in either arrival order. The booking guard above stays
+    conservative even across a change of server."""
+    if not dev_id:
+        return False
+
+    def ended_by(finish, start):
+        return _u1history._number(finish) and _u1history._number(start) and finish <= start
+
+    start, end = run.get("start"), run.get("time", run.get("ended"))
+    for e in entries:
+        if not isinstance(e, dict) or e.get("id") == run["id"] or e.get("printer_id") != dev_id:
+            continue
+        job = e.get("job")
+        if not isinstance(job, dict) or not same_job(job, run.get("job")):
+            continue
+        if run.get("u1_key") and e.get("u1_key") and run["u1_key"] != e["u1_key"]:
+            continue
+        if run.get("origin") and e.get("origin") and not _peers.same_origin(run["origin"], e["origin"]):
+            continue
+        if legacy_id and _has_run(e, legacy_id):
+            return True   # old missed run with a printer job id, even after done rolled over
+        other, finish = e.get("start"), e.get("time")
+        if _u1history._number(start) and _u1history._number(other):
+            if abs(other - start) >= TWIN_SECS:
+                continue
+        else:
+            # A missed print has no observed start. A receipt can have an earlier finish.
+            finish = job.get("observed_end", finish)
+            if e.get("result") != run.get("result") or not _u1history._number(end) \
+                    or not _u1history._number(finish) or abs(end - finish) >= TWIN_SECS:
+                continue
+        # Touching intervals are separate prints. Equal finishes include two point observations.
+        if end != finish and (ended_by(finish, start) or ended_by(end, other)):
+            continue
+        return True
+    return False
+
+
+def _observation_id(dev_id: str, origin: str, job: dict, observed: float | None) -> str:
+    """A history id is local to the server and printer. A missed job with a printer id
+    stays identifiable without its observation time. A path alone can be printed again."""
+    key = "\0".join((_peers.origin_key(origin), str(observed), job["name"], job["file"],
+                     *(job.get(k, "") for k in JOB_KEYS)))
+    return dev_id + "-" + _u1history._digest(key)
 
 
 def _noted_elsewhere(data: dict, run: dict, dev_id: str) -> bool:
@@ -314,7 +366,8 @@ def _noted_elsewhere(data: dict, run: dict, dev_id: str) -> bool:
 
 
 def _ended(run: dict, printer: str, result: str, pct: int, pid: str = "") -> dict:
-    return {**run, "printer": printer, "printer_id": pid, "result": result, "pct": 100 if result == "finished" else pct}
+    return {**run, "printer": printer, "printer_id": pid, "result": result, "pct": 100 if result == "finished" else pct,
+            "ended": run.get("ended") or time.time()}
 
 
 RESTART_PCT, RESTART_DROP = 2, 10   # a run seen at 12 % or more, then at 2 % or less: another attempt
@@ -342,10 +395,18 @@ def usage_track(dev_id: str, state: dict, has_state: bool) -> list[tuple]:
             return []   # a booking holds usage.json: read on a later report
         state["loaded"] = True
         state["fresh"] = True
-        state["run"] = store["active"].get(dev_id)
+        state["run"] = _saved_run(dev_id, store, record)
         state["last"] = store["last"].get(dev_id)
-        if state["run"] and not state["run"].get("file"):
-            events.append(("fetch", dev_id, state["run"]))
+        saved = state["run"]
+        if saved and saved.get("record") and saved.get("ended"):
+            # An interrupted history write or cleanup. Replay the original outcome even
+            # when this report already names a new print or booking ownership changed.
+            events.append(("end", dev_id, saved))
+            state["last"], state["ended_id"], state["run"] = saved["job"], saved["id"], None
+        elif record and saved and gcode in LIVE_STATES and saved.get("id") in store["done"]:
+            state["run"] = None   # an older completed active record without an end time
+        elif saved and not saved.get("file"):
+            events.append(("fetch", dev_id, saved))
     fresh = has_state and state.pop("fresh", False)
     pct = max(0, min(100, _live_updates._int(job.get("mc_percent"), 0)))
     ident = job_ident(job)
@@ -366,7 +427,8 @@ def usage_track(dev_id: str, state: dict, has_state: bool) -> list[tuple]:
         fresh = True   # the new print is picked up below, however far along it is
     if run is None:
         if fresh and named and gcode in ("FINISH", "FAILED") and state.get("last") and not same_job(state["last"], ident):
-            events.append(("missed", dev_id, {"job": ident, "printer": state["name"],
+            events.append(("missed", dev_id, {"job": ident, "printer": state["name"], "ended": time.time(),
+                                              "origin": _spoolman_sync.origin_tag(_spoolman_sync.current_origin()[0]) if record else "",
                                               "result": "finished" if gcode == "FINISH" else "cancelled",
                                               "pct": pct, "link": state["link"], "record": record}))
         if gcode in ("IDLE", "FINISH", "FAILED"):
@@ -378,8 +440,9 @@ def usage_track(dev_id: str, state: dict, has_state: bool) -> list[tuple]:
                 return events
             new = state.get("idle_seen") or pct <= 2
             state["idle_seen"] = False
-            twin = _twin_run(dev_id, ident, store)
-            if twin is not None:
+            twin = _saved_run(dev_id, store, record, ident)
+            # A history worker can still be finishing the previous run of this same file.
+            if twin is not None and not (record and twin.get("id") == state.get("ended_id")):
                 # Another OrcaSlicer window already tracks this print: the same run, so it is booked once.
                 state["run"] = dict(twin, pct=max(_live_updates._int(twin.get("pct"), 0), pct))
                 plan = _netprinters.take_plan(dev_id) if new and not twin.get("plan") else None
@@ -396,6 +459,7 @@ def usage_track(dev_id: str, state: dict, has_state: bool) -> list[tuple]:
                                 # The Spoolman its tray spools belong to: booked only there (usage_finish).
                                 "origin": _spoolman_sync.origin_tag(_spoolman_sync.current_origin()[0])}
                 if record:
+                    state["run"]["id"] = _observation_id(dev_id, state["run"]["origin"], ident, now)
                     state["run"]["u1_key"] = _u1history.job_key(dev_id, ident)
                 events.append(("start", dev_id, dict(state["run"])))
         if not same_job(state.get("last"), ident) and (ident["name"] or ident["file"]):
@@ -408,7 +472,7 @@ def usage_track(dev_id: str, state: dict, has_state: bool) -> list[tuple]:
     if gcode in LIVE_STATES and pct <= RESTART_PCT and run["pct"] - pct >= RESTART_DROP:
         # Back near the start of the same file: cancelled and started again between two polls (Moonraker and
         # OctoPrint name no job id). The first attempt ends cancelled at its last percentage; the new one starts.
-        state["run"], state["idle_seen"] = None, True
+        state["run"], state["idle_seen"], state["ended_id"] = None, True, run["id"]
         events.append(("end", dev_id, {**_ended(run, state["name"], "cancelled", run["pct"], dev_id), "record": record}))
         return events + usage_track(dev_id, state, has_state)
     used_mm = job.get("mc_filament_mm")   # Klipper's millimetres extruded: kept for a cancelled print's share
@@ -428,8 +492,7 @@ def usage_track(dev_id: str, state: dict, has_state: bool) -> list[tuple]:
         return events
     if gcode not in ("FINISH", "FAILED", "IDLE"):
         return events
-    state["run"] = None
-    state["idle_seen"] = True
+    state["run"], state["idle_seen"], state["ended_id"] = None, True, run["id"]
     state["last"] = ident if ident["name"] or ident["file"] else state.get("last")
     result = "finished" if gcode == "FINISH" else "cancelled"
     events.append(("end", dev_id, {**_ended(run, state["name"], result, max(run["pct"], pct), dev_id), "record": record}))
@@ -753,10 +816,28 @@ def _job_fetch(dev_id: str, run_id: str) -> None:
 
 def _missed(dev_id: str, info: dict) -> None:
     ident = info["job"]
-    run_id = f"{dev_id}-" + re.sub(r"[^A-Za-z0-9]", "", "-".join(ident.values()))[:60]
+    legacy_id = f"{dev_id}-" + re.sub(r"[^A-Za-z0-9]", "", "-".join(ident.values()))[:60]
+    run = {"job": ident, "record": info.get("record"), "id": legacy_id}
+    if run["record"]:
+        run["ended"] = info.get("ended") or time.time()
+        run["origin"] = info.get("origin") or _spoolman_sync.origin_tag(_spoolman_sync.current_origin()[0])
+        if any(ident.get(k) not in (None, "", "0") for k in JOB_KEYS):
+            run["legacy_id"] = legacy_id
+        else:
+            run["weak_id"] = True
+        observed = run["ended"] if run.get("weak_id") else None
+        run["id"] = _observation_id(dev_id + "-missed", run["origin"], ident, observed)
     with _netprinters._usage_lock.thread:   # a read: usage.json is replaced in one step
-        if run_id in _netprinters.usage_load()["done"]:
+        data = _netprinters.usage_load()
+        if run["id"] in data["done"]:
             return
+        if run.get("legacy_id") and legacy_id in data["done"]:
+            # Old markers carried no server. Keep their protection unless history
+            # positively identifies the marker as belonging to a different server.
+            old = next((e for e in _stats.hist_load(kept=data["prints"]) if _has_run(e, legacy_id)), {})
+            owner, current = _peers.origin_key(old.get("origin")), _peers.origin_key(run["origin"])
+            if not owner or not current or owner == current:
+                return
     items = _try_fetch(dev_id, ident)
     if not items:
         _core.log.info("A print ended while Spooler was away and its job file couldn't be read")
@@ -764,9 +845,12 @@ def _missed(dev_id: str, info: dict) -> None:
     with _live_updates._live_lock:
         state = _live_updates._live["printers"].get(dev_id)
         trays = _loaded(state) if state else []
-    run = {"id": run_id, "plan": None, "file": items, "job": ident, "trays": trays, "late": True, "record": info.get("record"),
-           "name": (ident["name"] or ident["file"] or "Print")[:80], "pct": info["pct"]}
-    if usage_finish(_ended(run, info["printer"], info["result"], info["pct"], dev_id), dev_id) is False:
+    run.update(plan=None, file=items, trays=trays, late=True, name=(ident["name"] or ident["file"] or "Print")[:80])
+    run = _ended(run, info["printer"], info["result"], info["pct"], dev_id)
+    if run.get("record"):
+        _end(dev_id, run)   # retry a failed history or done write with the same id, time and file
+        return
+    if usage_finish(run, dev_id) is False:
         _core.log.warning("A print that ended while Spooler was away could not be saved; book it in Spoolman by hand")
         return
     _store(lambda d: d["last"].__setitem__(dev_id, ident))   # after usage_finish's check, as _end does
@@ -781,7 +865,8 @@ def _end(dev_id: str, run: dict) -> None:
     # Not saved (another window held usage.json, or it couldn't be read or written): tried again here, with the run
     # as it ended, so a next print taking the printer's active slot can't lose it.
     if run.get("record"):
-        run = {**run, "ended": time.time(), "u1_key": run.get("u1_key") or _u1history.job_key(dev_id, run.get("job") or {})}
+        run = {**run, "ended": run.get("ended") or time.time(),
+               "u1_key": run.get("u1_key") or _u1history.job_key(dev_id, run.get("job") or {})}
     if not run.get("file") and dev_id and run.get("job"):
         # Read once: each try again would download the job file from the printer again (fetch=False below).
         run = {**run, "file": _try_fetch(dev_id, run["job"])}
@@ -812,10 +897,12 @@ def usage_orphan(dev_id: str, name: str, record: bool) -> None:
         run = _netprinters.usage_load()["active"].get(dev_id)
     if not run:
         return
-    if not record and not (run.get("file") or run.get("plan")):
-        _plate_check.push_notice("warning", _i18n.tr(ORPHAN_TEXT, name=name))
+    if not (run.get("record") and run.get("ended")):
+        if not record and not (run.get("file") or run.get("plan")):
+            _plate_check.push_notice("warning", _i18n.tr(ORPHAN_TEXT, name=name))
+        run = {**_ended(run, name, "unknown", run["pct"], dev_id), "record": record}
     # No dev_id: the printer is gone, so its job file is not fetched.
-    if usage_finish({**_ended(run, name, "unknown", run["pct"], dev_id), "record": record}) is False:
+    if usage_finish(run) is False:
         return
 
     def drop(d):
@@ -933,6 +1020,8 @@ def usage_finish(run: dict, dev_id: str = "", fetch: bool = True) -> bool | None
     if run.get("record"):
         entry["time"] = run.get("ended") or entry["time"]
         entry["u1_key"] = run.get("u1_key") or _u1history.job_key(dev_id, entry["job"])
+        if entry["u1_key"]:   # a receipt can replace the displayed time before another window reports this finish
+            entry["job"] = {**entry["job"], "observed_end": entry["time"]}
         waiting = listed is None and bool(url) and url != _sources.BAMBU_KEY and not moved and run["result"] != "unknown"
         if waiting:
             _u1history.note_u1_prints()
@@ -977,7 +1066,7 @@ def usage_finish(run: dict, dev_id: str = "", fetch: bool = True) -> bool | None
 
 def _record(run: dict, entry: dict, by_id: dict, waiting: bool = False) -> bool | None:
     """Note a print that u1control, Kobra Control or Moonraker books in Spoolman in Spooler's history
-    only, so the Stats tab shows it; nothing is sent to Spoolman. A print that ended unseen is skipped."""
+    only, so the Stats tab shows it. Nothing is sent to Spoolman."""
     rows = [dict(r, state="booked") for r in entry["rows"] if r["spool"] is not None]
     try:
         with _netprinters._usage_lock:
@@ -986,17 +1075,22 @@ def _record(run: dict, entry: dict, by_id: dict, waiting: bool = False) -> bool 
                 return
             history = _stats.hist_load(strict=True)
             paired = _u1history.pair_live({**entry, "rows": rows}, history)
-            if any(e.get("id") == run["id"] for e in history) or _twin_in(history, run, entry.get("printer_id") or ""):
+            twin = _twin_in(history, entry, entry.get("printer_id") or "", run.get("legacy_id"))
+            if twin or any(e.get("id") == run["id"] for e in history):
                 _core.log.info("A print ended that another OrcaSlicer window already noted; not noted again")
+                if twin and run.get("weak_id") and not paired.get("receipt"):
+                    return   # another missed notification must not push a real run out of done
             elif waiting and not paired.get("receipt"):
                 # A list outage is not proof that no spool was linked. The worker retries this same run.
                 return False
             elif paired["rows"] and run["result"] != "unknown":
-                # Save the retrieved file with the active run before writing history. A failed write can then
-                # be retried with the same data. History is keyed by print id, so a replay replaces that entry.
-                active = data.get("active", {}).get(entry.get("printer_id"))
-                if isinstance(active, dict) and active.get("id") == run["id"]:
-                    active["file"] = run.get("file")
+                # Keep the file and observed finish with the active run. A retry after a restart
+                # still belongs to this receipt, even if the worker resumes much later.
+                dev_id = entry["printer_id"]
+                active = data["active"].get(dev_id)
+                missed = run.get("weak_id") or run.get("legacy_id")
+                if (isinstance(active, dict) and active.get("id") == run["id"]) or (active is None and missed):
+                    data["active"][dev_id] = {**(active or {}), **run, "ended": entry["time"]}
                 _netprinters.usage_save(data)
                 _stats.hist_note(paired, by_id)
             data["done"] = [run["id"]] + data["done"][:USAGE_DONE - 1]
