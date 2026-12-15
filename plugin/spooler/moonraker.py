@@ -508,6 +508,13 @@ def moon_progress(status: dict, estimate: object = None) -> dict:
     file = str(stats.get("filename") or "")
     out = {"gcode_state": state, "gcode_file": file, "subtask_name": Path(file).stem if file else "",
            "mc_percent": round(frac * 100) if frac is not None else 0}
+    info = stats.get("info")
+    if isinstance(info, dict):
+        layer, total = info.get("current_layer"), info.get("total_layer")
+        if type(total) is int and total > 0:
+            out["total_layer_num"] = total
+        if type(layer) is int and layer >= 0 and ("total_layer_num" not in out or layer <= total):
+            out["layer_num"] = layer
     used = stats.get("filament_used")   # millimetres extruded so far: a cancelled print's real share (SPL-061)
     if isinstance(used, (int, float)) and not isinstance(used, bool) and 0 <= used < math.inf:
         out["mc_filament_mm"] = float(used)

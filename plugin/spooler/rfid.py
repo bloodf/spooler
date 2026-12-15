@@ -230,7 +230,7 @@ def _confirm_heads(dev_id: str, state: dict, run: dict, prog: dict) -> list[tupl
     trays, generation, readings = state["_cold_heads"]
     url, current = _spoolman_sync.current_origin()
     phase, job = prog.get("gcode_state"), job_ident(prog)
-    # _note_tray runs before usage_track detects a changed file or a same-file restart.
+    # This runs before usage_track detects a changed file or a same-file restart.
     same = (run.get("trays") is trays and not run.get("late") and not run.get("ended")
             and not state.get("fresh") and state.get("link") == dev_id and dev_id.startswith("auto-")
             and state.get("book_ok") is False and state.get("bind") == "T" and _link_kind(dev_id) == "moonraker"
@@ -308,12 +308,11 @@ def _note_heads(dev_id: str, state: dict, run: dict | None, p: dict) -> list[tup
 def _note_tray(dev_id: str, state: dict) -> list[tuple]:
     """Remember each tray that feeds the running print. Holds _live_lock."""
     run, p = state.get("run"), state.get("prog") or {}
-    changes = _note_heads(dev_id, state, run, p)
     t = _live_updates.tray_key(p)
     if not run or not 0 <= t <= 254 or str(p.get("gcode_state") or "").upper() != "RUNNING":
-        return changes
+        return []
     if _live_updates._int(p.get("layer_num"), 0) < 1 or t in run.setdefault("used", []):
-        return changes
+        return []
     run["used"].append(t)
     if t not in [tr.get("key") for tr in run["trays"]]:
         run["trays"] = _loaded(state)

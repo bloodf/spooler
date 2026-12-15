@@ -48,7 +48,7 @@ class LateCatalogue(unittest.TestCase):
         sp._spool_cache.update(url=SERVER, time=time.monotonic(), spools=self.catalogue)
 
     def poll(self, state="printing", sid=19, pct=1, file=FILE, colour="DB172D",
-             material="PETG", present=True, head=2, duplicate=False, tag=""):
+             material="PETG", present=True, head=2, duplicate=False, tag="", layer=None):
         cfg = {"filament_exist": [1, 1, int(present), 1],
                "filament_type": ["PETG", "PETG", material, "PETG"],
                "filament_color_rgba": [c + "FF" for c in (*COLOURS[:2], colour, COLOURS[3])]}
@@ -57,6 +57,8 @@ class LateCatalogue(unittest.TestCase):
         status = {"print_task_config": cfg, "toolhead": {"extruder": f"extruder{head}"},
                   "virtual_sdcard": {"progress": pct / 100},
                   "print_stats": {"state": state, "filename": file if state != "standby" else ""}}
+        if layer is not None:
+            status["print_stats"]["info"] = {"current_layer": layer}
         if tag:
             status["filament_detect"] = {"info": [{}, {}, {"CARD_UID": tag}, {}]}
         if not state:
@@ -105,20 +107,74 @@ class LateCatalogue(unittest.TestCase):
 
     def test_late_confirmation_keeps_normal_per_layer_tray_tracking(self):
         self.poll()
-        self.state["prog"]["layer_num"] = 2
-        self.load_during_print()
+        self.load_during_print(layer=2)
         self.assertEqual(self.state["run"].get("used"), [2])
         self.assertEqual(sp.usage_load()["active"][DEV].get("used"), [2])
         self.finish(19)
 
     def test_cold_head_does_not_hide_another_active_tray(self):
         self.poll(head=1)
-        self.state["prog"]["layer_num"] = 1
-        self.poll(pct=4, head=1)
+        self.poll(pct=4, head=1, layer=1)
         self.warm()
-        self.poll(pct=10)
+        self.poll(pct=10, layer=2)
         self.assertEqual(self.state["run"].get("used"), [1, 2])
         self.finish(19)
+
+    def test_setup_head_cannot_claim_a_print_on_another_head(self):
+        self.poll(layer=0)
+        self.load_during_print(layer=0)
+        for layer in range(1, 6):
+            self.poll(pct=16 + 10 * layer, head=1, layer=layer)
+        self.assertEqual(self.state["run"].get("used"), [1])
+        self.assertEqual(sp.usage_load()["active"][DEV].get("used"), [1])
+        self.finish(head=1)
+
+    def test_first_printing_layer_counts_even_if_the_next_report_lacks_a_layer(self):
+        self.poll(layer=1)
+        self.assertEqual(sp.usage_load()["active"][DEV].get("used"), [2])
+        self.assertTrue(sp.usage_load()["active"][DEV]["file"])
+        self.load_during_print(head=1)
+        self.assertIsNone(sp._live_prog(self.state)["layer"])
+        self.assertEqual(self.state["run"]["used"], [2])
+
+    def test_full_report_cannot_borrow_layer_or_head(self):
+        self.poll(layer=0)
+        self.poll(layer=1, pct=4)
+        self.poll(pct=8, head=1)
+        self.assertIsNone(sp._live_prog(self.state)["layer"])
+        self.poll(pct=12, head=99, layer=2)
+        self.assertIsNone(sp._live_prog(self.state)["tray"])
+        self.assertEqual(self.state["run"].get("used"), [2])
+
+    def test_invalid_layer_does_not_confirm_use(self):
+        self.poll(layer=0)
+        for layer in (False, True, -1, "2", 1.5, float("nan"), float("inf"), {}, []):
+            with self.subTest(layer=layer):
+                self.poll(layer=layer, head=1, pct=4)
+                self.assertIsNone(sp._live_prog(self.state)["layer"])
+                self.assertFalse(self.state["run"].get("used"))
+
+    def test_positive_layer_on_a_new_file_belongs_to_the_new_run(self):
+        self.poll(layer=0)
+        former = self.state["run"]
+        self.poll(file="Other/test.gcode", layer=1, head=1)
+        self.assertFalse(former.get("used"))
+        self.assertEqual(self.state["run"].get("used"), [1])
+
+    def test_same_file_restart_keeps_the_previous_heads_separate(self):
+        self.poll(layer=0)
+        self.poll(head=1, pct=70, layer=3)
+        former = self.state["run"]
+        self.poll(head=2, pct=1, layer=1)
+        self.assertEqual(former["used"], [1])
+        self.assertEqual(self.state["run"]["used"], [2])
+        self.assertEqual(sp.usage_load()["active"][DEV]["used"], [2])
+
+    def test_missing_print_state_does_not_carry_a_layer_to_a_new_head(self):
+        self.poll(layer=1)
+        self.poll(state=None, head=1)
+        self.assertEqual(self.state["run"]["used"], [2])
+        self.assertIsNone(sp._live_prog(self.state)["layer"])
 
     def test_location_repeated_without_printer_id_is_insufficient(self):
         self.poll(sid=None)

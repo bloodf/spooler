@@ -400,6 +400,9 @@ def live_apply(dev_id: str, name: str, doc: object, link: str = "", full: bool =
                if k in report}
         prog = state.setdefault("prog", {})
         was = str(prog.get("gcode_state") or "").upper()
+        if full and "u1" in doc:  # Moonraker polls are snapshots, unlike Bambu deltas.
+            for field in ("tray_now", "layer_num", "total_layer_num"):
+                prog.pop(field, None)
         prog.update({k: report[k] for k in PROG_KEYS if k in report})
         if isinstance(ams, dict) and "tray_now" in ams:
             prog["tray_now"] = ams["tray_now"]
@@ -416,7 +419,10 @@ def live_apply(dev_id: str, name: str, doc: object, link: str = "", full: bool =
             prog["key"] = key
             _core.log.info("Active tray: %s (tray_now %s, extruder %s, snow %s)", key, prog.get("tray_now"),
                      prog.get("ex_now"), prog.get("snow"))
-        events = _rfid._note_tray(dev_id, state)
+        events = _rfid._note_heads(dev_id, state, state.get("run"), prog)
+        heads = full and doc.get("u1")
+        if not heads:
+            events += _rfid._note_tray(dev_id, state)
         if "gcode_state" in report:
             gs = str(report["gcode_state"]).upper()
             if gs in ("FINISH", "FAILED"):
@@ -427,6 +433,17 @@ def live_apply(dev_id: str, name: str, doc: object, link: str = "", full: bool =
         if job and track:
             state.setdefault("job", {}).update(job)
             events += _rfid.usage_track(dev_id, state, "gcode_state" in report)
+            if heads and job.get("gcode_state") == "RUNNING" and job.get("gcode_file"):
+                # A full poll may start a new file. Attribute its head only after identifying the run.
+                changes = _rfid._note_tray(dev_id, state)
+                if changes:
+                    # Keep the start snapshot current. A later save could clobber fetched metadata.
+                    for kind, _, snapshot in reversed(events):
+                        if kind in ("start", "save") and snapshot["id"] == state["run"]["id"]:
+                            snapshot.update(state["run"])
+                            break
+                    else:
+                        events += changes
     for event in events:
         _rfid.usage_event(*event)
 
