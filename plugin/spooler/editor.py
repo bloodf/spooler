@@ -5,6 +5,7 @@
 
 """Card actions on the Spools tab and the spool editor (Add Spool, Edit Spool)."""
 
+import copy
 import datetime
 import json
 import math
@@ -201,9 +202,16 @@ def _spool_write(action: str, sid: int, data: dict) -> dict:
         if grams is None:
             return no(_i18n.tr("Enter a weight between 0 and {max} g.", max=_i18n.fmt_num(MAX_GRAMS, group=True)))
         if action == "use":
+            # The cached list as it stands, read once and before the write: two active rows for this id are not told
+            # apart by their order, and a list read while the PUT is in flight must not rename or reprice what it booked.
+            cached = _core._spool_cache["spools"] or []
+            if _moonraker._duplicate_spool_id(sid, cached):
+                return no(_i18n.tr("Spooler could not finish that. Check the spool in Spoolman."))
+            known = copy.deepcopy(_moonraker._spool_by_id(sid, cached))   # None: not in the catalogue
+            word = _rfid.spool_word(sid, known if known is not None else {})   # {}: no second read of the cache for a spool not in it
             _rfid.spoolman_use(sid, grams)
-            text = _i18n.tr("Used {grams} g of spool {spool}.", grams=_i18n.fmt_num(grams, 1, group=True), spool=_rfid.spool_word(sid))
-            return {"ok": True, "text": " ".join(filter(None, [text, _note_use(sid, grams)]))}
+            text = _i18n.tr("Used {grams} g of spool {spool}.", grams=_i18n.fmt_num(grams, 1, group=True), spool=word)
+            return {"ok": True, "text": " ".join(filter(None, [text, _note_use(sid, grams, {sid: known} if known else {})]))}
         _spoolman_sync.spoolman_call("PUT", f"spool/{sid}/measure", {"weight": round(grams, 1)})
         return {"ok": True, "text": _i18n.tr("Spool {spool} set from a scale weight of {grams} g.", spool=_rfid.spool_word(sid), grams=_i18n.fmt_num(grams, 1, group=True))}
     if action in ("archive", "unarchive"):
@@ -945,17 +953,22 @@ def usage_book(entry_id: str, chosen: list | None) -> str:
             return " ".join(filter(None, [*missing, _finish_history(data, entry, by_id)]))
 
 
-def _note_use(sid: int, grams: float) -> str:
+def _note_use(sid: int, grams: float, by_id: dict | None = None) -> str:
     """Grams used typed on a spool count in Stats and the spool's history like a booked print with no file name.
-    Returns a notice when the history file can't be written ("" otherwise); Spoolman already has the use."""
+    by_id is the spool as the click started with it ({} when it was not in the catalogue); without it the cached list
+    is read, and a spool that list repeats is not priced or named. Returns a notice when the history file can't be
+    written ("" otherwise); Spoolman already has the use."""
     origin = getattr(_spoolman_sync._op, "origin", None)
     url = origin[0] if origin else _sources.clean_url(_core.get_settings().get("spoolman_url"))
-    spool = _moonraker._spool_by_id(sid, _core._spool_cache["spools"] or [])
+    if by_id is None:
+        cached = _core._spool_cache["spools"] or []
+        spool = None if _moonraker._duplicate_spool_id(sid, cached) else _moonraker._spool_by_id(sid, cached)
+        by_id = {sid: spool} if spool else {}
     entry = {"id": "use-" + uuid.uuid4().hex, "time": time.time(), "name": "", "printer": "", "result": "",
              "rows": [{"spool": sid, "grams": round(grams, 1), "state": "booked"}], **({"origin": _spoolman_sync.origin_tag(url)} if url else {})}
     try:
         with _netprinters._usage_lock:
-            return _hist_after(entry, {sid: spool} if spool else {})
+            return _hist_after(entry, by_id)
     except _core.LockBusy:
         return _i18n.tr("Spoolman has the change, but Spooler could not update its history file.")
 
