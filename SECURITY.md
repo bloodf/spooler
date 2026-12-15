@@ -76,14 +76,49 @@ Knowing this helps judge a report:
   Spooler runs, its version and Spoolman address without credentials) and, only while a companion
   plugin asks for it, `stock.json` (the live spool list). It reads `presence.json` and, when available,
   `prints.json` from the `u1control` and `kobracontrol` folders in OrcaSlicer's data directory.
-  Confirmed U1 receipts add file names, printer labels, timestamps, spool IDs and weights to local
-  history for the matching server. Importing them never changes inventory. Plugins also find each
+  Prints that U1 Control and Kobra Control booked are also copied into `history.json` (see
+  **Print history from U1 Control and Kobra Control**). Plugins also find each
   other through OrcaSlicer's in-memory plugin
   list, which holds the same kind of information as `presence.json`. Every plugin can read that
   folder. Printer access codes are kept there, never sent anywhere
   but the printer. The log never holds what the pages send (passwords, codes); addresses have
   any `user:password@` removed and secret-looking values masked, so it can be attached to a
   bug report.
+
+- **Print history from U1 Control and Kobra Control**: Spooler only copies prints that those
+  plugins already booked into `history.json`, in Spooler's data folder. It never books them again
+  and cannot undo them, so importing changes no spool balance. Who debits Spoolman: U1 Control for
+  the Snapmaker U1, Kobra Control for an Anycubic Kobra, and Spooler only for the printers listed
+  under Spoolman above.
+  - **What is kept.** Per print: the file's name without its folder (up to 80 characters), the
+    printer's label or model, the finish time (U1 prints also the start time), the Spoolman address
+    without user name or password, and each spool's ID and grams. A one-way digest identifies the
+    job (U1: printer address and job path; Kobra confirmed prints: file, printer, model and
+    Spoolman address); the address and path themselves are not stored. A CSV export from Stats
+    repeats the print name, printer, finish time, spools, grams and prices, not the address or
+    digest.
+  - **Where the name and price come from.** The history origin is the Spoolman the companion
+    booked in; the spool's name, material, colour and price do not come from the companion's file.
+    Spooler works them out from its own spool list when it imports, from the spool's price and
+    weight (or the filament's) times the grams. They stay empty when the print's Spoolman is not
+    the one in Spooler's settings, or the spool is archived, missing, or has no price or weight.
+  - **Which Spoolman is imported.** U1 receipts carry a digest of their server and are imported
+    only when it is the Spoolman Spooler uses now (never with Bambu Cloud as the source), and
+    only while booking is not set to off. Kobra prints are imported whatever Spoolman they name,
+    and without a setting; Stats shows only the Spoolman currently in Settings, plus entries that
+    never recorded one.
+  - **The 200 limit is a window, not retention.** Each companion lists its last 200 prints and
+    Spooler reads at most those (it ignores a U1 file over 1 MiB). Spooler adds no row limit to
+    `history.json`. A print that left the window before Spooler read it is not recovered, and
+    Spooler does not read printers or Spoolman to fill the gap.
+  - **Confirmation per position (Kobra).** A confirmed Kobra print can gain slots later. Spooler
+    accepts the new list only when the print's identity and every earlier slot match exactly;
+    otherwise it keeps what it has. Earlier prices are never recalculated. A slot with no linked
+    spool is kept as grams only, with no price, and is left out of Stats. Older unmarked Kobra
+    records are final on first sight, and a duplicate or unreadable ID is skipped. U1 receipts can
+    republish late toolheads under one receipt ID in the same way, and may fill in a missing price.
+  - **Retries.** An unreadable or locked history file is retried on the next check. A pending U1
+    retry is dropped when the Spoolman or the data folder changes.
 
 - **G-code from Spoolman** (off by default, Settings > Presets > G-code from Spoolman): when on,
   `filament_start_gcode` and `filament_end_gcode` from a filament's `orca_settings` field go into

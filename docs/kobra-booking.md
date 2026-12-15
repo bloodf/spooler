@@ -1,11 +1,17 @@
 # Booking Anycubic Kobra prints
 
-Spooler reads an Anycubic printer's multi-colour box (ACE) and external spool, but it does not yet
-book the filament a Kobra print uses to Spoolman. Anycubic hasn't documented how the printer
-reports a print in progress over LAN mode, so the messages have to be captured from one real print
-first. This page says how to make that capture, and what will be built from it.
+**Current behaviour.** Spooler does not book the filament of Kobra prints. [Kobra Control](https://github.com/bloodf/kobracontrol)
+books them in Spoolman, and Spooler only copies each booked print into its history and Stats. It
+never books or undoes them, and importing changes no spool balance. What is copied, which Spoolman
+it applies to and how far back it reaches are in [SECURITY.md](../SECURITY.md) (Print history from
+U1 Control and Kobra Control) and [how-it-works.md](how-it-works.md) (Presence).
 
-## Phase 1: capture (available now)
+The rest of this page is older work. **Phase 1** (the debug capture) still exists. **Phase 2**
+(Spooler booking Kobra prints itself) was a proposal and is not built.
+
+## Phase 1: capture (still available)
+
+A debug aid, for capturing the messages of one real print. Nothing in Spooler's history depends on it.
 
 1. Close OrcaSlicer.
 2. Open Spooler's settings file, `spooler_settings.json` in Spooler's data folder:
@@ -36,10 +42,15 @@ for its `info` report every 20 seconds while capturing. That is a read-only stat
 by other LAN-mode tools ([runsodin](https://github.com/HughKantsime/runsodin)); it changes nothing
 on the printer. With the flag off, Spooler logs nothing extra and sends no extra requests.
 
-## Phase 2: booking (after a capture)
+## Phase 2: Spooler books Kobra prints (proposal, not built)
+
+This is the original plan, kept for the record. It is **not** how Spooler works today: Kobra Control
+books these prints. If Spooler ever booked them, it would have to publish `"books": ["anycubic"]`
+under `provides` in its `presence.json` in the same change, so that Kobra Control stops booking in
+that Spoolman and no print counts twice (see [how-it-works.md](how-it-works.md), Presence).
 
 Usage booking (`usage_track`) already works for Bambu printers from their `gcode_state` and
-`mc_percent` fields. The plan for Anycubic printers:
+`mc_percent` fields. The proposed plan for Anycubic printers:
 
 1. From the capture, find the message that carries the print state (printing, paused, finished,
    cancelled) and the progress, and map it to the same `gcode_state` / `mc_percent` report the
@@ -50,5 +61,4 @@ Usage booking (`usage_track`) already works for Bambu printers from their `gcode
 3. Grams come from the slice plan (`usage_plan`) times progress. There is no job file to read
    from the printer, so a print sliced on another computer can't be booked.
 
-If the printer turns out not to publish print progress at all, booking for Anycubic printers is
-dropped and this page will say so.
+If the printer turned out not to publish print progress at all, the proposal would be dropped.
