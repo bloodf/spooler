@@ -7,6 +7,7 @@
 import hashlib
 import json
 import re
+from collections import Counter
 
 MAX_PRINTS = 200
 MAX_BYTES = 1024 * 1024
@@ -28,6 +29,32 @@ def _number(n: object) -> bool:
     return type(n) in (int, float) and 0 < n < 1e12
 
 
+def _unique_fields(pairs: list) -> dict:
+    """Never let the last of two head or identity fields silently win."""
+    obj = dict(pairs)
+    if len(obj) != len(pairs):
+        raise ValueError("Repeated receipt field")
+    return obj
+
+
+def _valid_rows(rows: object, *, legacy: bool = False) -> bool:
+    """Only an older history can omit heads, and only on every row."""
+    if not isinstance(rows, list) or not 1 <= len(rows) <= 4:
+        return False
+    heads = set()
+    for row in rows:
+        if not isinstance(row, dict) or type(row.get("spool")) is not int \
+                or row["spool"] <= 0 or not _number(row.get("grams")):
+            return False
+        if legacy and "head" not in row:
+            continue
+        head = row.get("head")
+        if type(head) is not int or not 0 <= head < 4 or head in heads:
+            return False
+        heads.add(head)
+    return not heads or len(heads) == len(rows)
+
+
 def _entry(rec: object, origin: str, server: str) -> dict | None:
     if not isinstance(rec, dict) or rec.get("server") != server:
         return None
@@ -35,17 +62,9 @@ def _entry(rec: object, origin: str, server: str) -> dict | None:
         if not isinstance(rec.get(key), str) or len(rec[key]) != size or not re.fullmatch("[a-f0-9]+", rec[key]):
             return None
     start, end, slots = rec.get("started_at"), rec.get("finished_at"), rec.get("slots")
-    if not _number(start) or not _number(end) or start > end or not isinstance(slots, list) or not 1 <= len(slots) <= 4:
+    if not _number(start) or not _number(end) or start > end or not _valid_rows(slots):
         return None
-    rows, heads = [], set()
-    for slot in slots:
-        if not isinstance(slot, dict):
-            return None
-        head, sid, grams = slot.get("head"), slot.get("spool"), slot.get("grams")
-        if type(head) is not int or not 0 <= head < 4 or head in heads or type(sid) is not int or sid <= 0 or not _number(grams):
-            return None
-        heads.add(head)
-        rows.append({"spool": sid, "grams": grams, "state": "booked"})
+    rows = [{"head": s["head"], "spool": s["spool"], "grams": s["grams"], "state": "booked"} for s in slots]
     text = lambda s: " ".join(s.split())[:80] if isinstance(s, str) else ""  # noqa: E731
     return {"id": "u1-" + rec["id"], "receipt": rec["id"], "u1_key": rec["job_key"], "origin": origin,
             "name": text(rec.get("file")).replace("\\", "/").rsplit("/", 1)[-1], "printer": text(rec.get("printer")) or "U1",
@@ -106,6 +125,30 @@ def _can_fill(row: dict, by_id: dict) -> bool:
     return bool(sp) and row.get("cost") is None and (not row.get("label") or _stats._cost(sp, row["grams"]) is not None)
 
 
+def _merge_rows(saved: list, received: list, by_id: dict) -> list:
+    """After eviction U1 can republish just the late heads. Never revise a confirmed head."""
+    if not _valid_rows(saved, legacy=True):
+        return []
+    extra = {r["head"]: r for r in received}
+    kept, changed = [], False
+    for row in saved:
+        if "head" not in row:
+            # A legacy receipt needs complete, unambiguous coverage before it can gain heads.
+            matches = [h for h, r in extra.items() if r["spool"] == row["spool"] and r["grams"] == row["grams"]]
+            if len(matches) != 1:
+                return []
+            row = dict(row, head=matches[0])
+            changed = True
+        current = extra.pop(row["head"], None)
+        if current and (current["spool"] != row["spool"] or current["grams"] != row["grams"]):
+            return []
+        # A head absent from this publication keeps even an unknown price.
+        fill = current is not None and _can_fill(row, by_id)
+        changed = changed or fill
+        kept.append(dict(row, state="booked", booking_detail=None if fill else row))
+    return kept + list(extra.values()) if extra or changed else []
+
+
 def pair_live(entry: dict, hist: list) -> dict:
     """The receipt got here first. Keep its confirmed spools and grams, and attach the live run's identity."""
     if not entry.get("u1_key"):
@@ -131,41 +174,49 @@ def pair_live(entry: dict, hist: list) -> dict:
 def _notes(records: list, origin: str, server: str, by_id: dict) -> list:
     # The writer replaces by id, even for records the Stats view cannot display.
     raw = _stats.hist_raw(strict=True)
-    occupied = {e["id"] for e in raw if isinstance(e, dict) and isinstance(e.get("id"), str)}
-    hist = [e for e in map(_stats._hist_entry, raw) if e]
-    known = {e["receipt"]: e for e in hist if isinstance(e.get("receipt"), str)}
+    occupied = Counter(e["id"] for e in raw if isinstance(e, dict) and isinstance(e.get("id"), str))
+
+    def unique_id(item):
+        value = item.get("id")
+        return isinstance(value, str) and bool(value) and occupied[value] == 1
+
+    known = {}
+    for item in raw:
+        if isinstance(item, dict) and isinstance(key := item.get("receipt"), str):
+            known[key] = item if key not in known else None
+
+    # Conflicting copies of an id have no authoritative file order.
     entries = {}
     for rec in reversed(records[-MAX_PRINTS:]):
-        entry = _entry(rec, origin, server)
-        if entry and (entry["receipt"] in known or entry["id"] not in occupied):
-            entries.setdefault(entry["receipt"], entry)
+        if isinstance(rec, dict) and isinstance(key := rec.get("id"), str):
+            entry = _entry(rec, origin, server)
+            entries[key] = entry if key not in entries or entries[key] == entry else None
+    entries = {key: e for key, e in entries.items() if e and (key in known or e["id"] not in occupied)}
 
     # Compare each estimate with the whole batch before assigning it to any receipt.
     new = [e for key, e in entries.items() if key not in known]
     claims = {}
-    for live in hist:
-        if live.get("id") and live.get("u1_key") and live.get("printer_id") and not live.get("receipt"):
+    for live in map(_stats._hist_entry, raw):
+        if live and live.get("id") and live.get("u1_key") and live.get("printer_id") and not live.get("receipt"):
             match = _closest(live, new)
             if match:
                 claims.setdefault(match["receipt"], []).append(live)
 
     notes = []
-    for entry in entries.values():
-        old = known.get(entry["receipt"])
-        if old:
-            if not old.get("id") or old.get("time") != entry["time"] or not _same_job(old, entry):
+    for key, entry in entries.items():
+        if key in known:
+            old = known[key]
+            if not old or not unique_id(old) or not _same_job(old, entry):
                 continue
-            # Every confirmed deduction must survive, even two equal weights on the same spool.
-            extra = entry["rows"].copy()
-            try:
-                for r in old["rows"]:
-                    extra.remove({"spool": r["spool"], "grams": r["grams"], "state": "booked"})
-            except ValueError:
+            if any(not _number(old.get(k)) or old[k] != entry[k] for k in ("start", "time")):
                 continue
-            if not extra and not any(_can_fill(r, by_id) for r in old["rows"]):
+            rows = _merge_rows(old.get("rows"), entry["rows"], by_id)
+            if not rows:
                 continue
-            entry = {**old, "rows": _confirmed(old["rows"]) + extra}
-        elif old := _closest(entry, claims.get(entry["receipt"], ())):
+            entry = {**old, "rows": rows}
+        elif old := _closest(entry, claims.get(key, ())):
+            if not unique_id(old):
+                continue
             entry.update(id=old["id"], printer_id=old.get("printer_id"), job=old.get("job"))
             entry["rows"] = _with_waste(entry["rows"], old["rows"])
         notes.append((entry, by_id))
@@ -208,7 +259,7 @@ def note_u1_prints() -> None:
             raw = f.read(MAX_BYTES + 1)
         if len(raw) > MAX_BYTES:
             return
-        doc = json.loads(raw)
+        doc = json.loads(raw, object_pairs_hook=_unique_fields)
     except (OSError, ValueError, RecursionError):
         return
     if not isinstance(doc, dict) or doc.get("schema") != "u1control-prints" or type(doc.get("version")) is not int \

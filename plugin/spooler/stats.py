@@ -239,6 +239,7 @@ def _hist_apply(raw: list, entry: dict, by_id: dict) -> tuple[list, bool]:
         rows.append({"spool": row["spool"], "grams": row["grams"], "label": p.get("label") or row.get("label") or "",
                      "material": p.get("material") or row.get("material") or "",
                      "colour": p.get("colour") or _sources._hex6(row.get("colour")), "cost": p.get("cost"),
+                     **({"head": row["head"]} if entry.get("receipt") and "head" in row else {}),
                      **{k: row[k] for k in ("ws", "wp") if isinstance(row.get(k), (int, float))}})
     if not rows and old is None:
         return raw, False
