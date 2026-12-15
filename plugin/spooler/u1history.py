@@ -172,7 +172,7 @@ def pair_live(entry: dict, hist: list) -> dict:
             "rows": _with_waste(_confirmed(old["rows"]), entry["rows"])}
 
 
-def _entries(records: list, origin: str, server: str) -> dict:
+def _entries(records: list, origin: str, server: str, pending: dict) -> dict:
     # Conflicting copies of an id have no authoritative file order.
     entries, valid = {}, set()
     for rec in reversed(records[-MAX_PRINTS:]):
@@ -181,8 +181,8 @@ def _entries(records: list, origin: str, server: str) -> dict:
             if entry:
                 valid.add(key)
             entries[key] = entry if key not in entries or entries[key] == entry else None
-    # Keep a conflict marker only for an id validated for this server.
-    return {key: e for key, e in entries.items() if key in valid}
+    # A conflict with a valid copy for this server can veto a pending receipt, never start one.
+    return {key: e for key, e in entries.items() if e or (key in valid and key in pending)}
 
 
 def _combine_heads(old: dict | None, new: dict | None) -> dict | None:
@@ -313,8 +313,9 @@ def note_u1_prints() -> None:
     if not isinstance(doc, dict) or doc.get("schema") != "u1control-prints" or type(doc.get("version")) is not int \
             or doc["version"] != 1 or not isinstance(doc.get("prints"), list):
         return
-    current = _entries(doc["prints"], origin, _digest(key))
-    batch = _retry_batch(retry[1], current) if retry else current
+    pending = retry[1] if retry else {}
+    current = _entries(doc["prints"], origin, _digest(key), pending)
+    batch = _retry_batch(pending, current) if pending else current
     if not _netprinters._usage_lock.acquire(blocking=False):
         _defer(source, batch)
         return
