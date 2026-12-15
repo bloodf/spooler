@@ -118,7 +118,17 @@ class LateCatalogue(unittest.TestCase):
         self.warm()
         self.poll(pct=10, layer=2)
         self.assertEqual(self.state["run"].get("used"), [1, 2])
-        self.finish(19)
+        # A single reported weight cannot be divided between the two active heads.
+        self.finish()
+
+    def test_mixed_heads_wait_for_the_receipt_after_reopening(self):
+        self.warm()
+        self.poll(layer=0)
+        self.poll(head=1, layer=1, pct=5)
+        self.poll(head=2, layer=1, pct=7)
+        self.assertEqual(sp.usage_load()["active"][DEV]["used"], [1, 2])
+        self.reopen()
+        self.finish()
 
     def test_setup_head_cannot_claim_a_print_on_another_head(self):
         self.poll(layer=0)

@@ -305,7 +305,7 @@ def _note_heads(dev_id: str, state: dict, run: dict | None, p: dict) -> list[tup
     return []
 
 
-def _note_tray(dev_id: str, state: dict) -> list[tuple]:
+def _note_tray(dev_id: str, state: dict, *, heads: bool = False) -> list[tuple]:
     """Remember each tray that feeds the running print. Holds _live_lock."""
     run, p = state.get("run"), state.get("prog") or {}
     t = _live_updates.tray_key(p)
@@ -314,6 +314,8 @@ def _note_tray(dev_id: str, state: dict) -> list[tuple]:
     if _live_updates._int(p.get("layer_num"), 0) < 1 or t in run.setdefault("used", []):
         return []
     run["used"].append(t)
+    if heads:
+        run["u1_tools"] = True  # The live printer catalogue may be empty when this run is resumed.
     if t not in [tr.get("key") for tr in run["trays"]]:
         run["trays"] = _loaded(state)
     _core.log.info("Print is using printer tray %d", t)
@@ -362,6 +364,11 @@ def _run_fit(run: dict, item: dict, count: int) -> tuple[dict | None, int]:
     slots = [tr for tr in trays if not tr.get("spare")]
     pos = slots[item["n"] - 1] if 0 < item["n"] <= len(slots) else None
     fit = [tr for tr in used or trays if _fits(item, tr)]
+    # Neither colour nor slot position can split one file weight across the U1 heads that fed the print.
+    if (count == 1 and run.get("record")
+            and (run.get("u1_tools") or (_printers._moon_found.get(run.get("printer_id")) or {}).get("u1"))
+            and len({tr["key"] for tr in used if not tr.get("spare")}) > 1):
+        return None, len(fit)
     if len(fit) == 1:
         return _history_tray(run, item, fit[0]), 1
     if not fit and pos is not None and (not used or pos in used):

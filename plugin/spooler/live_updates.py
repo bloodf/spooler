@@ -435,7 +435,7 @@ def live_apply(dev_id: str, name: str, doc: object, link: str = "", full: bool =
             events += _rfid.usage_track(dev_id, state, "gcode_state" in report)
             if heads and job.get("gcode_state") == "RUNNING" and job.get("gcode_file"):
                 # A full poll may start a new file. Attribute its head only after identifying the run.
-                changes = _rfid._note_tray(dev_id, state)
+                changes = _rfid._note_tray(dev_id, state, heads=True)
                 if changes:
                     # Keep the start snapshot current. A later save could clobber fetched metadata.
                     for kind, _, snapshot in reversed(events):
