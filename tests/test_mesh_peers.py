@@ -267,6 +267,30 @@ class MeshCompanionsWithPresenceFiles(MeshCase):
 
 
 class OlderCompanionsThroughFiles(MeshCase):
+    def test_ambiguous_spools_cannot_reach_either_stock_channel_or_win_use_first(self):
+        self.start()
+        self.legacy("kobracontrol")
+        one = dict(SPOOLS[0], used_weight=10)
+        spare = dict(one, id=8, remaining_weight=45)
+        other = dict(one, id=9, archived=True)
+
+        def publish(rows):
+            with mock.patch.object(sp._spoolman_sync, "current_origin", return_value=(sp.clean_url(URL), 2)):
+                self.assertTrue(sp.publish_stock(URL, rows))
+            shared = registry().entries["spooler"]["caps"]["spool_source"]
+            self.assertEqual(self.read("spooler", "stock.json")["spools"], shared["rows"])
+            self.assertEqual(shared["count"], len(shared["rows"]))
+            return [(r["id"], r["remaining"], r["use_first"]) for r in shared["rows"]]
+
+        for sid in (7, "7", 7.0):
+            conflict = dict(one, id=sid, remaining_weight=11, used_weight=0)
+            for rows in ([one, spare, conflict], [conflict, one, spare], [one, spare, conflict, conflict]):
+                with self.subTest(sid=repr(sid), order=[r["remaining_weight"] for r in rows]):
+                    self.assertEqual(publish(rows), [(8, 45, False)])
+        with mock.patch.object(sp._peers, "STOCK_ROWS", 2):
+            self.assertEqual(publish([one, spare, one]), [(8, 45, False)])
+        self.assertEqual(publish([dict(one, archived=True), one, other, spare]), [(7, 500, True), (8, 45, False)])
+
     def test_an_older_u1_that_asks_gets_stock_json(self):
         self.start()
         self.legacy("u1control")

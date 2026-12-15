@@ -357,7 +357,9 @@ def publish_stock(url: str, spools: list | None, error: str = "", request: int |
     origin = _spoolman_sync.current_origin()
     if origin[0] != _sources.clean_url(url):
         return False
-    live = _core.active_spools(spools or [])
+    # Resolve IDs before ranking or truncating. A conflicting copy can be past the public row limit.
+    by_id, _ = _history_spools(spools)
+    live = [row for sid, row in by_id.items() if sid > 0]
     limit = _core.parse_low(_core.get_settings().get("low_stock_grams"))
     first = _core.use_first_id(live)
     rows = [stock_row(s, limit, first) for s in live[:STOCK_ROWS]]
@@ -629,7 +631,7 @@ def same_origin(a: object, b: object) -> bool:
 
 
 def _history_spools(spools: list | None) -> tuple[dict, set]:
-    """A receipt proves grams, but only a unique local spool can supply its name and price."""
+    """Only a unique active spool can supply stock, or a name and price for confirmed grams."""
     active = _core.active_spools(spools or [])
     counts = Counter(sid for row in active if isinstance(sid := row.get("id"), (int, float, str)))
     by_id = {row["id"]: row for row in active if type(row.get("id")) is int}
