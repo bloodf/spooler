@@ -52,13 +52,36 @@ def _entry(rec: object, origin: str, server: str) -> dict | None:
             "start": start, "time": end, "result": "finished", "pct": 100, "rows": rows}
 
 
-def _same_print(a: dict, b: dict) -> bool:
-    """Only overlapping observations of a finished job can match. A quick reprint has its own interval."""
+def _same_job(a: dict, b: dict) -> bool:
     return bool(a.get("u1_key")) and a["u1_key"] == b.get("u1_key") and _peers.same_origin(a.get("origin"), b.get("origin")) \
-        and a.get("result") == b.get("result") == "finished" and _number(a.get("time")) and _number(b.get("time")) \
-        and abs(a["time"] - b["time"]) < _rfid.TWIN_SECS \
-        and (not _number(a.get("start")) or a["start"] <= b["time"]) \
-        and (not _number(b.get("start")) or b["start"] <= a["time"])
+        and a.get("result") == b.get("result") == "finished"
+
+
+def _same_print(a: dict, b: dict) -> bool:
+    """Adjacent runs can touch at a boundary. Equal finishes include a zero-duration observation."""
+    if not _number(a.get("time")) or not _number(b.get("time")) \
+            or abs(a["time"] - b["time"]) >= _rfid.TWIN_SECS or not _same_job(a, b):
+        return False
+    if a["time"] == b["time"]:
+        return True
+    return (not _number(a.get("start")) or a["start"] < b["time"]) \
+        and (not _number(b.get("start")) or b["start"] < a["time"])
+
+
+def _closest(entry: dict, candidates) -> dict | None:
+    """Use the mean gap between observed times, finish alone for a missing start. Never break ties by order."""
+    best = distance = None
+    for other in candidates:
+        if not _same_print(entry, other):
+            continue
+        gap = abs(entry["time"] - other["time"])
+        if _number(entry.get("start")) and _number(other.get("start")):
+            gap = (gap + abs(entry["start"] - other["start"])) / 2
+        if distance is None or gap < distance:
+            best, distance = other, gap
+        elif gap == distance:
+            best = None
+    return best
 
 
 def _with_waste(confirmed: list, observed: list) -> list:
@@ -66,53 +89,95 @@ def _with_waste(confirmed: list, observed: list) -> list:
     out = []
     for row in confirmed:
         matches = [r for r in observed if r.get("spool") == row["spool"] and r.get("grams") == row["grams"]]
-        if len(matches) == 1 and sum(r["spool"] == row["spool"] for r in confirmed) == 1:
+        if len(matches) == 1 and sum(r["spool"] == row["spool"] and r["grams"] == row["grams"] for r in confirmed) == 1:
             row = {**row, **{k: matches[0][k] for k in ("ws", "wp") if k in matches[0]}}
         out.append(row)
     return out
 
 
+def _confirmed(rows: list) -> list:
+    """Keep the original details when another head or the live file arrives at a different price."""
+    return [dict(r, state="booked", booking_detail=r if r.get("cost") is not None else None) for r in rows]
+
+
+def _can_fill(row: dict, by_id: dict) -> bool:
+    """An estimate can supply a label while its cost is invalid for the confirmed grams."""
+    sp = by_id.get(row["spool"])
+    return bool(sp) and row.get("cost") is None and (not row.get("label") or _stats._cost(sp, row["grams"]) is not None)
+
+
 def pair_live(entry: dict, hist: list) -> dict:
     """The receipt got here first. Keep its confirmed spools and grams, and attach the live run's identity."""
-    if entry.get("u1_key"):
-        for old in reversed(hist):
-            if old.get("receipt") and not old.get("printer_id") and _same_print(old, entry):
-                confirmed = [dict(r, state="booked") for r in old["rows"]]
-                return {**entry, "id": old["id"], "receipt": old["receipt"], "time": old["time"],
-                        "rows": _with_waste(confirmed, entry["rows"])}
-    return entry
+    if not entry.get("u1_key"):
+        return entry
+    receipts = [e for e in hist if e.get("receipt") and e.get("id")]
+    job = entry.get("job") or {}
+    for old in receipts:
+        saved = old.get("job")
+        if not isinstance(saved, dict) or saved.get("u1_run_id") != entry["id"] or not _same_job(old, entry):
+            continue
+        # A retry after history was saved but before "done" has nothing left to write.
+        # _missed can reuse a path-only run id, so a late retry also needs a printer job id.
+        shared = any(job.get(k) not in (None, "", "0") and job[k] == saved.get(k) for k in _rfid.JOB_KEYS)
+        if _same_print(old, entry) or (shared and _rfid.same_job(saved, job)):
+            return {**old, "rows": []}
+    old = _closest(entry, (e for e in receipts if not e.get("printer_id")))
+    if not old:
+        return entry
+    return {**old, "printer_id": entry.get("printer_id"), "job": {**job, "u1_run_id": entry["id"]},
+            "rows": _with_waste(_confirmed(old["rows"]), entry["rows"])}
 
 
 def _notes(records: list, origin: str, server: str, by_id: dict) -> list:
-    hist = _stats.hist_load(strict=True)
+    # The writer replaces by id, even for records the Stats view cannot display.
+    raw = _stats.hist_raw(strict=True)
+    occupied = {e["id"] for e in raw if isinstance(e, dict) and isinstance(e.get("id"), str)}
+    hist = [e for e in map(_stats._hist_entry, raw) if e]
     known = {e["receipt"]: e for e in hist if isinstance(e.get("receipt"), str)}
-    live = [e for e in hist if e.get("u1_key") and e.get("printer_id") and not e.get("receipt")]
-    notes, seen = [], set()
+    entries = {}
     for rec in reversed(records[-MAX_PRINTS:]):
         entry = _entry(rec, origin, server)
-        if entry is None or entry["receipt"] in seen:
-            continue
-        seen.add(entry["receipt"])
+        if entry and (entry["receipt"] in known or entry["id"] not in occupied):
+            entries.setdefault(entry["receipt"], entry)
+
+    # Compare each estimate with the whole batch before assigning it to any receipt.
+    new = [e for key, e in entries.items() if key not in known]
+    claims = {}
+    for live in hist:
+        if live.get("id") and live.get("u1_key") and live.get("printer_id") and not live.get("receipt"):
+            match = _closest(live, new)
+            if match:
+                claims.setdefault(match["receipt"], []).append(live)
+
+    notes = []
+    for entry in entries.values():
         old = known.get(entry["receipt"])
         if old:
-            if old.get("u1_key") != entry["u1_key"] or not _peers.same_origin(origin, old.get("origin")):
+            if not old.get("id") or old.get("time") != entry["time"] or not _same_job(old, entry):
                 continue
-            # A later retry may add a head, but replaying an older copy cannot remove confirmed deductions.
-            prev, rows = old["rows"], entry["rows"]
-            if len(prev) > len(rows) or (len(prev) == len(rows) and not any(
-                    not r.get("label") and r.get("spool") in by_id for r in prev)):
+            # Every confirmed deduction must survive, even two equal weights on the same spool.
+            extra = entry["rows"].copy()
+            try:
+                for r in old["rows"]:
+                    extra.remove({"spool": r["spool"], "grams": r["grams"], "state": "booked"})
+            except ValueError:
                 continue
-        else:
-            # The live report arrived first. Replace its estimate in place and claim it once only.
-            old = min((e for e in live if _same_print(e, entry)), default=None,
-                      key=lambda e: abs(e["time"] - entry["time"]))
-            if old:
-                live.remove(old)
-        if old:
+            if not extra and not any(_can_fill(r, by_id) for r in old["rows"]):
+                continue
+            entry = {**old, "rows": _confirmed(old["rows"]) + extra}
+        elif old := _closest(entry, claims.get(entry["receipt"], ())):
             entry.update(id=old["id"], printer_id=old.get("printer_id"), job=old.get("job"))
             entry["rows"] = _with_waste(entry["rows"], old["rows"])
         notes.append((entry, by_id))
     return notes
+
+
+def _history_stamp() -> tuple | None:
+    try:
+        info = _stats.HISTORY_FILE.stat()
+    except FileNotFoundError:
+        return None
+    return info.st_ino, info.st_mtime_ns, info.st_size, info.st_ctime_ns
 
 
 def note_u1_prints() -> None:
@@ -134,8 +199,9 @@ def note_u1_prints() -> None:
             return
         cache = _core._spool_cache.copy()
         spools = cache.get("spools") if cache.get("url") == url else None
-        stamp = (info.st_mtime_ns, info.st_size, origin, bool(spools))
-        if stamp == _peers._peer.get("u1_prints"):
+        by_id = {s["id"]: s for s in spools or [] if isinstance(s, dict) and type(s.get("id")) is int}
+        stamp = (info.st_ino, info.st_mtime_ns, info.st_size, info.st_ctime_ns, origin, frozenset(by_id))
+        if (stamp, _history_stamp()) == _peers._peer.get("u1_prints"):
             return
         with path.open("rb") as f:
             raw = f.read(MAX_BYTES + 1)
@@ -150,11 +216,10 @@ def note_u1_prints() -> None:
     if not _netprinters._usage_lock.acquire(blocking=False):
         return
     try:
-        by_id = {s["id"]: s for s in spools or [] if isinstance(s, dict) and type(s.get("id")) is int}
         notes = _notes(doc["prints"], origin, _digest(key), by_id)
         if notes:
             _stats.hist_note_many(notes)
-        _peers._peer["u1_prints"] = stamp
+        _peers._peer["u1_prints"] = stamp, _history_stamp()
     except OSError:
         _core.log.exception("Could not save U1 Control's print history. The next check will retry.")
     finally:
