@@ -7,6 +7,7 @@
 
 import csv
 import json
+import math
 import os
 import re
 import time
@@ -85,37 +86,95 @@ PERIODS = {"30": 30, "90": 90, "year": 0, "all": -1}
 _cur = {"url": "", "code": "", "time": 0.0, "ok": True, "good": None}
 
 
-def _read_history_list(path) -> list:
-    value = json.loads(path.read_text(encoding="utf-8-sig"))
+def _history_number(text: str) -> float:
+    value = float(text)
+    if not math.isfinite(value) or (value == 0 and re.search("[1-9]", text.lower().partition("e")[0])):
+        raise ValueError("Unrepresentable history number")
+    return value
+
+
+def _history_fields(pairs: list) -> dict:
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError("Duplicate history field")
+    return fields
+
+
+def _read_history_list(path) -> list | None:
+    """Only malformed JSON or invalid UTF-8 is damage. Never repair an unknown format or a decoder limit."""
+    try:
+        value = json.loads(path.read_text(encoding="utf-8-sig"), object_pairs_hook=_history_fields,
+                           parse_float=_history_number, parse_constant=_history_number)
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return None
+    except (ValueError, RecursionError) as exc:
+        raise OSError(f"Could not decode {path.name}") from exc
     if not isinstance(value, list):
-        # A newer history format is not an empty history. Leave it and its backup untouched.
         raise OSError(f"Unrecognized history format in {path.name}")
     return value
 
 
-def _history_for_write() -> list:
-    """Under _usage_lock, leave the primary in place until its replacement is ready."""
+def _keep_bad_history(path):
+    """Keep the exact bytes before replacing either file, even after an interrupted copy."""
+    damaged = path.read_bytes()
+    bad = path.with_name(path.name + ".bad")
+    if bad.exists():
+        if bad.read_bytes() == damaged:
+            # A previous attempt may have stopped after flush. Recheck and sync the same descriptor.
+            with open(bad, "r+b") as copy:
+                if copy.read() != damaged:
+                    raise OSError(f"Changed quarantine file {bad.name}")
+                os.fsync(copy.fileno())
+            return bad
+        bad = path.with_name(f"{path.name}.{time.time_ns()}.bad")
+    with open(bad, "xb", opener=lambda p, flags: os.open(p, flags, 0o600)) as copy:
+        copy.write(damaged)
+        copy.flush()
+        os.fsync(copy.fileno())
+    return bad
+
+
+def _history_backup() -> list | None:
+    try:
+        return _read_history_list(HISTORY_FILE.with_name(HISTORY_FILE.name + ".bak"))
+    except FileNotFoundError:
+        return None
+
+
+def _save_history(raw: list) -> None:
+    """Under _usage_lock, protect the old mirror even when the primary was readable."""
+    backup = HISTORY_FILE.with_name(HISTORY_FILE.name + ".bak")
+    try:
+        damaged = _read_history_list(backup) is None
+    except (FileNotFoundError, IsADirectoryError):
+        pass  # No file to overwrite. A directory still gets the usual best-effort mirror warning.
+    else:
+        if damaged:
+            _keep_bad_history(backup)
+    _filament_profiles._write_json(HISTORY_FILE, raw, keep=True)
+
+
+def _history_from_disk(*, repair: bool) -> list:
     path = HISTORY_FILE
     try:
-        return _read_history_list(path)
+        primary = _read_history_list(path)
     except FileNotFoundError:
-        return []
-    except ValueError:
-        pass
-    try:
-        value = _read_history_list(path.with_name(path.name + ".bak"))
-    except (FileNotFoundError, ValueError):
-        value = None
-    # Save the damaged bytes first. A failed copy must stop this write, even without a backup.
-    bad = path.with_name(path.name + ".bad")
-    damaged = path.read_bytes()
-    if not bad.exists() or bad.read_bytes() != damaged:
-        if bad.exists():
-            bad = path.with_name(f"{path.name}.{time.time_ns()}.bad")
-        with open(bad, "xb", opener=lambda p, flags: os.open(p, flags, 0o600)) as copy:
-            copy.write(damaged)
-            copy.flush()
-            os.fsync(copy.fileno())
+        return _history_backup() or []
+    if primary is not None:
+        return primary
+    value = _history_backup()
+    if not repair:
+        if value is not None:
+            _core.log.warning("Read the last good copy of %s", path.name)
+            return value
+        # No good copy. Only quarantine after rechecking under the writer lock, without waiting.
+        if not _netprinters._usage_lock.acquire(blocking=False):
+            return []
+        try:
+            return _history_from_disk(repair=True)
+        finally:
+            _netprinters._usage_lock.release()
+    bad = _keep_bad_history(path)
     if value is None:
         path.unlink()
         _core.log.warning("Could not read %s, kept it as %s", path.name, bad.name)
@@ -124,32 +183,18 @@ def _history_for_write() -> list:
     return value
 
 
-def _history_for_read() -> object:
-    try:
-        return _filament_profiles.read_json_kept(HISTORY_FILE, repair=False)
-    except ValueError:
-        # No good copy. Only quarantine after rechecking under the writer lock, without waiting.
-        if not _netprinters._usage_lock.acquire(blocking=False):
-            return []
-        try:
-            return _history_for_write()
-        finally:
-            _netprinters._usage_lock.release()
-
-
 def hist_raw(strict: bool = False) -> list:
     """history.json as written, entries the Stats tab can't read included; empty when there is none. strict, for a
     writer: a file that is there but can't be read raises OSError, so nothing is saved over the history (and its
     last good copy)."""
     try:
-        data = _history_for_write() if strict else _history_for_read()
+        return _history_from_disk(repair=strict)
     except OSError as exc:
         if strict:
             raise
         if not isinstance(exc, FileNotFoundError):
             _core.log.exception("Could not read %s", HISTORY_FILE)
         return []
-    return data if isinstance(data, list) else []
 
 
 def hist_load(strict: bool = False, *, kept: list | None = None) -> list[dict]:
@@ -208,8 +253,8 @@ def scrub_origins() -> None:
             dirty = lambda e: isinstance(e, dict) and isinstance(e.get("origin"), str) \
                 and e["origin"] != _spoolman_sync.origin_tag(e["origin"])  # noqa: E731
             if any(dirty(e) for e in raw):   # only the origins change: every other entry stays as written
-                _filament_profiles._write_json(HISTORY_FILE, [{**e, "origin": _spoolman_sync.origin_tag(e["origin"])}
-                                                              if dirty(e) else e for e in raw], keep=True)
+                _save_history([{**e, "origin": _spoolman_sync.origin_tag(e["origin"])}
+                               if dirty(e) else e for e in raw])
     except (_core.LockBusy, OSError, ValueError) as exc:
         _scrubbed["done"] = False   # tried again next session start
         _core.log.warning("Could not clean the Spoolman address out of the booking files: %s", exc)
@@ -274,7 +319,7 @@ def hist_note_many(notes: list) -> None:
         raw, one = _hist_apply(raw, entry, by_id)
         changed = changed or one
     if changed:
-        _filament_profiles._write_json(HISTORY_FILE, raw, keep=True)  # one step; raises OSError for the caller to report
+        _save_history(raw)
 
 
 def _hist_apply(raw: list, entry: dict, by_id: dict) -> tuple[list, bool]:
