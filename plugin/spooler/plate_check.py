@@ -232,8 +232,8 @@ def _u1_names(host: str, target: str) -> tuple:
     return tuple(name for name in names if name and key(name) not in others)
 
 
-def _u1_heads(host: str, pid: str) -> dict:
-    """Read one complete Moonraker report, without a new poll or a lock across the stock check."""
+def _u1_heads(host: str, pid: str) -> tuple[set[int], dict]:
+    """Read linked head numbers and the trays that can confirm them from one Moonraker report."""
     live = _live_updates._live
     with _live_updates._live_lock:
         link = (_live_updates._local.get(pid) or {}).get("link") or {}
@@ -241,17 +241,20 @@ def _u1_heads(host: str, pid: str) -> dict:
         stamp = _filament_profiles._finite(state.get("time"))
         count, units = _editor._pos_int(state.get("head_count")), state.get("units") or {}
         if (link.get("kind") != "moonraker" or _printers._host_key(link.get("ip")) != host
-                or live["links"].get(pid) != "live" or state.get("link") != pid
-                or state.get("bind") != "T" or state.get("heads") is not True
-                or stamp is None or not 0 <= time.time() - stamp <= _live_updates.LIVE_DEAD
+                or state.get("link") != pid or state.get("bind") != "T" or state.get("heads") is not True
                 or state.get("hh") or state.get("via") or state.get("ext")
                 or not count or count > 4 or set(units) != {0}):
-            return {}
+            return set(), {}
+        # Expiry cannot confirm a spool, but it does not release a linked head to a spare.
+        linked = {i + 1 for i, t in units[0].items() if 0 <= i < count and t.get("linked")}
+        if (live["links"].get(pid) != "live" or stamp is None
+                or not 0 <= time.time() - stamp <= _live_updates.LIVE_DEAD):
+            return linked, {}
         claims = Counter(str(t.get("spool_id")) for other, printer in live["printers"].items()
                          if printer.get("bind") == "T" and live["links"].get(other) == "live"
                          for t in printer["units"].get(0, {}).values() if t.get("linked"))
-        return {i + 1: dict(t) for i, t in units[0].items()
-                if 0 <= i < count and claims[str(t.get("spool_id"))] == 1}
+        return linked, {i + 1: dict(t) for i, t in units[0].items()
+                        if i + 1 in linked and claims[str(t.get("spool_id"))] == 1}
 
 
 def _u1_preset(slot: dict, spool: dict, tray: dict, target: str) -> bool:
@@ -307,9 +310,11 @@ def _u1_matches(slot: dict, spools: list[dict], heads: dict, target: str,
 
 def _u1_bindings(dest: tuple, slots: list[dict], spools: list[dict]) -> dict:
     host, pid, target = dest or ("", "", "")
-    heads = _u1_heads(host, pid) if dest and _u1_destination(host, "") == dest else {}
+    same_destination = bool(dest) and _u1_destination(host, "") == dest
+    linked, heads = _u1_heads(host, pid) if same_destination else (set(), {})
     names = _u1_names(host, target) if heads else ()
     aliases = _peers.location_names(target, host) if dest else tuple(n for _, n in _peers._published())
+    others = _peers.location_others(host) if same_destination else ()
     matches = {}
     for slot in slots:
         n = slot["n"]
@@ -317,8 +322,8 @@ def _u1_bindings(dest: tuple, slots: list[dict], spools: list[dict]) -> dict:
             continue
         # Ordinary stock matching still applies to a tool with no U1 location or binding.
         # A conflicting or stale binding must not select an unrelated spare from the shelf.
-        if heads.get(n, {}).get("linked") or any(
-                _moonraker._bound_here(s.get("location"), aliases, n) for s in spools if not s.get("archived")):
+        if n in linked or any(_moonraker._bound_here(s.get("location"), aliases, n, others)
+                              for s in spools if not s.get("archived")):
             matches[n] = _u1_matches(slot, spools, heads, target, names, aliases) if names else []
         else:
             matches[n] = match_spools(slot, spools)
