@@ -223,6 +223,17 @@ class ConfirmedSlots(unittest.TestCase):
         self.sp.note_kobra_prints()
         self.assertEqual([r["cost"] for r in self.sp.hist_raw()[0]["rows"]], [0.0246, 0.0014])
 
+    def test_numeric_and_text_aliases_cannot_supply_a_confirmed_price(self):
+        self.publish(record(A, B))
+        stock = self.sp._spool_cache["spools"]
+        for sid in ("84", 84.0):
+            with self.subTest(sid=repr(sid)), mock.patch.dict(
+                    self.sp._spool_cache, spools=stock + [dict(stock[-1], id=sid, price=600)]):
+                self.sp.note_kobra_prints()
+                self.assertEqual(self.sp.hist_load(), [])
+        self.sp.note_kobra_prints()
+        self.assertEqual([r["cost"] for r in self.sp.hist_load()[0]["rows"]], [0.0246, 0.0014])
+
     def test_ambiguous_or_hidden_history_is_never_rebuilt_from_filtered_rows(self):
         self.publish(record(A))
         self.sp.note_kobra_prints()

@@ -628,6 +628,18 @@ def same_origin(a: object, b: object) -> bool:
     return bool(ka) and ka == origin_key(b)
 
 
+def _history_spools(spools: list | None) -> tuple[dict, set]:
+    """A receipt proves grams, but only a unique local spool can supply its name and price."""
+    active = _core.active_spools(spools or [])
+    counts = Counter(sid for row in active if isinstance(sid := row.get("id"), (int, float, str)))
+    by_id = {row["id"]: row for row in active if type(row.get("id")) is int}
+    # Match both integer keys used in history and text IDs used by the printer lookup.
+    ambiguous = {sid for sid in by_id if counts[sid] + counts[str(sid)] > 1}
+    for sid in ambiguous:
+        del by_id[sid]
+    return by_id, ambiguous
+
+
 def note_kobra_prints() -> None:
     """Note Kobra Control's new finished prints in Spooler's history (history only, never booked). Reads the file
     again only when it changed; a print whose Spoolman is Spooler's waits until Spooler has read its spools."""
@@ -656,13 +668,7 @@ def note_kobra_prints() -> None:
     own = _spoolman_sync.current_origin()[0]
     cache = _core._spool_cache.copy()
     spools = cache["spools"] if own and cache["url"] == own else None
-    by_id, ambiguous = {}, set()
-    for spool in spools or []:
-        if not isinstance(spool, dict) or type(spool.get("id")) is not int:
-            continue
-        if spool["id"] in by_id:
-            ambiguous.add(spool["id"])
-        by_id[spool["id"]] = spool
+    by_id, ambiguous = _history_spools(spools)
     # Never wait on the booking lock here (a booking holds it across Spoolman requests and this is the heartbeat):
     # another window or thread holding it means the next beat tries again.
     if not _netprinters._usage_lock.acquire(blocking=False):

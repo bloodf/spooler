@@ -133,7 +133,9 @@ ID identifies one print across restarts and partial toolhead retries. Matching a
 live estimate requires the same server, a digest of the printer address and job path, and print
 times consistent with the same run. The confirmed weights take precedence in either arrival order.
 Repeated uses of the same path remain separate prints. The cached spool list can supply names and
-costs after a server outage. The receipt reader has no booking or Undo path.
+costs after a server outage. If two active spools share the same ID, Spooler keeps the
+confirmed weight and waits for a unique record before filling in the name and price.
+It never replaces a confirmed price. The receipt reader has no booking or Undo path.
 
 Anycubic printers report no print state to Spooler; the Kobra prints Kobra Control books are noted
 from its `prints.json` instead (see Presence). Each booked print records the Spoolman
@@ -307,7 +309,8 @@ For version 1 records marked `confirmed_slots: true`, the same print ID can acqu
 slots after a retry. Spooler accepts additions only when the original identity and every earlier
 slot agree. It preserves each recorded cost. Older unmarked records remain final. Slots without a
 linked spool are left out. A print in Spooler's own Spoolman waits until Spooler has read its spools,
-so its labels and costs are filled in. Imported quantities keep the hundredths of a gram
+so its labels and costs are filled in. For confirmed slots, a repeated active spool ID
+also delays the import until the catalogue identifies a single spool. Imported quantities keep the hundredths of a gram
 reported by Kobra Control. Importing history does not change spool balances.
 
 u1control does the same in `<OrcaSlicer data folder>/u1control/presence.json`, and

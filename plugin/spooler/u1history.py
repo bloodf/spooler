@@ -324,7 +324,7 @@ def note_u1_prints() -> None:
             return
         cache = _core._spool_cache.copy()
         spools = cache.get("spools") if cache.get("url") == url else None
-        by_id = {s["id"]: s for s in spools or [] if isinstance(s, dict) and type(s.get("id")) is int}
+        by_id, _ = _peers._history_spools(spools)
         # A refreshed list can supply a missing price without changing a single spool id.
         stamp = (info.st_ino, info.st_mtime_ns, info.st_size, info.st_ctime_ns, source, frozenset(by_id), cache.get("time"))
         if not retry and (stamp, _history_stamp()) == peer.get("u1_prints"):
