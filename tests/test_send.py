@@ -144,6 +144,17 @@ class SendTest(unittest.TestCase):
         self.send(filament_notes=('"Dry 4 h\\nthen \\"print\\", 65C,4h"', '""'))
         self.assertEqual(self.written()[0][U1], {"filament_notes": 'Dry 4 h\nthen "print", 65C,4h'})
 
+    def test_keep_blank_variants_in_text_lists(self):
+        self.send(filament_notes=(';"dry; first";;last;', '""'))
+        self.assertEqual(self.written()[0][U1], {"filament_notes": ["", "dry; first", "", "last", ""]})
+
+    def test_malformed_text_cannot_overwrite_a_profile(self):
+        for bad in ('"unterminated;third', '"first"trailing;second', 'before;bad"'):
+            with self.subTest(bad=bad), self.assertRaises(RuntimeError):
+                self.send(filament_notes=(bad, '""'), filament_flow_ratio=("0.95", "0.98"))
+        self.assertEqual(self.written(), [])
+        self.assertFalse([call for call in self.calls if call[0] != "GET"])
+
     def test_all_conflicts_still_rebuild_the_presets(self):
         # Spoolman's newer value must reach the preset even when nothing is written.
         text = self.send(pressure_advance=("0.035", "0.032"))

@@ -128,8 +128,8 @@ def parse_usage(lines: list[str]) -> list[float | None]:
     return []
 
 
-def split_list(value: object) -> list[str]:
-    """Read Orca text fields in slot order, including empty slots."""
+def split_list(value: object, *, strict: bool = False) -> list[str]:
+    """Keep slot order and empty fields. Writers must reject an ambiguous suffix."""
     text = "" if value is None else str(value)
     if '"' not in text:
         return [item.strip() for item in text.split(";")]
@@ -143,6 +143,8 @@ def split_list(value: object) -> list[str]:
     while pos < len(text):
         match = field.match(text, pos)
         if not match:
+            if strict:
+                raise ValueError("Malformed OrcaSlicer text list")
             # Broken quoting makes the remaining boundaries uncertain. Never shift a later spool up.
             return items + [""] * text.count(";", pos)
         quoted, plain = match.groups()

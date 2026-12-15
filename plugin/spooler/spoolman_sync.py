@@ -114,12 +114,10 @@ def orca_items(text: str, key: str) -> list[str]:
     separated and, when it holds spaces or special characters, quoted with C escapes."""
     if key not in _filament_profiles.TEXT_KEYS:
         return [item.strip() for item in text.split(",")]
-    items = []
-    for quoted, plain in re.findall(r'"((?:[^"\\]|\\.)*)"|([^;]+)', text):
-        unescape = {"n": "\n", "r": "\r"}
-        items.append(re.sub(r"\\(.)", lambda m: unescape.get(m.group(1), m.group(1)), quoted)
-                     if quoted or not plain else plain.strip())
-    return items or [""]
+    try:
+        return _plate_check.split_list(text, strict=True)
+    except ValueError:
+        raise RuntimeError(_i18n.tr("Could not read OrcaSlicer's presets.")) from None
 
 
 def _same(first: list[str], second: list[str]) -> bool:
