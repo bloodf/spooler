@@ -478,7 +478,10 @@ The binding is found when U1 Control's printer name is Spooler's printer
 label or model, or ends in "U1" (the default "Snapmaker U1", or for example "Workshop U1"); with two
 U1s name them apart in U1 Control.
 
-Kobra Control also shares the prints it books on an Anycubic Kobra with Spooler for history.
+Kobra Control also shares completed Anycubic Kobra prints. Update both plugins together so that
+a slot confirmed later can appear under the original print. Statistics counts the linked slots
+as they are confirmed, keeps their earlier costs and never deducts the same usage from Spoolman.
+Checking off an uncertain deduction in Kobra Control does not confirm it for Statistics.
 
 ## Currency and language
 

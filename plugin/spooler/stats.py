@@ -264,9 +264,9 @@ def hist_here(hist: list[dict]) -> list[dict]:
     """The history of the Spoolman in Settings: spool ids are only unique inside one server. Entries
     booked before Spooler noted the Spoolman (no "origin") can't be told apart and stay in."""
     here = _spoolman_sync.origin_tag(_sources.clean_url(_core.get_settings().get("spoolman_url")))
-    # A U1 receipt identifies its server by normalized origin, including an implicit default port.
+    # Companion receipts identify their server by normalized origin, including an implicit default port.
     return [e for e in hist if not e.get("origin") or _spoolman_sync.origin_tag(e["origin"]) == here
-            or (e.get("receipt") and _peers.same_origin(e["origin"], here))]
+            or ((e.get("receipt") or e.get("kobra_key")) and _peers.same_origin(e["origin"], here))]
 
 
 def _hex(sp: dict) -> str:
@@ -306,7 +306,7 @@ def hist_note(entry: dict, by_id: dict) -> None:
     hist_note_many([(entry, by_id)])
 
 
-def hist_note_many(notes: list) -> None:
+def hist_note_many(notes: list, *, kobra: list | None = None) -> None:
     """hist_note for several (entry, by_id) at once: the history is read and written once."""
     raw = hist_raw(strict=True)   # written back as read but these prints' entries: the Stats filter drops nothing
     changed = False
@@ -318,8 +318,65 @@ def hist_note_many(notes: list) -> None:
                 raise OSError("Ambiguous U1 history id")
         raw, one = _hist_apply(raw, entry, by_id)
         changed = changed or one
+    if kobra:
+        changed |= _hist_kobra(raw, kobra)
     if changed:
         _save_history(raw)
+
+
+def _kobra_previous(old: dict, entry: dict) -> dict | None:
+    """A cumulative snapshot must preserve every previous confirmation, including unlinked slots."""
+    if type(old.get("time")) not in (int, float) or not isinstance(old.get("origin"), str):
+        return None
+    if any(old.get(k) != entry[k] for k in ("kobra_key", "id", "time", "name", "printer", "result", "pct")) \
+            or not _peers.same_origin(old["origin"], entry["origin"]):
+        return None
+    rows, free = old.get("rows"), old.get("kobra_unlinked")
+    if not isinstance(rows, list) or not rows or not isinstance(free, list):
+        return None
+    previous = _peers._kobra_slots(rows + free)
+    if previous is None or any(r["spool"] is None for r in rows) or any(r["spool"] is not None for r in free):
+        return None
+    incoming = {r["slot"]: r for r in entry["rows"] + entry["kobra_unlinked"]}
+    if len(incoming) <= len(previous) or any(
+            i not in incoming or r["spool"] != incoming[i]["spool"] or r["grams"] != incoming[i]["grams"]
+            for i, r in previous.items()):
+        return None
+    return previous
+
+
+def _hist_kobra(raw: list, notes: list) -> bool:
+    """Index only this batch's ids. A hidden, duplicate or legacy owner is unsafe to extend."""
+    owners = {entry["id"]: [] for entry, _ in notes}
+    for e in raw:
+        if isinstance(e, dict) and isinstance(e.get("id"), str):
+            matches = owners.get(e["id"].lower())
+            if matches is not None:
+                matches.append(e)
+    changed, size = False, len(raw)
+    for entry, by_id in notes:
+        matches = owners[entry["id"]]
+        if len(matches) > 1:
+            continue
+        previous = _kobra_previous(matches[0], entry) if matches else {}
+        if previous is None:
+            continue
+        merged = []
+        for row in entry["rows"]:
+            if row["slot"] in previous:
+                merged.append(previous[row["slot"]])   # keep the raw row and even an unknown cost
+                continue
+            spool = by_id.get(row["spool"])
+            detail = _history_detail(row, spool) if spool else {"label": "", "material": "", "colour": "", "cost": None}
+            merged.append({**row, **detail})
+        if matches:
+            matches[0].update(rows=merged, kobra_unlinked=entry["kobra_unlinked"])
+        else:
+            raw.append({**entry, "rows": merged})
+        changed = True
+    if len(raw) != size:
+        raw.sort(key=_when)
+    return changed
 
 
 def _hist_apply(raw: list, entry: dict, by_id: dict) -> tuple[list, bool]:

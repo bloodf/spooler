@@ -302,8 +302,10 @@ books them, it must publish `"books": ["anycubic"]` under `provides` in `presenc
 change, so Kobra Control stops booking in that Spoolman and no print counts twice.
 Kobra Control lists each print it booked in `<OrcaSlicer data folder>/kobracontrol/prints.json` (the
 last 200: id, finish time, file, printer name and model, its Spoolman, grams and spool per slot). On
-every beat, when that file changed, Spooler notes each print not yet in `history.json` (by id,
-`note_kobra_prints()`), history only, like `_record()`: nothing is sent to Spoolman. Slots without a
+every beat, when that file changes, `note_kobra_prints()` imports new prints into `history.json`.
+For version 1 records marked `confirmed_slots: true`, the same print ID can acquire more confirmed
+slots after a retry. Spooler accepts additions only when the original identity and every earlier
+slot agree. It preserves each recorded cost. Older unmarked records remain final. Slots without a
 linked spool are left out. A print in Spooler's own Spoolman waits until Spooler has read its spools,
 so its labels and costs are filled in. Imported quantities keep the hundredths of a gram
 reported by Kobra Control. Importing history does not change spool balances.

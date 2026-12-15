@@ -8,9 +8,11 @@
 import hashlib
 import json
 import os
+import re
 import threading
 import time
 import urllib.parse
+from collections import Counter
 from pathlib import Path
 
 from . import mesh as _mesh  # noqa: I001 - the foundation's plugin mesh (python/mesh.py, copied by embed_ui.py)
@@ -540,11 +542,36 @@ def watch_peer_links() -> None:
 
 # Kobra Control books its own prints in Spoolman and lists each one it booked in <data folder>/kobracontrol/prints.json
 # (the last 200): {"schema": "kobracontrol-prints", "version": 1, "prints": [{"id", "finished_at": <unix s>, "file",
-# "printer", "model", "spoolman": <origin>, "slots": [{"slot", "grams", "spool": <id or null>}]}]}. Spooler notes each
-# one in its print history once (by id), like a U1 print (rfid._record): it never books them in Spoolman.
+# "printer", "model", "spoolman": <origin>, "slots": [{"slot", "grams", "spool": <id or null>}]}]}. With
+# "confirmed_slots": true a later snapshot can add confirmations to that print. Spooler never books them.
 KOBRA_PRINTS = "prints.json"
 KOBRA_PRINTS_SCHEMA = "kobracontrol-prints"
 KOBRA_PRINTS_MAX = 200   # the contract's "last 200": a longer list is not read past them
+_KOBRA_UUID = re.compile(r"kobra-[0-9a-fA-F]{32}")
+
+
+def _kobra_id(value: str) -> str:
+    """UUID aliases must also collide with an older, case-preserving history id."""
+    return value.lower() if _KOBRA_UUID.fullmatch(value) else value
+
+
+def _kobra_slots(slots: object) -> dict | None:
+    """Validate a whole snapshot, including unlinked positions, before accepting any additions."""
+    if not isinstance(slots, list) or len(slots) > 32:
+        return None
+    positions = {}
+    for row in slots:
+        if not isinstance(row, dict) or "spool" not in row:
+            return None
+        slot, spool, grams = row.get("slot"), row["spool"], row.get("grams")
+        if type(slot) is not int or not 0 <= slot < 32 or slot in positions:
+            return None
+        if spool is not None and (type(spool) is not int or spool <= 0):
+            return None
+        if type(grams) not in (int, float) or not 0 < grams < 1e12 or round(grams, 2) != grams:
+            return None
+        positions[slot] = row
+    return positions
 
 
 def kobra_entry(rec: object) -> dict | None:
@@ -552,14 +579,32 @@ def kobra_entry(rec: object) -> dict | None:
     num = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and 0 < v < 1e12  # noqa: E731
     if not isinstance(rec, dict) or not isinstance(rec.get("id"), str) or not rec["id"] or not num(rec.get("finished_at")):
         return None
+    text = lambda v, n=80: " ".join(str(v).split())[:n] if isinstance(v, str) else ""  # noqa: E731
+    entry = {"id": "kobra-" + rec["id"][:64], "time": rec["finished_at"], "name": text(rec.get("file")).rsplit("/", 1)[-1],
+             "printer": text(rec.get("printer")) or text(rec.get("model")) or "Anycubic", "result": "finished", "pct": 100,
+             "origin": text(rec.get("spoolman"), 2000)}
+    if "confirmed_slots" in rec:
+        if rec["confirmed_slots"] is not True or not _KOBRA_UUID.fullmatch(entry["id"]) or entry["time"] >= 32e9:
+            return None
+        fixed = [rec.get(k) for k in ("file", "printer", "model", "spoolman")]
+        origin = origin_key(rec["spoolman"]) if isinstance(rec.get("spoolman"), str) else ""
+        if not all(isinstance(v, str) for v in fixed) or not origin:
+            return None
+        positions = _kobra_slots(rec.get("slots"))
+        if positions is None:
+            return None
+        # The display fields lose the path, long names and sometimes the model. Compare the originals
+        # across restarts without copying the full file path or a private address to history.
+        key = hashlib.sha256(json.dumps(fixed).encode("ascii")).hexdigest()
+        rows = [{"slot": i, "spool": s["spool"], "grams": s["grams"]} for i, s in sorted(positions.items())]
+        return {**entry, "id": entry["id"].lower(), "origin": origin, "kobra_key": key,
+                "rows": [r for r in rows if r["spool"] is not None],
+                "kobra_unlinked": [r for r in rows if r["spool"] is None]}
     slots = rec.get("slots") if isinstance(rec.get("slots"), list) else []
     rows = [{"spool": s["spool"], "grams": round(s["grams"], 2), "state": "booked", "label": "", "material": "", "colour": ""}
             for s in slots if isinstance(s, dict) and isinstance(s.get("spool"), int) and not isinstance(s["spool"], bool)
             and num(s.get("grams"))]
-    text = lambda v, n=80: " ".join(str(v).split())[:n] if isinstance(v, str) else ""  # noqa: E731
-    return {"id": "kobra-" + rec["id"][:64], "time": rec["finished_at"], "name": text(rec.get("file")).rsplit("/", 1)[-1],
-            "printer": text(rec.get("printer")) or text(rec.get("model")) or "Anycubic", "result": "finished", "pct": 100,
-            "rows": rows, "origin": text(rec.get("spoolman"), 2000)}
+    return {**entry, "rows": rows}
 
 
 def origin_key(url: object) -> str:
@@ -587,43 +632,69 @@ def note_kobra_prints() -> None:
     """Note Kobra Control's new finished prints in Spooler's history (history only, never booked). Reads the file
     again only when it changed; a print whose Spoolman is Spooler's waits until Spooler has read its spools."""
     root = _filament_profiles._orca_data_dir()
-    path = root / KOBRACONTROL / KOBRA_PRINTS if root else None
-    try:
-        stamp = path.stat().st_mtime_ns if path else None
-        if stamp is None or stamp == _peer["prints"]:
-            return
-        doc = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    if not root:
         return
-    if not isinstance(doc, dict) or doc.get("schema") != KOBRA_PRINTS_SCHEMA or doc.get("version") != 1 \
+    path = root / KOBRACONTROL / KOBRA_PRINTS
+    try:
+        stat = path.stat()
+        stamp = (stat.st_mtime_ns, stat.st_size, stat.st_ino)  # replacements can share a timestamp
+        if stamp == _peer["prints"]:
+            return
+        doc = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_stats._history_fields)
+    except (OSError, ValueError, RecursionError):
+        return
+    if not isinstance(doc, dict) or doc.get("schema") != KOBRA_PRINTS_SCHEMA \
+            or type(doc.get("version")) is not int or doc["version"] != 1 \
             or not isinstance(doc.get("prints"), list):
         _peer["prints"] = stamp
         return
+    records = doc["prints"][-KOBRA_PRINTS_MAX:]
+    # Count before filtering: a malformed or legacy twin still makes the owner ambiguous.
+    ids = Counter(_kobra_id("kobra-" + r["id"][:64]) for r in records
+                  if isinstance(r, dict) and isinstance(r.get("id"), str))
+    entries = [e for e in map(kobra_entry, records) if e and ids[_kobra_id(e["id"])] == 1]
     own = _spoolman_sync.current_origin()[0]
-    spools = _core._spool_cache["spools"] if own and _core._spool_cache["url"] == own else None
-    by_id = {sp.get("id"): sp for sp in spools or []}
+    cache = _core._spool_cache.copy()
+    spools = cache["spools"] if own and cache["url"] == own else None
+    by_id, ambiguous = {}, set()
+    for spool in spools or []:
+        if not isinstance(spool, dict) or type(spool.get("id")) is not int:
+            continue
+        if spool["id"] in by_id:
+            ambiguous.add(spool["id"])
+        by_id[spool["id"]] = spool
     # Never wait on the booking lock here (a booking holds it across Spoolman requests and this is the heartbeat):
     # another window or thread holding it means the next beat tries again.
     if not _netprinters._usage_lock.acquire(blocking=False):
         return
     done, skip = True, _peer.setdefault("kobra_empty", set())
     try:
-        seen = {e.get("id") for e in _stats.hist_raw() if isinstance(e, dict)} | skip
-        notes = []
-        for entry in filter(None, map(kobra_entry, doc["prints"][-KOBRA_PRINTS_MAX:])):
-            if entry["id"] in seen:
-                continue
-            here = bool(own) and same_origin(own, entry["origin"])
-            if here and spools is None:
-                done = False   # labels and costs come from Spooler's spool list: try again once it is read
+        seen = set()
+        if any("kobra_key" not in e for e in entries):
+            # An unreadable history is not permission for a legacy print to replace a confirmed one.
+            seen.update(_kobra_id(e["id"]) for e in _stats.hist_raw(strict=True)
+                        if isinstance(e, dict) and isinstance(e.get("id"), str))
+        notes, confirmed = [], []
+        for entry in entries:
+            legacy = "kobra_key" not in entry
+            key = _kobra_id(entry["id"])
+            if key in skip or (legacy and key in seen):
                 continue
             if not entry["rows"]:
-                skip.add(entry["id"])   # no linked spool: nothing to note, and not looked at again this session
+                if legacy:
+                    skip.add(key)   # only legacy prints are final on first sight
                 continue
-            # Spooler's own address (it may carry a password Kobra Control left out) so the Stats tab shows it.
-            notes.append(({**entry, "origin": own if here else entry["origin"]}, by_id if here else {}))
-        if notes:
-            _stats.hist_note_many(notes)   # the history read and written once for the whole backlog
+            here = bool(own) and (legacy or own != _sources.BAMBU_KEY) and same_origin(own, entry["origin"])
+            if here and (spools is None or (not legacy and any(r["spool"] in ambiguous for r in entry["rows"]))):
+                done = False   # labels and costs come from Spooler's spool list: try again once it is read
+                continue
+            if legacy:
+                # Legacy Stats filters compare Spooler's own spelling of the address.
+                notes.append(({**entry, "origin": own if here else entry["origin"]}, by_id if here else {}))
+            else:
+                confirmed.append((entry, by_id if here else {}))
+        if notes or confirmed:
+            _stats.hist_note_many(notes, kobra=confirmed)   # one locked write for the whole backlog
     except OSError:
         _core.log.exception("Could not note Kobra Control's prints in Spooler's history")
         done = False
