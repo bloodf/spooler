@@ -1002,7 +1002,8 @@ def usage_finish(run: dict, dev_id: str = "", fetch: bool = True) -> bool | None
         if spool is None and bambu and tray and (tray.get("tray_type") or tray.get("tray_color")):   # no RFID match: the hand-linked spool
             spool = _live_updates.bambu_linked(spools, str(run.get("printer") or ""), _live_updates._int(tray.get("key")))
             how = "link" if spool else ""
-        grams = round(item["grams"] * share, 1)
+        # History-only estimates retain file precision. Stock adjustments use Spoolman's tenths.
+        grams = round(item["grams"] * share, 2 if run.get("record") else 1)
         if grams <= 0:
             continue
         tied = tied or (tray is None and fits > 1)   # only a slot that used filament holds the print

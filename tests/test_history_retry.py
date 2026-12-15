@@ -74,6 +74,26 @@ class History(unittest.TestCase):
         with mock.patch.object(sp._rfid.time, "time", return_value=start + 62):
             sp._end(DEV, run(number, start, **more))
 
+    def test_history_only_keeps_toolhead_hundredths_before_a_receipt_arrives(self):
+        spools = [dict(SPOOLS[0], price=21), dict(SPOOLS[1], price=40)]
+        trays = [{"key": 0}, {"key": 1, "spool_id": 7, "tray_color": "00B543", "tray_type": "PETG"},
+                 {"key": 2, "spool_id": 9, "tray_color": "DB172D", "tray_type": "PETG"}, {"key": 3}]
+        meta = {"filament_weight": [0, 31.10, 4.79, 0], "filament_weight_total": 35.89,
+                "filament_colour": ["FFFFFF", "00B543", "DB172D", "2545DC"], "filament_type": ["PETG"] * 4}
+        with mock.patch.object(sp, "plate_spools", return_value=spools):
+            self.live(file=sp._netprinters.moon_items(meta), trays=trays)
+        [entry] = sp.hist_load()
+        self.assertEqual([(r["spool"], r["grams"], r["cost"]) for r in entry["rows"]],
+                         [(7, 31.1, 0.6531), (9, 4.79, 0.1916)])
+        self.assertEqual(round(sum(r["cost"] for r in entry["rows"]), 2), 0.84)
+        self.assertEqual(sp.usage_load()["prints"], [])
+
+    def test_history_only_keeps_small_measurable_amounts(self):
+        self.live(file=[dict(FILE[0], grams=0.04)])
+        [entry] = sp.hist_load()
+        self.assertEqual(entry["rows"][0]["grams"], 0.04)
+        self.assertEqual(entry["rows"][0]["cost"], 0.0008)
+
     def test_spool_list_outage_is_retried_without_marking_done(self):
         with mock.patch.object(sp, "plate_spools", side_effect=[None, SPOOLS]), mock.patch.object(sp._rfid.time, "sleep") as wait:
             self.live()
