@@ -13,7 +13,10 @@ Each step has an "id", a "kind" and a "title" (in the page's language: the plugi
   info        nothing else
   form        "fields": [{"key", "label", "kind": text | number | select | switch, "value"?, "options"?: [{"value",
               "label"}], "required"?, "placeholder"?, "help"?}], "load"?: action giving {"values"}, "save": action
-              called with {"values"} on Next
+              called with {"values"} on Next, "action"?: (another action than save) opens a link: the load answer may
+              carry data.link = {"url" (https), "open", "copy", "copied", "manual": the plugin's own texts}; the page then
+              shows Open (runs "action" with {}, no url or values), Copy (local) and the url in a read-only field; an
+              action answer carrying "link" (an object or null) replaces or removes it, its "text" is shown as feedback
   scan        "action": gives {"items": [{"id", "label", "detail"?}]}, "save": action called with {"item"} or
               {"typed"} on Next, "manual"?: {"label", "placeholder"} (an address typed in instead)
   check       "action": gives {"rows": [{"label", "ok", "detail"?}]}, "optional"?: true (continue without passing)
@@ -577,11 +580,13 @@ a,button.lk{color:var(--pr)}.dark a,.dark button.lk{color:#5eead4}button.lk,butt
 .dot{display:inline-block;width:18px;height:18px;border-radius:50%;border:1px solid var(--bd);margin:6px 0}
 #st{padding:0 20px 8px;color:var(--mu)}#st:empty{display:none}
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.lb{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 12px;padding:10px 12px;border:1px solid var(--ct);border-radius:8px;background:var(--sf)}
+.lb input{flex:1 1 14em;width:auto;min-width:0;background:var(--in);font:12px ui-monospace,Menlo,Consolas,monospace}.msg.wa{background:var(--wab);color:var(--wa)}
 </style>__ART__</head><body><header><small id="n"></small><h1 id="t"></h1></header><main id="m"></main>
 <div id="st" role="status" aria-live="polite"></div><footer><button class="ln" id="skip"></button><span class="sp"></span><button id="back"></button>
 <button class="pr" id="next"></button></footer><script>
 (function(){
-var B=__BOOT__,S=B.spec.steps,T=B.text,i=0,busy=false,ok={},vals={},pick={},seq=0,wait={},cmp={},sel={};
+var B=__BOOT__,S=B.spec.steps,T=B.text,i=0,busy=false,ok={},vals={},pick={},seq=0,wait={},cmp={},sel={},lnk={},lf={};
 var $=function(id){return document.getElementById(id)},m=$("m");
 function post(o){try{window.orca.postMessage({wizard:o})}catch(e){}}
 function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
@@ -609,13 +614,13 @@ function next(){var s=step();if(busy)return;
 // A step's saved input changed: the checks and permissions after it run again, and forms after it that load their values
 // (they may depend on it) load again.
 function saved(s,k){if(k===sel[s.id])return;sel[s.id]=k;
- for(var j=i+1;j<S.length;j++){var x=S[j];if(x.kind==="check"||x.kind==="permission"||x.kind==="form"&&x.load){delete ok[x.id];if(x.kind==="form")delete vals[x.id]}}}
+ for(var j=i+1;j<S.length;j++){var x=S[j];if(x.kind==="check"||x.kind==="permission"||x.kind==="form"&&x.load){delete ok[x.id];if(x.kind==="form"){delete vals[x.id];delete lnk[x.id]}}}}
 function fwd(){if(i===S.length-1){post({op:B.spec.panel?"close":"finish"});return}go(1)}
 function go(d){i=Math.max(0,Math.min(S.length-1,i+d));show()}
 function can(){var s=step(),o=ok[s.id]||{};if(busy)return false;
  if(s.kind==="form")return !("load" in o);if(s.kind==="check")return !!(o.pass||o.anyway);if(s.kind==="permission")return !!o.pass;
  if(s.kind==="scan")return !!((pick[s.id]||{}).item||((pick[s.id]||{}).typed||"").trim());return true}
-function paint(){$("back").disabled=i===0||busy;$("next").disabled=!can();$("st").textContent=busy?T.working:note;$("st").className=busy?"":"vh";
+function paint(){$("back").disabled=i===0||busy;$("next").disabled=!can();$("st").textContent=busy?T.working:note;$("st").className=busy?"":"vh";if($("lo"))$("lo").disabled=busy;
  $("next").textContent=B.spec.panel?T.close:i===S.length-1?T.finish:T.next}
 function field(s,f){var v=vals[s.id],w;
  if(f.kind==="switch"){w=el("label","sw");var c=el("input");c.type="checkbox";c.checked=!!v[f.key];
@@ -634,11 +639,12 @@ function rows(list,mk,group){var l=el("div","list");if(group){l.setAttribute("ro
 function show(){var s=step(),o=ok[s.id]||{};m.textContent="";note="";$("t").textContent=s.title||B.spec.title;
  $("n").textContent=B.spec.panel?"":fmt(T.step,{n:i+1,m:S.length});body(s);
  if(s.kind==="form"){if(!vals[s.id]){vals[s.id]={};s.fields.forEach(function(f){vals[s.id][f.key]=f.value==null?(f.kind==="switch"?false:f.kind==="select"?f.options[0].value:""):f.value});
+   delete lnk[s.id];
    if(s.load){return run(s.load,{},function(r){if(!r.ok){ok[s.id]={load:r.text||""};return show()}
-    var x=(r.data||{}).values||{};Object.keys(x).forEach(function(k){if(k in vals[s.id])vals[s.id][k]=x[k]});show()})}}
+    var d=r.data||{},x=d.values||{};Object.keys(x).forEach(function(k){if(k in vals[s.id])vals[s.id][k]=x[k]});if(s.action&&s.action!==s.save)lset(s,d.link);show()})}}
   if("load" in o){msg("er",o.load);var a=el("button","again",T.retry);a.onclick=function(){if(busy)return;delete vals[s.id];ok[s.id]={};show()};
    m.appendChild(a)}
-  else{s.fields.forEach(function(f){m.appendChild(field(s,f))});msg("er",o.err)}}
+  else{lrender(s);s.fields.forEach(function(f){m.appendChild(field(s,f))});msg("er",o.err)}}
  if(s.kind==="scan"){if(!o.items&&!o.asked){o.asked=true;ok[s.id]=o;return run(s.action,{},function(r){o.items=(r.data||{}).items||[];o.heads=(r.data||{}).heads;o.err=r.ok?"":r.text;
    var p=pick[s.id];if(r.ok&&p&&p.item)p.item=o.items.filter(function(x){return x&&x.id===p.item.id})[0]||null;show()})}
   var p=pick[s.id]=pick[s.id]||{};if(o.items&&!o.items.length)m.appendChild(el("p","mu",T.none));
@@ -664,6 +670,21 @@ function show(){var s=step(),o=ok[s.id]||{};m.textContent="";note="";$("t").text
   else m.appendChild(el("p","mu",T.nocompanions));if(c.note)msg("ok",c.note);msg("er",c.fail);
   if(c.rows){var a=el("button","again",T.again);a.onclick=function(){cmp[s.id]=null;show()};m.appendChild(a)}}
  paint()}
+function hs(u){try{var x=new URL(u);return u.indexOf("https://")===0&&u.length<=2e3&&/^[!-~]+$/.test(u)&&!!x.hostname&&!x.username&&!x.password}catch(e){return false}}
+function lset(s,o){var K=["url","open","copy","copied","manual"],L={};delete lnk[s.id];
+ if(o&&K.every(function(k){L[k]=o[k];return typeof o[k]==="string"&&o[k]&&o[k].length<=2e3})&&hs(o.url))lnk[s.id]=L}
+function fm(c,t){var d=el("div","msg "+c,t);d.id="lf";return d}
+function lopen(s,L){if(busy)return;run(s.action,{},function(r){var d=r.data||{},t=r.text||(r.ok?"":T.failed);
+ if(lnk[s.id]===L){if("link" in d)lset(s,d.link);if(t)lf[s.id]=[r.ok?"ok":"er",t]}
+ if(step()===s)show();else paint()})}
+function lrender(s){var L=lnk[s.id],f=lf[s.id];delete lf[s.id];
+ if(L){var b=el("div","lb"),x=el("input"),o=el("button",null,L.open),c=el("button",null,L.copy);b.id="lb";o.id="lo";
+  o.onclick=function(){lopen(s,L)};x.type="text";x.readOnly=true;x.value=L.url;x.setAttribute("aria-labelledby","lo");x.onclick=x.onfocus=function(){x.select()};
+  c.onclick=function(){var n=L.n=(L.n||0)+1,d=function(g){if(L.n!==n||!x.isConnected)return;if(!g){x.focus();x.select()}
+   var q=$("lf");if(q)q.remove();var t=g?L.copied:L.manual;b.after(fm(g?"ok":"wa",t));note=t;paint()};
+   try{navigator.clipboard.writeText(L.url).then(function(){d(1)},function(){d(0)})}catch(e){d(0)}};
+  b.appendChild(o);b.appendChild(c);b.appendChild(x);m.appendChild(b)}
+ if(f){note=f[1];m.appendChild(fm(f[0],f[1]))}}
 function link(text,url){var b=el("button","lk",text);b.onclick=function(){post({op:"open_url",url:url})};return b}
 function companion(x){var r=el("div","row"),g=el("span","g",x.name),st=x.state;
  if(x.version)g.appendChild(el("small",null,x.version));r.appendChild(g);
