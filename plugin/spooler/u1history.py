@@ -8,6 +8,7 @@ import hashlib
 import json
 import re
 from collections import Counter
+from itertools import islice
 
 MAX_PRINTS = 200
 MAX_BYTES = 1024 * 1024
@@ -173,12 +174,49 @@ def pair_live(entry: dict, hist: list) -> dict:
 
 def _entries(records: list, origin: str, server: str) -> dict:
     # Conflicting copies of an id have no authoritative file order.
-    entries = {}
+    entries, valid = {}, set()
     for rec in reversed(records[-MAX_PRINTS:]):
         if isinstance(rec, dict) and isinstance(key := rec.get("id"), str):
             entry = _entry(rec, origin, server)
+            if entry:
+                valid.add(key)
             entries[key] = entry if key not in entries or entries[key] == entry else None
-    return {key: e for key, e in entries.items() if e}
+    # Keep a conflict marker only for an id validated for this server.
+    return {key: e for key, e in entries.items() if key in valid}
+
+
+def _combine_heads(old: dict | None, new: dict | None) -> dict | None:
+    """Across beats only the same print can gain heads. A conflict stays unresolved until retry."""
+    if not old or not new or not _same_job(old, new) or old["start"] != new["start"] or old["time"] != new["time"]:
+        return None
+    rows = {r["head"]: r for r in old["rows"]}
+    for row in new["rows"]:
+        head = row["head"]
+        if head in rows and rows[head] != row:
+            return None
+        rows[head] = row
+    return {**old, "rows": list(rows.values())}
+
+
+def _retry_batch(pending: dict, current: dict) -> dict:
+    # If we have to defer again, keep missing or changed prints first, then
+    # new ones in eviction order. Unchanged copies can still be read again.
+    batch, repeated = {}, {}
+    for key, old in pending.items():
+        if key not in current:
+            batch[key] = old
+        elif old == current[key]:
+            repeated[key] = old
+        else:
+            batch[key] = _combine_heads(old, current[key])
+    batch.update((k, e) for k, e in reversed(current.items()) if k not in pending)
+    batch.update(repeated)
+    return batch
+
+
+def _defer(source: tuple, batch: dict) -> None:
+    if batch:
+        _peers._peer["u1_retry"] = source, dict(islice(batch.items(), MAX_PRINTS))
 
 
 def _notes(entries: dict, by_id: dict) -> list:
@@ -244,22 +282,26 @@ def note_u1_prints() -> None:
         return
     path = root / _peers.U1CONTROL / "prints.json"
     try:
-        info = path.stat()
-        if info.st_size > MAX_BYTES:
-            return
         url, generation = _spoolman_sync.current_origin()
-        if not url or url == _sources.BAMBU_KEY:
-            return
         origin = _spoolman_sync.origin_tag(url)
         key = _peers.origin_key(origin)
-        if not key:
+        if not url or url == _sources.BAMBU_KEY or not key:
+            peer.pop("u1_retry", None)
+            return
+        source = path, origin, generation
+        retry = peer.get("u1_retry")
+        if retry and retry[0] != source:
+            peer.pop("u1_retry", None)
+            retry = None
+        info = path.stat()
+        if info.st_size > MAX_BYTES:
             return
         cache = _core._spool_cache.copy()
         spools = cache.get("spools") if cache.get("url") == url else None
         by_id = {s["id"]: s for s in spools or [] if isinstance(s, dict) and type(s.get("id")) is int}
         # A refreshed list can supply a missing price without changing a single spool id.
-        stamp = (info.st_ino, info.st_mtime_ns, info.st_size, info.st_ctime_ns, origin, frozenset(by_id), cache.get("time"))
-        if "u1_retry" not in peer and (stamp, _history_stamp()) == peer.get("u1_prints"):
+        stamp = (info.st_ino, info.st_mtime_ns, info.st_size, info.st_ctime_ns, source, frozenset(by_id), cache.get("time"))
+        if not retry and (stamp, _history_stamp()) == peer.get("u1_prints"):
             return
         with path.open("rb") as f:
             raw = f.read(MAX_BYTES + 1)
@@ -271,26 +313,23 @@ def note_u1_prints() -> None:
     if not isinstance(doc, dict) or doc.get("schema") != "u1control-prints" or type(doc.get("version")) is not int \
             or doc["version"] != 1 or not isinstance(doc.get("prints"), list):
         return
-    # The oldest head can leave the exchange before the next beat. Keep one validated
-    # window and recompute its matches against the latest history under the lock.
-    source = path, origin, generation
-    entries = _entries(doc["prints"], origin, _digest(key))
+    current = _entries(doc["prints"], origin, _digest(key))
+    batch = _retry_batch(retry[1], current) if retry else current
     if not _netprinters._usage_lock.acquire(blocking=False):
-        if entries:
-            peer.setdefault("u1_retry", (source, entries))
+        _defer(source, batch)
         return
     try:
-        retry = peer.pop("u1_retry", None)
-        batches = [entries]
-        if retry and retry[0] == source and retry[1] != entries:
-            batches.insert(0, retry[1])
-        for batch in batches:
-            if batch and (notes := _notes(batch, by_id)):
-                _stats.hist_note_many(notes)
+        peer.pop("u1_retry", None)
+        # Match all candidates together against the latest history, then save once.
+        entries = {k: e for k, e in batch.items() if e}
+        if entries and (notes := _notes(entries, by_id)):
+            if _filament_profiles._orca_data_dir() != root or _netprinters.usage_mode() == "off" \
+                    or _spoolman_sync.current_origin() != (url, generation):
+                return
+            _stats.hist_note_many(notes)
         peer["u1_prints"] = stamp, _history_stamp()
     except OSError:
-        if batch:
-            peer.setdefault("u1_retry", (source, batch))
+        _defer(source, batch)
         _core.log.exception("Could not save U1 Control's print history. The next check will retry.")
     finally:
         _netprinters._usage_lock.release()
