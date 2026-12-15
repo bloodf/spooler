@@ -86,62 +86,47 @@ Knowing this helps judge a report:
   bug report.
 
 - **Print history from U1 Control and Kobra Control**: Spooler copies prints that those plugins
-  already booked into `history.json`, in Spooler's data folder. It never books them and has no
-  undo for them, so importing changes no spool balance. Who debits Spoolman: U1 Control for
-  the Snapmaker U1, Kobra Control for an Anycubic Kobra, and Spooler only for the printers listed
-  under Spoolman above. The history is local: this import sends nothing anywhere.
-  - **What is kept.** Per print: the file name without its folder, the printer name the companion
-    reports (for a Kobra, its model when there is no name), the finish time (U1 prints also the
-    start time), the Spoolman address and each spool's ID and grams. The address is stored in
-    normalized form (scheme, host, port and path) without user name or password. The name is cut
-    from the first 80 characters of the file path before the folder is dropped, so a very long
-    path can shorten it. A Kobra slot with no linked spool is kept only as its position and
-    grams, and only together with at least one confirmed slot. A one-way digest also identifies
-    the job (U1: printer address and job path, made by U1 Control; Kobra confirmed prints: file,
-    printer, model and Spoolman address, made by Spooler). It only tells two records apart and
-    does not replace the stored address. The printer address and the file's folder are not kept.
-    A CSV export from Stats (the Spoolman in Settings, for the period you choose) holds the print
-    name as stored, never the full path, plus printer, finish time, result, spool ID, spool name,
-    material, colour, grams, cost and waste figures. It has neither the Spoolman address nor the
-    digest.
-  - **Where the label, material, colour and cost come from.** The history origin is the Spoolman
-    the companion booked in. The companion's file holds only spool IDs and grams, so Spooler adds
-    the rest when it imports, from the spool list it has already loaded. This works only when
-    the print's Spoolman is the one in Settings and the spool is active (not archived) and has
-    a unique ID. Otherwise label, material, colour and cost stay empty.
-  - **Cost is separate and is an estimate.** It is the spool's price divided by its weight and
-    multiplied by the grams, using the filament's price and weight when the spool has none. It
-    is not what you paid, and a price saved in history is not updated when Spoolman's price
-    changes. A missing price or weight leaves only the cost empty: the label, material and colour
-    stay. A price of 0 is valid and gives a cost of 0. A negative price or a weight of 0 or less
-    gives no cost.
-  - **Which Spoolman is imported.** U1 receipts carry a digest of their server and are imported
-    only when it is the Spoolman Spooler uses now (never with Bambu Cloud as the source), and
-    only while booking is not set to off. Kobra prints are imported whatever Spoolman they name,
-    and without a setting; for another Spoolman they keep that address but get no label,
-    material, colour or cost. Stats shows only the Spoolman currently in Settings, plus entries
+  already booked into `history.json`, in Spooler's data folder. It does not book them and has no
+  undo for them, so importing changes no spool balance. U1 Control debits Spoolman for the
+  Snapmaker U1, Kobra Control for an Anycubic Kobra, and Spooler only for the printers listed
+  under Spoolman above. Importing sends nothing anywhere.
+  - **What is kept.** For each print, the print name without its folder, the printer name the
+    companion reports, the finish time (and the start time for U1), the Spoolman address without
+    user name or password, and each spool's ID and grams. The grams are the weights the companion
+    booked and are estimates. The name is cut to 80 characters before the folder is dropped. A U1
+    print matched with the printer's local monitor can also keep a printer ID and a job record,
+    and that record includes `job.file`, the file path as the printer reports it. A one-way digest
+    tells two records apart and does not replace the stored address.
+  - **CSV export.** The Stats export writes the display fields only (date, print name, printer,
+    result, spool ID, spool name, material, colour, grams, cost and waste). It has no origin,
+    digest or job columns.
+  - **Label, material, colour and cost.** The companion's file holds only spool IDs and grams.
+    On import Spooler fills the rest from the spool list it has already loaded, but only when
+    the print's Spoolman is the one in Settings and the spool is active with a unique ID.
+    Otherwise those fields stay empty. Cost is an estimate from the spool's price and weight
+    (or the filament's) times the grams. It is not what you paid, and a saved cost is not
+    updated when Spoolman's price changes. A missing price or weight leaves only the cost empty.
+  - **Which Spoolman is imported.** U1 prints are imported only when their Spoolman is the one
+    Spooler uses now (never with Bambu Cloud as the source) and booking is not off. Kobra prints
+    are imported whatever Spoolman they name. For another Spoolman they keep its address and get
+    no label, material, colour or cost. Stats shows only the Spoolman in Settings, plus entries
     that never recorded one.
-  - **The 200 limit is a reading window, not retention.** Each companion lists its last 200
-    prints and Spooler reads at most those. It ignores a U1 file over 1 MiB (the Kobra file has
-    no size check). Spooler adds no row limit to `history.json`. A print that left the window
-    before Spooler read it is not recovered. Importing makes no request to printers or Spoolman,
-    so it cannot fill that gap.
-  - **Confirmation per position (Kobra).** A confirmed Kobra print can gain slots later. Spooler
-    accepts the new list only when the print's identity and every earlier slot, linked or not,
-    match exactly and at least one slot is new; otherwise it keeps what it has. Earlier rows and
-    prices are never recalculated, even when a cost was unknown. A print with no confirmed
-    slot is not saved yet. Older unmarked Kobra records are final on first sight, and a print
-    whose ID appears twice in the file, or collides with an unreadable history entry, is skipped.
-  - **Late data depends on the source.** A U1 print is imported at once, even before the spool
-    list is loaded. If the receipt later lists more toolheads under the same receipt ID, Spooler
-    adds them, and it can fill a missing label or cost on a toolhead it saved without one, while
-    the receipt is still in the window. It never changes a saved toolhead's spool or grams. For
-    a print on Spooler's own Spoolman, a confirmed Kobra print is not saved until the spool list
-    is loaded and each of its spool IDs matches exactly one active spool.
+  - **Retention.** Each companion lists its last 200 prints and Spooler reads at most those, so
+    a print that left that window before Spooler read it is not recovered. Spooler adds no row
+    limit to `history.json`. It ignores a U1 file over 1 MiB.
+  - **Confirmation (Kobra).** A confirmed Kobra print can gain slots later. Spooler accepts the
+    longer list only when the print's identity and every earlier slot still match and at least
+    one slot is new. Earlier rows and costs are never recalculated, even when a cost was
+    unknown. A print with no confirmed slot is not saved yet.
+  - **Late data.** A U1 print is imported at once. Spooler can later fill a missing label or cost
+    on a toolhead, and add toolheads the receipt lists afterwards, but it never changes a saved
+    spool or grams. For a Kobra print with confirmed slots on Spooler's own Spoolman, Spooler
+    waits when the spool list is not loaded or a slot's ID is ambiguous. It does not wait for a
+    spool that is missing or archived in a list that is loaded. That history can keep the grams
+    without a label or cost, and the cost is not recalculated if the spool appears later.
   - **Retries.** An unreadable `prints.json` or `history.json`, or a busy booking lock, is tried
-    again on the next check. A U1 retry list holds at most 200 prints in memory only, and is
-    dropped when the Spoolman or the data folder changes, booking is turned off, or Spooler
-    restarts.
+    again on the next check. The U1 retry list lives in memory only and is dropped when the
+    Spoolman or data folder changes, booking is turned off, or Spooler restarts.
 
 - **G-code from Spoolman** (off by default, Settings > Presets > G-code from Spoolman): when on,
   `filament_start_gcode` and `filament_end_gcode` from a filament's `orca_settings` field go into
