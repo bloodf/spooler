@@ -171,7 +171,17 @@ def pair_live(entry: dict, hist: list) -> dict:
             "rows": _with_waste(_confirmed(old["rows"]), entry["rows"])}
 
 
-def _notes(records: list, origin: str, server: str, by_id: dict) -> list:
+def _entries(records: list, origin: str, server: str) -> dict:
+    # Conflicting copies of an id have no authoritative file order.
+    entries = {}
+    for rec in reversed(records[-MAX_PRINTS:]):
+        if isinstance(rec, dict) and isinstance(key := rec.get("id"), str):
+            entry = _entry(rec, origin, server)
+            entries[key] = entry if key not in entries or entries[key] == entry else None
+    return {key: e for key, e in entries.items() if e}
+
+
+def _notes(entries: dict, by_id: dict) -> list:
     # The writer replaces by id, even for records the Stats view cannot display.
     raw = _stats.hist_raw(strict=True)
     occupied = Counter(e["id"] for e in raw if isinstance(e, dict) and isinstance(e.get("id"), str))
@@ -185,13 +195,7 @@ def _notes(records: list, origin: str, server: str, by_id: dict) -> list:
         if isinstance(item, dict) and isinstance(key := item.get("receipt"), str):
             known[key] = item if key not in known else None
 
-    # Conflicting copies of an id have no authoritative file order.
-    entries = {}
-    for rec in reversed(records[-MAX_PRINTS:]):
-        if isinstance(rec, dict) and isinstance(key := rec.get("id"), str):
-            entry = _entry(rec, origin, server)
-            entries[key] = entry if key not in entries or entries[key] == entry else None
-    entries = {key: e for key, e in entries.items() if e and (key in known or e["id"] not in occupied)}
+    entries = {key: e for key, e in entries.items() if key in known or e["id"] not in occupied}
 
     # Compare each estimate with the whole batch before assigning it to any receipt.
     new = [e for key, e in entries.items() if key not in known]
@@ -217,8 +221,8 @@ def _notes(records: list, origin: str, server: str, by_id: dict) -> list:
         elif old := _closest(entry, claims.get(key, ())):
             if not unique_id(old):
                 continue
-            entry.update(id=old["id"], printer_id=old.get("printer_id"), job=old.get("job"))
-            entry["rows"] = _with_waste(entry["rows"], old["rows"])
+            entry = dict(entry, id=old["id"], printer_id=old.get("printer_id"), job=old.get("job"),
+                         rows=_with_waste(entry["rows"], old["rows"]))
         notes.append((entry, by_id))
     return notes
 
@@ -234,14 +238,16 @@ def _history_stamp() -> tuple | None:
 def note_u1_prints() -> None:
     """Import on the peer beat. Wait for neither the network nor a booking in another window."""
     root = _filament_profiles._orca_data_dir()
+    peer = _peers._peer
     if not root or _netprinters.usage_mode() == "off":
+        peer.pop("u1_retry", None)
         return
     path = root / _peers.U1CONTROL / "prints.json"
     try:
         info = path.stat()
         if info.st_size > MAX_BYTES:
             return
-        url = _spoolman_sync.current_origin()[0]
+        url, generation = _spoolman_sync.current_origin()
         if not url or url == _sources.BAMBU_KEY:
             return
         origin = _spoolman_sync.origin_tag(url)
@@ -253,7 +259,7 @@ def note_u1_prints() -> None:
         by_id = {s["id"]: s for s in spools or [] if isinstance(s, dict) and type(s.get("id")) is int}
         # A refreshed list can supply a missing price without changing a single spool id.
         stamp = (info.st_ino, info.st_mtime_ns, info.st_size, info.st_ctime_ns, origin, frozenset(by_id), cache.get("time"))
-        if (stamp, _history_stamp()) == _peers._peer.get("u1_prints"):
+        if "u1_retry" not in peer and (stamp, _history_stamp()) == peer.get("u1_prints"):
             return
         with path.open("rb") as f:
             raw = f.read(MAX_BYTES + 1)
@@ -265,14 +271,26 @@ def note_u1_prints() -> None:
     if not isinstance(doc, dict) or doc.get("schema") != "u1control-prints" or type(doc.get("version")) is not int \
             or doc["version"] != 1 or not isinstance(doc.get("prints"), list):
         return
+    # The oldest head can leave the exchange before the next beat. Keep one validated
+    # window and recompute its matches against the latest history under the lock.
+    source = path, origin, generation
+    entries = _entries(doc["prints"], origin, _digest(key))
     if not _netprinters._usage_lock.acquire(blocking=False):
+        if entries:
+            peer.setdefault("u1_retry", (source, entries))
         return
     try:
-        notes = _notes(doc["prints"], origin, _digest(key), by_id)
-        if notes:
-            _stats.hist_note_many(notes)
-        _peers._peer["u1_prints"] = stamp, _history_stamp()
+        retry = peer.pop("u1_retry", None)
+        batches = [entries]
+        if retry and retry[0] == source and retry[1] != entries:
+            batches.insert(0, retry[1])
+        for batch in batches:
+            if batch and (notes := _notes(batch, by_id)):
+                _stats.hist_note_many(notes)
+        peer["u1_prints"] = stamp, _history_stamp()
     except OSError:
+        if batch:
+            peer.setdefault("u1_retry", (source, batch))
         _core.log.exception("Could not save U1 Control's print history. The next check will retry.")
     finally:
         _netprinters._usage_lock.release()

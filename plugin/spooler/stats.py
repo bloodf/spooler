@@ -7,6 +7,7 @@
 
 import csv
 import json
+import os
 import re
 import time
 
@@ -84,12 +85,49 @@ PERIODS = {"30": 30, "90": 90, "year": 0, "all": -1}
 _cur = {"url": "", "code": "", "time": 0.0, "ok": True, "good": None}
 
 
+def _history_for_write() -> object:
+    """Under _usage_lock, leave the primary in place until its replacement is ready."""
+    path = HISTORY_FILE
+    try:
+        return json.loads(path.read_text(encoding="utf-8-sig"))
+    except ValueError:
+        pass
+    try:
+        value = json.loads(path.with_name(path.name + ".bak").read_text(encoding="utf-8-sig"))
+    except (FileNotFoundError, ValueError):
+        _filament_profiles._keep_unreadable(path)
+        return []
+    # Moving the broken file first would make a crash look like an empty history on restart.
+    bad = path.with_name(path.name + ".bad")
+    damaged = path.read_bytes()
+    if bad.exists() and bad.read_bytes() != damaged:
+        bad = path.with_name(f"{path.name}.{time.time_ns()}.bad")
+    if not bad.exists():
+        with open(bad, "xb", opener=lambda p, flags: os.open(p, flags, 0o600)) as copy:
+            copy.write(damaged)
+    _filament_profiles._write_json(path, value)
+    return value
+
+
+def _history_for_read() -> object:
+    try:
+        return _filament_profiles.read_json_kept(HISTORY_FILE, repair=False)
+    except ValueError:
+        # No good copy. Only quarantine after rechecking under the writer lock, without waiting.
+        if not _netprinters._usage_lock.acquire(blocking=False):
+            return []
+        try:
+            return _history_for_write()
+        finally:
+            _netprinters._usage_lock.release()
+
+
 def hist_raw(strict: bool = False) -> list:
     """history.json as written, entries the Stats tab can't read included; empty when there is none. strict, for a
     writer: a file that is there but can't be read raises OSError, so nothing is saved over the history (and its
     last good copy)."""
     try:
-        data = _filament_profiles.read_json_kept(HISTORY_FILE)
+        data = _history_for_write() if strict else _history_for_read()
     except FileNotFoundError:
         return []
     except ValueError:
@@ -206,6 +244,11 @@ def hist_note_many(notes: list) -> None:
     raw = hist_raw(strict=True)   # written back as read but these prints' entries: the Stats filter drops nothing
     changed = False
     for entry, by_id in notes:
+        if entry.get("u1_key") and entry.get("printer_id"):
+            # The monitor pairs against the filtered view. A hidden or duplicate id is unsafe to replace.
+            owners = [e for e in raw if isinstance(e, dict) and e.get("id") == entry["id"]]
+            if len(owners) > 1 or (owners and _hist_entry(owners[0]) is None):
+                raise OSError("Ambiguous U1 history id")
         raw, one = _hist_apply(raw, entry, by_id)
         changed = changed or one
     if changed:
