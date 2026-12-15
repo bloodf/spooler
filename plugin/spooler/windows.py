@@ -797,7 +797,8 @@ if _core._SLICING:
                     if any(slot["grams"] > 0 or slot.get("missing_grams") for slot in slots):
                         # Off the slicing thread: it may fetch the spool list, and UI calls from
                         # here can deadlock while the GUI waits for slicing to finish.
-                        threading.Thread(target=_plate_check.run_check, args=(slots, margin),
+                        plate = _plate_check.for_plate(ctx, slots)
+                        threading.Thread(target=_plate_check.run_check, args=(plate, margin),
                                          daemon=True).start()
             except Exception:
                 _core.log.exception("Filament check failed")

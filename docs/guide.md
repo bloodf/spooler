@@ -401,11 +401,16 @@ Pipeline Plugin**. The results also appear in a **This plate** panel on the Prin
 **Check again** runs it with fresh data and **Dismiss** hides it until the next slice. You can hide
 the notifications and the panel, or change the safety margin (10% by default), on the Settings page.
 
-- Each filament the plate uses is matched to spools in Spoolman by vendor, material and colour.
+- On a Snapmaker U1, a toolhead linked by U1 Control can use a spool from another vendor.
+  Give the spool or its filament the same explicit OrcaSlicer preset used for that slot.
+  The printer, head, material and RGB colour must agree with the current Spoolman location.
+  Ambiguous links or stale reports show **Not checked**. Refresh the printer and use **Check again**.
+  After changing the Spoolman server, slice again. Checking the plate never adjusts inventory.
+- Without a toolhead binding, Spooler checks possible spools by vendor, material and colour.
   On a Bambu printer with an AMS, slots that hold the same filament are treated as one supply, because the AMS
   moves on to the next spool of the same filament when one runs out: their use is added together and compared
   with the spools' combined weight. On other printers nothing switches spools, so each slot is checked against
-  one spool. Spare spools that aren't loaded never count towards it.
+  one spool. The check does not add the weight of spare spools to that individual supply.
 - If a matching spool is too low to cover the print, and you have another spool of that filament
   besides the one that is loaded, you get a warning to make sure the right spool is loaded. Archive
   finished spools in Spoolman so they aren't counted.

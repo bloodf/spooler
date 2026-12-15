@@ -351,9 +351,13 @@ def head_tray(index: int, config: dict, detect: dict, spools: list[dict], target
     rgba = str(_list_at(config.get("filament_color_rgba"), index) or "").lstrip("#").upper()
     uid = _card_uid(_list_at((detect or {}).get("info"), index))
     label = " ".join(part for part in (vendor, kind, "" if sub.upper() in ("", "NONE", "BASIC") else sub) if part)
-    return slot_tray(index, _list_at(config.get("filament_spool_id"), index), uid, vendor, kind, rgba,
+    tray = slot_tray(index, _list_at(config.get("filament_spool_id"), index), uid, vendor, kind, rgba,
                      label, spools, target, sub=sub,
                      location=(_peers.location_names(target, host), index + 1, _peers.location_others(host)))
+    if tray.get("linked") == "u1control":
+        # The card can inherit its material and colour from stock. Only the printer can confirm them.
+        tray["head_reported"] = bool(_sources._hex6(rgba) and kind and kind.casefold() == tray["tray_type"].casefold())
+    return tray
 
 
 LANE_MAX = 64  # more lanes than any filament changer has; a bad number can't build a huge list

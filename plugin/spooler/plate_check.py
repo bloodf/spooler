@@ -16,6 +16,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import webbrowser
+from collections import Counter
 from decimal import Decimal
 
 import orca
@@ -174,6 +175,156 @@ def plate_slots(ctx, grams: list[float | None]) -> list[dict]:
     ]
 
 
+def for_plate(ctx, slots: list[dict]) -> list[dict]:
+    """Only the advisory check gets the slice destination. Never fall back to the UI's current host."""
+    def value(key):
+        try:
+            return str(ctx.config_value(key) or "").strip()
+        except Exception:
+            return ""
+
+    if value("printer_model").casefold() != "snapmaker u1":
+        return slots
+    host = _printers._host_key(_moonraker.moon_base(value("print_host")))
+    preset = value("printer_settings_id")
+    key, generation = _spoolman_sync.current_origin()
+    # The generation identifies this exact source, even after A -> B -> A. Don't keep its URL.
+    if not key or key == _sources.BAMBU_KEY:
+        return slots
+    context = _u1_destination(host, preset), generation
+    return [dict(slot, _u1=context) for slot in slots]
+
+
+def _u1_destination(host: str, preset: str) -> tuple:
+    """One system preset and one printer at this host and port, with no conflicting preset choice."""
+    printers = _filament_profiles._ui_snap.get("printers") or []
+    roots = [p for p in printers for h in p["hosts"] if _printers._host_key(h) == host]
+    cards = [p for p in _moonraker._auto_printers if _printers._host_key(p["ip"]) == host]
+    if not host or len(roots) != 1 or len(cards) != 1 or roots[0].get("model") != "Snapmaker U1":
+        return ()
+    pid, target = cards[0]["id"], roots[0]["target"]
+    if preset and (_netprinters.slice_map().get(preset, pid) != pid or any(
+            (p["target"] == preset and p["target"] != target) or
+            any(name == preset and _printers._host_key(h) != host for h, name in p.get("names", {}).items())
+            for p in printers)):
+        return ()
+    return host, pid, target
+
+
+def _u1_names(host: str, target: str) -> tuple:
+    """Allow a model label only where it uniquely identifies this U1."""
+    same, key = _peers.same_host, _moonraker._location_key
+    published = _peers._peer["locations"].get(_peers.U1CONTROL, ())
+    own = [(h, name) for h, name in published if same(h, host)]
+    others = {key(name) for h, name in _peers._published() if not same(h, host)}
+    printers = _filament_profiles._ui_snap.get("printers") or []
+    other_hosts = [(_printers._host_key(h), p) for p in printers for h in p["hosts"]
+                   if _printers._host_key(h) != host]
+    if own:
+        # A portless peer address could refer to several Moonraker instances.
+        if len(own) != 1 or any(same(own[0][0], h) for h, _ in other_hosts):
+            return ()
+        names = (own[0][1],)
+    else:
+        printer = next((p for p in printers if p["target"] == target), {})
+        names = (printer.get("label"), printer.get("model"))
+        others.update(key(p.get(k)) for _, p in other_hosts for k in ("label", "model"))
+    return tuple(name for name in names if name and key(name) not in others)
+
+
+def _u1_heads(host: str, pid: str) -> dict:
+    """Read one complete Moonraker report, without a new poll or a lock across the stock check."""
+    live = _live_updates._live
+    with _live_updates._live_lock:
+        link = (_live_updates._local.get(pid) or {}).get("link") or {}
+        state = live["printers"].get(pid) or {}
+        stamp = _filament_profiles._finite(state.get("time"))
+        count, units = _editor._pos_int(state.get("head_count")), state.get("units") or {}
+        if (link.get("kind") != "moonraker" or _printers._host_key(link.get("ip")) != host
+                or live["links"].get(pid) != "live" or state.get("link") != pid
+                or state.get("bind") != "T" or state.get("heads") is not True
+                or stamp is None or not 0 <= time.time() - stamp <= _live_updates.LIVE_DEAD
+                or state.get("hh") or state.get("via") or state.get("ext")
+                or not count or count > 4 or set(units) != {0}):
+            return {}
+        claims = Counter(str(t.get("spool_id")) for other, printer in live["printers"].items()
+                         if printer.get("bind") == "T" and live["links"].get(other) == "live"
+                         for t in printer["units"].get(0, {}).values() if t.get("linked"))
+        return {i + 1: dict(t) for i, t in units[0].items()
+                if 0 <= i < count and claims[str(t.get("spool_id"))] == 1}
+
+
+def _u1_preset(slot: dict, spool: dict, tray: dict, target: str) -> bool:
+    """Require the exact Spoolman field, never an inferred parent or a generated profile."""
+    name, snap = slot["preset"], _filament_profiles._ui_snap
+    links = {_filament_profiles._link_text(item) for item in (spool, spool["filament"])}
+    if not name or name.startswith("_local/") or links - {""} != {name}:
+        return False
+    if name in (snap.get("user_compat") or {}):
+        return tray.get("profile") == name and _filament_profiles.link_fits(name, target, snap)
+    # profile_for_spool does not return factory presets. A direct link to one in Spoolman
+    # must agree with a single compatible system preset and have no competing tray profile.
+    system = [p for p in snap.get("parents") or [] if p["name"] == name]
+    return (tray.get("profile") == "" and len(system) == 1 and target in system[0]["printers"]
+            and system[0]["type"] == slot["material"] and system[0]["vendor"] == slot["vendor"])
+
+
+def _u1_matches(slot: dict, spools: list[dict], heads: dict, target: str,
+                names: tuple, aliases: tuple) -> list[dict]:
+    """The live link, current location and explicit preset must all identify the same single spool."""
+    n = slot["n"]
+    tray = heads.get(n, {})
+    sid = _editor._pos_int(tray.get("spool_id"))
+    if (not sid or tray.get("linked") != _peers.U1CONTROL or tray.get("id") != str(n - 1)
+            or tray.get("head_reported") is not True):
+        return []
+    # Count every exact alias the printer card might have tied on. Only a unique name
+    # for this host can confirm the winner, even when the card picked the last-used spool.
+    found = [s for s in spools if not s.get("archived") and
+             (str(s.get("id")) == str(sid) or _moonraker._bound_here(s.get("location"), aliases, n) == 2)]
+    if len(found) != 1:
+        return []
+    spool = found[0]
+    filament = spool.get("filament")
+    if not isinstance(filament, dict) or any(not isinstance(x.get("extra") or {}, dict) for x in (spool, filament)):
+        return []
+    weight = _filament_profiles._finite(spool.get("remaining_weight"))
+    if (_editor._pos_int(spool.get("id")) != sid or weight is None or weight < 0
+            or _moonraker._bound_here(spool.get("location"), names, n) != 2
+            or not _editor._pos_int(filament.get("id")) or tray.get("filament_id") != filament["id"]
+            or not _u1_preset(slot, spool, tray, target)):
+        return []
+    material = slot["material"].casefold()
+    colours = (slot["colour"], tray.get("tray_color"), filament.get("color_hex"))
+    rgb = {_sources._hex6(c) if isinstance(c, str) and not c.startswith("##") else "" for c in colours}
+    if (not material or material != str(tray.get("tray_type") or "").casefold()
+            or material != str(filament.get("material") or "").casefold()
+            or ("support" in slot["preset"].lower()) != ("support" in str(filament.get("name")).lower())
+            or "" in rgb or len(rgb) != 1):
+        return []
+    return found
+
+
+def _u1_bindings(dest: tuple, slots: list[dict], spools: list[dict]) -> dict:
+    host, pid, target = dest or ("", "", "")
+    heads = _u1_heads(host, pid) if dest and _u1_destination(host, "") == dest else {}
+    names = _u1_names(host, target) if heads else ()
+    aliases = _peers.location_names(target, host) if dest else tuple(n for _, n in _peers._published())
+    matches = {}
+    for slot in slots:
+        n = slot["n"]
+        if slot["grams"] <= 0:
+            continue
+        # Ordinary stock matching still applies to a tool with no U1 location or binding.
+        # A conflicting or stale binding must not select an unrelated spare from the shelf.
+        if heads.get(n, {}).get("linked") or any(
+                _moonraker._bound_here(s.get("location"), aliases, n) for s in spools if not s.get("archived")):
+            matches[n] = _u1_matches(slot, spools, heads, target, names, aliases) if names else []
+        else:
+            matches[n] = match_spools(slot, spools)
+    return matches
+
+
 def _norm(text: object) -> str:
     return re.sub(r"[^a-z0-9+]", "", str(text or "").lower())
 
@@ -268,11 +419,16 @@ def _grams_total(values, margin: int = 0) -> float:
     return float(total * (100 + margin) / 100)
 
 
-def check_group(group: dict, spools: list[dict], margin: int) -> dict:
+def check_group(group: dict, spools: list[dict], margin: int, bindings: dict | None = None) -> dict:
     """ok, mixed (depends which spools are loaded), barely, short, or unknown (no spool or mass)."""
     slot, pool = group["slot"], group["pool"]
     missing = slot.get("missing_grams")
-    matches = [] if missing else match_spools(slot, spools)
+    if missing:
+        matches = []
+    elif bindings is not None:
+        matches = bindings.get(slot["n"], [])
+    else:
+        matches = match_spools(slot, spools)
     amounts = [used["grams"] for used in group["used"]]
     need = None if missing else _grams_total(amounts)
     result = {"slot": slot, "slots": [used["n"] for used in group["used"]], "need": need,
@@ -689,21 +845,43 @@ def recheck() -> None:
 
 def check_plate(slots: list[dict], margin: int, fresh: bool = False) -> tuple[tuple | None, list | None]:
     """The notice for a plate and its per-group results (None when the spool source couldn't be checked)."""
-    key = _sources.spool_key()
+    def unchecked():
+        # Keep the panel and Recheck button, with no ids from another source.
+        return None, [check_group(group, [], margin, {}) for group in group_slots(slots)]
+
+    context = slots[0].get("_u1") if slots else None
+    origin = _spoolman_sync.current_origin() if context else None
+    if context and origin[1] != context[1]:
+        return unchecked()
+    key = origin[0] if origin else _sources.spool_key()
     if fresh:
         _core._spool_cache["time"] = float("-inf")
     spools = plate_spools(key) if key else None
+    if origin and (not _spoolman_sync.origin_live(origin) or (fresh and spools is None)):
+        return unchecked()
     if not key:
         return ("info", _i18n.tr("Spooler: no Spoolman address is set up yet, "
                            "so the filament quantity wasn't checked.")), None
     if spools is None:
         return ("info", _i18n.tr("Spooler: couldn't reach {source}, "
                            "so the filament quantity wasn't checked.", source=_sources.source_name())), None
-    results = [check_group(group, spools, margin) for group in group_slots(slots)]
+    groups = group_slots(slots)
+    bindings = _u1_bindings(context[0], slots, spools) if context else None
+    results = [check_group(group, spools, margin, bindings) for group in groups]
+    code = _stats.stats_currency() if any(r.get("cost") for r in results) else ""
+    if origin and not _spoolman_sync.origin_live(origin):
+        return unchecked()
+    if context and code:
+        # The currency read can block. Discard just the heads whose evidence changed meanwhile.
+        current = _u1_bindings(context[0], slots, spools)
+        for i, group in enumerate(groups):
+            n = group["slot"]["n"]
+            if current.get(n) != bindings.get(n):
+                results[i] = check_group(group, [], margin, {})
     _check_shared(results, margin)
+    cost = cost_sentence(results, code) if code else ""
     _core.log.info("Plate check: %s", ", ".join(
         f"slot {'+'.join(str(n) for n in r['slots'])} {r['status']}" for r in results))
-    cost = cost_sentence(results, _stats.stats_currency()) if any(r.get("cost") for r in results) else ""
     return plate_notice(results, cost), results
 
 
@@ -721,8 +899,12 @@ def run_check(slots: list[dict], margin: int) -> None:
 
 # Modules used only when a function runs, imported last: they may import this one in turn.
 from . import editor as _editor  # noqa: E402
+from . import filament_profiles as _filament_profiles  # noqa: E402
 from . import i18n as _i18n  # noqa: E402
 from . import live_updates as _live_updates  # noqa: E402
+from . import moonraker as _moonraker  # noqa: E402
+from . import netprinters as _netprinters  # noqa: E402
+from . import peers as _peers  # noqa: E402
 from . import printers as _printers  # noqa: E402
 from . import rfid as _rfid  # noqa: E402
 from . import sources as _sources  # noqa: E402
