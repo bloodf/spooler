@@ -231,12 +231,22 @@ def _hex(sp: dict) -> str:
 
 
 def _cost(sp: dict, grams: float) -> float | None:
-    f = sp.get("filament") or {}
-    price = sp.get("price") if isinstance(sp.get("price"), (int, float)) else f.get("price")
-    wt = sp.get("initial_weight") or f.get("weight")
-    if not isinstance(price, (int, float)) or not isinstance(wt, (int, float)) or wt <= 0:
+    f = sp.get("filament") if isinstance(sp.get("filament"), dict) else {}
+    price, wt = sp.get("price"), sp.get("initial_weight")
+    if price is None:
+        # native_value converts a per-kg rate using the filament's own weight.
+        # Keep the old initial-weight estimate only when that field is missing.
+        price = f.get("price")
+        if f.get("weight") is not None:
+            wt = f["weight"]
+    elif wt is None or (wt == 0 and not isinstance(wt, bool)):
+        wt = f.get("weight")
+    finite = _filament_profiles._finite
+    price, wt, used = finite(price), finite(wt), finite(grams)
+    if price is None or price < 0 or wt is None or wt <= 0 or used is None or used < 0:
         return None
-    return round(price / wt * grams, 4)
+    cost = finite(price / wt * used)
+    return round(cost, 4) if cost is not None else None
 
 
 def _history_detail(row: dict, sp: dict) -> dict:

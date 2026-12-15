@@ -17,7 +17,7 @@ import { ask, prompt } from '../core/dialog';
 import { note, usageState, PENDING_TIMEOUT_MS } from '../state/main';
 import { whenLost } from '../core/lost';
 import { t, tn, fmt, locale } from '../core/i18n';
-import { driedDays, gramsValid, parseGrams, formatWeight, levelTone, lowLevel, noteText, originalWeight, percentLeft, shown, spoolDirection, spoolPaint, tagUids, type Spool } from '../logic/spools';
+import { driedDays, gramsValid, parseGrams, formatWeight, levelTone, lowLevel, noteText, originalWeight, percentLeft, shown, spoolDirection, spoolPaint, spoolPricePerKg, tagUids, type Spool } from '../logic/spools';
 
 // The selected spool, beside the list: its picture, what it is and how much is left (the big figure with its level),
 // what you can do to it (Spoolman only), its facts, its weekly use and the prints that used it. The plugin sends the print history
@@ -78,10 +78,7 @@ const weeks = computed(() => {
   return out.map(v => Math.round(v));
 });
 const dried = computed(() => driedDays(s.value));
-const price = computed(() => {
-  const raw = (s.value as { price?: unknown }).price ?? (f.value as { price?: unknown }).price;
-  return typeof raw === 'number' && typeof original.value === 'number' && original.value > 0 ? (raw / original.value) * 1000 : null;
-});
+const price = computed(() => spoolPricePerKg(s.value));
 const dupe = computed(() => { const d = dupes.value.get(f.value.id as number); return d && d.count > 1 ? d : null; });
 // A fact with nothing to say is left out (a column of dashes says nothing); the location stays, as the place to see it is unset.
 const facts = computed<OuiFact[]>(() => ([

@@ -5,10 +5,10 @@ import type { OuiPickSpool } from '@orca-plugins/ui-foundation/src/components/sp
 export interface Vendor { name?: string }
 export interface Filament {
   id?: number; name?: string; material?: string; color_hex?: string; multi_color_hexes?: string; multi_color_direction?: string;
-  vendor?: Vendor; diameter?: number; weight?: number;
+  vendor?: Vendor; diameter?: number; weight?: number; price?: number | null;
 }
 export interface Spool {
-  id: number; filament?: Filament; remaining_weight?: number | null; used_weight?: number | null; initial_weight?: number | null;
+  id: number; filament?: Filament; remaining_weight?: number | null; used_weight?: number | null; initial_weight?: number | null; price?: number | null;
   location?: string; lot_nr?: string; comment?: string; extra?: Record<string, unknown>; archived?: boolean;
   first_used?: string; last_used?: string; rfid_tags?: unknown[]; tags?: unknown[]; use_first?: boolean; dry_days?: number;
   u1_bound?: boolean; ams?: { printer?: string; unit?: number; slot?: number };
@@ -31,6 +31,18 @@ export function formatWeight(grams: unknown, exact: boolean, locale: string): st
 
 export const originalWeight = (s: Spool): number | undefined | null =>
   s.initial_weight !== undefined && s.initial_weight !== null ? s.initial_weight : s.filament?.weight;
+
+/** Same price basis as stats._cost. A zero purchase price is an explicit price. */
+export function spoolPricePerKg(s: Spool): number | null {
+  const price = s.price ?? s.filament?.price;
+  let weight = s.initial_weight;
+  if (s.price == null) weight = s.filament?.weight ?? weight;
+  else if (weight == null || weight === 0) weight = s.filament?.weight;
+  if (typeof price !== 'number' || !Number.isFinite(price) || price < 0 ||
+      typeof weight !== 'number' || !Number.isFinite(weight) || weight <= 0) return null;
+  const rate = (price / weight) * 1000;
+  return Number.isFinite(rate) ? rate : null;
+}
 
 export function percentLeft(s: Spool): number | null {
   const o = originalWeight(s), r = s.remaining_weight;
