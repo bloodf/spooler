@@ -7,7 +7,7 @@ import InputNumber from 'primevue/inputnumber';
 import { longList, OuiDisclosure, OuiIcon, OuiPanel, OuiStatus, OuiSwatch } from '@orca-plugins/ui-foundation/src/components';
 import { clipboard, undo as undoIcon } from '@orca-plugins/ui-foundation/src/icons';
 import * as bridge from '../core/bridge';
-import { m, spoolName, usageState, type UsagePrint, type UsageRow } from '../state/main';
+import { m, spoolFor, spoolName, usageState, type UsagePrint, type UsageRow } from '../state/main';
 import { t, tn, fmt, locale } from '../core/i18n';
 import { formatWeight, shown, textOrder } from '../logic/spools';
 import { rememberOpener, restoreFocus } from '../core/dialog';
@@ -44,7 +44,8 @@ const gramKeys = decimalKeys(() => locale.value);
 const gramsOf = (p: UsagePrint, r: { slot: number; grams: number }) => (edits[p.id]?.[r.slot]?.grams !== undefined ? edits[p.id][r.slot].grams : r.grams);
 // Every spool, the print's material first, then by name. Built once per spool list (and kept per material), not on every
 // render: the template asks for each pending slot, and thousands of spools sorted and labelled each time held the page.
-const named = computed(() => m.spools.filter(s => !s.archived).sort((x, y) => textOrder(locale.value)(x.filament?.name || '', y.filament?.name || ''))
+// An id on two active spools is ambiguous (spoolFor): neither is offered, as the booking could not say which one is meant.
+const named = computed(() => m.spools.filter(s => !s.archived && spoolFor.value(s.id) === s).sort((x, y) => textOrder(locale.value)(x.filament?.name || '', y.filament?.name || ''))
   .map(s => ({ mat: String(s.filament?.material || '').toLowerCase(), value: s.id, label: [s.filament?.vendor?.name,
     s.filament?.name || spoolName(s), s.location || '', formatWeight(s.remaining_weight, shown(m.disp, 'exact_weight'), locale.value)].filter(Boolean).join(' · ') })));
 const byMaterial = computed(() => { void named.value; return new Map<string, { value: number; label: string }[]>(); });
@@ -64,16 +65,21 @@ const weightsReady = (p: UsagePrint) => p.rows.filter(toBook).every(r => {
   const v = gramsOf(p, r);
   return typeof v === 'number' && v >= 0 && v <= 5000;
 });
-const assigned = (p: UsagePrint, r: UsageRow) => Number(edits[p.id]?.[r.slot]?.spool ?? r.spool) > 0;
-const needsSpool = (p: UsagePrint, r: UsageRow) => toBook(r) && Number(gramsOf(p, r)) > 0 && !assigned(p, r) && !r.can_match;
+// A drafted choice counts only while its id names one active spool: a second one retires it (the draft stays for when the list is clean again).
+const chosen = (p: UsagePrint, slot: number) => { const id = edits[p.id]?.[slot]?.spool; return id != null && spoolFor.value(id) ? id : null; };
+const assigned = (p: UsagePrint, r: UsageRow) => chosen(p, r.slot) != null || Number(r.spool) > 0;
+// A saved tray lets the host match a slot nobody chose a spool for. A choice that was made and is gone must be made again: the host would book the tray's spool.
+const needsSpool = (p: UsagePrint, r: UsageRow) => toBook(r) && Number(gramsOf(p, r)) > 0 && !assigned(p, r) && (!r.can_match || edits[p.id]?.[r.slot]?.spool != null);
 // A zero settles the slot without a deduction. A saved tray lets the host try a late match.
 // Other ready slots can still be booked while the unmatched ones stay pending.
 const bookable = (p: UsagePrint) => weightsReady(p) && p.rows.some(r => toBook(r) && !needsSpool(p, r));
 function book(p: UsagePrint) {
   if (busy.value || !bookable(p)) return;
   const rows = p.rows.filter(toBook).map(r => {
-    const e = edits[p.id]?.[r.slot] ?? {};
-    return { slot: r.slot, grams: Number(gramsOf(p, r)), ...(e.spool ? { spool: String(e.spool) } : {}) };
+    // A slot the host identified shows its own spool and no picker: that is the destination, and a draft choice made before is not sent over it.
+    const spool = Number(r.spool) > 0 ? null : chosen(p, r.slot);
+    // grams: null holds a slot the host would otherwise book to its tray's spool (it skips that row and keeps it open).
+    return { slot: r.slot, grams: r.can_match && needsSpool(p, r) ? null : Number(gramsOf(p, r)), ...(spool ? { spool: String(spool) } : {}) };
   });
   usageState.booking = p.id;
   bridge.postMain({ type: 'usage_book', run: p.id, rows, origin: m.origin });
@@ -103,8 +109,8 @@ function undo() {
   bridge.postMain({ type: 'usage_undo', run: undoPrint.value.id, grams: Math.round(total(undoPrint.value, true) * 10) / 10 });
 }
 watch(() => usageState.undoing, (now, was) => { if (was && !now) undoRun.value = null; });
-// null: not in the list (archived) or no known weight; the dialog then shows only what comes back.
-const left = (id?: number | null) => m.spools.find(s => s.id === id)?.remaining_weight ?? null;
+// null: no one active spool has that id (archived, missing or on two spools) or no known weight; the dialog then shows only what comes back.
+const left = (id?: number | null) => spoolFor.value(id)?.remaining_weight ?? null;
 </script>
 
 <template>

@@ -3217,6 +3217,210 @@ for (const busy of [false, true]) test('clearing a Klipper spool tracks the acti
   eq(sentOf('moon_spool').length, before + 1, 'a fresh clear still works');
   eq(lastOf('moon_spool'), {type: 'moon_spool', id: 'sv', spool: null, origin: 3, expected: 2}, 'new request has no inherited print consent');
 `);
+// ------------------------------------------------------------------ usage picker: one id on two active spools
+const UP_HELP = `
+  const nowS = Date.now() / 1000;
+  const mk = (id, name, w, extra) => ({id, remaining_weight: w, initial_weight: 1000, location: 'Shelf ' + name[0], filament: {id: 70 + (name.charCodeAt(0) % 20), name, material: 'PLA', color_hex: '111111', vendor: {name: 'Acme'}}, ...(extra || {})});
+  const slot = (n, extra) => ({slot: n, grams: 15, state: 'open', label: '', spool: null, material: 'PLA', ...(extra || {})});
+  const usageOf = (rows, id) => ({enabled: true, mode: 'ask', prints: [{id: id || 'dup', name: 'Cube', printer: 'X1', result: 'finished', time: nowS, state: 'pending', src: 'none', rows}]});
+  const optionsOf = async root => {
+    root.click(); await until(() => q('.p-select-overlay') && !q('.p-select-overlay[class*="enter-active"]'), 'overlay');
+    const o = qa('.p-select-overlay [role=option]').map(text); await press('Escape'); await until(() => !q('.p-select-overlay'), 'overlay closed'); await settle(); return o;
+  };
+  const sel = (a, n) => q('[data-slot="' + (n || 1) + '"] .us-sel', a);
+  const shownIn = (a, n) => text(q('.p-select-label', sel(a, n)));
+  const asks = (a, n) => text(q('[data-slot="' + (n || 1) + '"] .us-full[role="status"]', a)).includes('Choose a spool');
+  const ALPHA = 'Acme · Alpha · Shelf A · 800 g', BLACKS = ['Acme · Black · Shelf A · 400 g', 'Acme · Black · Shelf B · 980 g'];
+  const open1 = async () => { await tab('printer'); if (!q('#us-list')) await click(q('.us-toggle summary')); };
+`;
+test('usage picker: two active spools with one id are never offered or booked, whatever their spelling and order', UP_HELP + `
+  const spellings = [[19, 19], [19, '19'], ['19', 19]];
+  const orders = [[['Zulu', 800], ['Alpha', 300]], [['Alpha', 300], ['Zulu', 800]]];
+  let n = 0, first = true;
+  for (const ids of spellings) for (const order of orders) {
+    const run = 'dup' + n++, usage = usageOf([slot(1)], run), where = JSON.stringify(ids) + ' ' + order.map(x => x[0]).join('>');
+    await spools([...order.map(([name, w], k) => mk(ids[k], name, w)), ...SPOOLS], {usage});
+    if (first) { await open1(); first = false; }
+    const a = q('[data-run="' + run + '"]');
+    eq(await optionsOf(sel(a)), BLACKS, 'only the unambiguous spools are offered: ' + where);
+    assert(q('[data-usage="book"]', a).disabled && asks(a), 'a positive weight still needs a spool: ' + where);
+    await pick(sel(a), BLACKS[1]);
+    assert(shownIn(a) === BLACKS[1] && !q('[data-usage="book"]', a).disabled, 'another spool can be chosen: ' + where);
+    await click(q('[data-usage="book"]', a));
+    eq(lastOf('usage_book'), {type: 'usage_book', run, rows: [{slot: 1, grams: 15, spool: '2'}], origin: 3}, 'the chosen spool is the one booked: ' + where);
+    await post({type: 'usage', usage});
+  }
+  eq(sentOf('usage_book').filter(m => m.rows.some(r => r.spool === '19')).length, 0, 'the ambiguous id is never sent');
+`);
+test('usage picker: a second active spool with the chosen id retires the draft choice, keeps the grams and recovers with the list', UP_HELP + `
+  const usage = usageOf([slot(1)]), one = mk(19, 'Alpha', 800);
+  await spools([one, ...SPOOLS], {usage}); await open1();
+  const a = q('[data-run="dup"]'), book = () => q('[data-usage="book"]', a), grams = () => q('.us-g input', a).value;
+  await pick(sel(a), ALPHA);
+  await type(q('.us-g input', a), '21');
+  assert(shownIn(a) === ALPHA && !book().disabled && !asks(a), 'a unique id can be chosen');
+  const gone = async (list, what) => {
+    await spools(list, {usage});
+    assert(shownIn(a) !== ALPHA && book().disabled && asks(a), 'the choice is retired and asked again: ' + what);
+    assert(grams() === '21 g', 'the typed grams stay: ' + what + ' ' + grams());
+  };
+  await gone([one, mk(19, 'Zulu', 300), ...SPOOLS], 'same number');
+  eq(await optionsOf(sel(a)), BLACKS, 'neither twin is offered');
+  await spools([one, ...SPOOLS], {usage});
+  assert(shownIn(a) === ALPHA && !book().disabled && grams() === '21 g', 'the list is clean again: the draft choice returns');
+  await gone([one, mk('19', 'Zulu', 300), ...SPOOLS], 'number and text');
+  await spools([one, ...SPOOLS], {usage});
+  assert(shownIn(a) === ALPHA && !book().disabled, 'recovered after the text twin leaves');
+  await post({type: 'spools', ok: false, origin: 9, error: 'down', error_code: 'read_failed', source: 'spoolman'});
+  assert(book().disabled && asks(a) && grams() === '21 g', 'an emptied list leaves no hidden choice');
+  await spools([one, ...SPOOLS], {usage});
+  assert(shownIn(a) === ALPHA && !book().disabled && grams() === '21 g', 'recovered after the list came back');
+  eq(sentOf('usage_book').length, 0, 'nothing was sent while the choice was retired');
+  await click(book());
+  eq(lastOf('usage_book'), {type: 'usage_book', run: 'dup', rows: [{slot: 1, grams: 21, spool: '19'}], origin: 3}, 'the recovered draft books once');
+`);
+test('usage picker: an archived twin is no duplicate; 0 g, a saved tray and an assigned slot stay available beside duplicates', UP_HELP + `
+  const old = mk(19, 'Old', 50, {archived: true}), one = mk(19, 'Alpha', 800), twin = mk('19', 'Zulu', 300), twins = [one, twin, ...SPOOLS];
+  let usage = usageOf([slot(1)], 'arch');
+  await spools([old, one, ...SPOOLS], {usage}); await open1();
+  let a = q('[data-run="arch"]');
+  eq(await optionsOf(sel(a)), [ALPHA, ...BLACKS], 'the archived twin neither hides nor doubles the active spool');
+  await pick(sel(a), ALPHA); await click(q('[data-usage="book"]', a));
+  eq(lastOf('usage_book'), {type: 'usage_book', run: 'arch', rows: [{slot: 1, grams: 15, spool: '19'}], origin: 3}, 'the one active spool books');
+  await post({type: 'usage', usage});
+  usage = usageOf([slot(1)], 'zero'); await spools(twins, {usage}); a = q('[data-run="zero"]');
+  await type(q('.us-g input', a), '0');
+  assert(!q('[data-usage="book"]', a).disabled && !q('[aria-invalid="true"]', sel(a)) && !asks(a), '0 g needs no spool');
+  await click(q('[data-usage="book"]', a));
+  eq(lastOf('usage_book').rows, [{slot: 1, grams: 0}], '0 g settles the slot without a spool');
+  await post({type: 'usage', usage});
+  usage = usageOf([slot(1, {can_match: true})], 'match'); await spools(twins, {usage}); a = q('[data-run="match"]');
+  assert(!q('[data-usage="book"]', a).disabled && !q('[aria-invalid="true"]', sel(a)) && !asks(a), 'a saved tray can still match later');
+  await click(q('[data-usage="book"]', a));
+  eq(lastOf('usage_book').rows, [{slot: 1, grams: 15}], 'the host looks the saved tray up');
+  await post({type: 'usage', usage});
+  usage = usageOf([slot(1), slot(2, {spool: 2, label: 'Acme Black', grams: 4})], 'other'); await spools(twins, {usage}); a = q('[data-run="other"]');
+  assert(!q('[data-slot="2"] .us-sel', a) && text(q('[data-slot="2"]', a)).includes('Acme Black') && q('[aria-invalid="true"]', sel(a, 1)) && asks(a, 1), 'the assigned slot is intact, the open one asks');
+  await click(q('[data-usage="book"]', a));
+  eq(lastOf('usage_book').rows, [{slot: 1, grams: 15}, {slot: 2, grams: 4}], 'the ready slot books beside the waiting one, with no spool for the waiting one');
+  assert(byTest('usage-mode').classList.contains('p-disabled') && q('[data-usage="book"]', a).disabled, 'unavailable while the booking runs');
+  eq(lastOf('usage_book').origin, 3, 'the origin travels');
+`);
+// ------------------------------------------------------------------ usage picker: a manual choice that goes away, and the undo balance
+test('usage picker: a manual choice that becomes unavailable never falls back to the saved tray, beside ready slots', UP_HELP + `
+  const one = mk(19, 'Alpha', 800), twin = mk(19, 'Zulu', 300), strid = mk('19', 'Zulu', 300), tray = {can_match: true};
+  const rowsOf = () => [slot(1, tray), slot(2, {spool: 2, label: 'Acme Black', grams: 4}), slot(3, tray)];
+  const usage = usageOf(rowsOf(), 'held'), a = () => q('[data-run="held"]'), book = () => q('[data-usage="book"]', a());
+  const grams = n => q('[data-slot="' + n + '"] .us-g input', a()).value;
+  await spools([one, ...SPOOLS], {usage}); await open1();
+  await pick(sel(a(), 1), ALPHA); await type(q('[data-slot="1"] .us-g input', a()), '21');
+  assert(shownIn(a(), 1) === ALPHA && !asks(a(), 1) && !book().disabled, 'a unique id is chosen on a slot with a saved tray');
+  const held = async (list, what) => {
+    await spools(list, {usage});
+    assert(shownIn(a(), 1) !== ALPHA && asks(a(), 1) && q('[aria-invalid="true"]', sel(a(), 1)), 'the lost choice is asked again, saved tray or not: ' + what);
+    assert(!asks(a(), 3) && !q('[aria-invalid="true"]', sel(a(), 3)), 'a slot with no manual choice still waits for the tray: ' + what);
+    assert(grams(1) === '21 g' && !book().disabled, 'the grams stay and the ready slots stay bookable: ' + what);
+    await click(book());
+    eq(lastOf('usage_book'), {type: 'usage_book', run: 'held', rows: [{slot: 1, grams: null}, {slot: 2, grams: 4}, {slot: 3, grams: 15}], origin: 3},
+      'the lost slot is held with no weight, the ready ones are booked: ' + what);
+    await post({type: 'usage', usage});
+  };
+  await held([one, twin, ...SPOOLS], 'a second active spool with the id');
+  await held([one, strid, ...SPOOLS], 'a second one spelled as text');
+  await held([...SPOOLS], 'the spool left the list');
+  await held([{...one, archived: true}, ...SPOOLS], 'the spool was archived');
+  await spools([one, ...SPOOLS], {usage});
+  assert(shownIn(a(), 1) === ALPHA && !asks(a(), 1) && grams(1) === '21 g', 'the list is clean again: the choice returns with its grams');
+  await click(book());
+  eq(lastOf('usage_book').rows, [{slot: 1, grams: 21, spool: '19'}, {slot: 2, grams: 4}, {slot: 3, grams: 15}], 'the recovered choice books');
+  await post({type: 'usage', usage});
+  await spools([one, twin, ...SPOOLS], {usage});
+  await type(q('[data-slot="1"] .us-g input', a()), '0');
+  assert(!asks(a(), 1) && !q('[aria-invalid="true"]', sel(a(), 1)), '0 g needs no spool');
+  await click(book());
+  eq(lastOf('usage_book').rows, [{slot: 1, grams: 0}, {slot: 2, grams: 4}, {slot: 3, grams: 15}], '0 g settles the slot with no weight taken');
+  assert(sentOf('usage_book').flatMap(x => x.rows).every(r => r.slot !== 1 || r.spool || !(r.grams > 0)), 'a positive weight never travels without its spool');
+  assert(sentOf('usage_book').every(x => x.origin === 3 && x.run === 'held'), 'the origin and the run travel');
+`);
+test('usage picker: a lost manual choice alone cannot be booked; a saved tray with no choice and a host spool still can', UP_HELP + `
+  const one = mk(19, 'Alpha', 800), twin = mk(19, 'Zulu', 300), tray = {can_match: true};
+  let usage = usageOf([slot(1, tray)], 'solo');
+  await spools([one, ...SPOOLS], {usage}); await open1();
+  let a = q('[data-run="solo"]');
+  await pick(sel(a, 1), ALPHA);
+  await spools([one, twin, ...SPOOLS], {usage});
+  assert(q('[data-usage="book"]', a).disabled && asks(a, 1) && q('[aria-invalid="true"]', sel(a, 1)), 'the only slot waits for a new choice');
+  eq(sentOf('usage_book').length, 0, 'nothing is sent for it');
+  await spools([...SPOOLS], {usage});
+  await pick(sel(a, 1), BLACKS[1]);
+  assert(!q('[data-usage="book"]', a).disabled && !asks(a, 1), 'a new choice is accepted');
+  await click(q('[data-usage="book"]', a));
+  eq(lastOf('usage_book').rows, [{slot: 1, grams: 15, spool: '2'}], 'the new choice is what is booked, not the saved tray');
+  await post({type: 'usage', usage});
+  usage = usageOf([slot(1, tray)], 'late'); await spools([one, twin, ...SPOOLS], {usage}); a = q('[data-run="late"]');
+  await click(q('[data-usage="book"]', a));
+  eq(lastOf('usage_book').rows, [{slot: 1, grams: 15}], 'with no manual choice the host still tries the saved tray');
+  await post({type: 'usage', usage});
+  usage = usageOf([slot(1)], 'host'); await spools([one, ...SPOOLS], {usage}); a = q('[data-run="host"]');
+  await pick(sel(a, 1), ALPHA);
+  usage = usageOf([slot(1, {spool: 2, label: 'Acme Black'})], 'host'); await spools([one, twin, ...SPOOLS], {usage}); a = q('[data-run="host"]');
+  assert(!q('[data-slot="1"] .us-sel', a) && text(q('[data-slot="1"]', a)).includes('Acme Black') && !asks(a, 1) && !q('[data-usage="book"]', a).disabled, 'a slot the host identified later does not wait for the lost choice');
+  await click(q('[data-usage="book"]', a));
+  eq(lastOf('usage_book').rows, [{slot: 1, grams: 15}], 'the host books its own spool');
+`);
+test('usage undo: the balance comes from the one active spool, and only what comes back is shown when it is uncertain', `
+  const copy = (spool, extra) => ({...SPOOLS[0], ...spool, ...(extra || {})});
+  const print = id => ({id, name: 'Cube', printer: 'X1', result: 'finished', time: Date.now() / 1000, state: 'booked',
+    rows: [{slot: 1, grams: 5, label: 'Acme Black', spool: 1, state: 'booked'}]});
+  const usage = {enabled: true, mode: 'ask', prints: ['u1', 'u2', 'u3', 'u4', 'u5'].map(print)};
+  const check = async (run, list, want, what) => {
+    await spools(list, {usage});
+    if (!q('#us-list')) await click(q('.us-toggle summary'));
+    await click(q('[data-run="' + run + '"] [data-usage="undo"]')); await until(dialogOpen, 'undo dialog');
+    eq(qa('.us-undo li').map(li => text(q('.oui-num', li))), [want], what);
+    await click(q('[data-usage="unbook"]'));
+    eq(lastOf('usage_undo'), {type: 'usage_undo', run, grams: 5}, 'the action is the same: ' + what);
+    await post({type: 'usage', usage}); await until(() => !dialogOpen(), 'dialog closed');
+  };
+  await tab('printer');
+  await check('u1', [SPOOLS[0], SPOOLS[1]], '400 g + 5 g = 405 g', 'one active spool');
+  await check('u2', [copy({remaining_weight: 50, archived: true}), ...SPOOLS], '400 g + 5 g = 405 g', 'an archived copy first does not give the balance');
+  await check('u3', [SPOOLS[0], copy({remaining_weight: 77}), SPOOLS[1]], '+ 5 g', 'two active spools with the id: only what comes back');
+  await check('u4', [copy({id: '1'}), SPOOLS[1]], '400 g + 5 g = 405 g', 'the id spelled as text is the same spool');
+  await check('u5', [copy({remaining_weight: 50, archived: true}), SPOOLS[1]], '+ 5 g', 'only an archived copy: only what comes back');
+`);
+// ------------------------------------------------------------------ usage picker: the destination the host shows is the one booked
+test('usage picker: a slot the host identified is booked as shown, never to a hidden draft choice', UP_HELP + `
+  const one = mk(19, 'Alpha', 800), twin = mk(19, 'Zulu', 300), tray = {can_match: true};
+  const rowsOf = open => [slot(1, open ? {} : {spool: 2, label: 'Acme Black'}), slot(2, {grams: 4}), slot(3, tray)];
+  const usage = open => usageOf(rowsOf(open), 'seen'), a = () => q('[data-run="seen"]');
+  const book = () => q('[data-usage="book"]', a()), grams = n => q('[data-slot="' + n + '"] .us-g input', a()).value;
+  await spools([one, ...SPOOLS], {usage: usage(true)}); await open1();
+  await pick(sel(a(), 1), ALPHA); await type(q('[data-slot="1"] .us-g input', a()), '21');
+  await pick(sel(a(), 2), BLACKS[0]);
+  assert(shownIn(a(), 1) === ALPHA && grams(1) === '21 g' && shownIn(a(), 2) === BLACKS[0], 'the draft choices and the grams are in place');
+  const seen = [];
+  const booked = async (what, list) => {
+    await spools(list, {usage: usage(false)});
+    const r1 = q('[data-slot="1"]', a());
+    assert(text(q('.us-spool', r1)).includes('Acme Black') && !q('.us-sel', r1) && !asks(a(), 1) && grams(1) === '21 g' && !book().disabled,
+      'the host spool is shown with no picker, the typed grams stay and Book is ready: ' + what);
+    await click(book());
+    seen.push({what, shown: text(q('.us-spool', r1)), picker: !!q('.us-sel', r1), grams: grams(1), rows: lastOf('usage_book').rows});
+    await post({type: 'usage', usage: usage(false)});
+  };
+  await booked('the draft choice is still valid', [one, ...SPOOLS]);
+  await booked('the draft id is on two active spools', [one, twin, ...SPOOLS]);
+  await booked('the list is clean again and the draft choice is back', [one, ...SPOOLS]);
+  const want = what => ({what, shown: 'Acme Black', picker: false, grams: '21 g', rows: [{slot: 1, grams: 21}, {slot: 2, grams: 4, spool: '1'}, {slot: 3, grams: 15}]});
+  eq(seen, ['the draft choice is still valid', 'the draft id is on two active spools', 'the list is clean again and the draft choice is back'].map(want),
+    'the host spool is booked as shown, the other slots keep their choice and their tray');
+  eq(sentOf('usage_book').map(x => x.origin + x.run), ['3seen', '3seen', '3seen'], 'the origin and the run travel');
+  await post({type: 'usage', usage: usage(true)});
+  assert(shownIn(a(), 1) === ALPHA && grams(1) === '21 g' && !book().disabled, 'the host no longer names a spool: the kept draft choice shows again');
+  await click(book());
+  eq(lastOf('usage_book').rows, [{slot: 1, grams: 21, spool: '19'}, {slot: 2, grams: 4, spool: '1'}, {slot: 3, grams: 15}], 'what is shown is what is booked');
+`);
 const workers = workerCount();   // WORKERS, default 2, at most 4: pages of the one browser
 const filter = process.argv[2];
 const chosen = scenarios.filter(s => !filter || s.name.includes(filter));
