@@ -278,13 +278,13 @@ def parse_gcode_tail(lines) -> list[dict] | None:
             found[keys[key]] = value
     if "grams" not in found:
         return None
-    grams = [float(n) for n in re.findall(r"-?\d+(?:\.\d+)?", found["grams"])]
+    grams = _plate_check.usage_values(found["grams"].rstrip("\ufffd"))
     lists = {k: _plate_check.split_list(found.get(k, "")) for k in ("material", "colour", "preset")}
 
     def at(name: str, i: int) -> str:
         return lists[name][i] if i < len(lists[name]) else ""
     items = [{"n": i + 1, "grams": round(g, 2), "preset": at("preset", i), "colour": _sources._hex6(at("colour", i)),
-              "material": at("material", i)} for i, g in enumerate(grams) if g > 0]
+              "material": at("material", i)} for i, g in enumerate(grams) if g is not None and g > 0]
     return items or None
 
 

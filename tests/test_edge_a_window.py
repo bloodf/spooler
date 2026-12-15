@@ -753,6 +753,12 @@ class FilamentCheck(Base):
         self.check.execute(self.ctx(99))
         sp.read_tail.assert_not_called()
 
+    def test_missing_slot_without_positive_amount_still_reports_an_incomplete_check(self):
+        self.slots = [{"grams": 0, "missing_grams": True}, {"grams": 0}]
+        with mock.patch.object(sp, "plate_settings", return_value=(True, 10)):
+            self.check.execute(self.ctx(orca.slicing.Step.psGCodePostProcess))
+        self.thread.assert_called_once_with(target=sp.run_check, args=(self.slots, 10), daemon=True)
+
     def test_post_process(self):
         with mock.patch.object(sp, "plate_settings", return_value=(True, 10)):
             self.check.execute(self.ctx(orca.slicing.Step.psGCodePostProcess))

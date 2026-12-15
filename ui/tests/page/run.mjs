@@ -1878,6 +1878,24 @@ for (const [host, shown, pasted] of [['en', '2.5 g', '7.5 g'], ['de', '2,5 g', '
   eq(input().value, ${JSON.stringify(pasted)}, 'pasted');
   `, { lang: host });
 }
+test('plate check: every slot must be verified for the quantity OK badge', `
+  await spools(SPOOLS);
+  await tab('printer');
+  const plateRow = { status: 'ok', slots: 'Slot 1', name: 'Black', colour: '111111', meta: '', headline: 'Quantity OK',
+    detail: 'needs 60 g', fill: .6, need_pct: .2, ids: [1], first: 0 };
+  const plateMissing = { ...plateRow, slots: 'Slot 2', status: 'unknown', headline: 'Not checked', detail: 'Unknown weight', ids: [] };
+  const plateSummary = () => q('[data-test="plate"] .oui-panel-meta .oui-status');
+  for (const rows of [[plateRow, plateMissing], [plateMissing], []]) {
+    await post({type: 'plate', time: '10:01', rows});
+    await settle();
+    assert(!plateSummary() || !text(plateSummary()).includes('Quantity OK'), 'unknown or absent weights do not pass a plate');
+    if (rows.length) assert(text(byTest('plate')).includes('Not checked'), 'the unchecked row stays visible');
+    else assert(!byTest('plate'), 'an empty result clears the plate panel');
+  }
+  await post({type: 'plate', time: '10:02', rows: [plateRow, {...plateRow, slots: 'Slot 2'}]});
+  await settle();
+  eq(text(plateSummary()), 'Quantity OK', 'only checked rows pass');
+`, { mode: 'main' });
 test('plate check: rows, attention pill, recheck and dismiss', `
   await spools(SPOOLS);
   await post({type: 'plate', time: '10:00', rows: [{status: 'short', colour: '111111', slots: 'T1', name: 'Black', meta: 'Acme', fill: .4, spool_colour: '111111', need_pct: .6,

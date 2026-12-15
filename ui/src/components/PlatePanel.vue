@@ -9,7 +9,7 @@ import { t, tn } from '../core/i18n';
 
 // The last slice's filament check: per plate slot, what it needs against what its spool has left.
 const rows = computed(() => m.plate?.rows ?? []);
-const fine = computed(() => rows.value.some(r => r.status === 'ok'));
+const fine = computed(() => rows.value.length > 0 && rows.value.every(r => r.status === 'ok'));
 const hex = (v: string) => (/^#?[0-9a-f]{6}/i.test(v || '') ? '#' + v.replace(/^#/, '').slice(0, 6) : null);
 const TONE: Record<string, 'normal' | 'low' | 'critical'> = { barely: 'low', mixed: 'low', short: 'critical' };
 const STATE: Record<string, OuiState> = { ok: 'ok', barely: 'warn', mixed: 'warn', short: 'error', unknown: 'idle' };

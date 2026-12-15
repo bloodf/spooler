@@ -169,6 +169,8 @@ class NoticeTest(unittest.TestCase):
         self.assertIn("they weren't checked", text)
         text = sp.plate_notice([result("ok", pool=3, matches=2, n=(1, 2, 3)), result("unknown")])[1]
         self.assertIn("No spool found", text)
+        self.assertNotIn("quantity OK.", text)
+        self.assertIn("quantity OK for slots 1, 2 and 3", text)
         self.assertIn("days ago", sp.dry_part(result("ok", dry={"days": 3}, name="")))
 
     def test_labels_without_preset(self):

@@ -6,6 +6,7 @@
 """Update check, links, and the filament check of the plate before a print."""
 
 import json
+import math
 import os
 import re
 import sys
@@ -15,6 +16,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import webbrowser
+from decimal import Decimal
 
 import orca
 
@@ -106,11 +108,23 @@ def read_tail(path: str) -> list[str]:
         return handle.read().decode("utf-8", "replace").splitlines()
 
 
-def parse_usage(lines: list[str]) -> list[float]:
-    """Grams per filament slot, from the last ``; filament used [g] = ...`` footer line."""
+def usage_values(values: str) -> list[float | None]:
+    """Parse each comma-separated field in place so a missing reading cannot shift the following reel."""
+    def grams(field: str) -> float | None:
+        try:
+            value = float(field)
+        except ValueError:
+            return None
+        return value if math.isfinite(value) and value >= 0 else None
+
+    return [grams(field) for field in values.split(",")] if values else []
+
+
+def parse_usage(lines: list[str]) -> list[float | None]:
+    """Grams per slot in the last footer, keeping a place for each missing or invalid value."""
     for line in reversed(lines):
         if line.startswith("; filament used [g] ="):
-            return [float(n) for n in re.findall(r"-?\d+(?:\.\d+)?", line.split("=", 1)[1])]
+            return usage_values(line.split("=", 1)[1].strip())
     return []
 
 
@@ -122,7 +136,7 @@ def split_list(value: object) -> list[str]:
     return [item.strip() for item in text.split(";")]
 
 
-def plate_slots(ctx, grams: list[float]) -> list[dict]:
+def plate_slots(ctx, grams: list[float | None]) -> list[dict]:
     """Every filament slot the slicer reports, with how much of it this plate uses."""
     names = split_list(ctx.config_value("filament_settings_id"))
     colours = split_list(ctx.config_value("filament_colour"))
@@ -134,8 +148,10 @@ def plate_slots(ctx, grams: list[float]) -> list[dict]:
         return items[i] if i < len(items) else ""
 
     return [
-        {"n": i + 1, "grams": used, "preset": at(names, i), "colour": at(colours, i),
-         "material": at(materials, i), "vendor": at(vendors, i), "ams": ams}
+        # Slicing, usage_plan and slice_fill all select slots by testing grams > 0.
+        {"n": i + 1, "grams": used or 0.0, "preset": at(names, i), "colour": at(colours, i),
+         "material": at(materials, i), "vendor": at(vendors, i), "ams": ams,
+         **({"missing_grams": True} if used is None else {})}
         for i, used in enumerate(grams)
     ]
 
@@ -216,30 +232,39 @@ def group_slots(slots: list[dict]) -> list[dict]:
     """
     groups: dict[tuple, dict] = {}
     for slot in slots:
+        missing = slot.get("missing_grams")
         key = (_norm(slot["preset"]), _norm(slot["vendor"]), _norm(slot["material"]),
                slot["colour"].lstrip("#").upper()[:6],
                # Only a Bambu AMS refills from another spool: elsewhere each slot is its own supply (owner, SPL-062).
-               None if slot.get("ams") else slot.get("n"))
+               None if slot.get("ams") and not missing else slot.get("n"))
         group = groups.setdefault(key, {"slot": slot, "pool": 0, "used": []})
         group["pool"] += 1
-        if slot["grams"] > 0:
+        if slot["grams"] > 0 or missing:
             group["used"].append(slot)
     return [group for group in groups.values() if group["used"]]
 
 
+def _grams_total(values, margin: int = 0) -> float:
+    """Sum decimal grams before applying the margin. Keep floats in the plate and price APIs."""
+    total = sum(Decimal(str(v)) if isinstance(v, float) else Decimal(v) for v in values)
+    return float(total * (100 + margin) / 100)
+
+
 def check_group(group: dict, spools: list[dict], margin: int) -> dict:
-    """ok, mixed (depends which spools are loaded), barely, short, or unknown (no spool)."""
+    """ok, mixed (depends which spools are loaded), barely, short, or unknown (no spool or mass)."""
     slot, pool = group["slot"], group["pool"]
-    matches = match_spools(slot, spools)
-    need = sum(used["grams"] for used in group["used"])
+    missing = slot.get("missing_grams")
+    matches = [] if missing else match_spools(slot, spools)
+    amounts = [used["grams"] for used in group["used"]]
+    need = None if missing else _grams_total(amounts)
     result = {"slot": slot, "slots": [used["n"] for used in group["used"]], "need": need,
               "margin": margin, "pool": pool, "matches": len(matches), "status": "unknown",
               "ams": bool(slot.get("ams")), "ids": [spool.get("id") for spool in matches]}
     if not matches:
         return result
-    padded = need * (1 + margin / 100)
+    padded = _grams_total(amounts, margin)
     weights = sorted((spool["remaining_weight"] for spool in matches), reverse=True)
-    best, worst = sum(weights[:pool]), sum(weights[-pool:])
+    best, worst = _grams_total(weights[:pool]), _grams_total(weights[-pool:])
     if worst >= padded:
         status = "ok"
     elif best >= padded:
@@ -253,12 +278,40 @@ def check_group(group: dict, spools: list[dict], margin: int) -> dict:
     name = (fullest.get("filament") or {}).get("name") or ""
     total = sum(spool.get("initial_weight") or (spool.get("filament") or {}).get("weight") or 0
                 for spool in ranked[:pool])
-    result = {**result, "status": status, "have": best, "worst": worst, "padded": padded, "cost": _stats._cost(fullest, need),
-              "name": name, "total": total, "spool_colour": (fullest.get("filament") or {}).get("color_hex")}
+    # Leave price rounding exactly as it was, including the slicer's float sum.
+    cost = _stats._cost(fullest, sum(amounts))
+    result = {**result, "status": status, "have": best, "worst": worst, "padded": padded,
+              "cost": cost, "name": name, "total": total,
+              "spool_colour": (fullest.get("filament") or {}).get("color_hex")}
     if status == "short":
         result["swap"] = swap_spool(matches, spools, padded)
     result["dry"] = dry_check(fullest)
     return result
+
+
+def _check_shared(results: list[dict], margin: int) -> None:
+    """Warn if several independent slots would exhaust their only candidate. Loading is unknown."""
+    by_id = {}
+    for r in results:
+        if r["ams"] or r["matches"] != 1:
+            continue
+        sid = r["ids"][0]
+        if (type(sid) is int and sid > 0) or (isinstance(sid, str) and sid.strip()):
+            by_id.setdefault(sid, []).append(r)
+    for group in by_id.values():
+        if len(group) < 2:
+            continue
+        have = group[0]["have"]
+        amounts = [r["need"] for r in group]
+        need = _grams_total(amounts)
+        padded = _grams_total(amounts, margin)
+        if have >= padded:
+            continue
+        shared = {"slots": [n for r in group for n in r["slots"]], "need": need, "padded": padded}
+        for r in group:
+            # Keep individual shortages and swap suggestions, and each slot's own cost.
+            if r["status"] != "short":
+                r.update(status="mixed" if have < need else "barely", shared=shared)
 
 
 def dry_check(spool: dict) -> dict | None:
@@ -295,7 +348,9 @@ def swap_spool(matches: list[dict], spools: list[dict], padded: float) -> dict |
                                        s["remaining_weight"], s.get("id") or 0), default=None)
 
 
-def fmt_grams(grams: float) -> str:
+def fmt_grams(grams: float | None) -> str:
+    if grams is None:
+        return "? g"
     # The epsilon makes a half such as 296.15 round up, matching the slicer's own figure.
     grams += 1e-9
     return f"{_i18n.fmt_num(grams / 1000, 2)} kg" if grams >= 1000 else f"{_i18n.fmt_num(grams, 1)} g"
@@ -323,8 +378,18 @@ def _need(result: dict) -> str:
               grams=fmt_grams(result["need"]))
 
 
+def _balance(result: dict) -> str:
+    """Don't round a shortfall of one milligram up to the very threshold we warn about."""
+    have = result["have"]
+    target = result.get("shared", result)["padded" if result["status"] == "barely" else "need"]
+    shown = fmt_grams(have)
+    if have < target and shown == fmt_grams(target):
+        return f"{_i18n.fmt_num(have, 3)} g"
+    return shown
+
+
 def _supply(result: dict) -> str:
-    count, have = min(result["pool"], result["matches"]), fmt_grams(result["have"])
+    count, have = min(result["pool"], result["matches"]), _balance(result)
     if count == 1:
         return _i18n.tr("the spool has {have}", have=have)
     return _i18n.tr("the {count} spools have {have} between them", count=count, have=have)
@@ -341,12 +406,16 @@ def plate_notice(results: list[dict], cost: str = "") -> tuple[str, str] | None:
     """The one notification for a slice: ``("warning" | "info", text)``."""
     label, grams = slot_label, fmt_grams
     ams = any(r["ams"] for r in results)
+    missing = [r for r in results if r["need"] is None]
+    # Explain a shared candidate once, even though each affected slot has its own panel row.
+    shared = {r["ids"][0]: {**r, **r["shared"]} for r in results if "shared" in r}
+    warnings = [r for r in results if "shared" not in r] + list(shared.values())
     short = [r for r in results if r["status"] == "short"]
-    mixed = [r for r in results if r["status"] == "mixed"]
-    barely = [r for r in results if r["status"] == "barely"]
+    mixed = [r for r in warnings if r["status"] == "mixed"]
+    barely = [r for r in warnings if r["status"] == "barely"]
 
-    def short_part(r: dict) -> str:
-        text = _sentence(_i18n.tr("{slot} {need} but {supply}{tracked}",
+    def short_part(r: dict, prefix: str = "") -> str:
+        text = _sentence(prefix + _i18n.tr("{slot} {need} but {supply}{tracked}",
                             slot=label(r), need=_need(r), supply=_supply(r), tracked=_tracked(r)))
         swap = r.get("swap")
         if swap:
@@ -356,6 +425,8 @@ def plate_notice(results: list[dict], cost: str = "") -> tuple[str, str] | None:
         return text
 
     def mixed_part(r: dict, prefix: str = "") -> str:
+        if "shared" in r:
+            return short_part(r, prefix)
         count = min(r["pool"], r["matches"])
         if count == 1:
             body = _i18n.tr("of {matches} matching spools the fullest has {have} and "
@@ -386,10 +457,10 @@ def plate_notice(results: list[dict], cost: str = "") -> tuple[str, str] | None:
     elif barely:
         kind, parts = "warning", [_i18n.tr("barely enough filament.")] + [barely_part(r) for r in barely]
     else:
-        kind, parts = "info", []
-        fine = [r for r in results if r["status"] == "ok"]
-        unknown = [r for r in results if r["status"] == "unknown"]
-        if len(fine) > 3:
+        kind, parts = ("warning" if missing else "info"), []
+        fine = [] if missing else [r for r in results if r["status"] == "ok"]
+        unknown = [r for r in results if r["status"] == "unknown" and r["need"] is not None]
+        if len(fine) > 3 or (fine and unknown):
             numbers = sorted(n for r in fine for n in r["slots"])
             parts.append(_i18n.tr("quantity OK for slots {slots}.", slots=_join([str(n) for n in numbers])))
         elif fine:
@@ -402,8 +473,10 @@ def plate_notice(results: list[dict], cost: str = "") -> tuple[str, str] | None:
                                     "no spool found for {slots}, so it wasn't checked",
                                     slots=_join([label(r) for r in unknown])))
             parts.append(sentence if parts else sentence[:1].lower() + sentence[1:])
-        if not parts:
+        if not parts and not missing:
             return None
+    parts += [_sentence(_i18n.tr("{slot} {need}; {body}", slot=label(r), need=_need(r),
+                                 body=_i18n.tr("Not checked"))) for r in missing]
     parts += [dry_part(r) for r in results if r.get("dry")]  # after the stock sentences, before the cost
     if cost:
         parts.append(cost)  # last, so fit_text drops it first
@@ -517,31 +590,42 @@ def plate_rows(results: list[dict]) -> list[dict]:
         many = len(numbers) > 1
         preset = preset_label(slot["preset"])
         name = r.get("name") or preset or " ".join(p for p in (slot["vendor"], slot["material"]) if p)
-        need, have, count = fmt_grams(r["need"]), r.get("have", 0), min(r["pool"], r["matches"])
-        total = r.get("total") or max(have, r["need"])
+        demand = r.get("shared", r)
+        need, have = fmt_grams(demand["need"]), r.get("have", 0)
+        count = min(r["pool"], r["matches"])
+        total = r.get("total") or max(have, demand["need"] or 0) or 1
         if status == "unknown":
             headline = _i18n.tr("Not checked")
-            detail = _i18n.tr("no spool found for these slots" if many else "no spool found for this slot")
+            if r["need"] is None:
+                detail = _need(r)
+            else:
+                detail = _i18n.tr("no spool found for these slots" if many else
+                                  "no spool found for this slot")
         else:
             headline = {"ok": _i18n.tr("Quantity OK"), "barely": _i18n.tr("Barely enough"), "short": _i18n.tr("Not enough"),
                         "mixed": _i18n.tr("Check the spools" if count > 1 else "Check the spool")}[status]
-            if status == "mixed":
+            if status == "mixed" and "shared" not in r:
                 detail = _i18n.tr("{need} needed \u00b7 matching spools hold {low} to {high}",
                             need=need, low=fmt_grams(r["worst"]), high=fmt_grams(have))
             elif count > 1:
-                detail = _i18n.tr("{need} needed \u00b7 {have} across {count} spools", need=need, have=fmt_grams(have), count=count)
+                detail = _i18n.tr("{need} needed \u00b7 {have} across {count} spools",
+                                  need=need, have=_balance(r), count=count)
             elif status == "ok" and r["matches"] == 1:
                 detail = _i18n.tr("{need} needed \u00b7 leaves {left}", need=need, left=fmt_grams(have - r["need"]))
             elif status == "ok":
                 detail = _i18n.tr("{need} needed \u00b7 every matching spool has at least {low}", need=need, low=fmt_grams(r["worst"]))
             else:
-                detail = _i18n.tr("{need} needed \u00b7 {have} left", need=need, have=fmt_grams(have))
+                detail = _i18n.tr("{need} needed \u00b7 {have} left", need=need, have=_balance(r))
+                if "shared" in r:
+                    together = _i18n.tr("Slots {n}", n=" + ".join(str(n) for n in demand["slots"]))
+                    detail = together + " \u00b7 " + detail
         rows.append({
             "slots": _i18n.tr("Slots {n}" if many else "Slot {n}", n=" + ".join(str(n) for n in numbers)),
             "first": min(numbers), "name": name,
             "meta": " \u00b7 ".join(p for p in (slot["vendor"], _i18n.tr("{count} slots, pooled", count=len(numbers)) if many else "") if p),
             "colour": slot["colour"], "status": status, "headline": headline, "detail": detail,
-            "fill": round(min(1.0, have / total), 3), "need_pct": round(min(1.0, r["need"] / total), 3),
+            "fill": round(min(1.0, have / total), 3),
+            "need_pct": round(min(1.0, (demand["need"] or 0) / total), 3),
             "spool_colour": r.get("spool_colour") or slot["colour"],
             "ids": r["ids"],
         })
@@ -598,6 +682,7 @@ def check_plate(slots: list[dict], margin: int, fresh: bool = False) -> tuple[tu
         return ("info", _i18n.tr("Spooler: couldn't reach {source}, "
                            "so the filament quantity wasn't checked.", source=_sources.source_name())), None
     results = [check_group(group, spools, margin) for group in group_slots(slots)]
+    _check_shared(results, margin)
     _core.log.info("Plate check: %s", ", ".join(
         f"slot {'+'.join(str(n) for n in r['slots'])} {r['status']}" for r in results))
     cost = cost_sentence(results, _stats.stats_currency()) if any(r.get("cost") for r in results) else ""
