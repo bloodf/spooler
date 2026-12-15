@@ -285,7 +285,8 @@ def parse_gcode_tail(lines, *, min_slots: int = 0) -> list[dict] | None:
         min_slots = max(min_slots, found.get("mm", "").count(",") + 1, *map(len, lists.values()))
     if "grams" not in found:
         return [] if min_slots > 1 else None
-    grams = _plate_check.usage_values(found["grams"].rstrip("\ufffd"))
+    # A replacement character can stand for a damaged digit, including at the end of the line.
+    grams = _plate_check.usage_values(found["grams"])
     if len(grams) < min_slots:
         return []
 

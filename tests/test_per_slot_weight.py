@@ -121,8 +121,23 @@ class PerSlotWeightTest(unittest.TestCase):
         for total in (None, 0, -1, True, "off", "3", float("nan"), float("inf")):
             with self.subTest(total=total):
                 self.assertIsNone(net.moon_items({"filament_weight_total": total}))
-        raw = [b"; filament used [g] = 0, 8\xff, , -1, inf, nan, 3.251\xff"]
-        self.assertEqual(weights(net.parse_gcode_tail(raw)), [(7, 3.251)])
+        raw = b"; filament used [g] = 0, 8\xff, , -1, inf, nan, 3.251"
+        self.assertEqual(weights(net.parse_gcode_tail([raw])), [(7, 3.251)])
+        self.assertIsNone(net.parse_gcode_tail([raw + b"\xff"]))
+
+    def test_damaged_last_weight_cannot_turn_into_a_booking_or_a_single_reel_total(self):
+        for status in (200, 206):
+            for bad in (b"50\xff", b"5\xff0", b"\xff50", b"50\xff\xfe", "50\ufffd".encode()):
+                with self.subTest(status=status, bad=bad):
+                    line = b"; filament used [g] = 60, , " + bad
+                    self.assertEqual(sp.parse_usage([line.decode("utf-8", "replace")]), [60, None, None])
+                    self.assertEqual(weights(fetch(TOTAL, line, status)), [(1, 60)])
+                    self.assertIsNone(fetch({"filament_weight_total": 50}, b"; filament used [g] = " + bad, status))
+
+    def test_damaged_comment_does_not_hide_the_last_valid_slot(self):
+        line = b"; filament used [g] = 60, , 50\n; comment = \xff"
+        for status in (200, 206):
+            self.assertEqual(weights(fetch(TOTAL, line, status)), [(1, 60), (3, 50)])
 
     def test_no_total_after_a_refusal_or_broken_download(self):
         with mock.patch.dict(sp._local, {"test": {"link": {"kind": "moonraker"}}}), \

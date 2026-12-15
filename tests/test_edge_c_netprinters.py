@@ -270,7 +270,8 @@ class TailTest(unittest.TestCase):
 
     def test_parse_tail_bytes_and_none(self):
         self.assertIsNone(sp.parse_gcode_tail([b"; filament used [g] = 0", b"G1 X0"]))
-        self.assertEqual(sp.parse_gcode_tail([b"; filament used [g] = 3\xff"])[0]["grams"], 3.0)
+        self.assertEqual(sp.parse_gcode_tail([b"; filament used [g] = 3", b"; comment \xff"])[0]["grams"], 3.0)
+        self.assertIsNone(sp.parse_gcode_tail([b"; filament used [g] = 3\xff"]))
 
 
 class FetchJobTest(unittest.TestCase):
