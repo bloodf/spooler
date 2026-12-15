@@ -433,6 +433,7 @@ def moon_report(status: dict, active_spool: object, spools: list[dict], target: 
         active = toolhead.get("extruder") if isinstance(toolhead, dict) else None
         if active in MOON_EXTRUDERS and MOON_EXTRUDERS.index(active) < heads:
             ams["tray_now"] = str(MOON_EXTRUDERS.index(active))
+            _rfid._u1_readings(trays, status, host)
         return {"print": {"ams": ams}}, True
     if lanes:
         return {"print": {"ams": {"ams": lane_units(lanes, spools, target)}}}, False

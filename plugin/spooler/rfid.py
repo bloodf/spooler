@@ -171,6 +171,27 @@ def rfid_offers() -> list[dict]:
     return out
 
 
+def _u1_readings(trays: list[dict], status: dict, host: str) -> None:
+    """Keep what this printing report says, before the live state merges in older
+    fields. A cold catalogue hides the id, a warm one can mask a material change."""
+    config, stats = status["print_task_config"], status.get("print_stats")
+    ids = config.get("filament_spool_id")
+    if not (host and len(trays) == 4 and isinstance(ids, list) and isinstance(stats, dict)
+            and str(stats.get("state")).lower() == "printing" and isinstance(stats.get("filename"), str)
+            and stats["filename"].strip()):
+        return
+    printer = _peers.origin_key(host)
+    for i, tray in enumerate(trays):
+        sid = _moonraker._list_at(ids, i)
+        kind = _moonraker._list_at(config.get("filament_type"), i)
+        colour = _moonraker._list_at(config.get("filament_color_rgba"), i)
+        if (type(sid) is int and sid > 0 and ids.count(sid) == 1 and str(sid) not in ids
+                and config["filament_exist"][i] == 1
+                and not tray.get("tag_uid") and kind and kind == tray.get("tray_type")
+                and isinstance(colour, str) and _sources._hex6(colour)):
+            tray["_u1_head"] = (sid, kind, colour.lstrip("#").upper(), printer)
+
+
 def _loaded(state: dict) -> list[dict]:
     """Trays in slicer slot order, each with its printer tray number as key. A unit holds four trays, or more when it
     reports them: a Klipper printer's toolheads (up to MOON_TOOLS) are one unit, tray_now the toolhead's number."""
@@ -182,17 +203,117 @@ def _loaded(state: dict) -> list[dict]:
                   for i in range(count)]
     if state["ext"]:
         trays.append(dict(state["ext"], key=254, spare=bool(trays)))
+    # Pending evidence belongs to this in-memory start only, never to a restored
+    # run (nor to another run of the same file). Strip it from the saved trays.
+    readings = {tr["key"]: tr.pop("_u1_head") for tr in trays if isinstance(tr.get("_u1_head"), tuple)}
+    if readings:
+        state.pop("_first_heads", None)
+        if (not state.get("run") and state.get("book_ok") is False
+                and not _core._spool_cache["spools"] and _core._spool_cache["time"] == 0):
+            state["_cold_heads"] = (trays, _spoolman_sync.current_origin()[1], readings)
     return trays
+
+
+def _head_matches(spools: list[dict], sid: int, kind: str, colour: str) -> bool:
+    """A printer id can hide a conflicting catalogue colour, or a duplicate id."""
+    aliases = (sid, str(sid))
+    found = [s for s in spools if s.get("id") in aliases]
+    if len(found) != 1 or found[0].get("archived") or type(found[0]["id"]) is not int:
+        return False
+    filament = found[0].get("filament")
+    return (isinstance(filament, dict) and filament.get("material") == kind
+            and _sources._hex6(filament.get("color_hex")) == _sources._hex6(colour) == _stats._hex(found[0]))
+
+
+def _confirm_heads(dev_id: str, state: dict, run: dict, prog: dict) -> list[tuple]:
+    """Only confirm an id already reported at start. Never learn one from the end report."""
+    trays, generation, readings = state["_cold_heads"]
+    url, current = _spoolman_sync.current_origin()
+    phase, job = prog.get("gcode_state"), job_ident(prog)
+    # _note_tray runs before usage_track detects a changed file or a same-file restart.
+    same = (run.get("trays") is trays and not run.get("late") and not run.get("ended")
+            and not state.get("fresh") and state.get("link") == dev_id and dev_id.startswith("auto-")
+            and state.get("book_ok") is False and state.get("bind") == "T" and _link_kind(dev_id) == "moonraker"
+            and url and current == generation and _spoolman_sync.origin_tag(url) == run.get("origin")
+            and job["file"] and job == run.get("job") and run.get("u1_key") == _u1history.job_key(dev_id, job)
+            and _netprinters.usage_mode() != "off")
+    if not same or phase != "RUNNING" or _live_updates._int(prog.get("mc_percent")) < run["pct"]:
+        state.pop("_cold_heads")
+        if not (same and phase == "FINISH") and "u1_heads" in run:
+            del run["u1_heads"]
+            if phase in LIVE_STATES:
+                return [("save", dev_id, dict(run))]
+        return []
+    link = (_live_updates._local.get(dev_id) or {}).get("link") or {}
+    host = _peers.origin_key(link.get("ip"))
+    slots = state["units"].get(0, {})
+    cache = _core._spool_cache.copy()
+    age = time.monotonic() - cache["time"]
+    ids = (run.get("u1_heads") or {}).get("ids", {})
+    confirmed = dict(ids)
+    for key, reading in list(readings.items()):
+        sid, kind, colour, printer = reading
+        tray = slots.get(key, {})
+        continuous = host and host == printer and tray.get("_u1_head") == reading
+        if continuous and cache["time"] == 0 and not cache["spools"] and str(key) not in ids:
+            continue
+        if not (continuous and tray.get("linked") == "printer" and tray.get("spool_id") == sid
+                and cache["url"] == url and cache["time"] > 0 and age >= 0
+                and (str(key) in ids or age < _core.CACHE_SECS)
+                and _head_matches(cache["spools"], sid, kind, colour)):
+            del readings[key]   # a gap or a contradiction cannot be repaired by a later poll
+            confirmed.pop(str(key), None)
+        elif _live_updates.tray_key(prog) == key and any(
+                item.get("n") == key + 1 and item.get("material") == kind and item.get("colour") == colour[:6]
+                for item in run.get("file") or [] if isinstance(item, dict)):
+            confirmed[str(key)] = sid
+    if confirmed == ids:
+        return []
+    if confirmed:
+        run["u1_heads"] = {"generation": generation, "run": run["id"], "printer": dev_id, "ids": confirmed}
+    else:
+        run.pop("u1_heads", None)
+    return [("save", dev_id, dict(run))]
+
+
+def _note_heads(dev_id: str, state: dict, run: dict | None, p: dict) -> list[tuple]:
+    """Update evidence for a history estimate independently of normal tray tracking."""
+    # On reopening, usage_track will load the saved run *after* this first poll.
+    # Only ids verified before the interruption may survive a running report.
+    if not run and not state.get("loaded") and state.get("book_ok") is False and p.get("gcode_state") == "RUNNING":
+        slots = state.get("units", {}).get(0, {})
+        first = {k: tr["_u1_head"] for k, tr in slots.items() if "_u1_head" in tr}
+        if first:
+            state["_first_heads"] = first
+        else:
+            state.pop("_first_heads", None)
+    if run and "u1_heads" in run and "_cold_heads" not in state:
+        proof = run["u1_heads"]
+        first = state.pop("_first_heads", {})
+        host = _peers.origin_key((_live_updates._local.get(dev_id, {}).get("link") or {}).get("ip"))
+        ids = proof.get("ids") if isinstance(proof, dict) else None
+        if isinstance(ids, dict) and ids:
+            kept = {tr["key"]: first[tr["key"]] for tr in run["trays"] if str(tr.get("key")) in ids
+                    and first.get(tr["key"]) == (ids[str(tr["key"])], tr.get("tray_type"), tr.get("tray_color"), host)}
+            if len(kept) == len(ids):
+                state["_cold_heads"] = (run["trays"], proof.get("generation"), kept)
+        if "_cold_heads" not in state:
+            del run["u1_heads"]
+            return [("save", dev_id, dict(run))]
+    if run and state.get("_cold_heads"):
+        return _confirm_heads(dev_id, state, run, p)
+    return []
 
 
 def _note_tray(dev_id: str, state: dict) -> list[tuple]:
     """Remember each tray that feeds the running print. Holds _live_lock."""
     run, p = state.get("run"), state.get("prog") or {}
+    changes = _note_heads(dev_id, state, run, p)
     t = _live_updates.tray_key(p)
     if not run or not 0 <= t <= 254 or str(p.get("gcode_state") or "").upper() != "RUNNING":
-        return []
+        return changes
     if _live_updates._int(p.get("layer_num"), 0) < 1 or t in run.setdefault("used", []):
-        return []
+        return changes
     run["used"].append(t)
     if t not in [tr.get("key") for tr in run["trays"]]:
         run["trays"] = _loaded(state)
@@ -207,6 +328,29 @@ def _fits(item: dict, tray: dict) -> bool:
     return gap is None or gap <= _core.COLOUR_TOLERANCE
 
 
+def _history_tray(run: dict, item: dict, tray: dict) -> dict:
+    """Expose a verified id only to a finished history estimate, never to booking."""
+    proof = run.get("u1_heads")
+    if (not isinstance(proof, dict) or not run.get("record") or run.get("result") != "finished"
+            or tray_identity(tray) or tray.get("key") != item["n"] - 1):
+        return tray
+    pid, job = run.get("printer_id"), run.get("job") or {}
+    url, generation = _spoolman_sync.current_origin()
+    ids = proof.get("ids")
+    cache = _core._spool_cache.copy()
+    sid = ids.get(str(tray["key"])) if isinstance(ids, dict) else None
+    if (type(sid) is int and sid > 0 and proof.get("run") == run.get("id")
+            and generation == proof.get("generation") and _spoolman_sync.origin_tag(url) == run.get("origin")
+            and pid and run.get("u1_key") and run["u1_key"] == _u1history.job_key(pid, job)
+            and proof.get("printer") == pid
+            and tray.get("tray_type") == item.get("material")
+            and _sources._hex6(tray.get("tray_color")) == item.get("colour")
+            and cache["url"] == url and cache["time"] > 0
+            and _head_matches(cache["spools"], sid, item["material"], item["colour"])):
+        return dict(tray, spool_id=sid)
+    return tray
+
+
 def _run_fit(run: dict, item: dict, count: int) -> tuple[dict | None, int]:
     """(the tray a filament slot printed from, how many trays fit it). The trays seen feeding the print come first.
     Two or more fitting trays (the same material and colour) are a tie: never guessed, not even by slot position
@@ -215,12 +359,12 @@ def _run_fit(run: dict, item: dict, count: int) -> tuple[dict | None, int]:
     keyed = {tr["key"]: tr for tr in trays if "key" in tr}
     used = [keyed[k] for k in run.get("used") or [] if k in keyed]
     if count == 1 and len(used) == 1:
-        return used[0], 1
+        return _history_tray(run, item, used[0]), 1
     slots = [tr for tr in trays if not tr.get("spare")]
     pos = slots[item["n"] - 1] if 0 < item["n"] <= len(slots) else None
     fit = [tr for tr in used or trays if _fits(item, tr)]
     if len(fit) == 1:
-        return fit[0], 1
+        return _history_tray(run, item, fit[0]), 1
     if not fit and pos is not None and (not used or pos in used):
         return pos, 0
     return None, len(fit)
