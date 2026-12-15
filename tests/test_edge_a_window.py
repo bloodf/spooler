@@ -592,7 +592,7 @@ class PageMain(Base):
             send.assert_not_called()
             sp._plate["payload"] = {"p": 1}
             self.page.on_message({"type": "ready"})
-            send.assert_called_once_with({"p": 1})
+            send.assert_called_once_with({"p": 1}, page=self.page)
             self.page.on_message({"type": "refresh", "cached": True})
         sp._plate["payload"] = None
         self.assertEqual([c.kwargs["fast"] for c in push.call_args_list], [True, True, True])

@@ -164,6 +164,61 @@ class PlateOrder(unittest.TestCase):
         other.post_message.assert_not_called()
         self.assertEqual(posted, [True])
 
+    def post_snapshot(self, switch):
+        token, _ = sp.reset_plate()
+        stock = {"type": "spools", "origin": sp.current_origin()[1], "cached": True}
+
+        def post(message):
+            if message is stock:
+                switch()
+
+        self.page.post_message.side_effect = post
+        sp.show_plate([slot(grams=100)], 10, [result("short")], token, stock)
+        self.assertIs(self.page.post_message.call_args_list[0].args[0], stock)
+
+    def test_dismiss_during_stock_post_cannot_send_plate_to_reopened_tab(self):
+        successor = []
+
+        def switch():
+            self.page.on_message({"type": "plate_dismiss"})
+            other = sp.SpoolerPage()
+            other.post_message = successor.append
+            sp.replay_plate(other)
+
+        self.post_snapshot(switch)
+        self.assertEqual(successor, [])
+        for worker in self.waiting:
+            worker()
+        self.assertEqual(successor, [{"type": "plate_clear"}])
+        self.assertIsNone(sp._plate["payload"])
+
+    def test_replacement_tab_only_receives_current_plate_through_ready(self):
+        successor = []
+
+        def switch():
+            other = sp.SpoolerPage()
+            other.post_message = successor.append
+            sp.replay_plate(other)
+
+        self.post_snapshot(switch)
+        self.assertEqual(successor, [])
+        self.assertEqual(self.page.post_message.call_count, 1)
+        self.waiting.pop()()
+        self.assertEqual(successor, [sp._plate["payload"]])
+        self.assertEqual(successor[0]["rows"][0]["status"], "short")
+
+    def test_live_tab_receives_stock_then_plate_without_holding_the_state_lock(self):
+        lock_states = []
+        self.post_snapshot(lambda: lock_states.append(sp._plate_lock.locked()))
+        self.assertEqual(lock_states, [False])
+        self.assertEqual([c.args[0]["type"] for c in self.page.post_message.call_args_list], ["spools", "plate"])
+        self.assert_short()
+
+    def test_reset_during_stock_post_suppresses_second_message_on_same_tab(self):
+        self.post_snapshot(sp.reset_plate)
+        self.assertEqual(self.page.post_message.call_count, 1)
+        self.assertIsNone(sp._plate["payload"])
+
     def test_read_error_clears_visible_plate_without_a_preslice(self):
         self.prepare(2)()
         self.page.post_message.reset_mock()

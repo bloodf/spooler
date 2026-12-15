@@ -818,14 +818,15 @@ def plate_rows(results: list[dict]) -> list[dict]:
     return rows
 
 
-def send_plate(payload: dict | None) -> None:
-    send_plate_message(payload or {"type": "plate_clear"})
+def send_plate(payload: dict | None, *, page=None) -> None:
+    send_plate_message(payload or {"type": "plate_clear"}, page=page)
 
 
-def send_plate_message(payload: dict) -> None:
-    """Post to the Spooler tab, when there is one. Never raises."""
-    page = _plate["page"]
+def send_plate_message(payload: dict, *, page=None) -> None:
+    """Never redirect an in-flight post to a replacement tab."""
     if page is None:
+        page = _plate["page"]
+    if page is None or page is not _plate["page"]:
         return
     try:
         page.post_message(payload)
@@ -860,7 +861,7 @@ def replay_plate(page) -> None:
             with _plate_lock:
                 if _plate["page"] is not page or _plate["payload"] is not payload:
                     return
-            send_plate(payload)
+            send_plate(payload, page=page)
 
     _filament_profiles.spawn(replay)
 
@@ -888,10 +889,17 @@ def show_plate(slots: list[dict], margin: int, results: list[dict] | None, reque
             if not _current_plate(request):
                 return False
             _plate.update(payload=payload, slots=slots, margin=margin)
+            page = _plate["page"]
+        if page is None:
+            return True  # A later tab reads the current payload on ready.
         if snapshot:
             # The tab joins the printer card by spool ID. Update its list without settling a separate refresh.
-            send_plate_message(snapshot)
-        send_plate(payload)
+            send_plate_message(snapshot, page=page)
+            # The host may have dismissed the plate or begun slicing during the post.
+            with _plate_lock:
+                if not _current_plate(request) or _plate["payload"] is not payload:
+                    return False
+        send_plate(payload, page=page)
     return True
 
 

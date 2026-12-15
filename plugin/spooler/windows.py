@@ -555,7 +555,8 @@ if _core._PAGES:
             self._testing = False
             self._queued_test = None
             self._checking_update = False
-            _plate_check._plate["page"] = self
+            with _plate_check._plate_lock:
+                _plate_check._plate["page"] = self
 
         def get_name(self):
             return _core.PLUGIN_NAME
@@ -771,8 +772,9 @@ if _core._PAGES:
             _live_updates.stop_workers()
             _peers.stop_presence()
             _guide.close_guide()
-            if _plate_check._plate.get("page") is self:
-                _plate_check._plate["page"] = None   # nothing posts to a page that is gone
+            with _plate_check._plate_lock:
+                if _plate_check._plate.get("page") is self:
+                    _plate_check._plate["page"] = None
 
 
 if _core._SLICING:
