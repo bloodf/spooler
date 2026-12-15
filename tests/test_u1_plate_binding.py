@@ -102,6 +102,46 @@ class U1PlateTest(unittest.TestCase):
         self.assertEqual(payload["type"], "plate")
         return [(row["ids"], row["status"]) for row in payload["rows"]]
 
+    def test_recheck_refreshes_the_card_and_plate_from_the_same_read(self):
+        self.stock[0]["remaining_weight"] = 42
+        self.assertEqual(self.slice("25"), [([101], "ok")])
+        self.stock[0]["remaining_weight"] = 8
+        self.stock.append(dict(spool(2, 250), id=190, archived=True))
+        self.assertEqual(self.recheck(), [([101], "short")])
+        self.assertEqual(self.read.call_count, 2)
+        stock, plate = (call.args[0] for call in self.page.post_message.call_args_list)
+        self.assertEqual((stock["type"], stock["origin"], stock["cached"]),
+                         ("spools", sp.current_origin()[1], True))
+        self.assertEqual(stock["spools"][0]["remaining_weight"], 8)
+        self.assertEqual(stock["spools"][-1]["id"], 190)
+        self.assertNotIn("stock.invalid", str(stock))
+        self.assertIn("8.0 g", plate["rows"][0]["detail"])
+
+    def test_recheck_never_publishes_another_origin_or_a_failed_list(self):
+        self.slice("25")
+        self.read.return_value = {"ok": False}
+        self.assertEqual(self.recheck(), [([], "unknown")])
+        self.assertEqual(self.page.post_message.call_count, 1)
+
+        def switched(**kwargs):
+            self.settings["spoolman_url"] = "https://different.invalid"
+            return {"ok": True, "spools": self.stock}
+
+        self.read.side_effect = switched
+        self.assertEqual(self.recheck(), [([], "unknown")])
+        self.assertEqual(self.page.post_message.call_count, 1)
+
+    def test_source_switch_during_recheck_currency_keeps_the_unverified_panel(self):
+        self.slice("25")
+
+        def switch():
+            self.settings["spoolman_url"] = "https://different.invalid"
+            return "EUR"
+
+        with mock.patch.object(sp, "stats_currency", side_effect=switch):
+            self.assertEqual(self.recheck(), [([], "unknown")])
+        self.assertEqual(self.page.post_message.call_count, 1)
+
     def test_four_third_party_spools_and_recheck(self):
         self.assertEqual(self.slice(), [([101], "short"), ([102], "ok"), ([103], "barely"), ([104], "ok")])
         self.stock[0]["remaining_weight"] = 200
@@ -264,7 +304,8 @@ class U1PlateTest(unittest.TestCase):
         self.read.assert_not_called()
 
     def test_origin_change_while_reading_does_not_publish_the_old_spool(self):
-        def moved():
+        def moved(*, prepare_fields):
+            self.assertFalse(prepare_fields)
             self.settings["spoolman_url"] = "https://elsewhere.invalid"
             return {"ok": True, "spools": self.stock}
 

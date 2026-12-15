@@ -540,9 +540,9 @@ def bambu_ping() -> dict:
     return {"ok": True, "count": len(result["spools"]), "account": result["auth"]["account"]}
 
 
-def load_spools() -> dict:
+def load_spools(*, prepare_fields: bool = True) -> dict:
     with _spoolman_sync.pinned_origin() as origin:
-        if origin[0] != BAMBU_KEY:
+        if prepare_fields and origin[0] != BAMBU_KEY:
             _filament_profiles.ensure_fields()
         result = get_bambu_spools() if origin[0] == BAMBU_KEY else _core.get_spools(origin[0])
     for sp in result.get("spools") or []:

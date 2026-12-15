@@ -25,7 +25,7 @@ class PlateOrder(unittest.TestCase):
         self.check = self.enterContext(mock.patch.object(sp, "check_plate", side_effect=self.reply))
 
     @staticmethod
-    def reply(slots, margin, fresh=False):
+    def reply(slots, margin, fresh=False, *, snapshot=None):
         enough = slots[0]["grams"] < 50
         return ("info", "enough" if enough else "short"), [result("ok" if enough else "short")]
 
@@ -100,7 +100,7 @@ class PlateOrder(unittest.TestCase):
         for worker in reversed(self.waiting):
             worker()
         self.assertEqual(sp._plate["payload"]["rows"][0]["status"], "short")
-        self.check.assert_called_once_with(sp._plate["slots"], 10, fresh=True)
+        self.check.assert_called_once_with(sp._plate["slots"], 10, fresh=True, snapshot={})
 
     def test_a_post_that_starts_another_slice_suppresses_the_previous_notice(self):
         old = self.prepare(2)

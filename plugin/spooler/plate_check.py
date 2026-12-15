@@ -729,11 +729,13 @@ def push_notice(kind: str, text: str) -> bool:
     return False
 
 
-def plate_spools(url: str) -> list[dict] | None:
+def plate_spools(url: str, *, snapshot: dict | None = None) -> list[dict] | None:
     """The spool list, from the cache when it is fresh; None if Spoolman can't be reached."""
     asked = {url, _sources.clean_url(url)}   # a trailing slash is the same Spoolman
 
     def cached():
+        if snapshot is not None:  # Recheck needs the whole list, including any displayed archived spools.
+            return None
         if _core._spool_cache["url"] in asked and time.monotonic() - _core._spool_cache["time"] < _core.CACHE_SECS:
             return _core._spool_cache["spools"]
         return None
@@ -750,8 +752,13 @@ def plate_spools(url: str) -> list[dict] | None:
         with _spoolman_sync.pinned_origin() as origin:
             if origin[0] != _sources.clean_url(url):
                 return None
-            result = _sources.load_spools()
-    return _core.active_spools(result["spools"]) if result["ok"] else None
+            result = _sources.load_spools(prepare_fields=False)
+            if not result["ok"] or not _spoolman_sync.origin_live(origin):
+                return None
+            if snapshot is not None:
+                snapshot.update(type="spools", cached=True, ok=True, spools=result["spools"],
+                                origin=origin[1], source=_sources.source())
+    return _core.active_spools(result["spools"])
 
 
 _plate_read_lock = threading.Lock()
@@ -865,14 +872,20 @@ def _current_plate(request: object | None) -> bool:
     return request is None or request is _plate.get("request")
 
 
-def show_plate(slots: list[dict], margin: int, results: list[dict] | None, request: object | None = None) -> bool:
+def show_plate(slots: list[dict], margin: int, results: list[dict] | None, request: object | None = None,
+               snapshot: dict | None = None) -> bool:
     payload = ({"type": "plate", "time": time.strftime("%H:%M"), "rows": plate_rows(results)}
                if results else None)
     with _plate_posts:
+        if snapshot and snapshot["origin"] != _spoolman_sync.current_origin()[1]:
+            snapshot = payload = None
         with _plate_lock:
             if not _current_plate(request):
                 return False
             _plate.update(payload=payload, slots=slots, margin=margin)
+        if snapshot:
+            # The tab joins the printer card by spool ID. Update its list without settling a separate refresh.
+            send_plate_message(snapshot)
         send_plate(payload)
     return True
 
@@ -892,14 +905,19 @@ def recheck(request: object | None = None) -> None:
         if not slots or not _current_plate(request):
             return
     try:
-        show_plate(slots, margin, check_plate(slots, margin, fresh=True)[1], request)
+        snapshot = {}
+        _, results = check_plate(slots, margin, fresh=True, snapshot=snapshot)
+        show_plate(slots, margin, results, request, snapshot)
     except Exception:
         _core.log.exception("Plate re-check failed")
 
 
-def check_plate(slots: list[dict], margin: int, fresh: bool = False) -> tuple[tuple | None, list | None]:
+def check_plate(slots: list[dict], margin: int, fresh: bool = False, *,
+                snapshot: dict | None = None) -> tuple[tuple | None, list | None]:
     """The notice for a plate and its per-group results (None when the spool source couldn't be checked)."""
     def unchecked():
+        if snapshot is not None:
+            snapshot.clear()
         # Keep the panel and Recheck button, with no ids from another source.
         return None, [check_group(group, [], margin, {}) for group in group_slots(slots)]
 
@@ -910,7 +928,7 @@ def check_plate(slots: list[dict], margin: int, fresh: bool = False) -> tuple[tu
     key = origin[0] if origin else _sources.spool_key()
     if fresh:
         _core._spool_cache["time"] = float("-inf")
-    spools = plate_spools(key) if key else None
+    spools = plate_spools(key, snapshot=snapshot) if key else None
     if origin and (not _spoolman_sync.origin_live(origin) or (fresh and spools is None)):
         return unchecked()
     if not key:

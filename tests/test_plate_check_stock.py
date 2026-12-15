@@ -38,6 +38,20 @@ class PlateStockTest(unittest.TestCase):
         json.dumps(rows, allow_nan=False)
         return notice, results, rows
 
+    def test_plate_lookup_never_prepares_spoolman_fields(self):
+        url = "https://stock.invalid"
+        stock = [spool(31, 8)]
+        with (mock.patch.dict(sp._spool_cache, url="", time=0, spools=[]),
+              mock.patch.object(sp, "current_origin", return_value=(url, 4)),
+              mock.patch.object(sp, "get_spools", return_value={"ok": True, "spools": stock}) as get,
+              mock.patch.object(sp, "ensure_fields") as fields):
+            self.assertEqual(sp.plate_spools(url), stock)
+            get.assert_called_once_with(url)
+            fields.assert_not_called()
+            # The regular list/setup path must still prepare the editable fields.
+            self.assertTrue(sp.load_spools()["ok"])
+            fields.assert_called_once_with()
+
     def test_exact_margin_and_one_milligram_below(self):
         for have, status in ((110, "ok"), (109.999, "barely"), (99.999, "short")):
             with self.subTest(have=have):
