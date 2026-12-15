@@ -77,10 +77,31 @@ def _same_job(a: dict, b: dict) -> bool:
         and a.get("result") == b.get("result") == "finished"
 
 
+def _resumed_at(live: dict) -> float | None:
+    """Last saved RUNNING sample before a long gap and a terminal report on reopening."""
+    job = live.get("job")
+    if not isinstance(job, dict) or "u1_active_at" not in job:
+        return None
+    if live.get("receipt") or not live.get("printer_id") or not job.get("file"):
+        return None
+    active, start, end = job.get("u1_active_at"), live.get("start"), live.get("time")
+    if _number(active) and _number(start) and _number(end) and job.get("observed_end") == end \
+            and start <= active and end - active >= _rfid.TWIN_SECS:
+        return active
+    return None
+
+
 def _same_print(a: dict, b: dict) -> bool:
     """Adjacent runs can touch at a boundary. Equal finishes include a zero-duration observation."""
-    if not _number(a.get("time")) or not _number(b.get("time")) \
-            or abs(a["time"] - b["time"]) >= _rfid.TWIN_SECS or not _same_job(a, b):
+    if not _number(a.get("time")) or not _number(b.get("time")):
+        return False
+    live, receipt = (b, a) if a.get("receipt") else (a, b)
+    if (active := _resumed_at(live)) is not None:
+        # A closer finish may belong to a reprint while the monitor was closed.
+        return bool(receipt.get("receipt")) and _number(receipt.get("start")) and receipt["start"] <= live["start"] \
+            and receipt["start"] < active < receipt["time"] and receipt["time"] - live["time"] < _rfid.TWIN_SECS \
+            and _same_job(live, receipt)
+    if abs(a["time"] - b["time"]) >= _rfid.TWIN_SECS or not _same_job(a, b):
         return False
     if a["time"] == b["time"]:
         return True
@@ -91,9 +112,14 @@ def _same_print(a: dict, b: dict) -> bool:
 def _closest(entry: dict, candidates) -> dict | None:
     """Use the mean gap between observed times, finish alone for a missing start. Never break ties by order."""
     best = distance = None
+    unique_only = False
     for other in candidates:
         if not _same_print(entry, other):
             continue
+        # After a long absence, timing cannot rank competing receipts or competing observations.
+        unique_only = unique_only or _resumed_at(entry) is not None or _resumed_at(other) is not None
+        if unique_only and distance is not None:
+            return None
         gap = abs(entry["time"] - other["time"])
         if _number(entry.get("start")) and _number(other.get("start")):
             gap = (gap + abs(entry["start"] - other["start"])) / 2

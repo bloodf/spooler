@@ -461,6 +461,8 @@ def usage_track(dev_id: str, state: dict, has_state: bool) -> list[tuple]:
                 if record:
                     state["run"]["id"] = _observation_id(dev_id, state["run"]["origin"], ident, now)
                     state["run"]["u1_key"] = _u1history.job_key(dev_id, ident)
+                    if has_state and gcode == "RUNNING" and state["run"]["u1_key"]:
+                        state["run"]["u1_active_at"] = now
                 events.append(("start", dev_id, dict(state["run"])))
         if not same_job(state.get("last"), ident) and (ident["name"] or ident["file"]):
             state["last"] = ident
@@ -487,6 +489,12 @@ def usage_track(dev_id: str, state: dict, has_state: bool) -> list[tuple]:
         if record and not run.get("u1_key") and merged.get("file"):
             run["u1_key"] = _u1history.job_key(dev_id, merged)
             step = step or bool(run["u1_key"])
+        # Only a real printing report can attest activity. Persist it with the progress checkpoints.
+        if (step or fresh) and record and has_state and gcode == "RUNNING" and run.get("u1_key") \
+                and run["u1_key"] == _u1history.job_key(dev_id, ident) \
+                and _peers.same_origin(run.get("origin"), _spoolman_sync.current_origin()[0]):
+            run["u1_active_at"] = time.time()
+            step = True   # a new session can see the same percentage much later
         if step:
             events.append(("save", dev_id, dict(run)))
         return events
@@ -495,6 +503,11 @@ def usage_track(dev_id: str, state: dict, has_state: bool) -> list[tuple]:
     state["run"], state["idle_seen"], state["ended_id"] = None, True, run["id"]
     state["last"] = ident if ident["name"] or ident["file"] else state.get("last")
     result = "finished" if gcode == "FINISH" else "cancelled"
+    # Only a first FINISH on reopening can carry the saved observation into history.
+    if fresh and record and gcode == "FINISH" and run.get("u1_active_at") and run.get("u1_key") \
+            and run["u1_key"] == _u1history.job_key(dev_id, ident) \
+            and _peers.same_origin(run.get("origin"), _spoolman_sync.current_origin()[0]):
+        run["job"] = {**run["job"], "u1_active_at": run["u1_active_at"]}
     events.append(("end", dev_id, {**_ended(run, state["name"], result, max(run["pct"], pct), dev_id), "record": record}))
     return events
 
