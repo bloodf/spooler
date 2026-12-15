@@ -261,6 +261,12 @@ def _spool_by_id(spool_id: object, spools: list[dict]) -> dict | None:
     return next((s for s in spools if str(s.get("id")) == str(spool_id) and not s.get("archived")), None)
 
 
+def _duplicate_spool_id(sid: object, spools: list[dict]) -> bool:
+    """Lookup compares IDs as text, but history keys also equate 19 with 19.0."""
+    ids = (row.get("id") for row in spools if not row.get("archived"))
+    return sum(other == sid or str(other) == str(sid) for other in ids) > 1
+
+
 def _location_key(text: object) -> str:
     return " ".join(str(text or "").split()).casefold()
 
@@ -354,6 +360,9 @@ def head_tray(index: int, config: dict, detect: dict, spools: list[dict], target
     tray = slot_tray(index, _list_at(config.get("filament_spool_id"), index), uid, vendor, kind, rgba,
                      label, spools, target, sub=sub,
                      location=(_peers.location_names(target, host), index + 1, _peers.location_others(host)))
+    # Keep only the printer's description so a location or tag cannot restore a duplicate.
+    if tray.get("spool_id") is not None and _duplicate_spool_id(tray["spool_id"], spools):
+        return slot_tray(index, None, "", vendor, kind, rgba, label, [], target)
     if tray.get("linked") == "u1control":
         # The card can inherit its material and colour from stock. Only the printer can confirm them.
         tray["head_reported"] = bool(_sources._hex6(rgba) and kind and kind.casefold() == tray["tray_type"].casefold())

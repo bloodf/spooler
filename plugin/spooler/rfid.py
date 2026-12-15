@@ -1157,6 +1157,9 @@ def usage_finish(run: dict, dev_id: str = "", fetch: bool = True) -> bool | None
     for item in items or []:
         tray, fits = _run_fit(run, item, len(items))
         spool = _netprinters.match_spool(tray, spools)
+        # A new duplicate at finish could price the first match using the last row in by_id.
+        if spool and run.get("record") and _moonraker._duplicate_spool_id(spool["id"], spools):
+            spool = None
         # "rfid" only for a tag match: a spool id the printer reports (a Klipper lane, a toolhead assigned on its
         # card) is "id", which the page shows without the RFID chip.
         by_tray_id = spool is not None and bool(tray) and tray.get("spool_id") not in (None, "") and \
