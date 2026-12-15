@@ -347,22 +347,36 @@ def _moon_lists(meta: dict) -> tuple[list[str], list[str], list[str]]:
                 pass  # A single preset name may also start with a bracket.
         if isinstance(value, list):
             return [v if isinstance(v, str) else "" for v in value]
-        return _plate_check.split_list(value if isinstance(value, str) else "")
+        value = value if isinstance(value, str) else ""
+        # The U1 can strip the outer quotes from "white";"green";"red";"blue".
+        if key == "filament_name" and re.fullmatch(r'[^";]*(?:"\s*;\s*"[^";]*)+', value):
+            value = f'"{value}"'
+        return _plate_check.split_list(value)
 
-    return values("filament_type"), values("filament_colors"), values("filament_name")
+    colours = values("filament_colour")
+    if meta.get("filament_colors") is not None:
+        primary = values("filament_colors")
+        # Keep evidence of extra slots without mixing two sets of colours.
+        colours = primary + [""] * (len(colours) - len(primary))
+    return values("filament_type"), colours, values("filament_name")
 
 
 def moon_items(meta: dict, any_total: bool = True) -> list[dict] | None:
     """Read per-slot weights. Allow an older Moonraker's total only for a possible single slot."""
     weights = meta.get("filament_weights")
+    singular = meta.get("filament_weight")
     total = _pos_num(meta.get("filament_weight_total"))
-    if weights is None and any_total and total:
+    # An explicit but unreadable U1 vector must not turn into a total on tool one.
+    if weights is None and "filament_weight" in meta:
+        weights = singular
+    elif weights is None and any_total and total:
         weights = [total]
     if not isinstance(weights, list) or not weights:
         return None
     types, colours, names = _moon_lists(meta)
     # Compare widths before dropping zeros or missing readings. A short vector may have lost a slot.
-    if len(weights) < max(len(types), len(colours), len(names)):
+    width = len(singular) if isinstance(singular, list) else 0
+    if len(weights) < max(width, len(types), len(colours), len(names)):
         return None
     items = []
     for i, g in enumerate(weights):
@@ -396,7 +410,9 @@ def moon_fetch_job(link: dict, job: dict) -> list[dict] | None:
     if items:
         return items
     weights = meta.get("filament_weights")
-    slots = max(1, len(weights) if isinstance(weights, list) else 0, *map(len, _moon_lists(meta)))
+    singular = meta.get("filament_weight")
+    slots = max(1, len(weights) if isinstance(weights, list) else 0,
+                len(singular) if isinstance(singular, list) else 0, *map(len, _moon_lists(meta)))
     path = "/server/files/gcodes/" + urllib.parse.quote(file, safe="/")
     tail = _gcode_tail_items(link, path, _moon_open, min_slots=slots)
     # A zero or unreadable distribution must not turn into a positive weight on the first reel.
