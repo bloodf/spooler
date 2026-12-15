@@ -67,6 +67,55 @@ class MoonSpoolWhilePrintingTest(unittest.TestCase):
             self.assertNotIn("confirm", result)
             self.assertEqual(len(posted), 1)
 
+    @staticmethod
+    def submit(**fields):
+        messages = []
+        with mock.patch.object(sp, "live_snapshot", return_value={}), mock.patch.object(sp, "usage_state", return_value={}), \
+                mock.patch.object(sp, "spawn", side_effect=lambda fn, *a, **k: fn(*a)):
+            sp.start_moon_spool({"id": "sv", **fields}, messages.append)
+        reply, = (m for m in messages if m["type"] == "moon_spool")
+        return reply
+
+    def test_only_an_explicit_null_can_clear_the_active_spool(self):
+        with mock.patch.object(sp, "moon_poll", return_value=(ext_doc("IDLE"), False)), \
+                mock.patch.object(sp, "_moon_post", return_value={}) as sent:
+            for fields in ({}, {"confirm": True}, {"spool": None, "expected": 9}, {"spool": None, "expected": None},
+                           {"spool": None, "expected": True}, {"spool": None, "expected": "5"}):
+                with self.subTest(fields=fields):
+                    reply = self.submit(**fields)
+                    self.assertFalse(reply["ok"])
+                    self.assertNotIn("confirm", reply)
+                    sent.assert_not_called()
+            self.assertTrue(self.submit(spool=None)["ok"])  # Previous page, explicit Clear.
+            sent.assert_called_once_with("http://127.0.0.1:1", "/server/spoolman/spool_id", {"spool_id": None})
+
+    def test_clear_rechecks_the_print_warning_against_the_current_spool(self):
+        doc = ext_doc("RUNNING")
+        with mock.patch.object(sp, "moon_poll", return_value=(doc, False)), \
+                mock.patch.object(sp, "_moon_post", return_value={}) as sent:
+            prompt = self.submit(spool=None, expected=5)
+            self.assertTrue(prompt["confirm"])
+            self.assertEqual(prompt.get("expected"), 5)
+            for replacement in (9, None, "", True):
+                with self.subTest(replacement=replacement):
+                    doc["print"]["vt_tray"]["spool_id"] = replacement
+                    reply = self.submit(spool=None, expected=5, confirm=True)
+                    self.assertFalse(reply["ok"])
+                    self.assertNotIn("confirm", reply)
+                    sent.assert_not_called()
+            doc["print"]["vt_tray"]["spool_id"] = "5"
+            self.assertTrue(self.submit(spool=None, expected=5, confirm=True)["ok"])
+            sent.assert_called_once_with("http://127.0.0.1:1", "/server/spoolman/spool_id", {"spool_id": None})
+
+    def test_clear_from_a_previous_list_stops_before_the_printer_read(self):
+        old = sp._spoolman_sync.current_origin()[1] - 1
+        with mock.patch.object(sp, "moon_poll") as poll, mock.patch.object(sp, "_moon_post") as sent:
+            reply = self.submit(spool=None, expected=5, origin=old, confirm=True)
+            self.assertFalse(reply["ok"])
+            self.assertIn("source changed", reply["text"])
+            poll.assert_not_called()
+            sent.assert_not_called()
+
     def test_page_confirmation_flag_reaches_the_check(self):
         got = []
         with mock.patch.object(sp, "moon_set_spool", side_effect=lambda *a: got.append(a) or {"ok": True, "text": ""}), \

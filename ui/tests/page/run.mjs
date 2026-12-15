@@ -1107,7 +1107,7 @@ test('single-extruder Klipper card: change spool, clear only with a spool, resul
   await click(btn('Clear'));
   assert(dialogText().includes('SV06'), 'clear asks');
   await yes();
-  eq(lastOf('moon_spool'), {type: 'moon_spool', id: 'auto-sv', spool: null}, 'clear sent');
+  eq(lastOf('moon_spool'), {type: 'moon_spool', id: 'auto-sv', spool: null, origin: 3, expected: 7}, 'clear sent');
   await post({type: 'moon_spool', id: 'auto-sv', ok: false, text: 'SV06 refused <x>'});
   assert(alerts().includes('SV06 refused <x>'), 'result as an error toast, as text: ' + alerts());
   await post({type: 'live', live: {links: {'auto-sv': 'live'}, printers: [sv(null)]}});
@@ -1141,7 +1141,7 @@ test('changing the active spool while printing asks again, naming the consequenc
   await until(() => dialogOpen());
   assert(btn('Clear it anyway'), 'clear wording');
   await yes();
-  eq(lastOf('moon_spool'), {type: 'moon_spool', id: 'auto-sv', spool: null, confirm: true}, 'confirmed clear');
+  eq(lastOf('moon_spool'), {type: 'moon_spool', id: 'auto-sv', spool: null, origin: 3, expected: 7, confirm: true}, 'confirmed clear');
 `);
 test('a confirmed spool change keeps the list the spool was picked from (r6)', `
   const sv = {id: 'auto-sv', link: 'auto-sv', name: 'SV06', heads: false, units: [], ext: {...TRAY, spool: 7}, spool_set: true, age: 0};
@@ -1591,17 +1591,23 @@ test('assign spool while the printer prints asks first', LIVE_SLOTS + `
   await until(dialogOpen, 'printing asks'); assert(dialogText().includes('is printing'), dialogText()); await no();
   eq(sentOf('spool_action').length, 0, 'nothing sent when going back');
   await click(qa('[data-act="bind"]', k)[1]); await pickId(2, k); await yes();
-  eq(lastOf('spool_action').action, 'bind', 'sent once confirmed');
+  eq(sentOf('spool_action').map(a => [a.action, a.origin]), [['bind', 3]], 'one confirmation for the original list');
 `);
-test('a slot write asked about keeps the list its spool was picked from (r6)', LIVE_SLOTS + `
+test('a slot write needs fresh confirmation if the inventory source changes (r6)', LIVE_SLOTS + `
   await three({state: 'RUNNING', name: 'plate', pct: 10});
   const k = panelOf('Anycubic Kobra X');
   await click(qa('[data-act="bind"]', k)[1]); await pickId(2, k);
   await until(dialogOpen, 'printing asks');
   await spools(SPOOLS, {origin: 4, printers: [auto('auto-k', 'Anycubic Kobra X'), auto('auto-u', 'Snapmaker U1'), auto('auto-s', 'Sovol SV06')], live_ok: true});
-  assert(dialogOpen(), 'still asking');
+  await until(() => !dialogOpen(), 'the question about the old list closes');
+  eq(sentOf('spool_action').length, 0, 'no write to either source');
+  const next = panelOf('Anycubic Kobra X');
+  await click(qa('[data-act="bind"]', next)[1]); await pickId(2, next);
+  await until(dialogOpen, 'the new list needs its own confirmation');
+  eq(sentOf('spool_action').length, 0, 'picking the same id does not reuse consent');
   await yes();
-  eq(lastOf('spool_action').origin, 3, 'the list it was picked from, not the one read while asking');
+  eq(sentOf('spool_action').map(a => [a.action, a.origin, a.printer, a.slot, a.id]),
+    [['bind', 4, 'auto-k', 1, 2]], 'only the fresh choice reaches the new list');
 `);
 test('Kobra Control distinguishes loading, a missing report, no feeder, a saved holder and live slots', LIVE_SLOTS + `
   await spools(SPOOLS, {printers: [auto('auto-k', 'Anycubic Kobra X')], live_ok: true});
@@ -3183,6 +3189,34 @@ test('single-extruder Klipper confirmation uses active stock and expires on a se
   eq(sentOf('moon_spool').length, 1, 'no implicit clear');
 `);
 
+for (const busy of [false, true]) test('clearing a Klipper spool tracks the active spool during ' + (busy ? 'the print warning' : 'the first question'), `
+  const report = spool => post({type: 'live', live: {links: {sv: 'live'}, printers: [
+    {id: 'sv', link: 'sv', name: 'SV06', units: [], ext: {...TRAY, spool}, spool_set: true, age: 0}]}});
+  await spools(SPOOLS, {printers: [{id: 'sv', name: 'SV06', auto: true, ip: '192.0.2.7', units: []}], live_ok: true});
+  await tab('printer');
+  await report(1);
+  await click(btn('Clear'));
+  await until(dialogOpen, 'clear the first spool');
+  if (${busy}) {
+    await yes();
+    eq(sentOf('moon_spool').length, 1, 'one request before the printer asks');
+    await post({type: 'moon_spool', id: 'sv', spool: null, expected: 1, origin: 3, ok: false, confirm: true, state: 'RUNNING'});
+    await until(dialogOpen, 'second confirmation while printing');
+  }
+  await report('1');
+  assert(dialogOpen(), 'refreshing the same spool keeps the question');
+  const before = sentOf('moon_spool').length;
+  await report(2);
+  if (dialogOpen()) await click(q('[data-dlg="confirm"]', dialogEl()));
+  await until(() => !dialogOpen(), 'close the old question');
+  eq(sentOf('moon_spool').length, before, 'an answer for the old spool cannot clear its replacement');
+  await post({type: 'moon_spool', id: 'sv', spool: null, expected: 1, origin: 3, ok: false, confirm: true, state: 'RUNNING'});
+  assert(!dialogOpen(), 'a late warning about the old spool cannot reopen the question');
+  await click(btn('Clear'));
+  await yes();
+  eq(sentOf('moon_spool').length, before + 1, 'a fresh clear still works');
+  eq(lastOf('moon_spool'), {type: 'moon_spool', id: 'sv', spool: null, origin: 3, expected: 2}, 'new request has no inherited print consent');
+`);
 const workers = workerCount();   // WORKERS, default 2, at most 4: pages of the one browser
 const filter = process.argv[2];
 const chosen = scenarios.filter(s => !filter || s.name.includes(filter));

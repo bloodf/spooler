@@ -678,7 +678,10 @@ def moon_mark(pid: str, doc: dict, heads: bool) -> None:
             _live_updates._live["printers"][pid]["unit_label"] = "MMU"
 
 
-def moon_set_spool(pid: object, spool_id: object, confirmed: bool = False) -> dict:
+_NO_EXPECTATION = object()  # Older pages sent explicit null for Clear, without the previous spool ID.
+
+
+def moon_set_spool(pid: object, spool_id: object, confirmed: bool = False, *, expected: object = _NO_EXPECTATION) -> dict:
     """Set the spool Moonraker books a single-extruder printer's usage to, or clear it (None).
     Refused for the Snapmaker U1 (u1control binds its toolheads through Spoolman locations) and
     for AFC / Happy Hare lanes (they manage their own spools), checked here against the printer
@@ -710,6 +713,11 @@ def moon_set_spool(pid: object, spool_id: object, confirmed: bool = False) -> di
             with _live_updates._live_lock:
                 moon_mark(str(pid), doc, heads)
             return {"ok": False, "text": _i18n.tr("{printer} manages its own spools; Spooler only reads them.", printer=link["name"])}
+        if expected is not _NO_EXPECTATION:
+            # The active spool can change during either confirmation.
+            active = (doc["print"].get("vt_tray") or {}).get("spool_id")
+            if spool_id is not None or type(expected) is not int or expected <= 0 or str(active) != str(expected):
+                return {"ok": False, "text": _i18n.tr("Spooler could not finish that. Check the spool in Spoolman.")}
         busy = str(doc["print"].get("gcode_state") or "").upper()
         if busy in _rfid.LIVE_STATES and not confirmed:
             return {"ok": False, "confirm": True, "state": busy,
@@ -737,11 +745,16 @@ def start_moon_spool(data: object, post) -> None:
     data = data if isinstance(data, dict) else {}
 
     def work():
+        selection = {"expected": data["expected"]} if "expected" in data else {}
         with _spoolman_sync.pinned_origin():   # the list check and the spool lookup against one server
-            result = {"ok": False, "text": _i18n.tr(_editor.STALE_LIST)} if data.get("spool") is not None and _editor.stale_list(data) \
-                else moon_set_spool(data.get("id"), data.get("spool"), data.get("confirm") is True)
+            if "spool" not in data:  # Only an explicit null asks to clear the active spool.
+                result = {"ok": False, "text": _i18n.tr("Spooler could not finish that. Check the spool in Spoolman.")}
+            elif _editor.stale_list(data):
+                result = {"ok": False, "text": _i18n.tr(_editor.STALE_LIST)}
+            else:
+                result = moon_set_spool(data.get("id"), data["spool"], data.get("confirm") is True, **selection)
         # The origin goes back with it: a confirmed resend names the list the spool was picked from.
-        post({"type": "moon_spool", "id": data.get("id"), "spool": data.get("spool"), "origin": data.get("origin"), **result})
+        post({"type": "moon_spool", "id": data.get("id"), "spool": data.get("spool"), "origin": data.get("origin"), **selection, **result})
         post({"type": "live", "live": _live_updates.live_snapshot(), "usage": _netprinters.usage_state()})
     _filament_profiles.spawn(work)
 

@@ -5,7 +5,7 @@ import { OuiHint, OuiStatus } from '@orca-plugins/ui-foundation/src/components';
 import TrayCard from './TrayCard.vue';
 import SpoolPicker from './SpoolPicker.vue';
 import { m, refresh, sourceOff, spoolFor, spoolIn, words } from '../state/main';
-import { ui, moonSet, bindSlot } from '../state/printers';
+import { ui, moonActive, moonSet, bindSlot } from '../state/printers';
 import { ask } from '../core/dialog';
 import { t } from '../core/i18n';
 import { BAMBU_EXT, linkSlot, liveUnitName, PROG_LIVE, WAIT_SLOTS_MS, type LivePrinter, type LiveUnit, type Tray } from '../logic/printers';
@@ -30,8 +30,12 @@ const units = computed(() => {
 const picking = computed(() => ui.picking?.moon && ui.picking.p === props.link);
 const tool = (i: number) => (props.lv.heads && i < 4 ? (i + 1) as 1 | 2 | 3 | 4 : undefined);
 async function clear() {
-  if (!await ask({ title: t('moon.clearTitle'), text: t('moon.clearText', { printer: props.lv.name }), yes: t('moon.clear'), no: t('common.goBack') })) return;
-  moonSet(props.link, null);
+  const link = props.link, active = moonActive(link), origin = m.origin;
+  if (active === null) return;
+  const current = () => mounted.value && props.link === link && m.origin === origin && moonActive(link) === active;
+  const yes = await ask({ title: t('moon.clearTitle'), text: t('moon.clearText', { printer: props.lv.name }),
+    yes: t('moon.clear'), no: t('common.goBack') }, current);
+  if (yes && current()) moonSet(link, null);
 }
 function pick(id: number) { ui.picking = null; moonSet(props.link, id); }
 
@@ -100,7 +104,7 @@ const warnLate = computed(() => late.value && (kobra.value || props.lv.bind === 
           <template #actions>
             <Button severity="secondary" size="small" :label="picking ? t('common.cancel') : t('moon.change')" :aria-expanded="!!picking" :data-focus-key="`moon-pick:${link}`" data-act="moon-pick"
                     @click="ui.picking = picking ? null : { p: link, moon: true }" />
-            <Button v-if="lv.ext" severity="secondary" text size="small" :label="t('moon.clear')" :data-focus-key="`moon-clear:${link}`" @click="clear" />
+            <Button v-if="traySpoolId(lv.ext?.spool) !== null" severity="secondary" text size="small" :label="t('moon.clear')" :data-focus-key="`moon-clear:${link}`" @click="clear" />
           </template>
         </TrayCard>
       </div>

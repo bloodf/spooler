@@ -1,4 +1,5 @@
 import { reactive } from 'vue';
+import { traySpoolId } from '../logic/traySpool';
 import * as bridge from '../core/bridge';
 import { m, note, on, pending, pollLive, postSpoolWrite, sourceOff, spoolFor, spoolIn } from './main';
 import { t } from '../core/i18n';
@@ -135,9 +136,21 @@ on('actionDone', d => {
   }
 });
 
+// Both Clear questions belong to the active spool, including when a printer update replaces the tray object.
+export function moonActive(link: string): number | null {
+  if (m.source !== 'spoolman' || m.live.links?.[link] !== 'live') return null;
+  const printer = m.live.printers.find(p => p.link === link);
+  return printer?.spool_set ? traySpoolId(printer.ext?.spool) : null;
+}
+
 export function moonSet(link: string, spool: number | null, confirm = false, origin: number | null = m.origin): void {
   if (pending('moon:' + link)) { note('info', t('action.wait')); return; }   // a second quick click would write twice (SPL-124)
-  const msg: Record<string, unknown> = spool === null ? { type: 'moon_spool', id: link, spool: null } : { type: 'moon_spool', id: link, spool, origin };
+  const msg: Record<string, unknown> = { type: 'moon_spool', id: link, spool, origin };
+  if (spool === null) {
+    const active = moonActive(link);
+    if (active === null) return;
+    msg.expected = active;
+  }
   bridge.postMain(confirm ? { ...msg, confirm: true } : msg);
   note('pending', spool === null ? t('moon.clearing') : t('moon.setting', { name: spoolIn(spool) }), 'moon:' + link);
 }
@@ -152,10 +165,13 @@ on('moonConfirm', async d => {
   const row = () => spoolFor.value(spool);
   if (spool !== null && !row()) { note('warn', t('bind.unconfirmed')); return; }
   const selected = JSON.stringify(row());
-  const current = () => spool === null || JSON.stringify(row()) === selected;
   // The list the spool was first picked from (echoed by the plugin), never the one shown after the question.
   // null: the page had no list then, so nothing was picked from an old one (the plugin skips the check).
   const origin = typeof d.origin === 'number' || d.origin === null ? d.origin : m.origin;
+  const active = d.expected === undefined ? moonActive(d.id) : d.expected;
+  const current = () => spool === null
+    ? active !== null && moonActive(d.id) === active && m.origin === origin
+    : JSON.stringify(row()) === selected;
   const yes = await ask({ title: t('moon.busyTitle', { printer }), text: t(d.state === 'PAUSE' ? 'moon.busyPaused' : 'moon.busyText', { printer }),
     yes: spool === null ? t('moon.busyClear') : t('moon.busyChange', { name: spoolIn(spool) }), no: t('common.goBack'), danger: true }, current);
   if (yes && current()) moonSet(String(d.id), spool, true, origin);
