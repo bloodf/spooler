@@ -137,6 +137,9 @@ def slot_bind(sid: int, pid: object, slot: object, on: bool) -> dict:
     current = _slot_spool(sid) if spool is not None else None
     if current is None:
         return no(_i18n.tr("That spool isn't in Spoolman, or it is archived."))
+    # A fresh location can match the first of several active rows for the same spool.
+    if _moonraker._duplicate_spool_id(current["id"], spools):
+        return no(_i18n.tr("Spooler could not finish that. Check the spool in Spoolman."))
     if _moonraker._location_key(spool.get("location")) != _moonraker._location_key(current.get("location")):
         return no(_i18n.tr("The spool's location changed. Refresh and check the slot before trying again."))
     if not on:
@@ -156,7 +159,8 @@ def slot_bind(sid: int, pid: object, slot: object, on: bool) -> dict:
         if not isinstance(live, list) or not all(isinstance(s, dict) and _pos_int(s.get("id")) for s in live):
             raise ValueError("Invalid spool list")
         linked = _moonraker._spool_by_id(sid, live)
-        if not linked or _moonraker._location_key(linked.get("location")) != _moonraker._location_key(location):
+        if (not linked or _moonraker._duplicate_spool_id(sid, live)
+                or _moonraker._location_key(linked.get("location")) != _moonraker._location_key(location)):
             raise ValueError("Link no longer current")
         cached = {s.get("id"): s for s in spools}
         for other in live:
@@ -165,7 +169,7 @@ def slot_bind(sid: int, pid: object, slot: object, on: bool) -> dict:
             if oid == sid or other.get("archived") or not _binds(other.get("location"), letter, names, number, others, exact):
                 continue
             fresh = _slot_spool(oid)
-            if fresh is None:
+            if fresh is None or _moonraker._duplicate_spool_id(oid, live):
                 raise ValueError("Could not verify slot occupant")
             if _moonraker._location_key(fresh.get("location")) != _moonraker._location_key(other.get("location")):
                 cached.get(oid, {})["location"] = fresh.get("location")
