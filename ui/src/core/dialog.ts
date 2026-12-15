@@ -1,4 +1,4 @@
-import { reactive, nextTick } from 'vue';
+import { reactive, nextTick, watch } from 'vue';
 
 // One in-page dialog at a time (native confirm()/prompt() may be missing in Orca's WebView). Every protected
 // decision names both answers explicitly (U01). Closing returns focus to the control that opened it, or to the
@@ -20,16 +20,23 @@ let opener: { el: Element | null; key: string | null } = { el: null, key: null }
 let hidden: Promise<void> = Promise.resolve();
 let markHidden: () => void = () => {};
 
-async function open<T>(req: DialogRequest, cancelValue: T): Promise<T | any> {
+async function open<T>(req: DialogRequest, cancelValue: T, current?: () => boolean): Promise<T | any> {
+  if (current && !current()) return cancelValue;
   if (dialog.resolve) close(dialog.cancelValue);
+  const active = document.activeElement;
+  await hidden;
+  if (dialog.resolve || (current && !current())) return cancelValue;
   if (!opener.el) {
-    const active = document.activeElement;
     opener = { el: active, key: active?.closest('[data-focus-key]')?.getAttribute('data-focus-key') ?? null };
   }
-  await hidden;
   return new Promise(resolve => {
+    // Keep a delayed reply tied to this question, even if a later report restores the row.
+    const finish = (answer: unknown) => { stop?.(); resolve(answer); };
+    const stop = current && watch(current, valid => {
+      if (!valid && dialog.resolve === finish) close(cancelValue);
+    }, { flush: 'sync' });
     Object.assign(dialog, { yes: undefined, no: undefined, danger: false, input: undefined },
-      req, { visible: true, resolve, cancelValue, inputValue: req.input?.value ?? '' });
+      req, { visible: true, resolve: finish, cancelValue, inputValue: req.input?.value ?? '' });
   });
 }
 
@@ -60,7 +67,7 @@ export function rememberOpener(fallbackKey: string | null = null): void {
   opener = { el: active, key: active?.closest('[data-focus-key]')?.getAttribute('data-focus-key') ?? fallbackKey };
 }
 
-export const ask = (req: DialogRequest): Promise<boolean> => open(req, false);
+export const ask = (req: DialogRequest, current?: () => boolean): Promise<boolean> => open(req, false, current);
 export const prompt = (req: DialogRequest & { input: NonNullable<DialogRequest['input']> }): Promise<string | null> => open(req, null);
 /** The printer selection changed: no pending answer may apply to the next printer. */
 export const cancelDialog = (): void => { if (dialog.resolve) close(dialog.cancelValue); };

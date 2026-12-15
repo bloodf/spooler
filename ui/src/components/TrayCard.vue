@@ -4,17 +4,17 @@ import { OuiIcon, OuiLevel, OuiSlot, OuiStatus, presetDisplayName } from '@orca-
 import { rfid } from '@orca-plugins/ui-foundation/src/icons';
 import { m, spoolName } from '../state/main';
 import { t, locale } from '../core/i18n';
-import { LEVEL_KEY, formatWeight, levelTone, lowLevel, originalWeight, percentLeft, shown, spoolFraction } from '../logic/spools';
+import { LEVEL_KEY, formatWeight, levelTone, lowLevel, originalWeight, percentLeft, shown, spoolFraction, type Spool } from '../logic/spools';
 import type { Tray } from '../logic/printers';
 
 // One live slot (AMS tray, toolhead, external spool) as the printer reports it, with the spool it holds. One amount:
 // Spoolman's grams and level when the slot holds one of its spools (the printer's percentage then is a caption under it,
 // so the two never disagree in one bar), else the printer's percentage.
-const props = defineProps<{ tray?: Tray | null; label: string; tool?: 1 | 2 | 3 | 4; active?: boolean; emptyLabel?: string; emptyHint?: string }>();
+const props = defineProps<{ tray?: Tray | null; spool: Spool | null; label: string; tool?: 1 | 2 | 3 | 4; active?: boolean; emptyLabel?: string; emptyHint?: string }>();
 const tr = computed<Tray>(() => props.tray ?? { empty: true });
 const pct = computed(() => (tr.value.remain == null ? null : Math.round(tr.value.remain)));
 const profile = computed(() => (tr.value.profile ? presetDisplayName(tr.value.profile) : ''));
-const spool = computed(() => (tr.value.spool != null ? m.spools.find(s => String(s.id) === String(tr.value.spool) && !s.archived) ?? null : null));
+const spool = computed(() => props.spool);
 const d = computed(() => m.disp);
 // The drawn spool: Spoolman's weight, else the printer's percentage; null when neither is known (the full reel in the
 // slot's colour with the unknown badge), never a made-up level.
@@ -36,7 +36,7 @@ const by = computed(() => (tr.value.linked === 'u1control' ? ['tray.linkedU1', '
   : tr.value.linked === 'rfid' ? ['tray.matchedRfid', 'tray.matchedRfidTip'] as const : null));
 const where = computed(() => (shown(d.value, 'head_spool') && spool.value
   ? [(spool.value.filament?.name || '') === (tr.value.name || '') ? '' : spoolName(spool.value), spool.value.location || '', by.value ? t(by.value[0]) : ''].filter(Boolean).join(' · ') : ''));
-const tip = computed(() => [profile.value ? t('tray.preset', { p: profile.value }) : '', by.value ? t(by.value[1]) : ''].filter(Boolean).join(' · '));
+const tip = computed(() => [profile.value ? t('tray.preset', { p: profile.value }) : '', by.value && (spool.value || m.source !== 'spoolman') ? t(by.value[1]) : ''].filter(Boolean).join(' · '));
 const empty = computed(() => !!tr.value.empty);
 // The preset has a line of its own only when it says more than the slot already does: Spooler's preset of the loaded
 // filament is named after it (manufacturer, material, name), which the card shows above. The tooltip always has it.

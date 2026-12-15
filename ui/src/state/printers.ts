@@ -1,6 +1,6 @@
 import { reactive } from 'vue';
 import * as bridge from '../core/bridge';
-import { m, note, on, pending, pollLive, postSpoolWrite, sourceOff, spoolIn } from './main';
+import { m, note, on, pending, pollLive, postSpoolWrite, sourceOff, spoolFor, spoolIn } from './main';
 import { t } from '../core/i18n';
 import { ask } from '../core/dialog';
 import { addUnit, BAMBU_EXT, linkSlot, mapPresets, newPrinterId, withGates, type LivePrinter, type ManualPrinter, type PrinterType, type SlicePick, type Tray, type UnitKind } from '../logic/printers';
@@ -107,7 +107,7 @@ export function bindSlot(link: string, slot: number, spool: number, on: boolean,
 const LINKED = { T: 'u1control', S: 'kobracontrol', C: 'spooler', A: 'spooler' } as const;
 let undoBind: { before: LivePrinter[]; preview: LivePrinter[]; key: string } | null = null;
 function showBound(link: string, slot: number, spool: number, on: boolean): void {
-  const found = on ? m.spools.find(s => s.id === spool) : null;
+  const found = on ? spoolFor.value(spool) : null;
   if (on && !found) return;
   const before = m.live.printers;
   const tray = (lv: LivePrinter, tr: Tray): Tray => (on && found
@@ -146,11 +146,17 @@ export function moonSet(link: string, spool: number | null, confirm = false, ori
 // refuses it until this second, explicit answer.
 on('moonConfirm', async d => {
   const printer = m.live.printers.find(p => p.id === d.id)?.name || String(d.id);
-  const spool = typeof d.spool === 'number' ? d.spool : null;
+  // Only an explicit null means Clear. A malformed or ambiguous id cannot authorize a change.
+  const spool = d.spool;
+  if (spool !== null && (typeof spool !== 'number' || !Number.isSafeInteger(spool) || spool <= 0)) return;
+  const row = () => spoolFor.value(spool);
+  if (spool !== null && !row()) { note('warn', t('bind.unconfirmed')); return; }
+  const selected = JSON.stringify(row());
+  const current = () => spool === null || JSON.stringify(row()) === selected;
   // The list the spool was first picked from (echoed by the plugin), never the one shown after the question.
   // null: the page had no list then, so nothing was picked from an old one (the plugin skips the check).
   const origin = typeof d.origin === 'number' || d.origin === null ? d.origin : m.origin;
   const yes = await ask({ title: t('moon.busyTitle', { printer }), text: t(d.state === 'PAUSE' ? 'moon.busyPaused' : 'moon.busyText', { printer }),
-    yes: spool === null ? t('moon.busyClear') : t('moon.busyChange', { name: spoolIn(spool) }), no: t('common.goBack'), danger: true });
-  if (yes) moonSet(String(d.id), spool, true, origin);
+    yes: spool === null ? t('moon.busyClear') : t('moon.busyChange', { name: spoolIn(spool) }), no: t('common.goBack'), danger: true }, current);
+  if (yes && current()) moonSet(String(d.id), spool, true, origin);
 });

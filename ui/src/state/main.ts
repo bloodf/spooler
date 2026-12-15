@@ -5,6 +5,7 @@ import { t } from '../core/i18n';
 import { autoRefresh, cleanEvery, userBusy } from '../core/autorefresh';
 import { whenLost } from '../core/lost';
 import { useToast } from '@orca-plugins/ui-foundation/src/components';
+import { traySpools } from '../logic/traySpool';
 import { computeDupes, spoolWord, type Spool } from '../logic/spools';
 import { computeInUse, liveSig, type LivePrinter, type ManualPrinter, type SlicePick, type Words } from '../logic/printers';
 import type { RfidOffer } from '../logic/rfid';
@@ -94,10 +95,13 @@ const toast = useToast();
 const waits = reactive(new Map<string, number>());
 const TONE = { error: 'error', unknown: 'warn', warn: 'warn', success: 'success', info: 'info', pending: 'info' } as const;
 function stopWait(key: string): void { clearTimeout(waits.get(key)); waits.delete(key); }
+// The live card, questions and optimistic update must agree about the active inventory row.
+export const spoolFor = computed(() => traySpools(m.spools));
+
 /** A spool named in a sentence ("Spool {name} …"): spoolWord, else "(no name)", never its Spoolman id. Looked up in the
  *  list by id when only the id is known. */
 export function spoolIn(s: Spool | number | string | null | undefined): string {
-  const spool = typeof s === 'object' ? s : m.spools.find(x => String(x.id) === String(s));
+  const spool = typeof s === 'object' ? s : spoolFor.value(s);
   return spoolWord(spool, fam => t(`colour.${fam}` as any)) || t('spool.noName');
 }
 /** A spool named on its own (a title, a slot): spoolWord, else "Spool without a name", never its Spoolman id. */

@@ -3094,6 +3094,95 @@ test('a page that never starts and reports nothing says so after the wait', `
 `, { unmounted: true, host: "window.__spoolerStartMs = 300; const append = Element.prototype.append; "
   + "Element.prototype.append = function (...nodes) { return append.apply(this, nodes.filter(n => !(n.tagName === 'SCRIPT' && n.type === 'module'))); };" });
 
+test('live tray stock: one active spool per id, shared by the card and its confirmations', `
+  {
+    const blue = { id: 413, location: 'U1 T3', remaining_weight: 111, initial_weight: 1000, filament: { name: 'Blue' } };
+    const coral = { ...blue, id: '413', location: 'Box', remaining_weight: 99, filament: { name: 'Coral' } };
+    const archived = { ...coral, archived: true };
+    const printer = { id: 'u1', name: 'U1', auto: true, managed: true, units: [] };
+    const list = (spools, origin = 1) => post({ type: 'spools', ok: true, cached: true, origin, source: 'spoolman', spools });
+    const report = (spool, job = null) => post({ type: 'live', live: { links: { u1: 'live' }, printers: [
+      { ...printer, link: 'u1', heads: true, bind: 'T', job, units: [{ id: 0, kind: 'ams', trays: [
+        { empty: true }, { empty: true }, { slot: 2, name: 'Head', type: 'PETG', remain: 37, spool, linked: 'u1control' }
+      ] }] }
+    ] } });
+    const card = () => qa('.pp .tc')[2];
+    const unlink = () => q('[data-act="unbind"]', card());
+    const actions = () => sent().filter(m => m.type === 'spool_action');
+    async function askBlue() {
+      await click(unlink());
+      await until(dialogOpen, 'unbind confirmation');
+      assert(dialogText().includes('Blue') && !dialogText().includes('Coral'), dialogText());
+    }
+    async function verifyStale() {
+      await until(() => !dialogOpen(), 'the outdated confirmation closes');
+      eq(actions(), [], 'an old answer cannot unlink a different spool');
+    }
+    await post({ type: 'spools', ok: true, origin: 1, source: 'spoolman', printers: [printer], live_ok: true, spools: [blue] });
+    await click(q('[data-tab="printer"]'));
+    await report('413');
+    for (const rows of [[blue, coral], [coral, blue], [archived], []]) {
+      await list(rows);
+      assert(text(card()).includes('Head') && text(q('[data-source="printer"]', card())).includes('37%'), 'printer still shown');
+      assert(!q('[data-source="spoolman"], [data-act="bind"], [data-act="unbind"]', card()), 'no resolved stock or link actions');
+      assert(!/Box|U1 T3|Blue|Coral|Low stock/.test(text(card())), 'no stock metadata');
+    }
+    await list([blue, { ...coral, id: 413 }]);
+    assert(!unlink() && q('[data-test="bind-unconfirmed"]', card()), 'numeric duplicate needs a fresh list');
+    await click(q('[data-test="bind-unconfirmed"] button', card()));
+    eq(last('refresh'), { type: 'refresh', manual: true }, 'refresh remains available');
+    await list([archived, blue]);
+    assert(text(card()).includes('111 g') && text(card()).includes('U1 T3'), 'only active stock returns without another report');
+    await askBlue(); await no();
+    for (const rows of [[blue, coral], [coral], [archived], []]) {
+      await list([blue]); await askBlue(); await list(rows); await verifyStale();
+    }
+    await list([blue]); await askBlue(); await list([blue], 2); await verifyStale();
+    await list([blue]); await askBlue(); await report(414); await report(413); await verifyStale();
+    await askBlue(); await list([blue], 1); await list([blue, { ...coral, id: 415 }]);
+    assert(dialogOpen(), 'another spool can change without cancelling this question');
+    await no();
+    await report(413, { state: 'RUNNING' });
+    await askBlue(); await yes(); await until(dialogOpen, 'printing confirmation');
+    await list([blue, coral]); await verifyStale();
+    const spare = { ...blue, id: 414, filament: { name: 'Spare', color_hex: 'ff8800' } };
+    const pickSpare = async () => {
+      await list([blue, spare]); await report(413, { state: 'RUNNING' });
+      await click(q('[data-act="bind"]', card())); await pickId(414, card());
+      await until(dialogOpen, 'while printing, changing the linked spool asks first');
+    };
+    await pickSpare(); await report(412, { state: 'RUNNING' }); await verifyStale();
+    await pickSpare(); await list([blue, spare, { ...spare, id: '414' }]); await verifyStale();
+
+    await list([{ ...blue, id: '413' }]); await report(413);
+    await askBlue(); await list([blue]); await report('413'); await yes();
+    eq(actions(), [{ type: 'spool_action', action: 'unbind', id: 413, printer: 'u1', slot: 2, origin: 1, request: 1 }], 'one confirmed link');
+    eq([...__t.violations, ...__t.errors, ...__t.rejections, ...__t.submits], [], 'clean mock page');
+  }
+`);
+
+test('single-extruder Klipper confirmation uses active stock and expires on a second active match', `
+  const sv = {id: 'auto-sv', link: 'auto-sv', name: 'SV06', units: [], ext: {...TRAY, spool: 7}, spool_set: true, age: 0};
+  const red = {id: 8, remaining_weight: 900, filament: {name: 'PETG Red', color_hex: 'ff0000'}};
+  const old = {id: 8, archived: true, filament: {name: 'Old spool'}};
+  const sendList = rows => spools(rows, {printers: [{id: 'auto-sv', name: 'SV06', auto: true, ip: '192.0.2.7', units: []}], live_ok: true});
+  await sendList([old, red]);
+  await tab('printer');
+  await post({type: 'live', live: {links: {'auto-sv': 'live'}, printers: [sv]}});
+  await click(btn('Change spool')); await pickId(8);
+  const question = {type: 'moon_spool', id: 'auto-sv', spool: 8, origin: 3, ok: false, confirm: true, state: 'RUNNING'};
+  await post(question);
+  await until(dialogOpen, 'the active row asks for confirmation');
+  assert(dialogText().includes('PETG Red') && !dialogText().includes('Old spool'), dialogText());
+  await sendList([red, {...old, archived: false, id: '8'}]);
+  await until(() => !dialogOpen(), 'a duplicate invalidates the choice');
+  await sendList([red]);
+  eq(sentOf('moon_spool').length, 1, 'no confirmed change after ambiguity');
+  await post({...question, spool: 'bad'});
+  assert(!dialogOpen(), 'a malformed spool is not a request to clear');
+  eq(sentOf('moon_spool').length, 1, 'no implicit clear');
+`);
+
 const workers = workerCount();   // WORKERS, default 2, at most 4: pages of the one browser
 const filter = process.argv[2];
 const chosen = scenarios.filter(s => !filter || s.name.includes(filter));
