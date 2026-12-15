@@ -553,7 +553,7 @@ def kobra_entry(rec: object) -> dict | None:
     if not isinstance(rec, dict) or not isinstance(rec.get("id"), str) or not rec["id"] or not num(rec.get("finished_at")):
         return None
     slots = rec.get("slots") if isinstance(rec.get("slots"), list) else []
-    rows = [{"spool": s["spool"], "grams": round(s["grams"], 1), "state": "booked", "label": "", "material": "", "colour": ""}
+    rows = [{"spool": s["spool"], "grams": round(s["grams"], 2), "state": "booked", "label": "", "material": "", "colour": ""}
             for s in slots if isinstance(s, dict) and isinstance(s.get("spool"), int) and not isinstance(s["spool"], bool)
             and num(s.get("grams"))]
     text = lambda v, n=80: " ".join(str(v).split())[:n] if isinstance(v, str) else ""  # noqa: E731
