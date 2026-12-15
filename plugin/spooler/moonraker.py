@@ -689,7 +689,10 @@ def moon_set_spool(pid: object, spool_id: object, confirmed: bool = False) -> di
         return {"ok": False, "text": _i18n.tr("Setting a printer's spool needs Spoolman as the spool source.")}
     if spool_id is not None:
         number = spool_id if isinstance(spool_id, int) and not isinstance(spool_id, bool) else -1
-        if number <= 0 or _spool_by_id(number, _core.current_spools()) is None:
+        spools = _core.current_spools() if number > 0 else []
+        if _duplicate_spool_id(number, spools):
+            return {"ok": False, "text": _i18n.tr("Spooler could not finish that. Check the spool in Spoolman.")}
+        if _spool_by_id(number, spools) is None:
             return {"ok": False, "text": _i18n.tr("That spool isn't in Spoolman, or it is archived.")}
     entry = _live_updates._local.get(str(pid))
     link = entry["link"] if entry else None
