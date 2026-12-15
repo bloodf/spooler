@@ -129,11 +129,27 @@ def parse_usage(lines: list[str]) -> list[float | None]:
 
 
 def split_list(value: object) -> list[str]:
-    """Split a slicer list such as ``"a";"b"`` or ``#000;#fff`` into its items."""
+    """Read Orca text fields in slot order, including empty slots."""
     text = "" if value is None else str(value)
-    if '"' in text:
-        return [quoted or plain.strip() for quoted, plain in re.findall(r'"([^"]*)"|([^;]+)', text)]
-    return [item.strip() for item in text.split(";")]
+    if '"' not in text:
+        return [item.strip() for item in text.split(";")]
+
+    # Consume exactly one complete field and its separator, even for the last field.
+    field = re.compile(r'(?:\s*"((?:[^"\\]|\\.)*)"\s*|([^;"]*));')
+    escapes = {r'\"': '"', r"\\": "\\", r"\n": "\n", r"\r": "\r"}  # spoolman_sync._orca_text
+    text += ";"
+    items = []
+    pos = 0
+    while pos < len(text):
+        match = field.match(text, pos)
+        if not match:
+            # Broken quoting makes the remaining boundaries uncertain. Never shift a later spool up.
+            return items + [""] * text.count(";", pos)
+        quoted, plain = match.groups()
+        items.append(plain.strip() if quoted is None else
+                     re.sub(r"\\.", lambda m: escapes.get(m[0], m[0]), quoted))
+        pos = match.end()
+    return items
 
 
 def plate_slots(ctx, grams: list[float | None]) -> list[dict]:
