@@ -644,9 +644,9 @@ if _core._PAGES:
                 elif msg_type == "spool_detail":
                     _start_spool_detail(data, self.post_message)
                 elif msg_type == "plate_recheck":
-                    _filament_profiles.spawn(_plate_check.recheck)
+                    _plate_check.request_recheck()
                 elif msg_type == "plate_dismiss":
-                    _plate_check._plate.update(payload=None, slots=[])
+                    _plate_check.reset_plate()
                 elif msg_type == "send":
                     _spoolman_sync.start_send(self.post_message, chosen=data)
                 elif msg_type in ("calibration_save", "calibration_skip"):
@@ -783,23 +783,24 @@ if _core._SLICING:
 
         def execute(self, ctx):
             try:
-                if ctx.step == getattr(orca.slicing.Step, "posSlice", None):
-                    if _plate_check._plate["payload"]:
-                        _filament_profiles.spawn(_plate_check.clear_plate)
+                if ctx.step not in (getattr(orca.slicing.Step, "posSlice", None), orca.slicing.Step.psGCodePostProcess):
                     return orca.ExecutionResult.success()
+                request, clear = _plate_check.reset_plate()
                 if ctx.step != orca.slicing.Step.psGCodePostProcess:
+                    if clear:
+                        _filament_profiles.spawn(lambda: _plate_check.clear_plate(only_if_empty=True))
                     return orca.ExecutionResult.success()
                 enabled, margin = _core.plate_settings()
                 slots = _plate_check.plate_slots(ctx, _plate_check.parse_usage(_plate_check.read_tail(ctx.gcode_path)))
                 _netprinters.usage_plan(slots, *_netprinters.slice_dest(ctx))
                 _netprinters.slice_fill_ctx(ctx, slots)
-                if enabled:
-                    if any(slot["grams"] > 0 or slot.get("missing_grams") for slot in slots):
-                        # Off the slicing thread: it may fetch the spool list, and UI calls from
-                        # here can deadlock while the GUI waits for slicing to finish.
-                        plate = _plate_check.for_plate(ctx, slots)
-                        threading.Thread(target=_plate_check.run_check, args=(plate, margin),
-                                         daemon=True).start()
+                if enabled and any(slot["grams"] > 0 or slot.get("missing_grams") for slot in slots):
+                    # Fetching stock and posting to the UI must stay off the slicing thread.
+                    plate = _plate_check.for_plate(ctx, slots)
+                    threading.Thread(target=_plate_check.run_check, args=(plate, margin, request, clear),
+                                     daemon=True).start()
+                elif clear:
+                    _filament_profiles.spawn(lambda: _plate_check.clear_plate(only_if_empty=True))
             except Exception:
                 _core.log.exception("Filament check failed")
             return orca.ExecutionResult.success()

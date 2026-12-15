@@ -727,6 +727,7 @@ class FilamentCheck(Base):
         self.check = sp.SpoolerFilamentCheck()
         stack = ExitStack()
         self.addCleanup(stack.close)
+        stack.enter_context(mock.patch.dict(sp._plate, payload=None, slots=[]))
         self.slots = [{"grams": 5.0}]
         for name, value in (("read_tail", []), ("parse_usage", []), ("usage_plan", None), ("slice_fill_ctx", None),
                             ("slice_dest", ("h", "p"))):
@@ -757,7 +758,8 @@ class FilamentCheck(Base):
         self.slots = [{"grams": 0, "missing_grams": True}, {"grams": 0}]
         with mock.patch.object(sp, "plate_settings", return_value=(True, 10)):
             self.check.execute(self.ctx(orca.slicing.Step.psGCodePostProcess))
-        self.thread.assert_called_once_with(target=sp.run_check, args=(self.slots, 10), daemon=True)
+        self.thread.assert_called_once_with(target=sp.run_check, args=(self.slots, 10, sp._plate["request"], False),
+                                            daemon=True)
 
     def test_post_process(self):
         with mock.patch.object(sp, "plate_settings", return_value=(True, 10)):

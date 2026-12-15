@@ -821,24 +821,61 @@ def send_plate_message(payload: dict) -> None:
         _core.log.exception("Could not post to the Spooler tab")
 
 
-def show_plate(slots: list[dict], margin: int, results: list[dict] | None) -> None:
+# Slicing must never wait for a UI post. Reserve the order on the calling thread,
+# then serialize only the workers' final posts, without holding the state lock.
+_plate_lock = threading.Lock()
+_plate_posts = threading.Lock()
+
+
+def reset_plate() -> tuple[object, bool]:
+    """Invalidate pending checks now. A worker clears the old panel if it was visible."""
+    request = object()
+    with _plate_lock:
+        visible = _plate["payload"] is not None
+        _plate.update(request=request, payload=None, slots=[])
+    return request, visible
+
+
+def request_recheck() -> None:
+    request = object()
+    with _plate_lock:
+        if _plate["slots"]:
+            _plate["request"] = request
+    _filament_profiles.spawn(lambda: recheck(request))
+
+
+def _current_plate(request: object | None) -> bool:
+    return request is None or request is _plate.get("request")
+
+
+def show_plate(slots: list[dict], margin: int, results: list[dict] | None, request: object | None = None) -> bool:
     payload = ({"type": "plate", "time": time.strftime("%H:%M"), "rows": plate_rows(results)}
                if results else None)
-    _plate.update(payload=payload, slots=slots, margin=margin)
-    send_plate(payload)
+    with _plate_posts:
+        with _plate_lock:
+            if not _current_plate(request):
+                return False
+            _plate.update(payload=payload, slots=slots, margin=margin)
+        send_plate(payload)
+    return True
 
 
-def clear_plate() -> None:
-    _plate["payload"] = None
-    send_plate(None)
+def clear_plate(*, only_if_empty: bool = False) -> None:
+    with _plate_posts:
+        with _plate_lock:
+            if only_if_empty and _plate["payload"] is not None:
+                return
+            _plate["payload"] = None
+        send_plate(None)
 
 
-def recheck() -> None:
-    slots, margin = _plate["slots"], _plate["margin"]
-    if not slots:
-        return
+def recheck(request: object | None = None) -> None:
+    with _plate_lock:
+        slots, margin = _plate["slots"], _plate["margin"]
+        if not slots or not _current_plate(request):
+            return
     try:
-        show_plate(slots, margin, check_plate(slots, margin, fresh=True)[1])
+        show_plate(slots, margin, check_plate(slots, margin, fresh=True)[1], request)
     except Exception:
         _core.log.exception("Plate re-check failed")
 
@@ -885,12 +922,17 @@ def check_plate(slots: list[dict], margin: int, fresh: bool = False) -> tuple[tu
     return plate_notice(results, cost), results
 
 
-def run_check(slots: list[dict], margin: int) -> None:
+def run_check(slots: list[dict], margin: int, request: object | None = None, clear: bool = False) -> None:
     time.sleep(_core.NOTICE_DELAY)
+    if clear:
+        clear_plate(only_if_empty=True)
+    if not _current_plate(request):
+        return
     try:
         notice, results = check_plate(slots, margin)
-        show_plate(slots, margin, results)
-        if notice and not is_repeat(notice[1]):
+        if not show_plate(slots, margin, results, request):
+            return
+        if notice and _current_plate(request) and not is_repeat(notice[1]):
             _core.log.info("Plate notice (%s): %s", *notice)
             push_notice(*notice)
     except Exception:
