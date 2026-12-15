@@ -339,7 +339,10 @@ def ensure_fields() -> None:
 def orca_settings_data(filament: dict) -> dict | None:
     """The filament's orca_settings field as {section: settings}, a flat object being the "*"
     section; {} when the field is empty, None when it isn't a JSON object."""
-    raw = (filament.get("extra") or {}).get(ORCA_SETTINGS_FIELD)
+    extra = filament.get("extra", {})
+    if not isinstance(extra, dict):
+        return None
+    raw = extra.get(ORCA_SETTINGS_FIELD)
     try:
         data = json.loads(raw) if isinstance(raw, str) else raw
         data = json.loads(data) if isinstance(data, str) and data.strip() else data  # Spoolman stores text as JSON

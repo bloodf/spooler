@@ -231,13 +231,39 @@ class SendMergeTest(unittest.TestCase):
         self.assertEqual(json.loads(server.filament["extra"]["other"]), "concurrent-new")
         self.assertEqual(server.settings()[U1], {"filament_flow_ratio": "0.95"})
 
-    def test_spoolman_0_22_to_0_25_merges_too_and_gets_only_orca_settings(self):
-        # Spoolman merges extra key by key from 0.22.0: re-sending the other fields would only race other writers.
-        server = Server("0.25.0")
-        server.hooks[2] = lambda f: f["extra"].update(other=json.dumps("concurrent-new"))  # after the last read
-        self.send(server, filament_flow_ratio=("0.95", "0.98"))
-        self.assertEqual(list(server.patches[0]["extra"]), ["orca_settings"])
-        self.assertEqual(json.loads(server.filament["extra"]["other"]), "concurrent-new")
+    def test_filament_patch_preserves_other_fields_across_spoolman_versions(self):
+        # Spoolman 0.22 to 0.25 merges *spool* fields, but replaces a filament's whole extra map.
+        for version in ("0.22.0", "0.22.1", "0.22.2", "0.23.0", "0.23.1", "0.24.0", "0.25.0", "0.26.0", "0.26.1"):
+            with self.subTest(version=version):
+                server = Server(version)
+                merges = version.startswith("0.26.")
+                server.hooks[2 if merges else 1] = lambda f: f["extra"].update(other=json.dumps("concurrent-new"))
+                self.send(server, filament_flow_ratio=("0.95", "0.98"))
+                expected = {"orca_settings"} if merges else {"orca_settings", "other"}
+                self.assertEqual(set(server.patches[0]["extra"]), expected)
+                self.assertEqual(json.loads(server.filament["extra"]["other"]), "concurrent-new")
+                self.assertEqual(server.settings()[U1], {"filament_flow_ratio": "0.95"})
+
+    def test_replacing_filament_fields_requires_a_readable_snapshot(self):
+        for extra in ([], "", None, {"some_field": 1}, ["invalid"]):
+            with self.subTest(extra=extra):
+                server = Server("0.25.0")
+                server.hooks[1] = lambda f, extra=extra: f.update(extra=extra)
+                with self.assertRaises(RuntimeError):
+                    self.send(server, filament_flow_ratio=("0.95", "0.98"))
+                self.assertEqual(server.patches, [])
+
+    def test_replacing_fields_never_copies_another_filament(self):
+        for changed_after in (0, 1):
+            with self.subTest(changed_after=changed_after):
+                server = Server("0.25.0")
+                if changed_after:
+                    server.hooks[1] = lambda f: f.update(id=8)
+                else:
+                    server.filament["id"] = 8
+                with self.assertRaises(RuntimeError):
+                    self.send(server, filament_flow_ratio=("0.95", "0.98"))
+                self.assertEqual(server.patches, [])
 
     def test_older_spoolman_gets_the_fields_as_read_just_before(self):
         server = Server("0.21.0")

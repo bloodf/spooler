@@ -267,12 +267,12 @@ def chosen_changes(data: object) -> tuple[str, dict, tuple]:
 
 
 # Spoolman versions whose behaviour a write depends on, read from Spoolman's own source:
-# from 0.22.0 a PATCH's extra map is merged key by key (before, it replaced the whole map), from
-# 0.26.0 a null value there empties a key (before, it was refused), and
+# from 0.22.0 a spool PATCH merges extra fields. Filament PATCH replaces them until 0.26.0,
+# when both also accept null to remove a key. For spool weights,
 # since at least 0.18.0 PUT spool/<id>/use adds use_weight to used_weight in one SQL UPDATE,
 # clamped at 0, whatever its sign.
 SPOOLMAN_EXTRA_MERGE = (0, 26, 0)  # merged, and null empties a key
-SPOOLMAN_EXTRA_PARTIAL = (0, 22, 0)  # merged key by key
+SPOOLMAN_EXTRA_PARTIAL = (0, 22, 0)  # only spools merge individual fields
 SPOOLMAN_ATOMIC_USE = (0, 18, 0)
 _versions: dict = {}
 
@@ -372,7 +372,14 @@ def _send_changes(name: str, changes: dict, snapshot: dict, where: tuple | None 
     fid, target = where or next((key[:2] for key, known in _filament_profiles._profiles["names"].items() if known == name), (None, ""))
     if fid is None:
         raise RuntimeError(_i18n.tr("{name} is no longer a Spooler preset. Refresh, then send it again.", name=name))
-    filament = spoolman_call("GET", f"filament/{int(fid)}")
+
+    def read_filament() -> dict:
+        value = spoolman_call("GET", f"filament/{int(fid)}")
+        if not isinstance(value, dict) or _editor._pos_int(value.get("id")) != fid:
+            raise RuntimeError(_i18n.tr(_editor.EDITOR_INVALID, field="id"))
+        return value
+
+    filament = read_filament()
     base = _filament_profiles.orca_settings_data(filament)
     data = _filament_profiles.orca_settings_data(filament)
     if data is None:  # Never overwrite what can't be read back.
@@ -416,8 +423,8 @@ def _send_changes(name: str, changes: dict, snapshot: dict, where: tuple | None 
         # the first read is kept. This narrows the window but isn't atomic: Spoolman has no
         # precondition for a PATCH, so a change landing between this read and the PATCH can
         # still be overwritten (only orca_settings itself on a Spoolman that merges extra).
-        fresh = spoolman_call("GET", f"filament/{int(fid)}")
-        remote = _filament_profiles.orca_settings_data(fresh) if isinstance(fresh, dict) else None
+        fresh = read_filament()
+        remote = _filament_profiles.orca_settings_data(fresh)
         if remote is None:
             raise RuntimeError(_i18n.tr("The {field} field of {name}'s filament changed in Spoolman "
                                   "and isn't a JSON object now; fix it in Spoolman, then send again.",
@@ -435,12 +442,7 @@ def _send_changes(name: str, changes: dict, snapshot: dict, where: tuple | None 
         if version is None:
             # Unknown, it could replace the whole map or merge it: write nothing rather than guess.
             raise VersionUnknown(_i18n.tr(_editor.EDITOR_NO_VERSION))
-        if version >= SPOOLMAN_EXTRA_PARTIAL:
-            # Spoolman merges extra key by key (from 0.22): send only the one field this changes.
-            patch["extra"] = {_filament_profiles.ORCA_SETTINGS_FIELD: value}
-        else:
-            # Older Spoolman replaces the whole extra map, so every field goes back, as just read.
-            patch["extra"] = {**(fresh.get("extra") or {}), _filament_profiles.ORCA_SETTINGS_FIELD: value}
+        patch["extra"] = _editor._extra_patch({_filament_profiles.ORCA_SETTINGS_FIELD: value}, fresh, version, filament=True)
     if patch:
         spoolman_call("PATCH", f"filament/{int(fid)}", patch)
     # Always, so the presets also take the values Spoolman kept. OrcaSlicer's reload keeps every

@@ -482,7 +482,9 @@ def _merge_edit(changes: dict, was: dict, now: dict) -> tuple[dict, list, dict]:
             kept.append(key)
         elif has != value:
             patch[key] = value
-    now_extra, was_extra = now.get("extra") or {}, was.get("extra") or {}
+    now_extra, was_extra = now.get("extra", {}), was.get("extra") or {}
+    if changes.get("extra") and not isinstance(now_extra, dict):
+        raise RuntimeError(_i18n.tr(EDITOR_INVALID, field="extra"))
     extra = {}
     for key, value in (changes.get("extra") or {}).items():
         if now_extra.get(key) != was_extra.get(key) and now_extra.get(key) != value:
@@ -492,11 +494,9 @@ def _merge_edit(changes: dict, was: dict, now: dict) -> tuple[dict, list, dict]:
     return patch, kept, extra
 
 
-def _extra_patch(extra: dict, now: dict, version: tuple | None) -> dict:
-    """The extra map to PATCH for these changed keys (None empties one), by Spoolman version, read
-    from its source: from 0.26 the map is merged key by key and null empties a key; from 0.22 it
-    is merged but takes no null; before, a PATCH replaces the whole map, so it goes back whole, as
-    just read, with the changes on top. Raises RuntimeError with what to tell the user."""
+def _extra_patch(extra: dict, now: dict, version: tuple | None, *, filament: bool) -> dict:
+    """Spoolman merges spool fields from 0.22, filament fields and null removals from 0.26.
+    On versions that replace the entire map, send the latest values with the changes on top."""
     if version is None:
         raise RuntimeError(_i18n.tr(EDITOR_NO_VERSION))
     if version >= _spoolman_sync.SPOOLMAN_EXTRA_MERGE:
@@ -505,8 +505,9 @@ def _extra_patch(extra: dict, now: dict, version: tuple | None) -> dict:
         cleared = sorted(k for k, v in extra.items() if v is None)
         if cleared:
             raise RuntimeError(_i18n.tr(EDITOR_NO_CLEAR, fields=", ".join(cleared)))
-        return extra
-    now_extra = now.get("extra") or {}
+        if not filament:
+            return extra
+    now_extra = now.get("extra")
     if not isinstance(now_extra, dict) or not all(isinstance(k, str) and isinstance(v, str) for k, v in now_extra.items()):
         raise RuntimeError(_i18n.tr(EDITOR_NO_EXTRA))
     return {k: v for k, v in {**now_extra, **extra}.items() if v is not None}
@@ -577,7 +578,8 @@ def editor_save(sid: int, data: dict) -> dict:
         had = {**had, "extra": {**(had.get("extra") or {}), _filament_profiles.PRESET_LINK_FIELD: old if isinstance(old, str) else None}}
         was_spool, was_fil = (had, was_fil) if kind == "spool" else (was_spool, had)
     now = _spoolman_sync.spoolman_call("GET", f"spool/{sid}")
-    now = now if isinstance(now, dict) else {}
+    if not isinstance(now, dict) or _pos_int(now.get("id")) != sid:
+        return no(_i18n.tr(EDITOR_INVALID, field="id"))
     filament = now.get("filament") if isinstance(now.get("filament"), dict) else {}
     fid = _pos_int(filament.get("id"))
     s_patch, kept, s_extra = _merge_edit(spool_changes, was_spool, now)
@@ -602,9 +604,9 @@ def editor_save(sid: int, data: dict) -> dict:
     if s_extra or f_extra:
         version = _spoolman_sync.spoolman_version(fresh=True)
         if s_extra:
-            s_patch["extra"] = _extra_patch(s_extra, now, version)
+            s_patch["extra"] = _extra_patch(s_extra, now, version, filament=False)
         if f_extra:
-            f_patch["extra"] = _extra_patch(f_extra, filament, version)
+            f_patch["extra"] = _extra_patch(f_extra, filament, version, filament=True)
     if f_patch:
         _spoolman_sync.spoolman_call("PATCH", f"filament/{fid}", _for_spoolman(f_patch, filament))
     if s_patch:

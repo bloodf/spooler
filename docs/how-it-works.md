@@ -95,10 +95,11 @@ first time one is saved.
 `send_changes()` writes density, diameter and cost to Spoolman's own fields and everything else to
 the filament's `orca_settings`, in the section for that printer. A value that changed in Spoolman
 meanwhile is kept: the filament is read again just before the PATCH and the edit is merged
-three-way (`merge_settings()`, removals included). From Spoolman 0.26, which merges a PATCH's
-extra map key by key, only `orca_settings` is sent; older versions get the whole map back as just
-read. Spoolman has no precondition for a PATCH, so a change landing between that last read and the
-write can still be overwritten: the merge narrows the window, it doesn't close it.
+three-way (`merge_settings()`, removals included). From Spoolman 0.26 only `orca_settings`
+is sent in the filament's extra fields. Earlier versions replace that entire map and receive
+the latest fields with the changes applied. The spool editor uses the same rule for filaments.
+Spools gained individual field updates earlier, in 0.22. Spoolman has no precondition for
+a PATCH, so another change after the final read can still be overwritten.
 
 ## One source per operation
 
@@ -142,7 +143,10 @@ applied (timeout, dropped connection, server error) or a state that couldn't be 
 row `unknown`, which is never sent again by itself: the page asks you to check Spoolman and say
 whether it was applied. Undo adds the grams back with `PUT spool/<id>/use` and a negative weight,
 one SQL update on Spoolman's side, and is refused unless Spoolman reports 0.18 or newer.
-`usage.json` and `history.json` are written in one step (`_write_json()`).
+Each file is replaced atomically. When `history.json` is missing or damaged, a valid
+`history.json.bak` can restore the last saved list. Deleting only the primary file
+therefore does not reset the history. Spooler preserves damaged bytes before repair
+and refuses to replace an unrecognized format or a file it cannot read.
 
 ## Printers
 
@@ -301,7 +305,8 @@ last 200: id, finish time, file, printer name and model, its Spoolman, grams and
 every beat, when that file changed, Spooler notes each print not yet in `history.json` (by id,
 `note_kobra_prints()`), history only, like `_record()`: nothing is sent to Spoolman. Slots without a
 linked spool are left out. A print in Spooler's own Spoolman waits until Spooler has read its spools,
-so its labels and costs are filled in.
+so its labels and costs are filled in. Imported quantities keep the hundredths of a gram
+reported by Kobra Control. Importing history does not change spool balances.
 
 u1control does the same in `<OrcaSlicer data folder>/u1control/presence.json`, and
 kobracontrol (Anycubic Kobra X) in

@@ -25,10 +25,10 @@ Knowing this helps judge a report:
   - when you act on a spool card or in the Add Spool and Edit Spool editor: the scale weight,
     used grams, archive state, location (Move), the spool's comment, the `dried` date, a new spool
     of the same filament (Add), and, in the editor, a new vendor, a new filament, or changes to a
-    filament's own fields. On Spoolman 0.26 or newer the
-    `dried` date is sent alone; on older versions, which replace the whole extra map, the spool's
-    extra fields are read again and sent back with only `dried` changed, and when Spooler can't read
-    the version or those fields it writes nothing.
+    filament's own fields. Spoolman merges individual spool fields such as `dried` from 0.22
+    and filament fields from 0.26. Earlier versions receive the latest map of extra fields
+    with the requested edits. Spooler refuses to replace a map it could not read. An edit by
+    another client between the last read and the replacement can still be lost.
   - when you assign a spool to a printer slot, or unassign it: the spool's location.
   - when a print is booked: the used grams, and the same grams back on Undo (Spoolman 0.18 or
     newer only). Spooler books prints from a Bambu Live Link, and prints on PrusaLink, OctoPrint
