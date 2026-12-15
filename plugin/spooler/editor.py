@@ -884,7 +884,8 @@ def usage_book(entry_id: str, chosen: list | None) -> str:
             wanted[_live_updates._int(item.get("slot"))] = item
     with _spoolman_sync.pinned_origin() as origin:
         url = origin[0]
-        by_id = {sp.get("id"): sp for sp in (_plate_check.plate_spools(url) if url and url != _sources.BAMBU_KEY else None) or []}
+        spools = (_plate_check.plate_spools(url) if url and url != _sources.BAMBU_KEY else None) or []
+        by_id = {sp.get("id"): sp for sp in spools}
         with _netprinters._usage_lock:
             data = _netprinters.usage_load(strict=True)
             entry = next((e for e in data["prints"] if e.get("id") == entry_id), None)
@@ -899,7 +900,7 @@ def usage_book(entry_id: str, chosen: list | None) -> str:
                 spool = _live_updates._int(pick.get("spool")) if pick.get("spool") not in (None, "") else row["spool"]
                 if spool is None and isinstance(row.get("tray"), dict) and by_id:
                     # Ended while Spoolman was away: the tray's tag or spool id matched now, as at the print's end.
-                    found = _netprinters.match_spool(row["tray"], list(by_id.values()))
+                    found = _netprinters.match_spool(row["tray"], spools)
                     spool = found["id"] if found else None
                 if isinstance(pick.get("grams"), bool):
                     continue   # true is no weight
@@ -917,6 +918,9 @@ def usage_book(entry_id: str, chosen: list | None) -> str:
                     continue
                 if not isinstance(spool, int) or isinstance(spool, bool) or spool <= 0:
                     missing.append(_i18n.tr("Choose a spool for slot {slot} to book its weight.", slot=row["slot"]))
+                    continue
+                if _moonraker._duplicate_spool_id(spool, spools):   # two active spools share this id: by_id keeps the last
+                    missing.append(_i18n.tr("Spooler could not finish that. Check the spool in Spoolman."))
                     continue
                 picked = {key: row.get(key) for key in ("spool", "label")}
                 # Named before the request: a row left unknown says which spool to check in Spoolman.

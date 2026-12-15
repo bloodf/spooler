@@ -1157,9 +1157,6 @@ def usage_finish(run: dict, dev_id: str = "", fetch: bool = True) -> bool | None
     for item in items or []:
         tray, fits = _run_fit(run, item, len(items))
         spool = _netprinters.match_spool(tray, spools)
-        # A new duplicate at finish could price the first match using the last row in by_id.
-        if spool and run.get("record") and _moonraker._duplicate_spool_id(spool["id"], spools):
-            spool = None
         # "rfid" only for a tag match: a spool id the printer reports (a Klipper lane, a toolhead assigned on its
         # card) is "id", which the page shows without the RFID chip.
         by_tray_id = spool is not None and bool(tray) and tray.get("spool_id") not in (None, "") and \
@@ -1168,6 +1165,9 @@ def usage_finish(run: dict, dev_id: str = "", fetch: bool = True) -> bool | None
         if spool is None and bambu and tray and (tray.get("tray_type") or tray.get("tray_color")):   # no RFID match: the hand-linked spool
             spool = _live_updates.bambu_linked(spools, str(run.get("printer") or ""), _live_updates._int(tray.get("key")))
             how = "link" if spool else ""
+        # A duplicate at finish could name the first match using the last row in by_id.
+        if spool and _moonraker._duplicate_spool_id(spool["id"], spools):
+            spool, how = None, ""
         # History-only estimates retain file precision. Stock adjustments use Spoolman's tenths.
         grams = round(item["grams"] * share, 2 if run.get("record") else 1)
         if grams <= 0:
