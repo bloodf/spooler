@@ -145,6 +145,14 @@ class Reconciliation(unittest.TestCase):
         sp.note_u1_prints()
         self.assertEqual(sp.hist_load()[0]["rows"][1]["cost"], 0.0525)
 
+    def test_fresh_prices_fill_gaps_for_known_ids_without_repricing_confirmed_rows(self):
+        sp._spool_cache["spools"] = [dict(SPOOLS[0], price=None), SPOOLS[1]]
+        self.publish(receipt())
+        self.assertEqual([row["cost"] for row in sp.hist_load()[0]["rows"]], [None, 0.0525])
+        sp._spool_cache.update(time=1000, spools=[SPOOLS[0], dict(SPOOLS[1], price=99)])
+        sp.note_u1_prints()
+        self.assertEqual([row["cost"] for row in sp.hist_load()[0]["rows"]], [0.05, 0.0525])
+
     def test_label_from_a_different_estimate_does_not_block_cost_recovery(self):
         self.live(1, 100, 161)
         sp._spool_cache["spools"] = []
