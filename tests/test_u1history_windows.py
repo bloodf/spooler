@@ -121,6 +121,56 @@ class ReceiptWindows(unittest.TestCase):
         self.assertFalse(self.history.exists())
         self.assertEqual(self.history.with_name("history.json.bad").read_bytes(), b"[")
 
+    def test_unknown_history_shape_cannot_be_replaced_with_new_receipts(self):
+        self.publish([receipt(slots=[INITIAL])])
+        backup = self.history.with_name("history.json.bak")
+        for data, copy in ((b'{"next":1}', b"[]"), (b"[", b'{"next":2}')):
+            with self.subTest(data=data):
+                self.history.write_bytes(data)
+                backup.write_bytes(copy)
+                self.assertEqual(first.hist_load(), [])
+                first.note_u1_prints()
+                self.assertEqual(self.history.read_bytes(), data)
+                self.assertEqual(backup.read_bytes(), copy)
+                with first._usage_lock, self.assertRaises(OSError):
+                    first.hist_raw(strict=True)
+
+    def test_quarantine_failure_preserves_history_until_a_successful_retry(self):
+        self.publish([receipt(slots=[INITIAL])])
+        self.history.write_bytes(b"[")
+        quarantine = self.history.with_name("history.json.bad")
+        quarantine.mkdir()
+        first.note_u1_prints()
+        self.assertEqual(self.history.read_bytes(), b"[")
+        quarantine.rmdir()
+        first.note_u1_prints()
+        self.assertEqual(quarantine.read_bytes(), b"[")
+        self.assertEqual(len(first.hist_load()), 1)
+
+    def test_repeated_quarantine_preserves_distinct_damage_in_same_second(self):
+        with mock.patch("time.time", return_value=112):
+            for text in (b"[", b"{", b'["x"'):
+                self.history.write_bytes(text)
+                self.assertEqual(first.hist_load(), [])
+        copies = sorted(p.read_bytes() for p in self.history.parent.glob("history.json*.bad"))
+        self.assertEqual(copies, sorted([b"[", b"{", b'["x"']))
+
+    def test_backup_restore_never_overwrites_a_previous_quarantine(self):
+        self.history.write_bytes(b"[")
+        backup = self.history.with_name("history.json.bak")
+        backup.write_bytes(b'[{"id": 7}]')
+        occupied = [self.history.with_name(name) for name in ("history.json.bad", "history.json.101.bad")]
+        for path in occupied:
+            path.write_bytes(b"{")
+        with mock.patch("time.time_ns", return_value=101), first._usage_lock, self.assertRaises(OSError):
+            first.hist_raw(strict=True)
+        self.assertEqual(self.history.read_bytes(), b"[")
+        self.assertEqual(backup.read_bytes(), b'[{"id": 7}]')
+        self.assertEqual([p.read_bytes() for p in occupied], [b"{", b"{"])
+        with first._usage_lock:
+            self.assertEqual(first.hist_raw(strict=True), [{"id": 7}])
+        self.assertEqual(json.loads(self.history.read_bytes()), [{"id": 7}])
+
     def observe(self):
         live = run()
         entry = {**live, "u1_key": receipt()["job_key"], "time": 162,

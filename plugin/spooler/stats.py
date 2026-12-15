@@ -85,26 +85,41 @@ PERIODS = {"30": 30, "90": 90, "year": 0, "all": -1}
 _cur = {"url": "", "code": "", "time": 0.0, "ok": True, "good": None}
 
 
-def _history_for_write() -> object:
+def _read_history_list(path) -> list:
+    value = json.loads(path.read_text(encoding="utf-8-sig"))
+    if not isinstance(value, list):
+        # A newer history format is not an empty history. Leave it and its backup untouched.
+        raise OSError(f"Unrecognized history format in {path.name}")
+    return value
+
+
+def _history_for_write() -> list:
     """Under _usage_lock, leave the primary in place until its replacement is ready."""
     path = HISTORY_FILE
     try:
-        return json.loads(path.read_text(encoding="utf-8-sig"))
+        return _read_history_list(path)
+    except FileNotFoundError:
+        return []
     except ValueError:
         pass
     try:
-        value = json.loads(path.with_name(path.name + ".bak").read_text(encoding="utf-8-sig"))
+        value = _read_history_list(path.with_name(path.name + ".bak"))
     except (FileNotFoundError, ValueError):
-        _filament_profiles._keep_unreadable(path)
-        return []
-    # Moving the broken file first would make a crash look like an empty history on restart.
+        value = None
+    # Save the damaged bytes first. A failed copy must stop this write, even without a backup.
     bad = path.with_name(path.name + ".bad")
     damaged = path.read_bytes()
-    if bad.exists() and bad.read_bytes() != damaged:
-        bad = path.with_name(f"{path.name}.{time.time_ns()}.bad")
-    if not bad.exists():
+    if not bad.exists() or bad.read_bytes() != damaged:
+        if bad.exists():
+            bad = path.with_name(f"{path.name}.{time.time_ns()}.bad")
         with open(bad, "xb", opener=lambda p, flags: os.open(p, flags, 0o600)) as copy:
             copy.write(damaged)
+            copy.flush()
+            os.fsync(copy.fileno())
+    if value is None:
+        path.unlink()
+        _core.log.warning("Could not read %s, kept it as %s", path.name, bad.name)
+        return []
     _filament_profiles._write_json(path, value)
     return value
 
@@ -128,14 +143,11 @@ def hist_raw(strict: bool = False) -> list:
     last good copy)."""
     try:
         data = _history_for_write() if strict else _history_for_read()
-    except FileNotFoundError:
-        return []
-    except ValueError:
-        return []
-    except OSError:
+    except OSError as exc:
         if strict:
             raise
-        _core.log.exception("Could not read %s", HISTORY_FILE)
+        if not isinstance(exc, FileNotFoundError):
+            _core.log.exception("Could not read %s", HISTORY_FILE)
         return []
     return data if isinstance(data, list) else []
 
