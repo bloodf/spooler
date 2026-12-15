@@ -70,17 +70,34 @@ class SettingsReadFailsTest(Tmp):
 
 
 class HistoryReadFailsTest(Tmp):
-    def test_note_keeps_the_history(self):
+    def check_unreadable_history(self, filename):
         self.patch(sp, "HISTORY_FILE", self.root / "history.json")
         old = [{"id": "old", "time": 1.0, "rows": [{"spool": 1, "grams": 5.0}]}]
-        sp.HISTORY_FILE.write_text(json.dumps(old), encoding="utf-8")
-        before = sp.HISTORY_FILE.read_text(encoding="utf-8")
+        path = self.root / filename
+        before = json.dumps(old).encode()
+        path.write_bytes(before)
         entry = {"id": "new", "rows": [{"spool": 2, "grams": 3.0, "state": "booked"}]}
-        with unreadable(sp.HISTORY_FILE):
+        # The history decoder reads the primary and mirror separately. Deny just the real read.
+        original = Path.open
+
+        def locked(file, mode="r", *args, **kwargs):
+            if file == path and "r" in mode:
+                raise PermissionError("locked")
+            return original(file, mode, *args, **kwargs)
+
+        with mock.patch.object(Path, "open", locked):
             self.assertEqual(sp.hist_load(), [])   # a reader: empty
-            with self.assertRaises(OSError):
+            with self.assertRaisesRegex(PermissionError, "locked"):
                 sp.hist_note(entry, {})
-        self.assertEqual(sp.HISTORY_FILE.read_text(encoding="utf-8"), before)
+        self.assertEqual(path.read_bytes(), before)
+
+    def test_note_keeps_the_history(self):
+        self.check_unreadable_history("history.json")
+        self.assertFalse((self.root / "history.json.bak").exists())
+
+    def test_note_keeps_the_only_remaining_backup(self):
+        self.check_unreadable_history("history.json.bak")
+        self.assertFalse(sp.HISTORY_FILE.exists())
 
 
 class CodesReadFailsTest(Tmp):
