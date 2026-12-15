@@ -237,6 +237,22 @@ class U1PlateTest(unittest.TestCase):
             with self.subTest(changes=changes), mock.patch.dict(obj, changes):
                 self.assertEqual(self.slice("100"), [([], "unknown")])
 
+    def test_recheck_cannot_trust_a_duplicate_numeric_id_before_the_next_head_report(self):
+        self.add_spare()
+        self.stock[0]["remaining_weight"] = 111
+        self.assertEqual(self.slice("100"), [([101], "ok")])
+        other = dict(spool(1, 99), id=101.0, location="Shelf")
+        for at in (len(self.stock), 0):
+            with self.subTest(at=at):
+                self.stock.insert(at, other)
+                try:
+                    self.assertEqual(self.recheck(), [([], "unknown")])
+                    with mock.patch.dict(other, archived=True):
+                        self.assertEqual(self.recheck(), [([101], "ok")])
+                finally:
+                    self.stock.remove(other)
+        self.assertEqual(self.recheck(), [([101], "ok")])
+
     def test_duplicate_location_id_or_live_head_is_not_a_tie_to_break(self):
         self.add_spare()
         for other in (dict(spool(1, 700), id=717), dict(spool(1, 700), location="Shelf"),

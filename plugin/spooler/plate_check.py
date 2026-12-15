@@ -284,7 +284,7 @@ def _u1_matches(slot: dict, spools: list[dict], heads: dict, target: str,
     # Count every exact alias the printer card might have tied on. Only a unique name
     # for this host can confirm the winner, even when the card picked the last-used spool.
     found = [s for s in spools if not s.get("archived") and
-             (str(s.get("id")) == str(sid) or _moonraker._bound_here(s.get("location"), aliases, n) == 2)]
+             (s.get("id") in (sid, str(sid)) or _moonraker._bound_here(s.get("location"), aliases, n) == 2)]
     if len(found) != 1:
         return []
     spool = found[0]
