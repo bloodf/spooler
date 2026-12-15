@@ -308,7 +308,7 @@ every beat, when that file changes, `note_kobra_prints()` imports new prints int
 For version 1 records marked `confirmed_slots: true`, the same print ID can acquire more confirmed
 slots after a retry. Spooler accepts additions only when the original identity and every earlier
 slot agree. It preserves each recorded cost. Older unmarked records remain final. Slots without a
-linked spool are left out. A print in Spooler's own Spoolman waits until Spooler has read its spools,
+linked spool keep only their position and grams in `history.json`, with no cost or usage row, and Stats leaves them out. A print in Spooler's own Spoolman waits until Spooler has read its spools,
 so its labels and costs are filled in. For confirmed slots, a repeated active spool ID
 also delays the import until the catalogue identifies a single spool. Imported quantities keep the hundredths of a gram
 reported by Kobra Control. Importing history does not change spool balances.

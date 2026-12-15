@@ -98,13 +98,13 @@ Knowing this helps judge a report:
     and that record includes `job.file`, the file path as the printer reports it. A one-way digest
     tells two records apart and does not replace the stored address.
   - **CSV export.** The Stats export writes the display fields only (date, print name, printer,
-    result, spool ID, spool name, material, colour, grams, cost and waste). It has no origin,
-    digest or job columns.
-  - **Label, material, colour and cost.** The companion's file holds only spool IDs and grams.
-    On import Spooler fills the rest from the spool list it has already loaded, but only when
+    result, progress, spool ID, spool name, material, colour, grams, cost, support and purge
+    waste, and a calibration flag). It has no origin, digest or job columns.
+  - **Label, material, colour and cost.** The receipt does not carry the spool's name, material,
+    colour or cost. On import Spooler fills them from the spool list it has already loaded, but only when
     the print's Spoolman is the one in Settings and the spool is active with a unique ID.
-    Otherwise those fields stay empty. Cost is an estimate from the spool's price and weight
-    (or the filament's) times the grams. It is not what you paid, and a saved cost is not
+    Otherwise those fields stay empty. Cost is an estimate, the price per gram from the spool's
+    price and weight (or the filament's) times the recorded grams. It is not what you paid, and a saved cost is not
     updated when Spoolman's price changes. A missing price or weight leaves only the cost empty.
   - **Which Spoolman is imported.** U1 prints are imported only when their Spoolman is the one
     Spooler uses now (never with Bambu Cloud as the source) and booking is not off. Kobra prints
@@ -117,7 +117,10 @@ Knowing this helps judge a report:
   - **Confirmation (Kobra).** A confirmed Kobra print can gain slots later. Spooler accepts the
     longer list only when the print's identity and every earlier slot still match and at least
     one slot is new. Earlier rows and costs are never recalculated, even when a cost was
-    unknown. A print with no confirmed slot is not saved yet.
+    unknown. A print with no confirmed slot is not saved yet. For a confirmed print, Spooler also
+    keeps the position and grams of slots with no linked spool in `history.json`, with no cost
+    and no usage row, so it can check that a later list still matches. Stats and the CSV show
+    only the slots with a linked spool.
   - **Late data.** A U1 print is imported at once. Spooler can later fill a missing label or cost
     on a toolhead, and add toolheads the receipt lists afterwards, but it never changes a saved
     spool or grams. For a Kobra print with confirmed slots on Spooler's own Spoolman, Spooler
