@@ -169,7 +169,9 @@ def hist_here(hist: list[dict]) -> list[dict]:
     """The history of the Spoolman in Settings: spool ids are only unique inside one server. Entries
     booked before Spooler noted the Spoolman (no "origin") can't be told apart and stay in."""
     here = _spoolman_sync.origin_tag(_sources.clean_url(_core.get_settings().get("spoolman_url")))
-    return [e for e in hist if not e.get("origin") or _spoolman_sync.origin_tag(e["origin"]) == here]
+    # A U1 receipt identifies its server by normalized origin, including an implicit default port.
+    return [e for e in hist if not e.get("origin") or _spoolman_sync.origin_tag(e["origin"]) == here
+            or (e.get("receipt") and _peers.same_origin(e["origin"], here))]
 
 
 def _hex(sp: dict) -> str:
@@ -224,9 +226,12 @@ def _hist_apply(raw: list, entry: dict, by_id: dict) -> tuple[list, bool]:
         same = prev.get(row["spool"]) or []
         # A partial Undo may have removed an earlier slot on the same spool. Keep the surviving row's cost.
         match = next((i for i, prior in enumerate(same) if prior["grams"] == row["grams"]), 0)
-        sp, p = by_id.get(row["spool"]), (same.pop(match) if same else {})
+        sp, p = by_id.get(row["spool"]), (same[match] if same else {})
         if entry.get("receipt") and p.get("grams") != row["grams"]:
-            p = {**p, "cost": None}   # the prior estimate's price was for a different weight
+            # This cost is for a different weight. A later head may still match it exactly.
+            p = {**p, "cost": None}
+        elif same:
+            same.pop(match)
         if isinstance(row.get("booking_detail"), dict):
             p = row["booking_detail"]
         elif sp:
@@ -518,6 +523,7 @@ from . import i18n as _i18n  # noqa: E402
 from . import live_updates as _live_updates  # noqa: E402
 from . import moonraker as _moonraker  # noqa: E402
 from . import netprinters as _netprinters  # noqa: E402
+from . import peers as _peers  # noqa: E402
 from . import plate_check as _plate_check  # noqa: E402
 from . import rfid as _rfid  # noqa: E402
 from . import sources as _sources  # noqa: E402
