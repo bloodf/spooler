@@ -118,6 +118,13 @@ them in `history.json` (`_record()`), from the job file's grams, so the Stats ta
 If the spool list is unavailable, the worker retries the same run. A write failure leaves the
 run eligible for retry. The history write precedes the completed marker in `usage.json`.
 
+For Moonraker jobs, Spooler compares per-tool weights with the total and the number of
+materials, colours and preset names. Missing weights must keep their positions. When only
+the total is available, or those fields disagree, Spooler checks the G-code footer. A total
+by itself cannot identify the active spool in a multi-filament job. If the footer also
+lacks a usable breakdown, Spooler leaves the slice plan or manual entry in place. It
+applies the fraction printed before rounding grams for booking.
+
 U1 Control can also share up to 200 confirmed prints in the local `u1control/prints.json` file.
 While usage is enabled, `u1history.note_u1_prints()` reads receipts for the selected Spoolman on
 the peer heartbeat. It needs neither a printer connection nor a new inventory request. A receipt

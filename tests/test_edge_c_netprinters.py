@@ -319,7 +319,9 @@ class FetchJobTest(unittest.TestCase):
             self.assertEqual(sp.moon_fetch_job({"ip": "10.0.0.9"}, {"file": "a.gcode"}), tail)
         with mock.patch.object(sp._moonraker, "_moon_get", return_value=meta), \
                 mock.patch.object(sp._netprinters, "_gcode_tail_items", return_value=None):
-            self.assertEqual(sp.moon_fetch_job({"ip": "10.0.0.9"}, {"file": "a.gcode"})[0]["grams"], 30.0)
+            # No per-slot evidence. Keep the slice plan or manual choice instead of charging slot one.
+            self.assertIsNone(sp.moon_fetch_job({"ip": "10.0.0.9"}, {"file": "a.gcode"}))
+            self.assertIsNone(sp.moon_items(meta, any_total=True))
 
     def test_moon_items_total_only(self):
         self.assertEqual(sp.moon_items({"filament_weight_total": 12.5})[0]["grams"], 12.5)
