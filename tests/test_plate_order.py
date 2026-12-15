@@ -116,3 +116,62 @@ class PlateOrder(unittest.TestCase):
         self.waiting.pop(0)()
         self.check.assert_not_called()
         self.assert_short()
+
+    def test_dismiss_while_posting_is_the_last_message(self):
+        self.prepare(2)()
+        self.page.on_message({"type": "plate_recheck"})
+        delivered = []
+
+        def post(payload):
+            if payload["type"] == "plate":
+                self.page.on_message({"type": "plate_dismiss"})
+            delivered.append(payload["type"])
+
+        self.page.post_message.side_effect = post
+        self.waiting.pop()()
+        self.assertEqual(delivered, ["plate"])
+        for worker in self.waiting:
+            worker()
+        self.assertEqual(delivered, ["plate", "plate_clear"])
+        self.assertIsNone(sp._plate["payload"])
+
+    def ready(self):
+        with mock.patch.object(self.page, "_push_data"), mock.patch.object(sp, "sync_config"):
+            self.page.on_message({"type": "ready"})
+
+    def test_ready_waits_off_host_thread_and_discards_superseded_payload(self):
+        self.prepare(2)()
+        self.page.post_message.reset_mock()
+        self.ready()
+        self.page.post_message.assert_not_called()
+        self.prepare(100)()
+        self.page.post_message.reset_mock()
+        self.waiting.pop()()
+        self.page.post_message.assert_not_called()
+        self.assertEqual(sp._plate["payload"]["rows"][0]["status"], "short")
+
+    def test_ready_sends_under_the_same_lock_and_only_to_the_current_page(self):
+        self.prepare(2)()
+        posted = []
+        self.page.post_message.side_effect = lambda payload: posted.append(sp._plate_posts.locked())
+        self.ready()
+        self.waiting.pop()()
+        self.assertEqual(posted, [True])
+        self.ready()
+        other = sp.SpoolerPage()
+        other.post_message = mock.Mock()
+        self.waiting.pop()()
+        other.post_message.assert_not_called()
+        self.assertEqual(posted, [True])
+
+    def test_read_error_clears_visible_plate_without_a_preslice(self):
+        self.prepare(2)()
+        self.page.post_message.reset_mock()
+        ctx = SimpleNamespace(step=orca.slicing.Step.psGCodePostProcess, gcode_path="missing")
+        with mock.patch.object(sp, "read_tail", side_effect=FileNotFoundError), self.assertLogs(sp.log, "ERROR"):
+            self.assertEqual(sp.SpoolerFilamentCheck().execute(ctx)[0], "success")
+        self.page.post_message.assert_not_called()
+        for worker in self.waiting:
+            worker()
+        self.page.post_message.assert_called_once_with({"type": "plate_clear"})
+        self.assertEqual(sp._plate["slots"], [])

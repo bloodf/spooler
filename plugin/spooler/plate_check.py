@@ -836,6 +836,23 @@ def reset_plate() -> tuple[object, bool]:
     return request, visible
 
 
+def replay_plate(page) -> None:
+    """Serialize a tab's initial snapshot with slice results, without waiting on the host thread."""
+    with _plate_lock:
+        payload = _plate["payload"]
+    if not payload:
+        return
+
+    def replay():
+        with _plate_posts:
+            with _plate_lock:
+                if _plate["page"] is not page or _plate["payload"] is not payload:
+                    return
+            send_plate(payload)
+
+    _filament_profiles.spawn(replay)
+
+
 def request_recheck() -> None:
     request = object()
     with _plate_lock:

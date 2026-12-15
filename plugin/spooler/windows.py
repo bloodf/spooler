@@ -608,8 +608,8 @@ if _core._PAGES:
                         _filament_profiles.spawn(_stats.scrub_origins)
                     _core.sync_config(self)
                     self._push_data(fast=msg_type == "ready" or data.get("cached") is True)
-                    if msg_type == "ready" and _plate_check._plate["payload"]:
-                        _plate_check.send_plate(_plate_check._plate["payload"])
+                    if msg_type == "ready":
+                        _plate_check.replay_plate(self)
                 elif msg_type == "settings":
                     self._open_settings()
                 elif msg_type == "order":
@@ -646,7 +646,9 @@ if _core._PAGES:
                 elif msg_type == "plate_recheck":
                     _plate_check.request_recheck()
                 elif msg_type == "plate_dismiss":
-                    _plate_check.reset_plate()
+                    # A result already in post_message can arrive after the local dismissal.
+                    if _plate_check.reset_plate()[1]:
+                        _filament_profiles.spawn(lambda: _plate_check.clear_plate(only_if_empty=True))
                 elif msg_type == "send":
                     _spoolman_sync.start_send(self.post_message, chosen=data)
                 elif msg_type in ("calibration_save", "calibration_skip"):
@@ -782,6 +784,7 @@ if _core._SLICING:
             return "Spooler Filament Check"
 
         def execute(self, ctx):
+            clear = False
             try:
                 if ctx.step not in (getattr(orca.slicing.Step, "posSlice", None), orca.slicing.Step.psGCodePostProcess):
                     return orca.ExecutionResult.success()
@@ -799,10 +802,11 @@ if _core._SLICING:
                     plate = _plate_check.for_plate(ctx, slots)
                     threading.Thread(target=_plate_check.run_check, args=(plate, margin, request, clear),
                                      daemon=True).start()
-                elif clear:
-                    _filament_profiles.spawn(lambda: _plate_check.clear_plate(only_if_empty=True))
+                    clear = False  # run_check owns the clear after a successful start
             except Exception:
                 _core.log.exception("Filament check failed")
+            if clear:
+                _filament_profiles.spawn(lambda: _plate_check.clear_plate(only_if_empty=True))
             return orca.ExecutionResult.success()
 
 
