@@ -102,7 +102,7 @@ def icon_path() -> str:
     return str(TAB_ICON_FILE)
 
 
-# The UI: one compiled Vue 3 + PrimeVue page (ui/, shared Orca UI foundation), written by scripts/embed_ui.py to
+# The UI: one compiled Vue 3 page (ui/, shared Orca UI foundation), written by scripts/embed_ui.py to
 # app.html next to this file (spooler/app.html in the wheel); its hash, size and licences are at the end of this file. The native tab, the separate spool window and the separate Settings window all serve
 # it; the boot JSON says which surface it is and carries the saved settings.
 UI_LANGUAGES = ("auto", "en", "pt-BR", "es", "de", "zh-CN", "pl", "ru")

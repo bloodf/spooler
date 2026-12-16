@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import Button from 'primevue/button';
+import Button from '@orca-plugins/ui-foundation/src/ui/Button.vue';
 import { OuiEmpty, OuiHint, OuiIcon, OuiMenu, OuiPageHeader, OuiPanel, type OuiMenuItem } from '@orca-plugins/ui-foundation/src/components';
 import { chevronDown, plus, printer } from '@orca-plugins/ui-foundation/src/icons';
 import ProgressPanel from './ProgressPanel.vue';

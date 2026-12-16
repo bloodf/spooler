@@ -7,7 +7,7 @@ them), and the compiled page sits next to it as `plugin/spooler/app.html`. The m
 
 ## The page
 
-The tab, the spool window and the Settings window show one Vue 3 + PrimeVue 5 page (the shared Orca UI
+The tab, the spool window and the Settings window show one Vue 3 page (the shared Orca UI
 foundation, the `@orca-plugins/ui-foundation` dependency pinned by tag in `ui/package.json` to a release of github.com/bloodf/orca-ui-foundation, with its licences, Lucide icons and the Manrope font included). `ui/` builds it into a single offline HTML file; `scripts/embed_ui.py`
 writes it to `plugin/spooler/app.html`, which the wheel ships as `spooler/app.html` and `ui_page()` reads, and records
 its hash, size and the bundled licences in `plugin/spooler/ui_build.py`. The page's script is served deflated and

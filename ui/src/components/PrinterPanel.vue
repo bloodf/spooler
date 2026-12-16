@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, reactive, ref, watch } from 'vue';
-import Button from 'primevue/button';
-import InputText from 'primevue/inputtext';
-import Password from 'primevue/password';
-import Select from 'primevue/select';
-import Checkbox from 'primevue/checkbox';
-import MultiSelect from 'primevue/multiselect';
+import Button from '@orca-plugins/ui-foundation/src/ui/Button.vue';
+import InputText from '@orca-plugins/ui-foundation/src/ui/InputText.vue';
+import Password from '@orca-plugins/ui-foundation/src/ui/Password.vue';
+import Select from '@orca-plugins/ui-foundation/src/ui/Select.vue';
+import Checkbox from '@orca-plugins/ui-foundation/src/ui/Checkbox.vue';
+import MultiSelect from '@orca-plugins/ui-foundation/src/ui/MultiSelect.vue';
 import { OuiHint, OuiIcon, OuiMenu, OuiPanel, OuiStatus, type OuiMenuItem, type OuiState } from '@orca-plugins/ui-foundation/src/components';
 import { chevronDown, edit, link as linkIcon, plus, printer as printerIcon, trash } from '@orca-plugins/ui-foundation/src/icons';
 import LiveUnits from './LiveUnits.vue';
@@ -174,7 +174,7 @@ const toolOf = (u: ManualUnit) => { const n = u.kind === 'tool' ? p.value.units.
         <template #icon><OuiIcon :icon="edit" :size="14" /></template></Button>
       <template v-if="!p.auto">
         <Button severity="secondary" size="small" :label="t('link.button')" :aria-expanded="ui.linkOpen === p.id" data-act="link" @click="toggleLink"><template #icon><OuiIcon :icon="linkIcon" :size="14" /></template></Button>
-        <Button severity="secondary" text size="small" :label="t('printer.layout')" aria-haspopup="menu" data-act="layout" @click="e => layout?.open(e, layoutItems)"><template #icon><OuiIcon :icon="chevronDown" :size="14" /></template></Button>
+        <Button severity="secondary" text size="small" :label="t('printer.layout')" aria-haspopup="menu" data-act="layout" @click="(e: MouseEvent) => layout?.open(e, layoutItems)"><template #icon><OuiIcon :icon="chevronDown" :size="14" /></template></Button>
         <OuiMenu ref="layout" />
       </template>
       <Button v-else severity="secondary" text size="small" :aria-label="t('printer.removeNamed', { printer: p.name })" :title="t('printer.removeNamed', { printer: p.name })" data-act="remove-printer" @click="dropPrinter">
@@ -269,7 +269,7 @@ const toolOf = (u: ManualUnit) => { const n = u.kind === 'tool' ? p.value.units.
 .pp-klipper, .pp-code { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--oui-s3); padding: var(--oui-s3); }
 .pp-klipper > .oui-field, .pp-code > .oui-field { flex: 0 1 220px; }
 .pp-klipper > .oui-row, .pp-khint { align-self: center; }
-.pp-code > .p-button { flex: none; }
+.pp-code > .oui-btn { flex: none; }
 .pp-presets { max-width: 60ch; }
-.pp-presets .p-multiselect { width: 100%; }
+.pp-presets .oui-multiselect { width: 100%; }
 </style>

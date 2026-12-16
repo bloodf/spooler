@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
-import Button from 'primevue/button';
-import Column from 'primevue/column';
-import DataTable from 'primevue/datatable';
-import Select from 'primevue/select';
+import Button from '@orca-plugins/ui-foundation/src/ui/Button.vue';
+import Column from '@orca-plugins/ui-foundation/src/ui/Column.vue';
+import DataTable from '@orca-plugins/ui-foundation/src/ui/DataTable.vue';
+import Select from '@orca-plugins/ui-foundation/src/ui/Select.vue';
 import { OuiBanner, OuiDisclosure, OuiEmpty, OuiIcon, OuiLevel, OuiPageHeader, OuiPanel, OuiReadout, OuiSpool, OuiStatus, OuiSwatch, type OuiTone } from '@orca-plugins/ui-foundation/src/components';
 import { boxes, chart, coins, download, error as errorIcon, history, hourglass, layers, percent, printer, refresh, scale, target, trash, warehouse, warning } from '@orca-plugins/ui-foundation/src/icons';
 import * as bridge from '../core/bridge';

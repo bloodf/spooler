@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import Button from 'primevue/button';
+import Button from '@orca-plugins/ui-foundation/src/ui/Button.vue';
 import { OuiIcon, OuiLevel, OuiPanel, OuiSpool, OuiSwatch } from '@orca-plugins/ui-foundation/src/components';
 import { layers, mapPin, x } from '@orca-plugins/ui-foundation/src/icons';
 import SpoolChips from './SpoolChips.vue';

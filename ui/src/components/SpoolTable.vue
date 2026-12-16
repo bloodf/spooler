@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
-import Column from 'primevue/column';
-import DataTable from 'primevue/datatable';
+import Column from '@orca-plugins/ui-foundation/src/ui/Column.vue';
+import DataTable from '@orca-plugins/ui-foundation/src/ui/DataTable.vue';
 import { OuiDisclosure, OuiIcon, OuiLevel, OuiSpool, OuiSwatch } from '@orca-plugins/ui-foundation/src/components';
 import { chevronDown, chevronRight, edit, mapPin } from '@orca-plugins/ui-foundation/src/icons';
 import SpoolChips from './SpoolChips.vue';
@@ -225,11 +225,11 @@ async function partKeys(e: KeyboardEvent, i: number) {
 
 <style>
 /* The one header row of the list stays at the top while the list scrolls. */
-.orca-ui .sp-headrow.p-datatable { position: sticky; top: 0; z-index: 2; background: var(--oui-surface); }
+.orca-ui .sp-headrow.oui-datatable { position: sticky; top: 0; z-index: 2; background: var(--oui-surface); }
 .orca-ui .sp-headrow tbody { display: none; }
 /* A part's own header row gives its columns their widths (and their names, to a screen reader) at no height. */
-.orca-ui .sp-part .p-datatable .p-datatable-thead > tr > th { height: 0; padding-block: 0; border: 0; line-height: 0; }
-.orca-ui .sp-part .p-datatable .p-datatable-thead > tr > th > * { height: 0; overflow: hidden; }
+.orca-ui .sp-part .oui-datatable .oui-datatable-thead > tr > th { height: 0; padding-block: 0; border: 0; line-height: 0; }
+.orca-ui .sp-part .oui-datatable .oui-datatable-thead > tr > th > * { height: 0; overflow: hidden; }
 /* A part of the list after the first: one table under the other. */
 .orca-ui .sp-cont thead { display: none; }
 .sp-cont > .sc-grid { padding-top: 0; } .sp-part:not(:last-child) > .sc-grid { padding-bottom: var(--oui-s2); }
@@ -272,7 +272,7 @@ async function partKeys(e: KeyboardEvent, i: number) {
 .sp-edit { flex: none; display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--oui-radius); color: var(--oui-muted); background: none; cursor: pointer; }
 .sp-edit:hover { color: var(--oui-text); background: var(--oui-control); }
 /* The pencil shows on the row under the pointer, the row with the keyboard in it and the open row; the detail has Edit too. */
-@media (hover: hover) { .sp-table tr:not(:hover):not(:focus-within):not(.p-datatable-row-selected) .sp-edit:not(:focus-visible) { opacity: 0; } }
+@media (hover: hover) { .sp-table tr:not(:hover):not(:focus-within):not(.oui-datatable-row-selected) .sp-edit:not(:focus-visible) { opacity: 0; } }
 .orca-ui .st-head { flex: none; border: 0; cursor: pointer; font: inherit; font-size: var(--oui-text-xs); font-weight: 600; }
 .sp-left { display: grid; gap: 4px; }
 .sp-loc { display: flex; align-items: center; gap: 5px; min-width: 0; }

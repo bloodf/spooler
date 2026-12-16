@@ -4,7 +4,7 @@
   "private": true,
   "license": "GPL-3.0-only",
   "type": "module",
-  "description": "Spooler pages (Vue 3 + PrimeVue 5, shared Orca UI foundation, pinned by tag below), built into one offline HTML file shipped as plugin/spooler/app.html",
+  "description": "Spooler pages (Vue 3 + shared Orca UI foundation), built into one offline HTML file shipped as plugin/spooler/app.html",
   "scripts": {
     "typecheck": "node node_modules/@orca-plugins/ui-foundation/scripts/vue-tsc.mjs --noEmit",
     "build": "node node_modules/@orca-plugins/ui-foundation/scripts/vue-tsc.mjs --noEmit && vite build && node scripts/emit.mjs && python3 ../scripts/embed_ui.py",
@@ -13,14 +13,17 @@
     "test": "npm run test:unit && npm run test:page"
   },
   "dependencies": {
-    "@orca-plugins/ui-foundation": "github:bloodf/orca-ui-foundation#v5.28.0",
-    "@primeuix/themes": "3.1.1",
-    "primevue": "5.0.6",
+    "@orca-plugins/ui-foundation": "file:../../../packages/orca-plugins-ui-foundation-6.0.0.tgz",
+    "clsx": "2.1.1",
+    "reka-ui": "2.12.0",
+    "tailwind-merge": "3.7.3",
     "vue": "3.5.47"
   },
   "devDependencies": {
+    "@tailwindcss/vite": "4.3.5",
     "@typescript/typescript6": "6.0.2",
     "@vitejs/plugin-vue": "6.1.1",
+    "tailwindcss": "4.3.5",
     "typescript": "7.0.2",
     "vite": "8.4.2",
     "vite-plugin-singlefile": "2.3.4",

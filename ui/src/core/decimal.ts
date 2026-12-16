@@ -1,4 +1,4 @@
-// PrimeVue's InputNumber only takes the locale's decimal sign: in German, Spanish or Portuguese a typed "." is
+// InputNumber only takes the locale's decimal sign: in German, Spanish or Portuguese a typed "." is
 // dropped ("2.5" becomes 25), and any paste is re-inserted as "2.5" and read as 25 too. These handlers sit on the
 // element around a decimal InputNumber (capture phase) and let "." and the locale's sign both mean the decimal.
 

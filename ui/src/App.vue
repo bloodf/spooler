@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, watch } from 'vue';
-import Button from 'primevue/button';
+import Button from '@orca-plugins/ui-foundation/src/ui/Button.vue';
 import { OuiAppBar, OuiIcon, OuiStatus, OuiToastHost, type OuiState, type OuiTab } from '@orca-plugins/ui-foundation/src/components';
 import { chart, printer, refresh as refreshIcon, settings, spool } from '@orca-plugins/ui-foundation/src/icons';
 import Logo from './components/Logo.vue';

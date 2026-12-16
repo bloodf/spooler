@@ -57,17 +57,24 @@ class Embedded(unittest.TestCase):
         self.assertEqual(page.count("__BOOT__"), 1)
         self.assertNotRegex(page, r"<script[^>]+src=|<link[^>]+href=\"https?:|@import\s*(?:url\(|[\"'])|url\(https?:")
         self.assertNotRegex(page, r"\bnew Function\b|\beval\(")
-        self.assertIn("__VUE_OPTIONS_API__: true", (UI / "vite.config.ts").read_text(encoding="utf-8"))
+        self.assertIn("__VUE_OPTIONS_API__: false", (UI / "vite.config.ts").read_text(encoding="utf-8"))
 
     def test_licences_of_the_bundled_code_ship_in_the_plugin_file(self):
-        # OrcaSlicer installs the package, not its dist-info; the page bundles Vue, PrimeVue (PrimeUIX), Lucide icons (ISC) and the
-        # Manrope font (SIL OFL 1.1), whose licences ask for their notice in every copy.
+        # OrcaSlicer installs the package, not its dist-info; the page bundles Clsx, Lucide icons (ISC), the
+        # Manrope font (SIL OFL 1.1), Reka UI, Tailwind CSS, Tailwind Merge and Vue, whose licences ask for
+        # their notice in every copy.
         notices = sp.UI_LICENSES
-        for name, marker in (("Vue.txt", "Yuxi (Evan) You"), ("PrimeVue.txt", "PrimeTek"), ("PrimeUIX.txt", "PrimeUI License"),
-                             ("Lucide.txt", "ISC License"), ("Manrope.txt", "SIL OPEN FONT LICENSE")):
+        for name, marker in (("Clsx.txt", "Luke Edwards"), ("Lucide.txt", "ISC License"),
+                             ("Manrope.txt", "SIL OPEN FONT LICENSE"), ("RekaUI.txt", "UnoVue"),
+                             ("TailwindCSS.txt", "Tailwind Labs"), ("TailwindMerge.txt", "Dany Castillo"),
+                             ("Vue.txt", "Yuxi (Evan) You")):
             text = (UI / "node_modules" / "@orca-plugins" / "ui-foundation" / "licenses" / name).read_text(encoding="utf-8").replace("\r\n", "\n").rstrip("\n")
             self.assertIn(f"===== {name} =====\n" + text, notices, name)
             self.assertIn(marker, notices, name)
+        page = sp.ui_page()
+        for gone in ("PrimeVue", "PrimeUIX", "p-license-host"):
+            self.assertNotIn(gone, notices, gone)
+            self.assertNotIn(gone, page, gone)
 
     def test_block_matches_the_build_when_present(self):
         built = UI / "dist" / "spooler-ui.html"

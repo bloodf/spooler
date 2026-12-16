@@ -61,7 +61,7 @@ if (SCN === 'crudedit') {
   set(card.querySelector('[data-test="link-ip"]'), '192.168.1.50'); await settle();
   card.querySelector('.pp-link button[type="submit"]').click(); await settle();
   card.querySelector('[data-act="rename"]').click(); await settle();
-  set(card.querySelector('.p-inputtext'), 'x1c'); await settle(); }
+  set(card.querySelector('.oui-input'), 'x1c'); await settle(); }
 if (SCN === 'kobra') { const labels = [...document.querySelectorAll('.lu h3')].map(h => h.textContent.trim()); if (labels.join('|') !== 'ACE 1|ACE 3|' + (document.documentElement.lang === 'pt-BR' ? 'Suporte de carretel' : 'Spool holder')) throw new Error('labels: ' + labels); }
 if (SCN === 'printer') { const t = document.querySelector('.us-toggle'); if (t && !t.open) t.querySelector('summary').click(); }
 if (SCN === 'stats') { const s = [...__t.sent].reverse().find(m => m.type === 'stats');
@@ -90,8 +90,8 @@ if (SCN === 'stackspool') { document.querySelector('[data-pick="1"]').click(); a
 if (SCN === 'cardsclosed') { document.querySelector('[data-test="detail-close"]')?.click(); await settle(); }
 if (SCN.startsWith('grouped')) {   // the list grouped by location, one group closed
   if (!document.querySelector('[data-test="group"]')) { document.querySelector('[data-test="filters-toggle"]').click(); await settle(); }
-  document.querySelector('[data-test="group"]').click(); await until(() => document.querySelector('.p-select-overlay [role=option]'), 'group options');
-  [...document.querySelectorAll('.p-select-overlay [role=option]')].find(o => o.textContent.trim() === 'Group: location').click(); await settle();
+  document.querySelector('[data-test="group"]').click(); await until(() => document.querySelector('.oui-select-overlay [role=option]'), 'group options');
+  [...document.querySelectorAll('.oui-select-overlay [role=option]')].find(o => o.textContent.trim() === 'Group: location').click(); await settle();
   document.querySelector('.sv-ghead summary').click(); await settle(); }
 await sleep(500);
 `;
@@ -139,11 +139,11 @@ try {
       // One scroll owner per view: a scroller (overflow auto/scroll with more content than room) inside another scroller.
       const scrolls = e => { const o = getComputedStyle(e); return /(auto|scroll)/.test(o.overflowY + o.overflowX) && (e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1); };
       const name = e => e.tagName + (e.className && typeof e.className === 'string' ? '.' + e.className.trim().split(/\s+/).slice(0, 2).join('.') : '');
-      const scrollers = [...document.querySelectorAll('body *')].filter(e => !e.closest('[role=dialog], .p-select-overlay, .p-popover, .p-menu-overlay') && scrolls(e));
+      const scrollers = [...document.querySelectorAll('body *')].filter(e => !e.closest('[role=dialog], [data-oui-overlay]') && scrolls(e));
       const nested = scrollers.flatMap(e => { const up = scrollers.filter(a => a !== e && a.contains(e)); return up.length ? [name(e) + ' in ' + up.map(name).join(' > ')] : []; });
       const docScroll = document.documentElement.scrollHeight > innerHeight + 1;
       if (docScroll && scrollers.some(e => e.clientHeight >= innerHeight * 0.6)) nested.push('document scrolls while ' + scrollers.filter(e => e.clientHeight >= innerHeight * 0.6).map(name).join(', ') + ' scrolls');
-      const b = document.querySelector('.p-button'); const cs = b ? getComputedStyle(b) : null;
+      const b = document.querySelector('.oui-btn'); const cs = b ? getComputedStyle(b) : null;
       return { nested, overflowX: document.documentElement.scrollWidth > innerWidth, scrollWidth: document.documentElement.scrollWidth, innerWidth, overflowing: over,
         dom: document.getElementsByTagName('*').length, lang: document.documentElement.lang, dark: document.documentElement.classList.contains('orca-dark'),
         bodyFont: getComputedStyle(document.body).fontSize, buttonRadius: cs && cs.borderRadius, buttonFont: cs && cs.fontSize,

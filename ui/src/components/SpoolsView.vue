@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import Button from 'primevue/button';
-import InputText from 'primevue/inputtext';
-import Select from 'primevue/select';
-import Checkbox from 'primevue/checkbox';
+import Button from '@orca-plugins/ui-foundation/src/ui/Button.vue';
+import InputText from '@orca-plugins/ui-foundation/src/ui/InputText.vue';
+import Select from '@orca-plugins/ui-foundation/src/ui/Select.vue';
+import Checkbox from '@orca-plugins/ui-foundation/src/ui/Checkbox.vue';
 import { OuiBanner, OuiEmpty, OuiHint, OuiIcon, OuiPageHeader, OuiPanel, OuiStatus, OuiSwatch, OuiToolbar } from '@orca-plugins/ui-foundation/src/components';
 import { download, filter, plus, refresh as refreshIcon, search, settings, type OuiIconData } from '@orca-plugins/ui-foundation/src/icons';
 import shelf from '../assets/spooler-shelf.webp';
@@ -286,7 +286,7 @@ const setArchived = (on: boolean) => bridge.postMain({ type: 'spool_action', act
 @container oui-page (min-width: 900px) { .sp-scroll { max-height: calc(100vh - 180px); min-height: 200px; overflow: auto; } }
 .sp-list > .oui-toolbar ~ .sp-scroll { border-top: 1px solid var(--oui-border); }
 .sp-detail { display: grid; gap: var(--oui-s2); align-content: start; min-width: 0; }
-.orca-ui .sv-back.p-button { justify-self: start; padding-inline: 0; }
+.orca-ui .sv-back.oui-btn { justify-self: start; padding-inline: 0; }
 @container oui-page (min-width: 900px) { .sp-detail { position: sticky; top: 56px; } }
 @container oui-page (min-width: 1160px) { .sp-grid[data-detail] { grid-template-columns: minmax(0, 1fr) 400px; } }
 .sp-col { container: sp-col / inline-size; min-width: 0; }

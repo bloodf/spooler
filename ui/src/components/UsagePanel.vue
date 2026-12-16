@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue';
-import Button from 'primevue/button';
-import Select from 'primevue/select';
-import Dialog from 'primevue/dialog';
-import InputNumber from 'primevue/inputnumber';
+import Button from '@orca-plugins/ui-foundation/src/ui/Button.vue';
+import Select from '@orca-plugins/ui-foundation/src/ui/Select.vue';
+import Dialog from '@orca-plugins/ui-foundation/src/ui/Dialog.vue';
+import InputNumber from '@orca-plugins/ui-foundation/src/ui/InputNumber.vue';
 import { longList, OuiDisclosure, OuiIcon, OuiPanel, OuiStatus, OuiSwatch } from '@orca-plugins/ui-foundation/src/components';
 import { clipboard, undo as undoIcon } from '@orca-plugins/ui-foundation/src/icons';
 import * as bridge from '../core/bridge';

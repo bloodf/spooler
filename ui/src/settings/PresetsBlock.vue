@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import Button from 'primevue/button';
-import Checkbox from 'primevue/checkbox';
-import RadioButton from 'primevue/radiobutton';
-import Select from 'primevue/select';
+import Button from '@orca-plugins/ui-foundation/src/ui/Button.vue';
+import Checkbox from '@orca-plugins/ui-foundation/src/ui/Checkbox.vue';
+import RadioButton from '@orca-plugins/ui-foundation/src/ui/RadioButton.vue';
+import Select from '@orca-plugins/ui-foundation/src/ui/Select.vue';
 import { longList, OuiBanner, OuiFormRow, OuiFormSection, OuiHint, OuiStatus } from '@orca-plugins/ui-foundation/src/components';
 import { files } from '@orca-plugins/ui-foundation/src/icons';
 import EditorNumber from '../components/EditorNumber.vue';

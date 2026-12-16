@@ -34,10 +34,10 @@ const spools = (list, extra) => post({type: 'spools', ok: true, origin: 3, sourc
 const vis = el => (el ? el.innerText.replace(/\\s+/g, ' ').trim() : '');
 async function tab(name) { await click(q('[data-tab="' + name + '"]')); await sleep(50); }
 async function pick(root, label) {
-  assert(root, 'select to open'); await reveal(root); root.click(); await until(() => q('.p-select-overlay') && !q('.p-select-overlay[class*="enter-active"]'), 'select overlay open');
-  const opt = qa('.p-select-overlay [role=option]').find(o => text(o) === label);
-  assert(opt, 'option ' + label + ' in ' + qa('.p-select-overlay [role=option]').map(text).join('|'));
-  await mouse(opt); await until(() => !q('.p-select-overlay'), 'overlay closed'); await settle();
+  assert(root, 'select to open'); await reveal(root); root.click(); await until(() => q('.oui-select-overlay') && !q('.oui-select-overlay[class*="enter-active"]'), 'select overlay open');
+  const opt = qa('.oui-select-overlay [role=option]').find(o => text(o) === label);
+  assert(opt, 'option ' + label + ' in ' + qa('.oui-select-overlay [role=option]').map(text).join('|'));
+  await mouse(opt); await until(() => !q('.oui-select-overlay'), 'overlay closed'); await settle();
 }
 const sentOf = type => __t.sent.filter(m => m.type === type);
 const lastOf = type => [...__t.sent].reverse().find(m => m.type === type);
@@ -412,7 +412,7 @@ test('list: a header click sorts and the header stays on top; Filters counts onl
   await click(th('Location'));
   eq([th('Location').getAttribute('aria-sort'), th('Left').getAttribute('aria-sort'), order()], ['ascending', 'none', ['1', '2']], 'another column: Shelf A before Shelf B');
   await click(byTest('filters-toggle'));
-  eq([text(q('.p-select-label', byTest('sort'))), text(byTest('sort-dir'))], ['Sort: location', '↑ Ascending'], 'the Sort list follows the header, and the direction is said in words');
+  eq([text(q('.oui-select-label', byTest('sort'))), text(byTest('sort-dir'))], ['Sort: location', '↑ Ascending'], 'the Sort list follows the header, and the direction is said in words');
   await pick(byTest('group'), 'Group: material');
   eq(text(byTest('filters-toggle')), 'Filters', 'grouping arranges the list: it is no filter');
   await pick(byTest('vendor'), 'Acme');
@@ -827,7 +827,7 @@ test('page grammar: each tab opens with a page header and one primary action; th
   assert(byTest('sync').title.includes('2 OrcaSlicer filament presets'), 'the presets made are said on Sync Presets: ' + byTest('sync').title);
   eq(text(byTest('count')), '', 'the toolbar counts only while a search or filter narrows the list');
   await open(1);
-  const primary = () => qa('.oui-page .p-button').filter(b => b.offsetParent !== null && !/p-button-(secondary|danger|text)/.test(b.className)).map(text);
+  const primary = () => qa('.oui-page .oui-btn').filter(b => b.offsetParent !== null && !/oui-btn-(secondary|danger|text)/.test(b.className)).map(text);
   eq(primary(), ['Add Spool'], 'one primary action on the page');
   const d = panel(1);
   assert(d.closest('.oui-split[data-detail]'), 'the detail sits beside the list in the shared split');
@@ -957,7 +957,7 @@ test('S03: Send acts on the preset picked in the spool detail, and explains itse
   await until(() => byTest('send'), 'Send shown');
   eq(text(byTest('send')), 'Send to Spoolman', 'label');
   assert(text(q('#' + byTest('send').getAttribute('aria-describedby'))).includes('unsaved edits of the preset picked here'), 'description');
-  eq(text(q('.p-select-label', byTest('preset-pick'))), 'Snapmaker U1', 'first preset picked, named by its printer');
+  eq(text(q('.oui-select-label', byTest('preset-pick'))), 'Snapmaker U1', 'first preset picked, named by its printer');
   assert(!/@|_local|PLA #1/.test(text(byTest('preset-pick'))), 'never by the raw name of the preset: ' + text(byTest('preset-pick')));
   eq(text(q('label', byTest('detail-preset'))), 'Send settings from', 'the field says what it is for');
   await click(byTest('send'));
@@ -984,7 +984,7 @@ test('S03: Send acts on the preset picked in the spool detail, and explains itse
     presets: [{name: '_local/spooler/PLA #1 @Snapmaker U1', label: 'Snapmaker U1', linked: false, send: false},
               {name: '_local/spooler/PLA #1 @Sovol SV06', label: 'Sovol SV06', linked: false, send: true}]}});
   await until(() => byTest('send'), 'Send shown for the preset with edits');
-  eq(text(q('.p-select-label', byTest('preset-pick'))), 'Sovol SV06', 'only the preset with something to send is offered');
+  eq(text(q('.oui-select-label', byTest('preset-pick'))), 'Sovol SV06', 'only the preset with something to send is offered');
   await nextDetail();
   await post({...lastOf('spool_detail'), detail: {id: 1, sign: '£', grams: 0, cost: null, rate: null, weeks: null, prints: [],
     presets: [{name: '_local/spooler/PLA #1 @Snapmaker U1', label: 'Snapmaker U1', linked: false, send: false}]}});
@@ -1436,10 +1436,10 @@ test('Klipper printer: hand-set gates, toolheads, slice fill switch and presets 
   eq(lastOf('printers').printers.find(p => p.id === 'auto-v').slice_fill, false, 'slice fill off');
   assert(qa('[data-test="presets"]').length === 2, 'two fillable printers: each asks for its presets');
   // Opened where it is seen: the overlay closes when the page scrolls, as a click on an option would make it.
-  q('.p-multiselect', kc()).scrollIntoView({ block: 'start' }); await settle();
-  q('.p-multiselect', kc()).click();
-  await until(() => qa('.p-multiselect-overlay [role=option]').length === 2, 'presets listed');
-  await mouse(qa('.p-multiselect-overlay [role=option]').find(o => text(o).includes('Voron 0.4')));
+  q('.oui-multiselect', kc()).scrollIntoView({ block: 'start' }); await settle();
+  q('.oui-multiselect', kc()).click();
+  await until(() => qa('.oui-multiselect-overlay [role=option]').length === 2, 'presets listed');
+  await mouse(qa('.oui-multiselect-overlay [role=option]').find(o => text(o).includes('Voron 0.4')));
   eq(lastOf('slice_map'), {type: 'slice_map', map: {'Voron 0.4': 'auto-v'}}, 'preset given to the Voron');
   await press('Escape'); await settle();
   await post({type: 'live', live: {links: {}, printers: []}, printers_rev: 5, printers: [{...voron, units: [{kind: 'tool', slots: ['1']}, {kind: 'tool', slots: [null]}]}, mk4]});
@@ -2338,7 +2338,7 @@ test('editor: a new filament in German, decimals typed with a point, two colours
   await click(byTest('editor-add-colour'));
   eq(qa('.se-col input[type=color]').length, 2, 'two colours');
   assert(q('#se-dir'), 'their direction');
-  await pick(q('#se-fx-grade').closest('.p-select'), 'B');
+  await pick(q('#se-fx-grade').closest('.oui-select'), 'B');
   await type(q('#se-fx-shrink'), '0.4');
   eq(q('#se-fx-shrink').value, '0,4 %', 'unit and decimal');
   assert(!q('#se-fx-orca_settings'), 'Spooler\\'s own filament field stays out');
@@ -2410,7 +2410,7 @@ test('editor: edit sends only changes, says the filament is shared, and keeps a 
   assert(dialogOpen() && text(byTest('editor-error')).includes('HTTP 422'), 'the refusal stays visible in the editor');
   await click(byTest('editor-cancel'));
   await until(() => q('[data-dlg="confirm"]'), 'unsaved edits: asked before they are thrown away (SPL-076)');
-  assert(text(q('[data-dlg="confirm"]').closest('.p-dialog')).includes('changes that aren’t saved'), 'the editor\\'s own wording');
+  assert(text(q('[data-dlg="confirm"]').closest('.oui-dialog')).includes('changes that aren’t saved'), 'the editor\\'s own wording');
   await click(q('[data-dlg="confirm"]'));
   await until(() => !dialogOpen(), 'closed');
   await click(q('[data-edit="1"]'));
@@ -2565,11 +2565,11 @@ test('editor: Use with picks the printers of a spool preset, and sends only a ch
   await edTab('presets');
   assert(text(q('#se-usewith').closest('.oui-formrow') || q('#se-usewith').parentElement.parentElement).includes('Automatic'), 'empty means automatic');
   await click(byTest('editor-usewith'));
-  await until(() => q('.p-multiselect-overlay') && !q('.p-multiselect-overlay[class*="enter-active"]'), 'printer list open');
-  const opt = qa('.p-multiselect-overlay [role=option]').find(o => text(o) === 'Sovol SV06');
+  await until(() => q('.oui-multiselect-overlay') && !q('.oui-multiselect-overlay[class*="enter-active"]'), 'printer list open');
+  const opt = qa('.oui-multiselect-overlay [role=option]').find(o => text(o) === 'Sovol SV06');
   assert(opt, 'the printers are offered by name');
   await mouse(opt); await settle();
-  await press('Escape'); await until(() => !q('.p-multiselect-overlay'), 'list closed');
+  await press('Escape'); await until(() => !q('.oui-multiselect-overlay'), 'list closed');
   await click(byTest('editor-save'));
   eq(lastOf('spool_action').spool, {use_with: ['Sovol SV06 0.4 nozzle']}, 'the printer preset picked');
   eq(lastOf('spool_action').was.spool, {use_with: null}, 'with what Spoolman held');
@@ -2652,7 +2652,7 @@ test('settings: presets per spool and Advanced tuning, off by default, saved wit
   await click(q('#tune-on'));
   await until(() => byTest('tune-base'), 'tuning fields');
   await pick(byTest('tune-base'), 'Generic PLA Silk');
-  assert(!qa('.p-select-overlay [role=option]').length, 'closed');
+  assert(!qa('.oui-select-overlay [role=option]').length, 'closed');
   await type(q('#tune-filament_flow_ratio'), '0.95');
   await type(q('#tune-pressure_advance'), '0.035');
   await type(q('#tune-fan_max_speed'), '80');
@@ -2912,11 +2912,11 @@ test('2000 spools: the slot picker draws one swatch per colour and a colour\'s d
   if (!q('#us-list')) await click(q('.us-toggle summary'));
   t0 = performance.now();
   q('[data-run="a"] .us-sel').click();
-  await until(() => qa('.p-select-overlay [role=option]').length, 'the usage list opens');
-  assert(qa('.p-select-overlay [role=option]').length < 60, 'usage list: only the rows in view are drawn: ' + qa('.p-select-overlay [role=option]').length);
+  await until(() => qa('.oui-select-overlay [role=option]').length, 'the usage list opens');
+  assert(qa('.oui-select-overlay [role=option]').length < 60, 'usage list: only the rows in view are drawn: ' + qa('.oui-select-overlay [role=option]').length);
   assert(performance.now() - t0 < 750, 'the usage list opens at once');
-  await type(q('.p-select-overlay .p-select-filter'), 'Spool 1999 '); await settle();
-  const found = qa('.p-select-overlay [role=option]').map(text);
+  await type(q('.oui-select-overlay .oui-list-filter input'), 'Spool 1999 '); await settle();
+  const found = qa('.oui-select-overlay [role=option]').map(text);
   assert(found.length === 1 && found[0].startsWith('Acme · Spool 1999 · ') && !found[0].includes('#'), 'every spool can be found, not only the first 300: ' + found);
   await press('Escape'); await settle();
 `);
@@ -2969,9 +2969,9 @@ test('review r1: an undone row is never booked again; the mode waits while a boo
   assert(!q('[data-run="a"] [data-slot="1"] .us-g') && q('[data-run="a"] [data-slot="2"] .us-g'), 'only the open row takes grams');
   await click(q('[data-run="a"] [data-usage="book"]'));
   eq(lastOf('usage_book').rows, [{slot: 2, grams: 4}], 'only the open row is sent');
-  assert(byTest('usage-mode').classList.contains('p-disabled'), 'the mode waits while the booking runs');
+  assert(byTest('usage-mode').classList.contains('oui-disabled'), 'the mode waits while the booking runs');
   await post({type: 'usage', usage});
-  assert(!byTest('usage-mode').classList.contains('p-disabled'), 'answered: the mode can change again');
+  assert(!byTest('usage-mode').classList.contains('oui-disabled'), 'answered: the mode can change again');
 `);
 test('review r1: spool actions one at a time while Spoolman answers; a confirmed archive never goes to another spool', `
   await spools(SPOOLS, {display: {...DEFAULTS, group_same: false}});
@@ -3224,11 +3224,11 @@ const UP_HELP = `
   const slot = (n, extra) => ({slot: n, grams: 15, state: 'open', label: '', spool: null, material: 'PLA', ...(extra || {})});
   const usageOf = (rows, id) => ({enabled: true, mode: 'ask', prints: [{id: id || 'dup', name: 'Cube', printer: 'X1', result: 'finished', time: nowS, state: 'pending', src: 'none', rows}]});
   const optionsOf = async root => {
-    root.click(); await until(() => q('.p-select-overlay') && !q('.p-select-overlay[class*="enter-active"]'), 'overlay');
-    const o = qa('.p-select-overlay [role=option]').map(text); await press('Escape'); await until(() => !q('.p-select-overlay'), 'overlay closed'); await settle(); return o;
+    root.click(); await until(() => q('.oui-select-overlay') && !q('.oui-select-overlay[class*="enter-active"]'), 'overlay');
+    const o = qa('.oui-select-overlay [role=option]').map(text); await press('Escape'); await until(() => !q('.oui-select-overlay'), 'overlay closed'); await settle(); return o;
   };
   const sel = (a, n) => q('[data-slot="' + (n || 1) + '"] .us-sel', a);
-  const shownIn = (a, n) => text(q('.p-select-label', sel(a, n)));
+  const shownIn = (a, n) => text(q('.oui-select-label', sel(a, n)));
   const asks = (a, n) => text(q('[data-slot="' + (n || 1) + '"] .us-full[role="status"]', a)).includes('Choose a spool');
   const ALPHA = 'Acme · Alpha · Shelf A · 800 g', BLACKS = ['Acme · Black · Shelf A · 400 g', 'Acme · Black · Shelf B · 980 g'];
   const open1 = async () => { await tab('printer'); if (!q('#us-list')) await click(q('.us-toggle summary')); };
@@ -3303,7 +3303,7 @@ test('usage picker: an archived twin is no duplicate; 0 g, a saved tray and an a
   assert(!q('[data-slot="2"] .us-sel', a) && text(q('[data-slot="2"]', a)).includes('Acme Black') && q('[aria-invalid="true"]', sel(a, 1)) && asks(a, 1), 'the assigned slot is intact, the open one asks');
   await click(q('[data-usage="book"]', a));
   eq(lastOf('usage_book').rows, [{slot: 1, grams: 15}, {slot: 2, grams: 4}], 'the ready slot books beside the waiting one, with no spool for the waiting one');
-  assert(byTest('usage-mode').classList.contains('p-disabled') && q('[data-usage="book"]', a).disabled, 'unavailable while the booking runs');
+  assert(byTest('usage-mode').classList.contains('oui-disabled') && q('[data-usage="book"]', a).disabled, 'unavailable while the booking runs');
   eq(lastOf('usage_book').origin, 3, 'the origin travels');
 `);
 // ------------------------------------------------------------------ usage picker: a manual choice that goes away, and the undo balance

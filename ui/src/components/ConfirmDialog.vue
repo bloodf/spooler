@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import Dialog from 'primevue/dialog';
-import Button from 'primevue/button';
-import InputText from 'primevue/inputtext';
+import Dialog from '@orca-plugins/ui-foundation/src/ui/Dialog.vue';
+import Button from '@orca-plugins/ui-foundation/src/ui/Button.vue';
+import InputText from '@orca-plugins/ui-foundation/src/ui/InputText.vue';
 import { OuiConfirm } from '@orca-plugins/ui-foundation/src/components';
 import { dialog, close, restoreFocus } from '../core/dialog';
 import { t } from '../core/i18n';

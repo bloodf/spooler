@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue';
-import Dialog from 'primevue/dialog';
-import Button from 'primevue/button';
-import InputText from 'primevue/inputtext';
-import Listbox from 'primevue/listbox';
-import MultiSelect from 'primevue/multiselect';
-import Select from 'primevue/select';
-import SelectButton from 'primevue/selectbutton';
-import Textarea from 'primevue/textarea';
-import ToggleSwitch from 'primevue/toggleswitch';
+import Dialog from '@orca-plugins/ui-foundation/src/ui/Dialog.vue';
+import Button from '@orca-plugins/ui-foundation/src/ui/Button.vue';
+import InputText from '@orca-plugins/ui-foundation/src/ui/InputText.vue';
+import Listbox from '@orca-plugins/ui-foundation/src/ui/Listbox.vue';
+import MultiSelect from '@orca-plugins/ui-foundation/src/ui/MultiSelect.vue';
+import Select from '@orca-plugins/ui-foundation/src/ui/Select.vue';
+import SelectButton from '@orca-plugins/ui-foundation/src/ui/SelectButton.vue';
+import Textarea from '@orca-plugins/ui-foundation/src/ui/Textarea.vue';
+import ToggleSwitch from '@orca-plugins/ui-foundation/src/ui/ToggleSwitch.vue';
 import { longList, OuiBanner, OuiFormRow, OuiHint, OuiIcon, OuiLevel, OuiPresetMatch, OuiSpool, OuiSwatch } from '@orca-plugins/ui-foundation/src/components';
 import { plus, rfid, x } from '@orca-plugins/ui-foundation/src/icons';
 import EditorNumber from './EditorNumber.vue';
@@ -307,7 +307,7 @@ async function save() {
                 <span v-for="(c, i) in ff.colors" :key="i" class="se-col" :data-none="!swatchHex(c) || undefined">
                   <input :id="`se-col-${i}`" type="color" :value="swatchHex(c) || '#888888'" :aria-label="t('editor.colourN', { n: i + 1 })" @input="e => setColour(i, (e.target as HTMLInputElement).value)">
                   <!-- Typed or pasted (makers print the hex code): taken once it is a whole code, else put back (SPL-081). -->
-                  <input class="p-inputtext se-hex" :value="swatchHex(c).toUpperCase()" maxlength="7" spellcheck="false" autocomplete="off" placeholder="#RRGGBB"
+                  <input class="oui-input se-hex" :value="swatchHex(c).toUpperCase()" maxlength="7" spellcheck="false" autocomplete="off" placeholder="#RRGGBB"
                          :aria-label="t('editor.hexN', { n: i + 1 })" :data-test="`editor-hex-${i}`" @change="e => typedHex(i, e.target as HTMLInputElement)">
                   <Button v-if="ff.colors.length > 1" severity="secondary" text size="small" :aria-label="t('editor.removeColour', { n: i + 1 })" :title="t('editor.removeColour', { n: i + 1 })"
                           @click="removeColour(i)"><template #icon><OuiIcon :icon="x" :size="12" /></template></Button>
@@ -393,7 +393,7 @@ async function save() {
 .se-sec { display: grid; border: 1px solid var(--oui-border); border-radius: var(--oui-radius); }
 .se-sec > * + * { border-top: 1px solid var(--oui-border); }
 .se-sec > datalist { display: none; }
-.se-sec .oui-formrow-control > .p-multiselect { flex: 1 1 160px; min-width: 0; }
+.se-sec .oui-formrow-control > .oui-multiselect { flex: 1 1 160px; min-width: 0; }
 .se-ofd { align-items: flex-start; flex-wrap: nowrap; width: 100%; }
 .se-tabs { justify-self: start; }
 .se-tabflag { display: inline-block; width: 6px; height: 6px; margin-inline-start: 6px; border-radius: 50%; background: var(--oui-danger); vertical-align: middle; }
