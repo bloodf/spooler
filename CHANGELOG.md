@@ -9,6 +9,11 @@ Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); 
 
 - **Stats** can import confirmed toolhead weights from U1 Control even when the job file or spool list was unavailable. Spooler reconciles matching live totals without deducting filament again. This requires a U1 Control build that shares receipts (#270).
 
+### Changed
+
+- The pages are rebuilt on `@orca-plugins/ui-foundation` 6.0.0 (Tailwind CSS 4 and Reka UI), which makes the embedded page and the wheel smaller.
+- The pages now need a WebView based on **Chrome 111, Safari 16.4 or newer**.
+
 ### Fixed
 
 - **Stats** recovers interrupted deductions and credits from the local record, without repeating the change in Spoolman. A repeated slot waits for any uncertain result to be checked first.

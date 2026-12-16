@@ -60,14 +60,16 @@ class Embedded(unittest.TestCase):
         self.assertIn("__VUE_OPTIONS_API__: false", (UI / "vite.config.ts").read_text(encoding="utf-8"))
 
     def test_licences_of_the_bundled_code_ship_in_the_plugin_file(self):
-        # OrcaSlicer installs the package, not its dist-info; the page bundles Clsx, Lucide icons (ISC), the
-        # Manrope font (SIL OFL 1.1), Reka UI, Tailwind CSS, Tailwind Merge and Vue, whose licences ask for
-        # their notice in every copy.
+        # OrcaSlicer installs the package, not its dist-info; the page bundles AriaHidden, Clsx, FloatingUI, Lucide
+        # icons (ISC), the Manrope font (SIL OFL 1.1), Ohash, RekaUI, TailwindCSS, TailwindMerge, TanStackVirtual,
+        # Vue and VueUse, whose licences ask for their notice in every copy.
         notices = sp.UI_LICENSES
-        for name, marker in (("Clsx.txt", "Luke Edwards"), ("Lucide.txt", "ISC License"),
-                             ("Manrope.txt", "SIL OPEN FONT LICENSE"), ("RekaUI.txt", "UnoVue"),
-                             ("TailwindCSS.txt", "Tailwind Labs"), ("TailwindMerge.txt", "Dany Castillo"),
-                             ("Vue.txt", "Yuxi (Evan) You")):
+        for name, marker in (("AriaHidden.txt", "Anton Korzunov"), ("Clsx.txt", "Luke Edwards"),
+                             ("FloatingUI.txt", "Floating UI contributors"), ("Lucide.txt", "ISC License"),
+                             ("Manrope.txt", "SIL OPEN FONT LICENSE"), ("Ohash.txt", "Pooya Parsa"),
+                             ("RekaUI.txt", "UnoVue"), ("TailwindCSS.txt", "Tailwind Labs"),
+                             ("TailwindMerge.txt", "Dany Castillo"), ("TanStackVirtual.txt", "Tanner Linsley"),
+                             ("Vue.txt", "Yuxi (Evan) You"), ("VueUse.txt", "Anthony Fu")):
             text = (UI / "node_modules" / "@orca-plugins" / "ui-foundation" / "licenses" / name).read_text(encoding="utf-8").replace("\r\n", "\n").rstrip("\n")
             self.assertIn(f"===== {name} =====\n" + text, notices, name)
             self.assertIn(marker, notices, name)
