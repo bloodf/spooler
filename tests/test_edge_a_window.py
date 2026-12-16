@@ -73,6 +73,40 @@ class Base(unittest.TestCase):
 # --- SpoolerWindow: main messages ----------------------------------------------------------------------------
 
 
+class DetailReads(Base):
+    def test_both_bridges_bind_each_detail_to_its_request_and_origin(self):
+        window = sp.SpoolerWindow()
+        window._panel = FakeWindow()
+        page = sp.SpoolerPage()
+        out = []
+        page.post_message = out.append
+        jobs = []
+        self.m["spawn"].side_effect = lambda fn, **kwargs: jobs.append(fn)
+        current = ("https://a.invalid", 3)
+        changed = ("https://b.invalid", 4)
+        with mock.patch.object(sp._spoolman_sync, "current_origin") as source:
+            for host, posted in ((window, window._panel.posted), (page, out)):
+                with self.subTest(host=type(host).__name__):
+                    source.return_value = current
+                    request = {"type": "spool_detail", "id": 1, "origin": 3, "ref": 42}
+                    host.on_message(request)
+                    jobs.pop()()
+                    self.assertEqual(posted, [{"type": "spool_detail", "detail": {"d": 1}, "origin": 3, "ref": 42}])
+                    posted.clear()
+                    self.m["spool_detail"].reset_mock()
+                    host.on_message(request)
+                    source.return_value = changed
+                    jobs.pop()()
+                    self.m["spool_detail"].assert_not_called()
+                    host.on_message(request)
+                    self.assertEqual(jobs, [])
+                    source.return_value = current
+                    host.on_message(request)
+                    with mock.patch.object(sp._stats, "spool_detail", side_effect=lambda *_: setattr(source, "return_value", changed)):
+                        jobs.pop()()
+                    self.assertEqual(posted, [])
+
+
 class WindowMain(Base):
     def setUp(self):
         super().setUp()
@@ -558,7 +592,7 @@ class PageMain(Base):
             send.assert_not_called()
             sp._plate["payload"] = {"p": 1}
             self.page.on_message({"type": "ready"})
-            send.assert_called_once_with({"p": 1})
+            send.assert_called_once_with({"p": 1}, page=self.page)
             self.page.on_message({"type": "refresh", "cached": True})
         sp._plate["payload"] = None
         self.assertEqual([c.kwargs["fast"] for c in push.call_args_list], [True, True, True])
@@ -693,6 +727,7 @@ class FilamentCheck(Base):
         self.check = sp.SpoolerFilamentCheck()
         stack = ExitStack()
         self.addCleanup(stack.close)
+        stack.enter_context(mock.patch.dict(sp._plate, payload=None, slots=[]))
         self.slots = [{"grams": 5.0}]
         for name, value in (("read_tail", []), ("parse_usage", []), ("usage_plan", None), ("slice_fill_ctx", None),
                             ("slice_dest", ("h", "p"))):
@@ -718,6 +753,13 @@ class FilamentCheck(Base):
     def test_other_steps_skip(self):
         self.check.execute(self.ctx(99))
         sp.read_tail.assert_not_called()
+
+    def test_missing_slot_without_positive_amount_still_reports_an_incomplete_check(self):
+        self.slots = [{"grams": 0, "missing_grams": True}, {"grams": 0}]
+        with mock.patch.object(sp, "plate_settings", return_value=(True, 10)):
+            self.check.execute(self.ctx(orca.slicing.Step.psGCodePostProcess))
+        self.thread.assert_called_once_with(target=sp.run_check, args=(self.slots, 10, sp._plate["request"], False),
+                                            daemon=True)
 
     def test_post_process(self):
         with mock.patch.object(sp, "plate_settings", return_value=(True, 10)):

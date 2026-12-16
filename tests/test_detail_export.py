@@ -65,8 +65,11 @@ class ExportTest(StatsBase):
 
     def test_period_respected(self):
         self.save([entry("old", 200, [row(1, 1.0)]), entry("new", 1, [row(2, 2.0)])])
-        self.assertEqual(len(self.read(sp.export_history("30"))), 2)
-        self.assertEqual(len(self.read(sp.export_history("all"))), 3)
+        with mock.patch.object(sp._stats.time, "time", return_value=time.time()):
+            recent, all_rows = sp.export_history("30"), sp.export_history("all")
+        self.assertNotEqual(recent["path"], all_rows["path"])
+        self.assertEqual(len(self.read(recent)), 2)
+        self.assertEqual(len(self.read(all_rows)), 3)
 
     def test_formula_cells_escaped(self):
         e = entry("a", 1, [{**row(1, 1.0), "label": "=SUM(A1)", "material": "@x"}])

@@ -1,6 +1,6 @@
 import { reactive, watch } from 'vue';
 import * as bridge from '../core/bridge';
-import { m, note, on, pending, setTab, PENDING_TIMEOUT_MS } from './main';
+import { m, note, on, postSpoolWrite, setTab, PENDING_TIMEOUT_MS } from './main';
 import { whenLost } from '../core/lost';
 import { t } from '../core/i18n';
 import type { RfidOffer } from '../logic/rfid';
@@ -11,7 +11,14 @@ import type { RfidOffer } from '../logic/rfid';
 // `stack`: the spools of a stack (×n) whose list is open in the detail; a spool picked from it keeps it for "Back".
 export type MenuMode = '' | 'weigh' | 'use' | 'remain' | 'note' | 'move';
 export const menu = reactive({ stack: null as number[] | null, id: null as number | null, picks: 0, auto: true, shown: null as number | null, from: '', org: null as number | null, mode: '' as MenuMode, val: '', detail: null as any });
-on('detail', d => { if (d && menu.shown === d.id) menu.detail = d; });
+let nextRead = 0;
+let expectedRead: number | null = null;
+on('detail', ({ detail, origin, ref }) => {
+  if (expectedRead === null || ref !== expectedRead || origin !== m.origin || origin !== menu.org ||
+      m.source !== 'spoolman' || menu.shown !== detail?.id) return;
+  expectedRead = null;
+  menu.detail = detail;
+});
 
 export function pickSpool(id: number, fromStack = false): void {
   Object.assign(menu, { id, auto: true, picks: menu.picks + 1, ...(fromStack ? {} : { stack: null }) });
@@ -33,7 +40,9 @@ function askDetail(id: number): void {
   clearTimeout(settle);
   waiting = null;
   // Still the spool shown, from the source it was shown for, and that source has a history (Spoolman only).
-  if (menu.shown === id && menu.from === m.source && m.source === 'spoolman') bridge.postMain({ type: 'spool_detail', id });
+  if (menu.shown !== id || menu.from !== m.source || m.source !== 'spoolman' || menu.org === null || menu.org !== m.origin) return;
+  expectedRead = ++nextRead;
+  bridge.postMain({ type: 'spool_detail', id, origin: menu.org, ref: expectedRead });
 }
 /**
  * The shown spool changed in Spoolman (an action of ours settled, or a newer list arrived): ask its history and
@@ -43,6 +52,7 @@ function askDetail(id: number): void {
 export function refreshDetail(): void {
   const id = menu.shown;
   if (id == null || menu.from !== m.source || m.source !== 'spoolman') return;
+  expectedRead = null;
   clearTimeout(settle);
   waiting = id;
   settle = setTimeout(() => askDetail(id), DETAIL_SETTLE_MS);
@@ -52,6 +62,7 @@ watch(() => m.loadedAt, refreshDetail);
 /** Ids are only unique within one source (and server): a spool shown for another one is a different spool. */
 export function shownSpool(id: number | null): void {
   if (menu.shown === id && menu.from === m.source && menu.org === m.origin) return;
+  expectedRead = null;
   Object.assign(menu, { shown: id, from: m.source, org: m.origin, mode: '', val: '', detail: null });
   clearTimeout(settle);
   waiting = null;
@@ -69,22 +80,23 @@ watch(() => m.origin, now => {
 });
 export function setMode(mode: MenuMode, val = ''): void {
   Object.assign(menu, { mode, val });
-  if (mode === 'move') bridge.postMain({ type: 'spool_action', action: 'locations' });
+  if (mode === 'move') bridge.postMain({ type: 'spool_action', action: 'locations', origin: menu.org });
 }
 /** One card action at a time: a second one before the first is answered (a Used typed twice against a slow Spoolman)
  *  would write twice. `id` in extra: the spool the user confirmed, read before a dialog it may have changed under. */
 export function sendAction(action: string, extra: Record<string, unknown> = {}): void {
   if (menu.shown == null) return;
-  if (pending('spool-action')) { note('info', t('action.wait')); return; }   // said, never dropped without a word (SPL-075)
-  bridge.postMain({ type: 'spool_action', action, id: menu.shown, origin: menu.org, ...extra });
-  note('pending', t('action.sending'), 'spool-action');
-  sentForm = menu.mode ? { mode: menu.mode, id: menu.shown } : null;
+  const id = menu.shown;
+  postSpoolWrite({ action, id, origin: menu.org, ...extra }, () => {
+    sentForm = menu.mode ? { mode: menu.mode, id, origin: menu.org, val: menu.val } : null;
+  });
 }
 // The form (a note, a location, grams) stays open with what was typed until the plugin says it was saved: a refusal or no
 // answer leaves it to correct or send again (SPL-074).
-let sentForm: { mode: MenuMode; id: number } | null = null;
+let sentForm: { mode: MenuMode; id: number; origin: number | null; val: string } | null = null;
 on('actionDone', d => {
-  if (d.ok && sentForm && menu.mode === sentForm.mode && menu.shown === sentForm.id) Object.assign(menu, { mode: '', val: '' });
+  if (d.ok && sentForm && menu.mode === sentForm.mode && menu.shown === sentForm.id &&
+      menu.org === sentForm.origin && menu.val === sentForm.val) Object.assign(menu, { mode: '', val: '' });
   sentForm = null;
 });
 /** Opens the spool's page in Spoolman: nothing changes, so no wait, no other action held off, no refresh (SPL-123). */
@@ -101,7 +113,19 @@ export const editor = reactive({ open: false, id: null as number | null, origin:
   ofd: null as null | { key: string; busy: boolean; list: OfdProposal[]; error: string } });
 export interface OfdProposal { id: string; name: string }
 // A save or preset change never answered: Save works again (the waiting toast says the result is unknown) (SPL-073).
-whenLost(() => editor.busy && editor.ref, () => { editor.busy = false; editor.error = editor.error || t('common.noAnswer'); }, PENDING_TIMEOUT_MS);
+on('actionDone', d => {
+  if (d.unknown && editor.busy && d.ref === editor.ref) Object.assign(editor, { busy: false, error: t('common.noAnswer') });
+});
+whenLost(() => editor.open && !editor.data && !editor.error && editor.ref,
+  () => { editor.error = t('common.noAnswer'); }, PENDING_TIMEOUT_MS);
+watch(() => m.origin, origin => {
+  m.locations = [];
+  // No draft exists while the initial read is pending. Loaded drafts keep their origin for the host's save guard.
+  if (editor.open && !editor.data && editor.origin !== origin) {
+    editor.open = false;
+    note('warn', t('editor.changedSource'));
+  }
+}, { flush: 'sync' });
 // Each editor opened gets its own ref, which the plugin sends back: an answer for an editor closed since never touches the next one.
 // rfid: Add Spool for a new RFID spool in a printer slot, pre-filled from the printer; its tag goes with the create.
 export function openEditor(id: number | null, rfid: { offer: RfidOffer; where: string } | null = null): void {
@@ -109,18 +133,19 @@ export function openEditor(id: number | null, rfid: { offer: RfidOffer; where: s
   Object.assign(editor, { open: true, id, origin: m.origin, data: null, busy: false, error: '', made: null, ref: editor.ref + 1, rfid: id == null ? rfid : null, ofd: null });
   bridge.postMain({ type: 'spool_action', action: 'editor', ...(id == null ? {} : { id }), origin: editor.origin, ref: editor.ref });
 }
-export function submitEditor(message: Record<string, unknown>): void {
-  if (pending('spool-action')) { note('info', t('action.wait')); return; }   // one action at a time under the one wait key (SPL-124)
-  Object.assign(editor, { busy: true, error: '' });
-  bridge.postMain({ type: 'spool_action', origin: editor.origin, ...(editor.id == null ? {} : { id: editor.id }), ...message, ref: editor.ref });
-  note('pending', t('action.sending'), 'spool-action');
+export function retryEditor(): void {
+  if (editor.open && !editor.data && editor.error && editor.origin === m.origin) openEditor(editor.id, editor.rfid);
+}
+export function submitEditor(message: { action: string } & Record<string, unknown>): void {
+  postSpoolWrite({ origin: editor.origin, ...(editor.id == null ? {} : { id: editor.id }), ...message, ref: editor.ref },
+    () => Object.assign(editor, { busy: true, error: '' }));
 }
 // Edit Spool > Based on > Change: the plugin remembers the parent preset for the filament on that printer (null forgets it)
 // and answers with the rows again; the presets are rebuilt on the refresh that follows every spool action.
 export function pickParent(filament: number | null, target: string, name: string | null, ofd?: string): void {
   if (filament == null) return;
-  Object.assign(editor, { busy: true, error: '' });
-  bridge.postMain({ type: 'spool_action', action: 'match_parent', filament, target, name, ...(ofd ? { ofd } : {}), origin: editor.origin, ref: editor.ref });
+  postSpoolWrite({ action: 'match_parent', filament, target, name, ...(ofd ? { ofd } : {}), origin: editor.origin, ref: editor.ref },
+    () => Object.assign(editor, { busy: true, error: '' }));
 }
 /**
  * Add Spool > Find a community preset: the plugin contacts the Open Filament Database only after this (consent: the user's click,
@@ -141,7 +166,12 @@ on('editor', d => {
     return;
   }
   if (d.action === 'match_parent') { editor.busy = false; if (d.ok && editor.data) editor.data.preset_match = d.match; else if (!d.ok) editor.error = d.text || t('common.unknownError'); return; }
-  if (d.action === 'editor') { if (d.ok) editor.data = d.editor; else editor.error = d.text || t('common.unknownError'); return; }
+  if (d.action === 'editor') {
+    if (editor.data || m.origin !== editor.origin) return;
+    if (d.ok && d.editor) Object.assign(editor, { data: d.editor, error: '' });
+    else editor.error = d.text || t('common.unknownError');
+    return;
+  }
   editor.busy = false;
   if (d.ok) { editor.open = false; return; }
   editor.error = d.text || t('common.unknownError');

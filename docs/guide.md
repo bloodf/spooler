@@ -91,15 +91,15 @@ each one once, in OrcaSlicer's notifications and in its log, naming the filament
 
 #### Filament start and end G-code
 
-New since 0.42.0: this and the four keys `dont_slow_down_outer_wall`, `overhang_fan_threshold`,
-`fan_cooling_layer_time` and `chamber_minimal_temperature` are in the next release, not in 0.42.0.
+Version 0.43.0 added this option along with the four keys `dont_slow_down_outer_wall`,
+`overhang_fan_threshold`, `fan_cooling_layer_time` and `chamber_minimal_temperature`.
 
 `filament_start_gcode` and `filament_end_gcode` in `orca_settings` are used only when **Settings >
 Presets > G-code from Spoolman** is on. It is off by default. Spoolman may be shared or reachable
 by other people, and this text runs on your printer every time the filament is used, so turn it on
 only if you trust everyone who can edit your Spoolman. Off, those keys are ignored and Spooler says
-so once per filament. The switch is for the Spoolman it was turned on for: after you move to another
-Spoolman address it shows off, and that server's G-code is ignored until you turn it on again.
+so once per filament. Changing the source or address turns the switch off. Testing the new connection
+does not grant permission. Enable the switch again only if you trust the new server's editors.
 
 ```json
 {"*": {"filament_start_gcode": "SET_PA_NONLINEAR OFFSET=0.11 VELOCITY=1.5 TIME_OFFSET=0"},
@@ -286,13 +286,20 @@ preset's name.
 | Snapmaker U1 | All four toolheads | By the spool id the printer reports, else by RFID tag, else by vendor, material and colour |
 | Klipper with a filament changer run by AFC, Happy Hare or another tool that writes Moonraker's `lane_data` (for example Elegoo Centauri Carbon with CANVAS on OpenCentauri) | Every lane | By the spool id the lane reports, else by vendor, material and colour |
 | Single-extruder Klipper (for example Sovol SV06 with Klipper) | The spool Moonraker's Spoolman integration has marked as active | It is that spool |
-| Anycubic Kobra X, and other Anycubic printers in LAN mode | Each slot of the multi-colour box (ACE) and the external spool | By material and colour |
+| Anycubic Kobra X, and other Anycubic printers in LAN mode | Reported ACE slots and the spool holder | By assigned spool first, then by material and colour |
 | Elegoo Centauri Carbon 2, and Centauri Carbon on Elegoo's firmware | Each slot of the CANVAS and the running print | By the spool you assigned to the slot, else by brand, material and colour (see [Elegoo Centauri Carbon](#elegoo-centauri-carbon)) |
 
 For an Anycubic printer, turn on LAN mode on the printer and put its IP address in the printer
-preset's host field. Hover a slot to see which OrcaSlicer preset matches it. Hosts that aren't
-Moonraker are ignored. A PrusaLink or OctoPrint printer whose address is on a preset is added under
-Live Link with that address: its card then replaces the one found from the preset.
+preset's host field. Hover a slot to see which OrcaSlicer preset matches it.
+
+**Live via Kobra Control** means Kobra Control owns the connection in this OrcaSlicer window.
+Spooler reads the slots it shares and leaves the printer connection alone. If no slots arrive within
+45 seconds, check the printer in Kobra Control in the same window and select **Refresh** in Spooler.
+When Kobra Control reports no feeder, Spooler says so. A holder material set by hand in Kobra Control
+is labelled separately. It does not identify a physical spool or measure how much is left.
+
+A PrusaLink or OctoPrint printer whose address is on a preset is added under Live Link with that
+address. Its card then replaces the one found from the preset.
 
 On a single-extruder Klipper printer, **Change spool** picks another non-archived spool and
 **Clear** unsets it, so Moonraker books the next print to the right spool. While the printer prints
@@ -394,11 +401,16 @@ Pipeline Plugin**. The results also appear in a **This plate** panel on the Prin
 **Check again** runs it with fresh data and **Dismiss** hides it until the next slice. You can hide
 the notifications and the panel, or change the safety margin (10% by default), on the Settings page.
 
-- Each filament the plate uses is matched to spools in Spoolman by vendor, material and colour.
+- On a Snapmaker U1, a toolhead linked by U1 Control can use a spool from another vendor.
+  Give the spool or its filament the same explicit OrcaSlicer preset used for that slot.
+  The printer, head, material and RGB colour must agree with the current Spoolman location.
+  Ambiguous links or stale reports show **Not checked**. Refresh the printer and use **Check again**.
+  After changing the Spoolman server, slice again. Checking the plate never adjusts inventory.
+- Without a toolhead binding, Spooler checks possible spools by vendor, material and colour.
   On a Bambu printer with an AMS, slots that hold the same filament are treated as one supply, because the AMS
   moves on to the next spool of the same filament when one runs out: their use is added together and compared
   with the spools' combined weight. On other printers nothing switches spools, so each slot is checked against
-  one spool. Spare spools that aren't loaded never count towards it.
+  one spool. The check does not add the weight of spare spools to that individual supply.
 - If a matching spool is too low to cover the print, and you have another spool of that filament
   besides the one that is loaded, you get a warning to make sure the right spool is loaded. Archive
   finished spools in Spoolman so they aren't counted.
@@ -427,6 +439,15 @@ A set-up integration counts as booking even while it is disconnected from Spoolm
 sends its retained use once it reconnects; when Moonraker doesn't answer, Spooler doesn't book.
 Bambu Cloud has no booking, as there is no way to write to its filament library.
 
+In **Recent bookings**, enter the grams used in each slot. Use **0 g** for a slot that used
+no filament. For a positive weight, choose a spool if Spooler has no saved tag or spool ID
+to check. **Book** can record the ready slots while others stay pending. If a saved tag
+still has no match, choose its spool and book again. Completed slots stay booked.
+
+When two slots used the same spool, **Undo** shows their combined weight. Check that
+total before confirming. If a change gets no reply, check the spool in Spoolman before
+trying again. A timeout alone cannot tell you whether the weight changed.
+
 ## Stats tab
 
 The Stats tab (from Spoolio) shows usage, cost and print history, and estimates how much of each
@@ -448,11 +469,24 @@ With [U1 Control](https://github.com/bloodf/u1control) installed, the Printer ta
 U1 Control bound to each toolhead (on stock firmware it is the spool's Spoolman location,
 `Snapmaker U1 T1` and so on). Spooler publishes its preset names in
 `<OrcaSlicer data folder>/spooler/profiles.json` so both pick the same preset, and while Keep Slots
-Synced runs U1 Control leaves the plate's slots to it. Filament use on the U1 is booked by
-U1 Control, not Spooler. Prints on an Anycubic Kobra are booked by Kobra Control in the same way, and
-Spooler shows them in its history. The binding is found when U1 Control's printer name is Spooler's printer
+Synced runs U1 Control leaves the plate's slots to it.
+
+On stock firmware, U1 Control sends the weight change to Spoolman. With compatible versions of both
+plugins, Spooler can read the confirmed weights even if it missed the print or could not read its file.
+Look in **Stats** under **Print history**. A receipt makes no second deduction and adds no action to
+Recent bookings. Both plugins must use the same Spoolman server. Under **When a print finishes**,
+select **Ask me before booking** or **Book automatically**. The spool name and cost can appear
+later when Spooler reads the inventory.
+For a cancelled print or an uncertain response, check Spoolman before making any manual change.
+
+The binding is found when U1 Control's printer name is Spooler's printer
 label or model, or ends in "U1" (the default "Snapmaker U1", or for example "Workshop U1"); with two
 U1s name them apart in U1 Control.
+
+Kobra Control also shares completed Anycubic Kobra prints. Update both plugins together so that
+a slot confirmed later can appear under the original print. Statistics counts the linked slots
+as they are confirmed, keeps their earlier costs and never deducts the same usage from Spoolman.
+Checking off an uncertain deduction in Kobra Control does not confirm it for Statistics.
 
 ## Currency and language
 

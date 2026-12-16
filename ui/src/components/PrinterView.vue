@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import Button from 'primevue/button';
+import Button from '@orca-plugins/ui-foundation/src/ui/Button.vue';
 import { OuiEmpty, OuiHint, OuiIcon, OuiMenu, OuiPageHeader, OuiPanel, type OuiMenuItem } from '@orca-plugins/ui-foundation/src/components';
 import { chevronDown, plus, printer } from '@orca-plugins/ui-foundation/src/icons';
 import ProgressPanel from './ProgressPanel.vue';
@@ -61,7 +61,7 @@ const how = computed(() => {
       <PrinterPanel v-for="p in m.cfg" :key="p.id" :p="p" />
       <LinkedPanel v-if="linkedAny" />
     </div>
-    <OuiPanel v-if="!m.cfg.length && !linkedAny"><OuiEmpty compact :icon="printer" :title="t('printer.none')">
+    <OuiPanel v-if="!m.cfg.length && !linkedAny"><OuiEmpty compact class="pv-empty" :icon="printer" :title="t('printer.none')">
       <template #actions><Button :label="t('printer.add')" data-test="add-printer" :aria-haspopup="m.removedPrinters.length ? 'menu' : undefined" @click="add"><template #icon><OuiIcon :icon="plus" :size="14" /></template></Button></template></OuiEmpty></OuiPanel>
   </div>
 </template>
@@ -74,6 +74,12 @@ const how = computed(() => {
 .pv-grid { columns: 1; column-gap: var(--oui-s3); min-width: 0; }
 .pv-grid > * { break-inside: avoid; margin-block-end: var(--oui-s3); }
 .pv-grid:empty { display: none; }
+/* Keep long translations of the empty message and Add printer on separate rows in a narrow dock. */
+@container oui-page (max-width: 520px) {
+  .pv .pv-empty[data-compact] { grid-template-columns: auto minmax(0, auto); }
+  .pv-empty > .oui-row { grid-column: 1 / -1; justify-self: center; }
+  .pv-empty .oui-empty-text { min-width: 0; overflow-wrap: anywhere; }
+}
 @container oui-page (min-width: 1160px) { .pv-grid { columns: 2; } }
 @container oui-page (min-width: 1800px) { .pv-grid { columns: 3; } }
 </style>

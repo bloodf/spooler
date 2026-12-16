@@ -3,8 +3,9 @@
 
 The served page goes to plugin/spooler/app.html, a plain file the wheel ships next to the code (spooler/app.html) and
 ui_page() reads. plugin/spooler/ui_build.py keeps a generated block between the BEGIN/END markers: the page's SHA-256 and size,
-and the licence texts of what the page bundles (ui/node_modules/@orca-plugins/ui-foundation/licenses: Vue, PrimeVue, PrimeUIX, the Lucide icons and the
-Manrope font) as UI_LICENSES, since those licences ask for their notice in every copy. Same input, same bytes.
+and the licence texts of what the page bundles (ui/node_modules/@orca-plugins/ui-foundation/licenses: AriaHidden, Clsx, FloatingUI,
+Lucide, Manrope, Ohash, RekaUI, TailwindCSS, TailwindMerge, TanStackVirtual, Vue and VueUse) as UI_LICENSES, since those
+licences ask for their notice in every copy. Same input, same bytes.
 It also copies the shared filament matcher (ui/node_modules/@orca-plugins/ui-foundation/python/filmatch.py) to
 plugin/spooler/filmatch.py, committed so the plugin runs from a checkout.
 `--check` fails when the block or app.html is missing or differs from the built page (CI and tests use it).
@@ -52,7 +53,7 @@ def licenses() -> str:
     if not texts:
         sys.exit(f"error: no licence texts in {LICENSES.relative_to(ROOT)}")
     lines = "".join(f"    {line!r}\n" for line in "\n".join(texts).splitlines(keepends=True))
-    return f"# Third-party licences of the embedded page (Vue, PrimeVue, PrimeUIX, Lucide icons, Manrope font).\nUI_LICENSES = (\n{lines})\n"
+    return f"# Third-party licences of the embedded page (AriaHidden, Clsx, FloatingUI, Lucide, Manrope, Ohash, RekaUI, TailwindCSS, TailwindMerge, TanStackVirtual, Vue, VueUse).\nUI_LICENSES = (\n{lines})\n"
 
 
 def vendored(name: str) -> bytes:

@@ -89,9 +89,13 @@ def net_json(link: dict, path: str) -> dict:
 
 
 def _pos_num(value: object) -> float | None:
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
         return None
-    return float(value)
+    try:
+        number = float(value)
+    except OverflowError:   # a JSON integer can exceed the range of a float
+        return None
+    return number if math.isfinite(number) and number >= 0 else None
 
 
 def prusalink_job(status: dict, job: dict) -> dict:
@@ -263,12 +267,12 @@ def read_http_tail(resp, size: int = NET_TAIL, cap: int = NET_STREAM_MAX) -> byt
             del buf[:-size]
 
 
-def parse_gcode_tail(lines) -> list[dict] | None:
-    """Grams per filament slot from an OrcaSlicer G-code's footer and settings block, in the shape
-    parse_slice returns; None when the file doesn't say (another slicer, or a binary .bgcode)."""
+def parse_gcode_tail(lines, *, min_slots: int = 0) -> list[dict] | None:
+    """Grams per slot from the footer. When checking a possible total against known slots, keep
+    [] for a conflicting or empty reading. Only None allows the caller to use the total."""
     found: dict = {}
-    keys = {"filament used [g]": "grams", "filament_type": "material", "filament_colour": "colour",
-            "filament_settings_id": "preset"}
+    keys = {"filament used [g]": "grams", "filament used [mm]": "mm", "filament_type": "material",
+            "filament_colour": "colour", "filament_settings_id": "preset"}
     for raw in lines:
         line = raw.decode("utf-8", "replace") if isinstance(raw, bytes) else raw
         if not line.startswith(";") or "=" not in line:
@@ -276,26 +280,36 @@ def parse_gcode_tail(lines) -> list[dict] | None:
         key, value = (part.strip() for part in line[1:].split("=", 1))
         if key in keys:
             found[keys[key]] = value
-    if "grams" not in found:
-        return None
-    grams = [float(n) for n in re.findall(r"-?\d+(?:\.\d+)?", found["grams"])]
     lists = {k: _plate_check.split_list(found.get(k, "")) for k in ("material", "colour", "preset")}
+    if min_slots:
+        min_slots = max(min_slots, found.get("mm", "").count(",") + 1, *map(len, lists.values()))
+    if "grams" not in found:
+        return [] if min_slots > 1 else None
+    # A replacement character can stand for a damaged digit, including at the end of the line.
+    grams = _plate_check.usage_values(found["grams"])
+    if len(grams) < min_slots:
+        return []
 
     def at(name: str, i: int) -> str:
         return lists[name][i] if i < len(lists[name]) else ""
-    items = [{"n": i + 1, "grams": round(g, 2), "preset": at("preset", i), "colour": _sources._hex6(at("colour", i)),
-              "material": at("material", i)} for i, g in enumerate(grams) if g > 0]
-    return items or None
+    # usage_finish rounds once, after applying the share of a cancelled print.
+    items = [{"n": i + 1, "grams": g, "preset": at("preset", i), "colour": _sources._hex6(at("colour", i)),
+              "material": at("material", i)} for i, g in enumerate(grams) if g is not None and g > 0]
+    return items if min_slots else items or None
 
 
-def _gcode_tail_items(link: dict, path: str, opener) -> list[dict] | None:
+def _gcode_tail_items(link: dict, path: str, opener, *, min_slots: int = 0) -> list[dict] | None:
     if path.lower().endswith((".bgcode", ".bgc")):
         return None  # Prusa binary G-code: its metadata is compressed; the slice plan is used instead
     with opener(link, path, {"Range": f"bytes=-{NET_TAIL}"}) as resp:
+        if getattr(resp, "status", 200) not in (200, 206):
+            return [] if min_slots else None
         tail = read_http_tail(resp)
-    if tail is None or tail.startswith(b"GCDE"):
+    if tail is None:   # read cap reached
+        return [] if min_slots else None
+    if tail.startswith(b"GCDE"):
         return None
-    return parse_gcode_tail(tail.decode("utf-8", "replace").splitlines())
+    return parse_gcode_tail(tail.decode("utf-8", "replace").splitlines(), min_slots=min_slots)
 
 
 def net_fetch_job(link: dict, job: dict, pid: str = "") -> list[dict] | None:
@@ -314,25 +328,67 @@ def _moon_open(link: dict, path: str, headers: dict | None = None):
     return _moonraker.moon_open(base, req)
 
 
-def moon_items(meta: dict, any_total: bool = False) -> list[dict] | None:
-    """Grams per slot from Moonraker's file metadata (filament_weights, as OrcaSlicer's G-code states it). An older
-    Moonraker gives only the total: used for a one-filament print, or with any_total (no better source left)."""
+def _moon_length(meta: dict, items: list[dict]) -> list[dict] | None:
+    """Keep the full length for cancelled prints even when the grams came from the footer."""
+    if not items:
+        return None
+    total = _pos_num(meta.get("filament_total"))
+    return [dict(item, total_mm=total) for item in items] if total else items
+
+
+def _moon_lists(meta: dict) -> tuple[list[str], list[str], list[str]]:
+    def values(key: str) -> list[str]:
+        value = meta.get(key)
+        # Moonraker can return a JSON array inside a string for per-tool names and materials.
+        if isinstance(value, str) and value.lstrip().startswith("["):
+            try:
+                value = json.loads(value)
+            except (ValueError, RecursionError):
+                pass  # A single preset name may also start with a bracket.
+        if isinstance(value, list):
+            return [v if isinstance(v, str) else "" for v in value]
+        value = value if isinstance(value, str) else ""
+        # The U1 can strip the outer quotes from "white";"green";"red";"blue".
+        if key == "filament_name" and re.fullmatch(r'[^";]*(?:"\s*;\s*"[^";]*)+', value):
+            value = f'"{value}"'
+        return _plate_check.split_list(value)
+
+    colours = values("filament_colour")
+    if meta.get("filament_colors") is not None:
+        primary = values("filament_colors")
+        # Keep evidence of extra slots without mixing two sets of colours.
+        colours = primary + [""] * (len(colours) - len(primary))
+    return values("filament_type"), colours, values("filament_name")
+
+
+def moon_items(meta: dict, any_total: bool = True) -> list[dict] | None:
+    """Read per-slot weights. Allow an older Moonraker's total only for a possible single slot."""
     weights = meta.get("filament_weights")
-    types = _plate_check.split_list(meta.get("filament_type") or "")
-    if not isinstance(weights, list):
-        total = _pos_num(meta.get("filament_weight_total"))
-        weights = [total] if total and (any_total or len(types) <= 1) else []
-    colours = meta.get("filament_colors") if isinstance(meta.get("filament_colors"), list) else []
-    names = _plate_check.split_list(meta.get("filament_name") or "")
+    singular = meta.get("filament_weight")
+    total = _pos_num(meta.get("filament_weight_total"))
+    # An explicit but unreadable U1 vector must not turn into a total on tool one.
+    if weights is None and "filament_weight" in meta:
+        weights = singular
+    elif weights is None and any_total and total:
+        weights = [total]
+    if not isinstance(weights, list) or not weights:
+        return None
+    types, colours, names = _moon_lists(meta)
+    # Compare widths before dropping zeros or missing readings. A short vector may have lost a slot.
+    width = len(singular) if isinstance(singular, list) else 0
+    if len(weights) < max(width, len(types), len(colours), len(names)):
+        return None
     items = []
     for i, g in enumerate(weights):
         g = _pos_num(g)
         if g:
-            items.append({"n": i + 1, "grams": round(g, 2), "preset": names[i] if i < len(names) else "",
+            items.append({"n": i + 1, "grams": g, "preset": names[i] if i < len(names) else "",
                           "colour": _sources._hex6(colours[i]) if i < len(colours) else "",
                           "material": types[i] if i < len(types) else ""})
-    total = _pos_num(meta.get("filament_total"))   # millimetres of the whole print, against what Klipper extruded
-    return [dict(item, total_mm=total) for item in items] if items and total else items or None
+    # Allow half a hundredth of a gram plus float representation error at that boundary.
+    if total is not None and abs(sum(i["grams"] for i in items) - total) > 0.005 + math.ulp(total):
+        return None
+    return _moon_length(meta, items)
 
 
 def moon_fetch_job(link: dict, job: dict) -> list[dict] | None:
@@ -343,12 +399,26 @@ def moon_fetch_job(link: dict, job: dict) -> list[dict] | None:
     base = _moonraker.moon_base(link.get("ip"))
     try:
         meta = _moonraker._moon_get(base, "/server/files/metadata?filename=" + urllib.parse.quote(file))
-    except (urllib.error.HTTPError, ValueError):
+    except urllib.error.HTTPError as exc:
+        if exc.code in (401, 403):
+            raise
+        meta = {}
+    except ValueError:
         meta = {}
     meta = meta if isinstance(meta, dict) else {}
-    # A multi-filament print's total alone would all land on filament 1: the G-code's own figures first.
-    return (moon_items(meta) or _gcode_tail_items(link, "/server/files/gcodes/" + urllib.parse.quote(file, safe="/"), _moon_open)
-            or moon_items(meta, any_total=True))
+    items = moon_items(meta, any_total=False)
+    if items:
+        return items
+    weights = meta.get("filament_weights")
+    singular = meta.get("filament_weight")
+    slots = max(1, len(weights) if isinstance(weights, list) else 0,
+                len(singular) if isinstance(singular, list) else 0, *map(len, _moon_lists(meta)))
+    path = "/server/files/gcodes/" + urllib.parse.quote(file, safe="/")
+    tail = _gcode_tail_items(link, path, _moon_open, min_slots=slots)
+    # A zero or unreadable distribution must not turn into a positive weight on the first reel.
+    if tail is None:
+        return moon_items(meta) if weights is None and slots == 1 else None
+    return _moon_length(meta, tail)
 
 
 def _same_host(a: str, b: str) -> bool:
@@ -529,9 +599,9 @@ _usage_lock = _core.SharedLock(lambda: USAGE_FILE)   # also the history: every w
 
 
 def keep_prints(prints: list) -> list:
-    """The newest USAGE_PRINTS prints, and every older one still owed (pending, or unknown until the user checks):
-    a booking is never dropped just because newer prints ended."""
-    owed = [e for e in prints[USAGE_PRINTS:] if isinstance(e, dict) and e.get("state") in ("pending", "unknown")]
+    """Keep recent prints and older ones still to book, check or copy to history."""
+    owed = [e for e in prints[USAGE_PRINTS:] if isinstance(e, dict) and
+            (e.get("state") in ("pending", "unknown") or e.get("history_pending"))]
     return prints[:USAGE_PRINTS] + owed
 
 
@@ -581,6 +651,16 @@ def usage_load(strict: bool = False) -> dict:
                 row.update(state="unknown", error=row.get("error") or _i18n.tr(UNKNOWN_TEXT))
         if any(isinstance(r, dict) and r.get("state") == "unknown" for r in entry["rows"]):
             entry["state"] = "unknown"
+    if strict:   # only a writer holds the full lock and can finish the local history update
+        pending = [e for e in out["prints"] if e.get("history_pending")]
+        if pending:
+            try:
+                _stats.hist_note_many([(e, {}) for e in pending])
+            except OSError as exc:
+                _core.log.warning("Could not update bookings in history: %s", exc)
+            else:
+                for entry in pending:
+                    entry.pop("history_pending")
     return out
 
 
@@ -596,6 +676,24 @@ def usage_save(data: dict) -> None:
 _usage_seen: dict = {"prints": []}
 
 
+def _booking_for_page(entry: dict) -> dict:
+    """The picker needs to know if booking can retry a saved identity. Keep tags and addresses on the host."""
+    item = {k: v for k, v in entry.items() if k not in ("origin", "job", "history_pending")}
+    if not item.get("rows"):
+        return item
+    rows = []
+    for saved in item["rows"]:
+        row = dict(saved)
+        row.pop("booking_detail", None)
+        tray = row.pop("tray", None)
+        if isinstance(tray, dict) and not row.get("spool"):
+            row["can_match"] = bool(re.fullmatch(r"[1-9][0-9]*", str(tray.get("spool_id"))) or
+                                    _tag_ids([tray.get("tag_uid"), tray.get("tray_uuid")]))
+        rows.append(row)
+    item["rows"] = rows
+    return item
+
+
 def usage_state() -> dict:
     """The booking list for the page. Called on OrcaSlicer's UI thread, so it never waits: while a booking
     holds _usage_lock (it does so across Spoolman requests, which can take long when Spoolman is slow or
@@ -607,7 +705,7 @@ def usage_state() -> dict:
         finally:
             _usage_lock.release()
     shown = _usage_seen["prints"][:USAGE_PRINTS + USAGE_OWED_MAX]   # the newest first; older owed ones stay saved
-    return {"enabled": enabled, "mode": usage_mode(), "prints": shown if enabled else []}
+    return {"enabled": enabled, "mode": usage_mode(), "prints": [_booking_for_page(e) for e in shown] if enabled else []}
 
 
 def usage_plan(slots: list[dict], host: str = "", preset: str = "") -> None:
@@ -711,3 +809,4 @@ from . import printers as _printers  # noqa: E402
 from . import rfid as _rfid  # noqa: E402
 from . import sources as _sources  # noqa: E402
 from . import spoolman_sync as _spoolman_sync  # noqa: E402
+from . import stats as _stats  # noqa: E402

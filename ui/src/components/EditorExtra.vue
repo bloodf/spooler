@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import InputText from 'primevue/inputtext';
-import Select from 'primevue/select';
-import Checkbox from 'primevue/checkbox';
-import ToggleSwitch from 'primevue/toggleswitch';
+import InputText from '@orca-plugins/ui-foundation/src/ui/InputText.vue';
+import Select from '@orca-plugins/ui-foundation/src/ui/Select.vue';
+import Checkbox from '@orca-plugins/ui-foundation/src/ui/Checkbox.vue';
+import ToggleSwitch from '@orca-plugins/ui-foundation/src/ui/ToggleSwitch.vue';
 import EditorNumber from './EditorNumber.vue';
 import type { FieldDef } from '../logic/editor';
 import { t } from '../core/i18n';

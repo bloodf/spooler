@@ -166,6 +166,32 @@ class EditorTest(Settings):
         self.assertIn("0.26", result["text"])
         self.assertEqual(writes, [], "nothing, not even the location")
 
+    def test_spool_and_filament_on_the_same_server_can_have_different_patch_semantics(self):
+        for version in ("0.21.0", "0.22.0", "0.25.0", "0.26.0"):
+            with self.subTest(version=version):
+                server = Spoolman(version=version)
+                result, writes = self.run_action({"action": "save", "id": 7, "spool": {"extra": {"sealed": True}},
+                                                  "filament": {"extra": {"grade": "B"}},
+                                                  "was": {"filament": {"id": 9, "extra": {"grade": '"A"'}}}}, server)
+                self.assertTrue(result["ok"], result)
+                fields = {"grade": '"B"'}
+                spool = {"sealed": "true"}
+                self.assertEqual(writes, [
+                    ("PATCH", "filament/9", {"extra": fields if version == "0.26.0" else {**FILAMENT["extra"], **fields}}),
+                    ("PATCH", "spool/7", {"extra": {**SPOOL["extra"], **spool} if version == "0.21.0" else spool})])
+                self.assertEqual(server.spool["filament"]["extra"], {**FILAMENT["extra"], **fields})
+                self.assertEqual(server.spool["extra"], {**SPOOL["extra"], **spool})
+
+    def test_cannot_replace_fields_from_another_spool_or_an_unreadable_map(self):
+        for other in ({"id": 8}, {"extra": None}, {"extra": []}, {"extra": {"value": 3}}):
+            with self.subTest(other=other):
+                server = Spoolman(version="0.21.0")
+                server.spool.update(other)
+                result, writes = self.run_action({"action": "save", "id": 7, "spool": {"extra": {"sealed": True}},
+                                                  "was": {"spool": {"extra": {}}}}, server)
+                self.assertFalse(result["ok"])
+                self.assertEqual(writes, [])
+
     def test_unknown_version_writes_no_extra_field(self):
         result, writes = self.run_action({"action": "save", "id": 7, "spool": {"extra": {"sealed": True}},
                                           "was": {"spool": {"extra": {}}}}, Spoolman(version="?"))
@@ -330,6 +356,14 @@ class EditorTest(Settings):
         result, writes = self.run_action({"action": "create", "filament_id": 9, "spool": {}, "origin": 99999})
         self.assertFalse(result["ok"])
         self.assertEqual(writes, [])
+
+    def test_a_stale_editor_or_location_read_never_loads_the_new_server(self):
+        with mock.patch.object(sp._editor, "editor_data") as read, mock.patch.object(sp, "spoolman_call") as request:
+            for action in ("editor", "locations"):
+                result = sp.spool_action({"action": action, "id": 7, "origin": 99999})
+                self.assertFalse(result["ok"])
+            read.assert_not_called()
+            request.assert_not_called()
 
     def test_spoolman_refusing_an_edit_is_the_visible_result(self):
         result, _ = self.run_action({"action": "save", "id": 7, "spool": {"location": "B"}, "was": {"spool": {"location": "Shelf A"}}},

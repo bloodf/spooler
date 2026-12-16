@@ -11,6 +11,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from fake_locations import location_api
 from plugin_loader import load
 from test_live_updates import FakeWs, event, frame
 
@@ -159,7 +160,7 @@ class SelectTest(Case):
         sp.listed_put(URL, self.spools)
         sp._spool_cache.update(url=URL, spools=self.spools)
         self.calls = []
-        call = mock.patch.object(sp, "spoolman_call", side_effect=lambda *a: {} if a[0] == "GET" else self.calls.append(a) or {})
+        call = mock.patch.object(sp, "spoolman_call", side_effect=location_api(self.spools, self.calls))
         call.start()
         self.addCleanup(call.stop)
         self.addCleanup(sp._auto_printers.clear)
@@ -169,11 +170,11 @@ class SelectTest(Case):
     def location(self, sid):
         return next(s for s in sp.cached_spools()["spools"] if s["id"] == sid)["location"]
 
-    def test_a_slot_link_is_in_the_kept_list_without_reading_spoolman(self):
+    def test_a_slot_link_is_in_the_kept_list_without_another_refresh(self):
         result = sp.slot_bind(1, "auto-u1", 0, True)
         self.assertEqual((result["ok"], result["patched"]), (True, True))
         self.assertEqual((self.location(1), self.location(2)), ("Snapmaker U1 T1", None))
-        self.assertEqual([c[0] for c in self.calls], ["PATCH", "PATCH"], "no list was read")
+        self.assertEqual([c[0] for c in self.calls], ["PATCH", "PATCH"])
 
     def test_unlink_and_move_are_in_the_kept_list_too(self):
         self.assertTrue(sp.slot_bind(2, "auto-u1", 0, False)["patched"])

@@ -261,6 +261,12 @@ def _spool_by_id(spool_id: object, spools: list[dict]) -> dict | None:
     return next((s for s in spools if str(s.get("id")) == str(spool_id) and not s.get("archived")), None)
 
 
+def _duplicate_spool_id(sid: object, spools: list[dict]) -> bool:
+    """Lookup compares IDs as text, but history keys also equate 19 with 19.0."""
+    ids = (row.get("id") for row in spools if not row.get("archived"))
+    return sum(other == sid or str(other) == str(sid) for other in ids) > 1
+
+
 def _location_key(text: object) -> str:
     return " ".join(str(text or "").split()).casefold()
 
@@ -351,9 +357,16 @@ def head_tray(index: int, config: dict, detect: dict, spools: list[dict], target
     rgba = str(_list_at(config.get("filament_color_rgba"), index) or "").lstrip("#").upper()
     uid = _card_uid(_list_at((detect or {}).get("info"), index))
     label = " ".join(part for part in (vendor, kind, "" if sub.upper() in ("", "NONE", "BASIC") else sub) if part)
-    return slot_tray(index, _list_at(config.get("filament_spool_id"), index), uid, vendor, kind, rgba,
+    tray = slot_tray(index, _list_at(config.get("filament_spool_id"), index), uid, vendor, kind, rgba,
                      label, spools, target, sub=sub,
                      location=(_peers.location_names(target, host), index + 1, _peers.location_others(host)))
+    # Keep only the printer's description so a location or tag cannot restore a duplicate.
+    if tray.get("spool_id") is not None and _duplicate_spool_id(tray["spool_id"], spools):
+        return slot_tray(index, None, "", vendor, kind, rgba, label, [], target)
+    if tray.get("linked") == "u1control":
+        # The card can inherit its material and colour from stock. Only the printer can confirm them.
+        tray["head_reported"] = bool(_sources._hex6(rgba) and kind and kind.casefold() == tray["tray_type"].casefold())
+    return tray
 
 
 LANE_MAX = 64  # more lanes than any filament changer has; a bad number can't build a huge list
@@ -429,6 +442,7 @@ def moon_report(status: dict, active_spool: object, spools: list[dict], target: 
         active = toolhead.get("extruder") if isinstance(toolhead, dict) else None
         if active in MOON_EXTRUDERS and MOON_EXTRUDERS.index(active) < heads:
             ams["tray_now"] = str(MOON_EXTRUDERS.index(active))
+            _rfid._u1_readings(trays, status, host)
         return {"print": {"ams": ams}}, True
     if lanes:
         return {"print": {"ams": {"ams": lane_units(lanes, spools, target)}}}, False
@@ -503,6 +517,13 @@ def moon_progress(status: dict, estimate: object = None) -> dict:
     file = str(stats.get("filename") or "")
     out = {"gcode_state": state, "gcode_file": file, "subtask_name": Path(file).stem if file else "",
            "mc_percent": round(frac * 100) if frac is not None else 0}
+    info = stats.get("info")
+    if isinstance(info, dict):
+        layer, total = info.get("current_layer"), info.get("total_layer")
+        if type(total) is int and total > 0:
+            out["total_layer_num"] = total
+        if type(layer) is int and layer >= 0 and ("total_layer_num" not in out or layer <= total):
+            out["layer_num"] = layer
     used = stats.get("filament_used")   # millimetres extruded so far: a cancelled print's real share (SPL-061)
     if isinstance(used, (int, float)) and not isinstance(used, bool) and 0 <= used < math.inf:
         out["mc_filament_mm"] = float(used)
@@ -657,7 +678,10 @@ def moon_mark(pid: str, doc: dict, heads: bool) -> None:
             _live_updates._live["printers"][pid]["unit_label"] = "MMU"
 
 
-def moon_set_spool(pid: object, spool_id: object, confirmed: bool = False) -> dict:
+_NO_EXPECTATION = object()  # Older pages sent explicit null for Clear, without the previous spool ID.
+
+
+def moon_set_spool(pid: object, spool_id: object, confirmed: bool = False, *, expected: object = _NO_EXPECTATION) -> dict:
     """Set the spool Moonraker books a single-extruder printer's usage to, or clear it (None).
     Refused for the Snapmaker U1 (u1control binds its toolheads through Spoolman locations) and
     for AFC / Happy Hare lanes (they manage their own spools), checked here against the printer
@@ -668,7 +692,10 @@ def moon_set_spool(pid: object, spool_id: object, confirmed: bool = False) -> di
         return {"ok": False, "text": _i18n.tr("Setting a printer's spool needs Spoolman as the spool source.")}
     if spool_id is not None:
         number = spool_id if isinstance(spool_id, int) and not isinstance(spool_id, bool) else -1
-        if number <= 0 or _spool_by_id(number, _core.current_spools()) is None:
+        spools = _core.current_spools() if number > 0 else []
+        if _duplicate_spool_id(number, spools):
+            return {"ok": False, "text": _i18n.tr("Spooler could not finish that. Check the spool in Spoolman.")}
+        if _spool_by_id(number, spools) is None:
             return {"ok": False, "text": _i18n.tr("That spool isn't in Spoolman, or it is archived.")}
     entry = _live_updates._local.get(str(pid))
     link = entry["link"] if entry else None
@@ -686,6 +713,11 @@ def moon_set_spool(pid: object, spool_id: object, confirmed: bool = False) -> di
             with _live_updates._live_lock:
                 moon_mark(str(pid), doc, heads)
             return {"ok": False, "text": _i18n.tr("{printer} manages its own spools; Spooler only reads them.", printer=link["name"])}
+        if expected is not _NO_EXPECTATION:
+            # The active spool can change during either confirmation.
+            active = (doc["print"].get("vt_tray") or {}).get("spool_id")
+            if spool_id is not None or type(expected) is not int or expected <= 0 or str(active) != str(expected):
+                return {"ok": False, "text": _i18n.tr("Spooler could not finish that. Check the spool in Spoolman.")}
         busy = str(doc["print"].get("gcode_state") or "").upper()
         if busy in _rfid.LIVE_STATES and not confirmed:
             return {"ok": False, "confirm": True, "state": busy,
@@ -713,11 +745,16 @@ def start_moon_spool(data: object, post) -> None:
     data = data if isinstance(data, dict) else {}
 
     def work():
+        selection = {"expected": data["expected"]} if "expected" in data else {}
         with _spoolman_sync.pinned_origin():   # the list check and the spool lookup against one server
-            result = {"ok": False, "text": _i18n.tr(_editor.STALE_LIST)} if data.get("spool") is not None and _editor.stale_list(data) \
-                else moon_set_spool(data.get("id"), data.get("spool"), data.get("confirm") is True)
+            if "spool" not in data:  # Only an explicit null asks to clear the active spool.
+                result = {"ok": False, "text": _i18n.tr("Spooler could not finish that. Check the spool in Spoolman.")}
+            elif _editor.stale_list(data):
+                result = {"ok": False, "text": _i18n.tr(_editor.STALE_LIST)}
+            else:
+                result = moon_set_spool(data.get("id"), data["spool"], data.get("confirm") is True, **selection)
         # The origin goes back with it: a confirmed resend names the list the spool was picked from.
-        post({"type": "moon_spool", "id": data.get("id"), "spool": data.get("spool"), "origin": data.get("origin"), **result})
+        post({"type": "moon_spool", "id": data.get("id"), "spool": data.get("spool"), "origin": data.get("origin"), **selection, **result})
         post({"type": "live", "live": _live_updates.live_snapshot(), "usage": _netprinters.usage_state()})
     _filament_profiles.spawn(work)
 

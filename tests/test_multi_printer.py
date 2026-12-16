@@ -8,6 +8,7 @@ import time
 import unittest
 from unittest import mock
 
+from fake_locations import location_api
 from test_slot_bind import KOBRA, U1, spool
 from test_spool_sync import PeerFiles, kobra_presence, sp
 
@@ -32,8 +33,10 @@ class MultiBase(PeerFiles):
     def setUp(self):
         PeerFiles.setUp(self)
         sp._peer.update(locations={})
+        self.calls = []
+        self.spools = [spool(1)]
         for patch in (mock.patch.dict(sp._ui_snap, {"printers": PRINTERS}, clear=True),
-                      mock.patch.object(sp, "spoolman_call", side_effect=lambda *a: {} if a[0] == "GET" else self.calls.append(a) or {})):
+                      mock.patch.object(sp, "spoolman_call", side_effect=location_api(self.spools, self.calls))):
             patch.start()
             self.addCleanup(patch.stop)
         before = list(sp._auto_printers)
@@ -43,8 +46,6 @@ class MultiBase(PeerFiles):
             for pid, letter in BIND.items():
                 sp._live["printers"][pid] = {"name": pid, "units": {}, "ext": {}, "time": 0.0, "bind": letter}
         self.addCleanup(lambda: [sp._live["printers"].pop(pid, None) for pid in BIND])
-        self.calls = []
-        self.spools = [spool(1)]
         patch = mock.patch.dict(sp._spool_cache, {"spools": self.spools})
         patch.start()
         self.addCleanup(patch.stop)

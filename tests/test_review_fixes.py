@@ -231,13 +231,39 @@ class SendMergeTest(unittest.TestCase):
         self.assertEqual(json.loads(server.filament["extra"]["other"]), "concurrent-new")
         self.assertEqual(server.settings()[U1], {"filament_flow_ratio": "0.95"})
 
-    def test_spoolman_0_22_to_0_25_merges_too_and_gets_only_orca_settings(self):
-        # Spoolman merges extra key by key from 0.22.0: re-sending the other fields would only race other writers.
-        server = Server("0.25.0")
-        server.hooks[2] = lambda f: f["extra"].update(other=json.dumps("concurrent-new"))  # after the last read
-        self.send(server, filament_flow_ratio=("0.95", "0.98"))
-        self.assertEqual(list(server.patches[0]["extra"]), ["orca_settings"])
-        self.assertEqual(json.loads(server.filament["extra"]["other"]), "concurrent-new")
+    def test_filament_patch_preserves_other_fields_across_spoolman_versions(self):
+        # Spoolman 0.22 to 0.25 merges *spool* fields, but replaces a filament's whole extra map.
+        for version in ("0.22.0", "0.22.1", "0.22.2", "0.23.0", "0.23.1", "0.24.0", "0.25.0", "0.26.0", "0.26.1"):
+            with self.subTest(version=version):
+                server = Server(version)
+                merges = version.startswith("0.26.")
+                server.hooks[2 if merges else 1] = lambda f: f["extra"].update(other=json.dumps("concurrent-new"))
+                self.send(server, filament_flow_ratio=("0.95", "0.98"))
+                expected = {"orca_settings"} if merges else {"orca_settings", "other"}
+                self.assertEqual(set(server.patches[0]["extra"]), expected)
+                self.assertEqual(json.loads(server.filament["extra"]["other"]), "concurrent-new")
+                self.assertEqual(server.settings()[U1], {"filament_flow_ratio": "0.95"})
+
+    def test_replacing_filament_fields_requires_a_readable_snapshot(self):
+        for extra in ([], "", None, {"some_field": 1}, ["invalid"]):
+            with self.subTest(extra=extra):
+                server = Server("0.25.0")
+                server.hooks[1] = lambda f, extra=extra: f.update(extra=extra)
+                with self.assertRaises(RuntimeError):
+                    self.send(server, filament_flow_ratio=("0.95", "0.98"))
+                self.assertEqual(server.patches, [])
+
+    def test_replacing_fields_never_copies_another_filament(self):
+        for changed_after in (0, 1):
+            with self.subTest(changed_after=changed_after):
+                server = Server("0.25.0")
+                if changed_after:
+                    server.hooks[1] = lambda f: f.update(id=8)
+                else:
+                    server.filament["id"] = 8
+                with self.assertRaises(RuntimeError):
+                    self.send(server, filament_flow_ratio=("0.95", "0.98"))
+                self.assertEqual(server.patches, [])
 
     def test_older_spoolman_gets_the_fields_as_read_just_before(self):
         server = Server("0.21.0")
@@ -423,6 +449,43 @@ class UsageTest(unittest.TestCase):
         self.assertEqual(calls, [(1, 10.0)], "undo sends only what was booked")
         self.assertEqual(self.stored_entry()["state"], "undone")
 
+    def test_unassigned_slots_explain_what_is_pending_after_partial_booking(self):
+        self.entry()
+        entry = self.stored_entry()
+        entry["rows"].append({"state": "open", "slot": 2, "spool": None, "grams": None, "label": ""})
+        sp.USAGE_FILE.write_text(json.dumps({"prints": [entry]}), encoding="utf-8")
+        with self.use():
+            notice = sp.usage_book("job", [{"slot": 1, "grams": 10}, {"slot": 2, "grams": 15}])
+            self.assertIn("Choose a spool for slot 2", notice)
+            self.assertEqual(self.ledger, [(1, 10.0)])
+            self.assertEqual(self.stored_entry()["state"], "pending")
+            notice = sp.usage_book("job", [{"slot": 2, "grams": 15, "spool": 3}])
+        self.assertFalse(notice)
+        self.assertEqual(self.ledger, [(1, 10.0), (3, 15.0)])
+        self.assertEqual(self.stored_entry()["state"], "booked")
+
+    def test_deferred_booking_exposes_only_whether_the_host_can_match(self):
+        self.entry()
+        entry = self.stored_entry()
+        entry["rows"] = [{"state": "open", "slot": i, "spool": None, "grams": 10.0, "label": "", "tray": tray}
+                         for i, tray in enumerate([{"tag_uid": "112233445566"}, {"spool_id": "3"},
+                                                   {"tray_uuid": "00000000"}, {"spool_id": False}, {}], 1)]
+        sp.USAGE_FILE.write_text(json.dumps({"prints": [entry]}), encoding="utf-8")
+        view = sp.usage_state()["prints"][0]
+        self.assertEqual([r.get("can_match", False) for r in view["rows"]], [True, True, False, False, False])
+        self.assertNotIn("origin", view)
+        self.assertNotIn("112233445566", json.dumps(view))
+        self.assertEqual(self.stored_entry()["rows"][0]["tray"]["tag_uid"], "112233445566")
+        with self.use():
+            result = sp.usage_action({"type": "usage_book", "run": "job"})
+            self.assertIn("Choose a spool for slot 1", result["notice"])
+            self.assertEqual(self.ledger, [])
+            with mock.patch.object(sp, "plate_spools", return_value=[{"id": 2, "tags": ["112233445566"]}, {"id": 3}]):
+                notice = sp.usage_book("job", [{"slot": n, "grams": 0} for n in (3, 4, 5)])
+        self.assertFalse(notice)
+        self.assertEqual(self.ledger, [(2, 10.0), (3, 10.0)])
+        self.assertEqual(self.stored_entry()["state"], "booked")
+
     def test_out_of_range_grams_are_still_skipped(self):
         self.entry()
         with self.use():
@@ -471,13 +534,42 @@ class UsageTest(unittest.TestCase):
         self.assertEqual((notice, writes), ("", [("PUT", "spool/1/use", {"use_weight": -10.0})]))
         self.assertEqual(self.stored_entry()["state"], "undone")
 
-    def two_spool_print(self):
+    def two_spool_print(self, second=2):
         entry = {"id": "job", "state": "booked", "origin": "http://a.invalid", "name": "cube", "time": 1000.0, "rows": [
             {"state": "booked", "slot": 1, "spool": 1, "grams": 10.0, "label": "a"},
-            {"state": "booked", "slot": 2, "spool": 2, "grams": 4.0, "label": "b"}]}
+            {"state": "booked", "slot": 2, "spool": second, "grams": 4.0, "label": "b"}]}
         sp.USAGE_FILE.write_text(json.dumps({"prints": [entry]}), encoding="utf-8")
         with sp._usage_lock:
-            sp.hist_note(entry, {})
+            sp.hist_note(entry, {1: {"price": 20.0, "initial_weight": 1000}})
+
+    def test_shared_spool_undo_previews_the_total_and_retries_only_failed_rows(self):
+        self.two_spool_print(second=1)
+        self.assertEqual(len(sp.hist_load()[0]["rows"]), 2, "keep per-slot data")
+        with mock.patch.object(sp, "spool_presets", return_value=[]):
+            detail = sp.spool_detail(1)
+        self.assertEqual([(p["grams"], p["cost"], p["undo"]) for p in detail["prints"]], [(14.0, 0.28, True)])
+        msg = {"type": "usage_undo", "run": "job", "spool": 1, "grams": 14.0}
+        refused = urllib.error.HTTPError("u", 400, "refused", {}, None)
+        with mock.patch.object(sp, "spoolman_at_least", return_value=True), \
+                mock.patch.object(sp, "spoolman_unuse", side_effect=[None, refused, None]) as undo, \
+                mock.patch.object(sp, "spool_presets", return_value=[]):
+            sp.usage_action(msg)
+            self.assertEqual(undo.call_args_list, [mock.call(1, 10.0), mock.call(1, 4.0)])
+            p = sp.spool_detail(1)["prints"][0]
+            self.assertEqual((p["grams"], p["cost"], p["undo"]), (4.0, 0.08, True))
+            self.assertTrue(sp.usage_action(msg)["notice"], "old confirmation is stale")
+            self.assertEqual(undo.call_count, 2)
+            sp.usage_action({**msg, "grams": 4.0})
+            self.assertEqual(undo.call_args_list[-1], mock.call(1, 4.0))
+        self.assertEqual(self.stored_entry()["state"], "undone")
+
+    def test_a_stale_or_invalid_spool_confirmation_never_credits_a_whole_print(self):
+        self.two_spool_print()
+        with mock.patch.object(sp, "spoolman_at_least", return_value=True), mock.patch.object(sp, "spoolman_unuse") as undo:
+            for spool, grams in ((1, 3.0), ("1", 14.0), (False, 14.0), (1, True)):
+                notice = sp.usage_action({"type": "usage_undo", "run": "job", "spool": spool, "grams": grams})["notice"]
+                self.assertTrue(notice)
+            undo.assert_not_called()
 
     def test_spool_detail_offers_undo_for_its_own_booking(self):
         # A print booked by mistake (twice, say) can be taken back from the spool it was booked to.

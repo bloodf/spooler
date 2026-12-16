@@ -7,6 +7,7 @@ import threading
 import unittest
 from unittest import mock
 
+from fake_locations import location_api
 from plugin_loader import load
 
 sp, orca = load()
@@ -30,7 +31,7 @@ class Base(unittest.TestCase):
             patch.start()
             self.addCleanup(patch.stop)
         self.calls = []
-        call = mock.patch.object(sp, "spoolman_call", side_effect=lambda *a: {} if a[0] == "GET" else self.calls.append(a) or {})
+        call = mock.patch.object(sp, "spoolman_call", side_effect=location_api(self.spools, self.calls))
         call.start()
         self.addCleanup(call.stop)
         with sp._live_lock:

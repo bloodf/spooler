@@ -7,6 +7,8 @@
 
 import csv
 import json
+import math
+import os
 import re
 import time
 
@@ -20,22 +22,29 @@ def usage_resolve(entry_id: str, slot: object, outcome: object) -> str:
     # The cached list only (no request while usage.json is locked): the history keeps the spool's name and cost.
     url = _spoolman_sync.current_origin()[0]
     cache = _core._spool_cache
-    by_id = {sp.get("id"): sp for sp in (cache["spools"] or []) if isinstance(sp, dict)} if url and cache["url"] == url else {}
+    # Only a unique active spool names or prices a row: a repeated id would pick whichever copy comes last.
+    by_id = _peers._history_spools(cache["spools"])[0] if url and cache["url"] == url else {}
     with _netprinters._usage_lock:
         data = _netprinters.usage_load(strict=True)
         entry = next((e for e in data["prints"] if e.get("id") == entry_id), None)
-        row = next((r for r in (entry or {}).get("rows") or [] if r.get("slot") == _live_updates._int(slot)), None)
-        if row is None or row.get("state") != "unknown":
-            return ""
+        number = _live_updates._int(slot)
+        checks = [r for r in (entry or {}).get("rows") or []
+                  if r.get("state") == "unknown" and r.get("slot") == number]
+        if len(checks) != 1:   # an older ledger may have two indistinguishable requests
+            return _i18n.tr(_netprinters.UNKNOWN_TEXT) if checks else ""
+        row = checks[0]
         undo = row.get("op") == "undo"
         applied = outcome == "applied"
         row.update(state=("undone" if applied else "booked") if undo else ("booked" if applied else "open"), error="")
         entry["state"] = _editor._book_state(entry)
-        _netprinters.usage_save(data)
         # A row from another Spoolman (or one not noted, as usage_book treats it) keeps its history as it was: the
         # same spool id there may be another spool.
         mine = bool(url) and _spoolman_sync.origin_tag(entry.get("origin")) == _spoolman_sync.origin_tag(url)
-        return _editor._hist_after(entry, by_id if mine else {})
+        entry["history_pending"] = True
+        if not undo and not applied:
+            row.pop("booking_detail", None)
+        _netprinters.usage_save(data)
+        return _editor._finish_history(data, entry, by_id if mine else {})
 
 
 def usage_action(data: dict) -> dict:
@@ -51,8 +60,10 @@ def usage_action(data: dict) -> dict:
                     _editor.usage_book(str(data.get("run") or ""), data.get("rows"))
         elif kind == "usage_undo":
             spool = data.get("spool")
-            notice = _editor.usage_undo(str(data.get("run") or ""),
-                                        spool if isinstance(spool, int) and not isinstance(spool, bool) else None)
+            if "spool" in data and _editor._pos_int(spool) is None:
+                notice = _i18n.tr("No spool chosen.")
+            else:
+                notice = _editor.usage_undo(str(data.get("run") or ""), spool, data.get("grams"))
         elif kind == "usage_resolve":
             notice = usage_resolve(str(data.get("run") or ""), data.get("slot"), data.get("outcome"))
     except _core.LockBusy:
@@ -76,28 +87,130 @@ PERIODS = {"30": 30, "90": 90, "year": 0, "all": -1}
 _cur = {"url": "", "code": "", "time": 0.0, "ok": True, "good": None}
 
 
+def _history_number(text: str) -> float:
+    value = float(text)
+    if not math.isfinite(value) or (value == 0 and re.search("[1-9]", text.lower().partition("e")[0])):
+        raise ValueError("Unrepresentable history number")
+    return value
+
+
+def _history_fields(pairs: list) -> dict:
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError("Duplicate history field")
+    return fields
+
+
+def _read_history_list(path) -> list | None:
+    """Only malformed JSON or invalid UTF-8 is damage. Never repair an unknown format or a decoder limit."""
+    try:
+        value = json.loads(path.read_text(encoding="utf-8-sig"), object_pairs_hook=_history_fields,
+                           parse_float=_history_number, parse_constant=_history_number)
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return None
+    except (ValueError, RecursionError) as exc:
+        raise OSError(f"Could not decode {path.name}") from exc
+    if not isinstance(value, list):
+        raise OSError(f"Unrecognized history format in {path.name}")
+    return value
+
+
+def _keep_bad_history(path):
+    """Keep the exact bytes before replacing either file, even after an interrupted copy."""
+    damaged = path.read_bytes()
+    bad = path.with_name(path.name + ".bad")
+    if bad.exists():
+        if bad.read_bytes() == damaged:
+            # A previous attempt may have stopped after flush. Recheck and sync the same descriptor.
+            with open(bad, "r+b") as copy:
+                if copy.read() != damaged:
+                    raise OSError(f"Changed quarantine file {bad.name}")
+                os.fsync(copy.fileno())
+            return bad
+        bad = path.with_name(f"{path.name}.{time.time_ns()}.bad")
+    with open(bad, "xb", opener=lambda p, flags: os.open(p, flags, 0o600)) as copy:
+        copy.write(damaged)
+        copy.flush()
+        os.fsync(copy.fileno())
+    return bad
+
+
+def _history_backup() -> list | None:
+    try:
+        return _read_history_list(HISTORY_FILE.with_name(HISTORY_FILE.name + ".bak"))
+    except FileNotFoundError:
+        return None
+
+
+def _save_history(raw: list) -> None:
+    """Under _usage_lock, protect the old mirror even when the primary was readable."""
+    backup = HISTORY_FILE.with_name(HISTORY_FILE.name + ".bak")
+    try:
+        damaged = _read_history_list(backup) is None
+    except (FileNotFoundError, IsADirectoryError):
+        pass  # No file to overwrite. A directory still gets the usual best-effort mirror warning.
+    else:
+        if damaged:
+            _keep_bad_history(backup)
+    _filament_profiles._write_json(HISTORY_FILE, raw, keep=True)
+
+
+def _history_from_disk(*, repair: bool) -> list:
+    path = HISTORY_FILE
+    try:
+        primary = _read_history_list(path)
+    except FileNotFoundError:
+        return _history_backup() or []
+    if primary is not None:
+        return primary
+    value = _history_backup()
+    if not repair:
+        if value is not None:
+            _core.log.warning("Read the last good copy of %s", path.name)
+            return value
+        # No good copy. Only quarantine after rechecking under the writer lock, without waiting.
+        if not _netprinters._usage_lock.acquire(blocking=False):
+            return []
+        try:
+            return _history_from_disk(repair=True)
+        finally:
+            _netprinters._usage_lock.release()
+    bad = _keep_bad_history(path)
+    if value is None:
+        path.unlink()
+        _core.log.warning("Could not read %s, kept it as %s", path.name, bad.name)
+        return []
+    _filament_profiles._write_json(path, value)
+    return value
+
+
 def hist_raw(strict: bool = False) -> list:
     """history.json as written, entries the Stats tab can't read included; empty when there is none. strict, for a
     writer: a file that is there but can't be read raises OSError, so nothing is saved over the history (and its
     last good copy)."""
     try:
-        data = _filament_profiles.read_json_kept(HISTORY_FILE)
-    except FileNotFoundError:
-        return []
-    except ValueError:
-        return []
-    except OSError:
+        return _history_from_disk(repair=strict)
+    except OSError as exc:
         if strict:
             raise
-        _core.log.exception("Could not read %s", HISTORY_FILE)
+        if not isinstance(exc, FileNotFoundError):
+            _core.log.exception("Could not read %s", HISTORY_FILE)
         return []
-    return data if isinstance(data, list) else []
 
 
-def hist_load(strict: bool = False) -> list[dict]:
+def hist_load(strict: bool = False, *, kept: list | None = None) -> list[dict]:
     """history.json as the Stats tab reads it (_hist_entry). Writers change hist_raw() instead, so what this filter
     hides stays in the file."""
-    return [e for e in (_hist_entry(e) for e in hist_raw(strict)) if e]
+    raw = hist_raw(strict)
+    if not strict:
+        # A reader cannot take another window's lock or rewrite either file. Project confirmed
+        # bookings and credits onto the old history until the next writer finishes the interrupted update.
+        if kept is None:
+            kept = _netprinters.usage_load()["prints"]
+        for entry in kept:
+            if entry.get("history_pending"):
+                raw, _ = _hist_apply(raw, entry, {})
+    return [e for e in (_hist_entry(e) for e in raw) if e]
 
 
 def _when(e: object) -> float:
@@ -141,8 +254,8 @@ def scrub_origins() -> None:
             dirty = lambda e: isinstance(e, dict) and isinstance(e.get("origin"), str) \
                 and e["origin"] != _spoolman_sync.origin_tag(e["origin"])  # noqa: E731
             if any(dirty(e) for e in raw):   # only the origins change: every other entry stays as written
-                _filament_profiles._write_json(HISTORY_FILE, [{**e, "origin": _spoolman_sync.origin_tag(e["origin"])}
-                                                              if dirty(e) else e for e in raw], keep=True)
+                _save_history([{**e, "origin": _spoolman_sync.origin_tag(e["origin"])}
+                               if dirty(e) else e for e in raw])
     except (_core.LockBusy, OSError, ValueError) as exc:
         _scrubbed["done"] = False   # tried again next session start
         _core.log.warning("Could not clean the Spoolman address out of the booking files: %s", exc)
@@ -152,7 +265,9 @@ def hist_here(hist: list[dict]) -> list[dict]:
     """The history of the Spoolman in Settings: spool ids are only unique inside one server. Entries
     booked before Spooler noted the Spoolman (no "origin") can't be told apart and stay in."""
     here = _spoolman_sync.origin_tag(_sources.clean_url(_core.get_settings().get("spoolman_url")))
-    return [e for e in hist if not e.get("origin") or _spoolman_sync.origin_tag(e["origin"]) == here]
+    # Companion receipts identify their server by normalized origin, including an implicit default port.
+    return [e for e in hist if not e.get("origin") or _spoolman_sync.origin_tag(e["origin"]) == here
+            or ((e.get("receipt") or e.get("kobra_key")) and _peers.same_origin(e["origin"], here))]
 
 
 def _hex(sp: dict) -> str:
@@ -162,12 +277,28 @@ def _hex(sp: dict) -> str:
 
 
 def _cost(sp: dict, grams: float) -> float | None:
-    f = sp.get("filament") or {}
-    price = sp.get("price") if isinstance(sp.get("price"), (int, float)) else f.get("price")
-    wt = sp.get("initial_weight") or f.get("weight")
-    if not isinstance(price, (int, float)) or not isinstance(wt, (int, float)) or wt <= 0:
+    f = sp.get("filament") if isinstance(sp.get("filament"), dict) else {}
+    price, wt = sp.get("price"), sp.get("initial_weight")
+    if price is None:
+        # native_value converts a per-kg rate using the filament's own weight.
+        # Keep the old initial-weight estimate only when that field is missing.
+        price = f.get("price")
+        if f.get("weight") is not None:
+            wt = f["weight"]
+    elif wt is None or (wt == 0 and not isinstance(wt, bool)):
+        wt = f.get("weight")
+    finite = _filament_profiles._finite
+    price, wt, used = finite(price), finite(wt), finite(grams)
+    if price is None or price < 0 or wt is None or wt <= 0 or used is None or used < 0:
         return None
-    return round(price / wt * grams, 4)
+    cost = finite(price / wt * used)
+    return round(cost, 4) if cost is not None else None
+
+
+def _history_detail(row: dict, sp: dict) -> dict:
+    f = sp.get("filament") or {}
+    return {"label": row.get("label") or _rfid._spool_label(sp), "material": f.get("material") or row.get("material") or "",
+            "colour": _hex(sp) or _sources._hex6(row.get("colour")), "cost": _cost(sp, row["grams"])}
 
 
 def hist_note(entry: dict, by_id: dict) -> None:
@@ -176,15 +307,77 @@ def hist_note(entry: dict, by_id: dict) -> None:
     hist_note_many([(entry, by_id)])
 
 
-def hist_note_many(notes: list) -> None:
+def hist_note_many(notes: list, *, kobra: list | None = None) -> None:
     """hist_note for several (entry, by_id) at once: the history is read and written once."""
     raw = hist_raw(strict=True)   # written back as read but these prints' entries: the Stats filter drops nothing
     changed = False
     for entry, by_id in notes:
+        if entry.get("u1_key") and entry.get("printer_id"):
+            # The monitor pairs against the filtered view. A hidden or duplicate id is unsafe to replace.
+            owners = [e for e in raw if isinstance(e, dict) and e.get("id") == entry["id"]]
+            if len(owners) > 1 or (owners and _hist_entry(owners[0]) is None):
+                raise OSError("Ambiguous U1 history id")
         raw, one = _hist_apply(raw, entry, by_id)
         changed = changed or one
+    if kobra:
+        changed |= _hist_kobra(raw, kobra)
     if changed:
-        _filament_profiles._write_json(HISTORY_FILE, raw, keep=True)  # one step; raises OSError for the caller to report
+        _save_history(raw)
+
+
+def _kobra_previous(old: dict, entry: dict) -> dict | None:
+    """A cumulative snapshot must preserve every previous confirmation, including unlinked slots."""
+    if type(old.get("time")) not in (int, float) or not isinstance(old.get("origin"), str):
+        return None
+    if any(old.get(k) != entry[k] for k in ("kobra_key", "id", "time", "name", "printer", "result", "pct")) \
+            or not _peers.same_origin(old["origin"], entry["origin"]):
+        return None
+    rows, free = old.get("rows"), old.get("kobra_unlinked")
+    if not isinstance(rows, list) or not rows or not isinstance(free, list):
+        return None
+    previous = _peers._kobra_slots(rows + free)
+    if previous is None or any(r["spool"] is None for r in rows) or any(r["spool"] is not None for r in free):
+        return None
+    incoming = {r["slot"]: r for r in entry["rows"] + entry["kobra_unlinked"]}
+    if len(incoming) <= len(previous) or any(
+            i not in incoming or r["spool"] != incoming[i]["spool"] or r["grams"] != incoming[i]["grams"]
+            for i, r in previous.items()):
+        return None
+    return previous
+
+
+def _hist_kobra(raw: list, notes: list) -> bool:
+    """Index only this batch's ids. A hidden, duplicate or legacy owner is unsafe to extend."""
+    owners = {entry["id"]: [] for entry, _ in notes}
+    for e in raw:
+        if isinstance(e, dict) and isinstance(e.get("id"), str):
+            matches = owners.get(e["id"].lower())
+            if matches is not None:
+                matches.append(e)
+    changed, size = False, len(raw)
+    for entry, by_id in notes:
+        matches = owners[entry["id"]]
+        if len(matches) > 1:
+            continue
+        previous = _kobra_previous(matches[0], entry) if matches else {}
+        if previous is None:
+            continue
+        merged = []
+        for row in entry["rows"]:
+            if row["slot"] in previous:
+                merged.append(previous[row["slot"]])   # keep the raw row and even an unknown cost
+                continue
+            spool = by_id.get(row["spool"])
+            detail = _history_detail(row, spool) if spool else {"label": "", "material": "", "colour": "", "cost": None}
+            merged.append({**row, **detail})
+        if matches:
+            matches[0].update(rows=merged, kobra_unlinked=entry["kobra_unlinked"])
+        else:
+            raw.append({**entry, "rows": merged})
+        changed = True
+    if len(raw) != size:
+        raw.sort(key=_when)
+    return changed
 
 
 def _hist_apply(raw: list, entry: dict, by_id: dict) -> tuple[list, bool]:
@@ -199,14 +392,22 @@ def _hist_apply(raw: list, entry: dict, by_id: dict) -> tuple[list, bool]:
         if row["state"] != "booked" or not row.get("grams"):
             continue
         same = prev.get(row["spool"]) or []
-        sp, p = by_id.get(row["spool"]), (same.pop(0) if same else {})
-        if sp:
-            f = sp.get("filament") or {}
-            p = {"label": row.get("label") or _rfid._spool_label(sp), "material": f.get("material") or row.get("material") or "",
-                 "colour": _hex(sp) or _sources._hex6(row.get("colour")), "cost": _cost(sp, row["grams"])}
+        # A partial Undo may have removed an earlier slot on the same spool. Keep the surviving row's cost.
+        match = next((i for i, prior in enumerate(same) if prior["grams"] == row["grams"]), 0)
+        sp, p = by_id.get(row["spool"]), (same[match] if same else {})
+        if entry.get("receipt") and p.get("grams") != row["grams"]:
+            # This cost is for a different weight. A later head may still match it exactly.
+            p = {**p, "cost": None}
+        elif same:
+            same.pop(match)
+        if isinstance(row.get("booking_detail"), dict):
+            p = row["booking_detail"]
+        elif sp:
+            p = _history_detail(row, sp)
         rows.append({"spool": row["spool"], "grams": row["grams"], "label": p.get("label") or row.get("label") or "",
                      "material": p.get("material") or row.get("material") or "",
                      "colour": p.get("colour") or _sources._hex6(row.get("colour")), "cost": p.get("cost"),
+                     **({"head": row["head"]} if entry.get("receipt") and "head" in row else {}),
                      **{k: row[k] for k in ("ws", "wp") if isinstance(row.get(k), (int, float))}})
     if not rows and old is None:
         return raw, False
@@ -216,6 +417,7 @@ def _hist_apply(raw: list, entry: dict, by_id: dict) -> tuple[list, bool]:
                      "printer": entry.get("printer") or "", "result": entry.get("result") or "",
                      "pct": entry.get("pct"), "rows": rows,
                      **({"origin": _spoolman_sync.origin_tag(entry["origin"])} if entry.get("origin") else {}),
+                     **{k: entry[k] for k in ("u1_key", "receipt") if entry.get(k)},
                      **({"printer_id": entry["printer_id"]} if entry.get("printer_id") else {}),
                      # When and which print it was: a second window's run of the same print is found as its twin.
                      **({"start": entry["start"]} if isinstance(entry.get("start"), (int, float)) else {}),
@@ -287,18 +489,22 @@ def spool_detail(spool_id: object, send: set | None = None) -> dict:
     url = _sources.clean_url(_core.get_settings().get("spoolman_url"))
     code = stats_currency()
     with _netprinters._usage_lock.thread:   # a read: history.json and usage.json are replaced in one step
-        hist = hist_here(hist_load())
         kept = _netprinters.usage_load()["prints"]
+        hist = hist_here(hist_load(kept=kept))
     # A print still in Recent bookings, booked here and to this spool, can be undone from the spool's details.
     here = _spoolman_sync.origin_tag(url)
     undoable = {e.get("id") for e in kept if e.get("state") in ("booked", "pending") and e.get("origin") == here
                 and any(r.get("spool") == sid and r.get("state") == "booked" and r.get("grams") for r in e.get("rows") or [])}
     prints = []
     for e in reversed(hist):
-        for r in e["rows"]:
-            if r["spool"] == sid:
-                prints.append({"time": e.get("time"), "name": e.get("name") or "", "grams": r["grams"], "cost": r.get("cost"),
-                               "run": e.get("id") or "", "undo": e.get("id") in undoable})
+        # Undo is scoped to a print and a spool. Its preview covers every slot it can credit.
+        rows = [r for r in e["rows"] if r["spool"] == sid]
+        if rows:
+            amounts = [r["cost"] for r in rows if isinstance(r.get("cost"), (int, float))]
+            prints.append({"time": e.get("time"), "name": e.get("name") or "",
+                           "grams": round(sum(r["grams"] for r in rows), 1),
+                           "cost": round(sum(amounts), 4) if amounts else None,
+                           "run": e.get("id") or "", "undo": e.get("id") in undoable})
     costs = [p["cost"] for p in prints if isinstance(p["cost"], (int, float))]
     rate = weekly_rates(hist, time.time()).get(sid)
     left = next((sp.get("remaining_weight") for sp in (_plate_check.plate_spools(url) if url else None) or [] if sp.get("id") == sid), None)
@@ -322,10 +528,20 @@ def export_history(period: object) -> dict:
     with _netprinters._usage_lock.thread:
         hist = [e for e in hist_here(hist_load()) if (e.get("time") or 0) >= start]
     folder = _core.DATA_DIR / "exports"
-    path = folder / time.strftime("history-%Y%m%d-%H%M.csv", time.localtime(now))
+    stem = time.strftime("history-%Y%m%d-%H%M", time.localtime(now))
+    path = folder / f"{stem}.csv"
     try:
         folder.mkdir(parents=True, exist_ok=True)
-        with path.open("w", encoding="utf-8-sig", newline="") as fh:
+        # Separate exports, including another window's, may start in the same minute.
+        number = 1
+        while True:
+            try:
+                stream = path.open("x", encoding="utf-8-sig", newline="")
+                break
+            except FileExistsError:
+                number += 1
+                path = folder / f"{stem}-{number}.csv"
+        with stream as fh:
             out = csv.writer(fh)
             out.writerow(["Date", "Print", "Printer", "Result", "Progress %", "Spool ID", "Spool", "Material", "Colour",
                           "Grams", "Cost", "Waste Support g", "Waste Purge g", "Calibration"])
@@ -476,6 +692,7 @@ from . import i18n as _i18n  # noqa: E402
 from . import live_updates as _live_updates  # noqa: E402
 from . import moonraker as _moonraker  # noqa: E402
 from . import netprinters as _netprinters  # noqa: E402
+from . import peers as _peers  # noqa: E402
 from . import plate_check as _plate_check  # noqa: E402
 from . import rfid as _rfid  # noqa: E402
 from . import sources as _sources  # noqa: E402

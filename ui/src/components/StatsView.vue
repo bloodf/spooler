@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
-import Button from 'primevue/button';
-import Column from 'primevue/column';
-import DataTable from 'primevue/datatable';
-import Select from 'primevue/select';
+import Button from '@orca-plugins/ui-foundation/src/ui/Button.vue';
+import Column from '@orca-plugins/ui-foundation/src/ui/Column.vue';
+import DataTable from '@orca-plugins/ui-foundation/src/ui/DataTable.vue';
+import Select from '@orca-plugins/ui-foundation/src/ui/Select.vue';
 import { OuiBanner, OuiDisclosure, OuiEmpty, OuiIcon, OuiLevel, OuiPageHeader, OuiPanel, OuiReadout, OuiSpool, OuiStatus, OuiSwatch, type OuiTone } from '@orca-plugins/ui-foundation/src/components';
 import { boxes, chart, coins, download, error as errorIcon, history, hourglass, layers, percent, printer, refresh, scale, target, trash, warehouse, warning } from '@orca-plugins/ui-foundation/src/icons';
 import * as bridge from '../core/bridge';
@@ -131,7 +131,7 @@ const soonLabel = (s: any) => {
               <div v-for="wk in data.weeks" :key="wk.start" class="stv-week" :title="weekTip(wk) || undefined">
                 <span class="oui-meta oui-num stv-wv">{{ sum(wk.parts) ? w(sum(wk.parts)) : '' }}</span>
                 <!-- One part per filament, in its own colour, inside a neutral frame (this week's frame in teal). -->
-                <span class="stv-bar" :class="{ now: wk.now }" :style="{ height: (sum(wk.parts) ? Math.max(3, sum(wk.parts) / weekMax * 100) : 0) + '%' }">
+                <span class="stv-bar" :class="{ now: wk.now }" :style="{ '--stv-extent': (sum(wk.parts) ? Math.max(3, sum(wk.parts) / weekMax * 100) : 0) + '%' }">
                   <i v-for="(p, i) in wk.parts" :key="i" :style="{ flex: p.g, background: segCol(p.colour) }" :title="`${p.label}: ${Math.round(p.g)} g`" /></span>
                 <span class="oui-meta stv-wl">{{ wk.now ? t('stats.thisWeek') : weekDay(wk.start) }}</span>
               </div>
@@ -178,7 +178,8 @@ const soonLabel = (s: any) => {
             v-if="data.waste"> · {{ t('stats.wastedN', { w: w(data.waste.support + data.waste.purge) }) }}</template></template>
           <div id="stv-hist">
             <p v-if="!data.history.length" class="oui-muted stv-pad">{{ t('stats.noHistory') }}</p>
-            <div v-else class="oui-table-wrap"><DataTable :value="data.history.slice(0, shownN)" size="small" class="stv-table">
+            <div v-else class="oui-table-wrap"><DataTable :value="data.history.slice(0, shownN)" size="small" class="stv-table"
+              :pt="{ tableContainer: { role: 'region', 'aria-label': t('stats.history'), tabindex: 0 } }">
               <Column :header="t('stats.col.date')" class="oui-num stv-c-date"><template #body="{ data: e }">{{ date(e.time) }}</template></Column>
               <Column :header="t('stats.col.print')"><template #body="{ data: e }">
                 <div class="stv-print"><strong>{{ e.name || t('stats.print') }}</strong><span v-if="e.cal" class="oui-chip" :title="t('stats.calHelp')">{{ t('stats.waste.calibration') }}</span>
@@ -211,13 +212,22 @@ const soonLabel = (s: any) => {
 .stv-wv, .stv-wl { white-space: nowrap; font-size: var(--oui-text-xs); }
 /* "Diese Woche" is wider than a week's column in a narrow dock: the label may take two lines. */
 .stv-wl { white-space: normal; line-height: 1.15; }
-.stv-bar { align-self: end; display: flex; flex-direction: column-reverse; gap: 1px; width: 72%; max-width: 44px; padding: 2px; border-radius: 4px 4px 0 0;
+.stv-bar { height: var(--stv-extent); align-self: end; display: flex; flex-direction: column-reverse; gap: 1px; width: 72%; max-width: 44px; padding: 2px; border-radius: 4px 4px 0 0;
   background: var(--oui-raised); box-shadow: inset 0 0 0 1px var(--oui-border); overflow: hidden; }
 /* A thin edge in the text colour keeps a near-black or near-white filament visible against the frame in either theme. */
 .stv-bar > i { min-height: 2px; border-radius: 2px; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--oui-text) 22%, transparent); }
 .stv-bar.now { box-shadow: inset 0 0 0 2px var(--oui-primary-mark); }
 /* Dark theme: a ring on every segment, so a near-black filament never reads as an empty bar. */
 .orca-dark .stv-bar > i { box-shadow: inset 0 0 0 1px var(--oui-control-border); }
+/* On a narrow dock eight kilogram labels overlap. Give each week its own row. */
+@container oui-page (max-width: 520px) {
+  .stv-weeks { height: auto; grid-template-columns: minmax(0, 1fr); }
+  .stv-week { grid-template: auto / minmax(0, 1fr) minmax(48px, 2fr) minmax(58px, 1fr); align-items: center; gap: var(--oui-s2); }
+  .stv-wl { grid-area: 1 / 1; justify-self: start; text-align: start; overflow-wrap: anywhere; }
+  .stv-bar { grid-area: 1 / 2; align-self: center; justify-self: start; flex-direction: row; width: var(--stv-extent); max-width: none; height: 14px; border-radius: 4px; }
+  .stv-bar > i { min-width: 2px; }
+  .stv-wv { grid-area: 1 / 3; justify-self: end; text-align: end; white-space: normal; overflow-wrap: anywhere; }
+}
 /* a composition: one segmented bar and a legend of squares */
 .stv-seg { display: flex; gap: 2px; height: 10px; margin-bottom: var(--oui-s3); }
 .stv-seg i { min-width: 3px; border-radius: 2px; background: var(--oui-tone); }
@@ -231,7 +241,8 @@ const soonLabel = (s: any) => {
 .stv-t i { display: block; height: 100%; min-width: 3px; border-radius: 3px; background: var(--oui-tone); }
 .stv-wi { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: var(--oui-s4) var(--oui-s6); }
 .stv-h { margin-bottom: var(--oui-s2); }
-.stv-hh > .oui-disclosure-summary > .oui-disclosure-head { min-height: 44px; padding-inline: var(--oui-s3); }
+.stv-hh > .oui-disclosure-summary > .oui-disclosure-head { min-height: 44px; padding: var(--oui-s2) var(--oui-s3); flex-wrap: wrap; row-gap: var(--oui-s1); }
+.stv-hh .oui-disclosure-meta { margin-inline-start: 0; max-width: 100%; overflow-wrap: anywhere; }
 .stv-hh > .oui-disclosure-body { padding: 0; }
 .stv-pad { padding: var(--oui-s3); }
 .stv-table table { min-width: 620px; }

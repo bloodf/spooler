@@ -3,36 +3,43 @@
 Listing text for Spooler on Orca Cloud (<https://cloud.orcaslicer.com/p/50c35dcbd6f3>). Paste the block into the English description. The listing is English only and stays well under Orca Cloud's 4000 characters; the full description is [README.md](../README.md).
 
 ```markdown
-Your Spoolman stock inside OrcaSlicer, with what is left on each spool.
+Check how much filament is left before you print. See your Spoolman inventory, printer slots and sliced plate requirements inside OrcaSlicer.
 
-Full description: https://github.com/bloodf/spooler/blob/main/README.md
+[Read the full guide](https://github.com/bloodf/spooler/blob/main/README.md)
 
-## What it does
+## Connect your stock
 
-- Lists every spool with material, colour, location and grams left, with search across all fields.
-- Turns each filament in stock into an OrcaSlicer filament preset for each of your printers, in its colour.
-- Shows which spool sits in each toolhead, lane, ACE or AMS slot, and what is printing now.
-- Compares what a plate needs with what is left after you slice.
-- Sends changes you make to a Spooler preset back to Spoolman.
+1. Subscribe and open **Plugins** in OrcaSlicer 2.5.0 or newer. Click **Refresh** and activate Spooler.
+2. Open the **Spooler** tab, enter your Spoolman address and follow the setup guide. Review the selected server and permissions before enabling changes.
+3. A printer connection is optional. You can also use the experimental Bambu Cloud library as a read-only source, with no stock deductions.
 
 ![Every spool in one list](https://raw.githubusercontent.com/bloodf/spooler/main/assets/orca-cloud/spooler-feature-01-stock-en.png)
+
+**Spools.** Search by material, colour or location and check remaining grams. With Spoolman, add and edit spools, set locations and review stock changes.
+
 ![Stock becomes filament presets](https://raw.githubusercontent.com/bloodf/spooler/main/assets/orca-cloud/spooler-feature-02-presets-en.png)
+
+**Presets.** Generate OrcaSlicer filament presets from stock or link an existing preset. Choose which preset changes to send back to Spoolman.
+
 ![What each slot holds](https://raw.githubusercontent.com/bloodf/spooler/main/assets/orca-cloud/spooler-feature-03-slots-en.png)
+
+**Printers.** Check reported or assigned toolheads, lanes and slots. A saved assignment alone cannot confirm a spool is physically loaded. With Kobra Control, check the selected printer, its LAN connection and the ACE report if slots are still loading.
+
+Printer support varies across Klipper/Moonraker, Snapmaker U1, Anycubic, Elegoo Centauri Carbon, Bambu Lab LAN, PrusaLink and OctoPrint. See the guide for connection requirements.
+
 ![Filament check after a slice](https://raw.githubusercontent.com/bloodf/spooler/main/assets/orca-cloud/spooler-feature-04-check-en.png)
 
-## Install
-
-1. Subscribe on this page.
-2. In OrcaSlicer open Plugins, click Refresh and tick Activate. macOS: File > Plugins. Windows and Linux: the ▾ next to File > Plugins.
-3. Open the Spooler tab, enter your Spoolman address, click Next, and follow the setup guide to Finish.
-
-Needs OrcaSlicer 2.5.0 or later and a Spoolman server (or a Bambu Cloud account, read-only). Printers are optional: Klipper/Moonraker, Snapmaker U1, Anycubic, Elegoo Centauri Carbon and Bambu Lab in LAN mode, PrusaLink, OctoPrint.
+**After slicing.** Compare each filament requirement with remaining stock. Review usage in Statistics. Compatible U1 Control and Kobra Control versions handle their own Spoolman deductions. Spooler can display that history without charging those spools again.
 
 ## Privacy
 
-No telemetry and no account. Spooler talks to your Spoolman server, your printers on the local network, Bambu Cloud if you choose it, GitHub to check for a new release, and, only after you click Find a community preset in Add Spool and allow it, the Open Filament Database (openfilamentdatabase.org) to look up filament presets.
+No telemetry or separate Spooler account. Spooler contacts your configured servers and printers, GitHub for release checks and Bambu Cloud if you choose it. Use a trusted network. Keep access codes and local data private.
 
-More plugins by bloodf: [Organizer](https://cloud.orcaslicer.com/p/5bf381fd42d4) · [Embedder](https://cloud.orcaslicer.com/p/58222d4f9e52) · [Print Calculator](https://cloud.orcaslicer.com/p/521c07cf6de2) · [U1 Control](https://cloud.orcaslicer.com/p/55b8c347d443) · [Kobra Control](https://cloud.orcaslicer.com/p/59c786285255)
+Spoolman writes include setup fields, stock changes, preset edits you send and booked usage. The **Find a community preset** action in Add Spool contacts the Open Filament Database (openfilamentdatabase.org) only with your permission. Reorder searches open in your browser when you click them.
 
-Source: https://github.com/bloodf/spooler (GPL-3.0-only). Based on Spoolio by Dan J Moore. Not affiliated with Spoolman, OrcaSlicer or any printer maker.
+## More plugins by bloodf
+
+[Organizer](https://cloud.orcaslicer.com/p/5bf381fd42d4) · [Embedder](https://cloud.orcaslicer.com/p/58222d4f9e52) · [Print Calculator](https://cloud.orcaslicer.com/p/521c07cf6de2) · [U1 Control](https://cloud.orcaslicer.com/p/55b8c347d443) · [Kobra Control](https://cloud.orcaslicer.com/p/59c786285255)
+
+[Source code](https://github.com/bloodf/spooler) · GPL-3.0-only. Based on Spoolio by Dan J Moore. Not affiliated with Spoolman, OrcaSlicer or any printer maker.
 ```

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import InputNumber from 'primevue/inputnumber';
+import InputNumber from '@orca-plugins/ui-foundation/src/ui/InputNumber.vue';
 import { decimalKeys } from '../core/decimal';
 import { locale } from '../core/i18n';
 
@@ -26,5 +26,5 @@ function set(v: unknown): void {
 </template>
 <style>
 .en-num { flex: 1 1 140px; min-width: 0; display: flex; }
-.en-num > .p-inputnumber { flex: 1; min-width: 0; }
+.en-num > .oui-inputnumber { flex: 1; min-width: 0; }
 </style>

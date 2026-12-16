@@ -1,14 +1,15 @@
 // Pure rules of the spool list, ported from the previous page script (the plugin's MAIN_PAGE, before the Vue page). No DOM, no Vue:
 // the unit tests import this file directly. Formatting takes the locale explicitly.
+import { traySpoolId, traySpools } from './traySpool.ts';
 import type { OuiPickSpool } from '@orca-plugins/ui-foundation/src/components/spoolPick';
 
 export interface Vendor { name?: string }
 export interface Filament {
   id?: number; name?: string; material?: string; color_hex?: string; multi_color_hexes?: string; multi_color_direction?: string;
-  vendor?: Vendor; diameter?: number; weight?: number;
+  vendor?: Vendor; diameter?: number; weight?: number; price?: number | null;
 }
 export interface Spool {
-  id: number; filament?: Filament; remaining_weight?: number | null; used_weight?: number | null; initial_weight?: number | null;
+  id: number; filament?: Filament; remaining_weight?: number | null; used_weight?: number | null; initial_weight?: number | null; price?: number | null;
   location?: string; lot_nr?: string; comment?: string; extra?: Record<string, unknown>; archived?: boolean;
   first_used?: string; last_used?: string; rfid_tags?: unknown[]; tags?: unknown[]; use_first?: boolean; dry_days?: number;
   u1_bound?: boolean; ams?: { printer?: string; unit?: number; slot?: number };
@@ -31,6 +32,18 @@ export function formatWeight(grams: unknown, exact: boolean, locale: string): st
 
 export const originalWeight = (s: Spool): number | undefined | null =>
   s.initial_weight !== undefined && s.initial_weight !== null ? s.initial_weight : s.filament?.weight;
+
+/** Same price basis as stats._cost. A zero purchase price is an explicit price. */
+export function spoolPricePerKg(s: Spool): number | null {
+  const price = s.price ?? s.filament?.price;
+  let weight = s.initial_weight;
+  if (s.price == null) weight = s.filament?.weight ?? weight;
+  else if (weight == null || weight === 0) weight = s.filament?.weight;
+  if (typeof price !== 'number' || !Number.isFinite(price) || price < 0 ||
+      typeof weight !== 'number' || !Number.isFinite(weight) || weight <= 0) return null;
+  const rate = (price / weight) * 1000;
+  return Number.isFinite(rate) ? rate : null;
+}
 
 export function percentLeft(s: Spool): number | null {
   const o = originalWeight(s), r = s.remaining_weight;
@@ -331,7 +344,8 @@ export function leftLabel(grams: unknown, percent: number | null, mode: 'grams' 
  * threshold, as the list's level chip says.
  */
 export function pickSpools(spools: readonly Spool[], taken: ReadonlySet<string> = new Set(), low = 0): OuiPickSpool[] {
-  return spools.filter(s => !s.archived && !taken.has(String(s.id))).map(s => {
+  const lookup = traySpools(spools);
+  return spools.filter(s => traySpoolId(s.id) !== null && lookup(s.id) === s && !taken.has(String(s.id))).map(s => {
     const f = s.filament || {}, paint = spoolPaint(f), left = typeof s.remaining_weight === 'number' ? s.remaining_weight : null;
     return { id: s.id, name: f.name || null, vendor: f.vendor?.name || null, material: f.material || null, colour: paint.color, colours: paint.colors,
       remaining: left, initial: originalWeight(s) ?? null, location: s.location || null, low: lowLevel(left, low) !== '' };

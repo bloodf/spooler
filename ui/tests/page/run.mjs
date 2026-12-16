@@ -34,10 +34,10 @@ const spools = (list, extra) => post({type: 'spools', ok: true, origin: 3, sourc
 const vis = el => (el ? el.innerText.replace(/\\s+/g, ' ').trim() : '');
 async function tab(name) { await click(q('[data-tab="' + name + '"]')); await sleep(50); }
 async function pick(root, label) {
-  assert(root, 'select to open'); await reveal(root); root.click(); await until(() => q('.p-select-overlay') && !q('.p-select-overlay[class*="enter-active"]'), 'select overlay open');
-  const opt = qa('.p-select-overlay [role=option]').find(o => text(o) === label);
-  assert(opt, 'option ' + label + ' in ' + qa('.p-select-overlay [role=option]').map(text).join('|'));
-  await mouse(opt); await until(() => !q('.p-select-overlay'), 'overlay closed'); await settle();
+  assert(root, 'select to open'); await reveal(root); root.click(); await until(() => q('.oui-select-overlay') && !q('.oui-select-overlay[class*="enter-active"]'), 'select overlay open');
+  const opt = qa('.oui-select-overlay [role=option]').find(o => text(o) === label);
+  assert(opt, 'option ' + label + ' in ' + qa('.oui-select-overlay [role=option]').map(text).join('|'));
+  await mouse(opt); await until(() => !q('.oui-select-overlay'), 'overlay closed'); await settle();
 }
 const sentOf = type => __t.sent.filter(m => m.type === type);
 const lastOf = type => [...__t.sent].reverse().find(m => m.type === type);
@@ -103,7 +103,12 @@ async function pickFilament(label) {
 }
 async function edTab(name) { await click(q('[data-test="editor-tabs"] [data-tab="' + name + '"]')); await settle(); }
 // Spoolman's answer to a card action: the next one waits for it (one at a time).
-const answered = action => post({type: 'action_result', action, ok: true, text: ''});
+const writeRequest = action => {
+  const m = sentOf('spool_action').filter(m => m.action === action).at(-1);
+  assert(Number.isInteger(m?.request) && m.request > 0, 'write request for ' + action);
+  return m.request;
+};
+const answered = action => post({type: 'action_result', action, ok: true, text: '', ...(action === 'show_archived' ? {} : {request: writeRequest(action)})});
 const swatchNames = (root = document) => qa('[data-test="picker"] [data-colour]', root).map(b => b.title.split(' · ')[0]);
 `;
 
@@ -407,7 +412,7 @@ test('list: a header click sorts and the header stays on top; Filters counts onl
   await click(th('Location'));
   eq([th('Location').getAttribute('aria-sort'), th('Left').getAttribute('aria-sort'), order()], ['ascending', 'none', ['1', '2']], 'another column: Shelf A before Shelf B');
   await click(byTest('filters-toggle'));
-  eq([text(q('.p-select-label', byTest('sort'))), text(byTest('sort-dir'))], ['Sort: location', '↑ Ascending'], 'the Sort list follows the header, and the direction is said in words');
+  eq([text(q('.oui-select-label', byTest('sort'))), text(byTest('sort-dir'))], ['Sort: location', '↑ Ascending'], 'the Sort list follows the header, and the direction is said in words');
   await pick(byTest('group'), 'Group: material');
   eq(text(byTest('filters-toggle')), 'Filters', 'grouping arranges the list: it is no filter');
   await pick(byTest('vendor'), 'Acme');
@@ -491,7 +496,7 @@ test('details panel renders the history as text', `
   await spools(SPOOLS, {display: {...DEFAULTS, group_same: false}});
   await open(1);
   eq(lastOf('spool_detail').id, 1, 'asked');
-  await post({type: 'spool_detail', detail: {id: 1, sign: '£', grams: 80, cost: 2.5, rate: 20, weeks: 5, prints: [{time: 1700000000, name: '<b>Benchy</b>', grams: 40, cost: 1}]}});
+  await post({...lastOf('spool_detail'), detail: {id: 1, sign: '£', grams: 80, cost: 2.5, rate: 20, weeks: 5, prints: [{time: 1700000000, name: '<b>Benchy</b>', grams: 40, cost: 1}]}});
   const d = text(panel(1));
   for (const s of ['1 print', '20 g a week on average', '£2.50', '<b>Benchy</b>']) assert(d.includes(s), 'detail has ' + s + ': ' + d);
   assert(!d.includes('per week at') && !d.includes('at 20 g'), 'the rate is said once, under Used per week');
@@ -501,7 +506,7 @@ test('details panel renders the history as text', `
 test('a booking is undone from the spool it was booked to, this spool only', `
   await spools(SPOOLS, {display: {...DEFAULTS, group_same: false}});
   await open(1);
-  await post({type: 'spool_detail', detail: {id: 1, sign: '£', grams: 80, cost: 2.5, rate: 20, weeks: 5, prints: [
+  await post({...lastOf('spool_detail'), detail: {id: 1, sign: '£', grams: 80, cost: 2.5, rate: 20, weeks: 5, prints: [
     {time: 1700000000, name: 'Benchy', grams: 40, cost: 1, run: 'p-1700000000', undo: true},
     {time: 1690000000, name: 'Old', grams: 40, cost: 1, run: 'p-1690000000', undo: false}]}});
   const buttons = panel(1).querySelectorAll('[data-act="undo-print"]');
@@ -510,7 +515,7 @@ test('a booking is undone from the spool it was booked to, this spool only', `
   await until(dialogOpen, 'asks first');
   assert(dialogText().includes('Benchy used 40.0 g from this spool'), 'naming the print and the grams: ' + dialogText());
   await yes();
-  eq(lastOf('usage_undo'), {type: 'usage_undo', run: 'p-1700000000', spool: 1}, 'undone for this spool only');
+  eq(lastOf('usage_undo'), {type: 'usage_undo', run: 'p-1700000000', spool: 1, grams: 40}, 'undone for this spool and the amount confirmed only');
   post({type: 'usage', usage: {enabled: true, mode: 'ask', prints: [], notice: ''}});
   await settle();
   assert(!toasts().includes('Error:'), 'a done undo shows no error: ' + toasts());
@@ -524,6 +529,59 @@ test('a booking notice is an error only when Spooler had to stop', `
   await until(() => toasts().includes('booking state'), 'the stop shows');
   assert(toasts().includes('Error:'), 'a stop is an error: ' + toasts());
 `);
+const shortWait = {host: 'const timer = window.setTimeout; window.setTimeout = (f, ms, ...args) => timer(f, ms === 30000 ? 800 : ms, ...args);'};
+const pendingUse = `
+  await spools(SPOOLS, {display: {...DEFAULTS, group_same: false}});
+  await open(1);
+  await weightForm(1, 'Grams used');
+  await type(q('#sc-in-1'), '50');
+  const go = () => q('[data-detail="1"] [data-act="sp-go"]');
+  await click(go());
+  const first = lastOf('spool_action');
+  eq(first.action, 'use', 'deduction sent');
+  assert(go().disabled, 'the form waits');
+`;
+test('pending weight stays locked when Show archived answers first', pendingUse + `
+  await click(byTest('filters-toggle'));
+  await click(q('label[for="sv-arch"]'));
+  eq(lastOf('spool_action').action, 'show_archived', 'filter requested');
+  const n = sentOf('refresh').length;
+  await answered('show_archived');
+  eq(sentOf('refresh').length, n + 1, 'refreshes the filtered list separately');
+  await spools(SPOOLS, {display: {...DEFAULTS, group_same: false, archived: true}});
+  assert(go() && go().disabled && q('#sc-in-1').value === '50', 'the filter cannot clear the pending form');
+  await post({type: 'action_result', action: 'comment', request: first.request, ok: true});
+  await post({type: 'action_result', action: 'use', ok: true});
+  assert(go() && go().disabled, 'a different action or missing request cannot release the wait');
+  await post({type: 'action_result', action: 'use', request: first.request, ok: false, text: 'refused'});
+  assert(!go().disabled && q('#sc-in-1').value === '50', 'the actual refusal permits correction');
+  eq(sentOf('spool_action').filter(m => m.action === 'use').length, 1, 'one debit only');
+`);
+test('pending weight answers first and a refused filter cannot settle the next write', pendingUse + `
+  await click(byTest('filters-toggle'));
+  await click(q('label[for="sv-arch"]'));
+  await post({type: 'action_result', action: 'use', request: first.request, ok: true});
+  assert(!go(), 'the original write closes its own form');
+  await weightForm(1, 'Grams used');
+  await type(q('#sc-in-1'), '22');
+  await click(go());
+  const second = lastOf('spool_action');
+  await post({type: 'action_result', action: 'show_archived', ok: false, text: 'Filter was not saved'});
+  assert(toasts().includes('Filter was not saved') && go().disabled, 'filter error is shown independently');
+  await post({type: 'action_result', action: 'use', request: second.request, ok: true});
+  assert(!go(), 'the later write closes its own form');
+`);
+test('pending weight ignores an old reply after a timeout and a second attempt', pendingUse + `
+  await until(() => !go().disabled && toasts().toLowerCase().includes('unknown'), 'an unknown result leaves the typed amount to check');
+  await type(q('#sc-in-1'), '35');
+  await click(go());
+  const second = lastOf('spool_action');
+  await post({type: 'action_result', action: 'use', request: first.request, ok: true});
+  assert(go() && go().disabled && q('#sc-in-1').value === '35', 'a late response cannot settle another deduction');
+  assert(Number.isInteger(first.request) && second.request > first.request, 'different request numbers');
+  await post({type: 'action_result', action: 'use', request: second.request, ok: true});
+  assert(!go(), 'own reply closes the form');
+`, shortWait);
 test('weights and grams fields validate before sending (no blank grams)', `
   await spools(SPOOLS, {display: {...DEFAULTS, group_same: false}});
   await open(1);
@@ -576,7 +634,7 @@ test('a note is added, edited and removed from the card', `
   eq(q('#sc-in-1').value, '', 'no note yet: an empty field');
   await type(q('#sc-in-1'), 'Dry before use');
   await click(q('[data-detail="1"] [data-act="sp-go"]'));
-  eq(lastOf('spool_action'), {type: 'spool_action', action: 'comment', id: 1, origin: 3, comment: 'Dry before use'}, 'saved');
+  eq(lastOf('spool_action'), {type: 'spool_action', action: 'comment', id: 1, origin: 3, comment: 'Dry before use', request: 1}, 'saved');
   await answered('comment');
   await open(2);
   await click(btn('Note', panel(2)));
@@ -635,13 +693,13 @@ test('the detail asks for history once the list settles; a pick asks at once; ro
 test('N1: the shown spool is asked again when an action settles and when a newer list arrives', `
   await spools(SPOOLS, {display: {...DEFAULTS, group_same: false}});
   await open(1);
-  await post({type: 'spool_detail', detail: {id: 1, sign: '£', grams: 40, cost: 1, rate: 20, weeks: 20, prints: [{time: 1700000000, name: 'Benchy', grams: 40, cost: 1}]}});
+  await post({...lastOf('spool_detail'), detail: {id: 1, sign: '£', grams: 40, cost: 1, rate: 20, weeks: 20, prints: [{time: 1700000000, name: 'Benchy', grams: 40, cost: 1}]}});
   const asked = () => sentOf('spool_detail').filter(m => m.id === 1).length;
   let n = asked();
   await more(1, 'Mark dried today');
   // The result and the list it refreshes, delivered together: they make one request. (Arriving more than the settle
   // time apart, they would make two; the page only coalesces a burst.)
-  const result = post({type: 'action_result', ok: true, action: 'dried', text: 'Spool #1 updated'});
+  const result = post({type: 'action_result', request: writeRequest('dried'), ok: true, action: 'dried', text: 'Spool #1 updated'});
   await Promise.all([result, spools(SPOOLS, {display: {...DEFAULTS, group_same: false}})]);
   await until(() => asked() > n, 'asked again after the action');
   await sleep(400);
@@ -650,7 +708,8 @@ test('N1: the shown spool is asked again when an action settles and when a newer
   n = asked();
   await spools([{...SPOOLS[0], remaining_weight: 300}, SPOOLS[1]], {display: {...DEFAULTS, group_same: false}});
   await until(() => asked() > n, 'asked again for a newer list');
-  await post({type: 'action_result', ok: false, action: 'dried', text: 'refused'});
+  await more(1, 'Mark dried today');
+  await post({type: 'action_result', request: writeRequest('dried'), ok: false, action: 'dried', text: 'refused'});
   await sleep(400);
   eq(asked(), n + 1, 'a refused action asks nothing');
 `);
@@ -664,8 +723,37 @@ test('N2: the same id from another source is another spool; only Spoolman is ask
   assert(!/Loading/.test(text(panel(1))), 'no Loading stuck on the Bambu spool: ' + text(panel(1)));
   await spools([SPOOLS[0]], {source: 'spoolman', display: {...DEFAULTS, group_same: false}});
   await until(() => sentOf('spool_detail').length > n, 'back on Spoolman: asked afresh for the same id');
-  await post({type: 'spool_detail', detail: {id: 1, sign: '£', grams: 0, cost: 0, rate: null, weeks: null, prints: []}});
+  await post({...lastOf('spool_detail'), detail: {id: 1, sign: '£', grams: 0, cost: 0, rate: null, weeks: null, prints: []}});
   assert(!/Loading/.test(text(panel(1))), 'the answer shows: ' + text(panel(1)));
+`);
+test('history refuses superseded replies across servers and refreshes of the same spool', `
+  const load = origin => spools([SPOOLS[0]], {origin, display: {...DEFAULTS, group_same: false}});
+  const history = name => ({id: 1, sign: '£', grams: 40, cost: 1, rate: 20, weeks: 20, prints: [{time: 1700000000, name, grams: 40, cost: 1}]});
+  await load(3);
+  await open(1);
+  const old = lastOf('spool_detail');
+  await load(4);
+  await open(1);
+  const first = lastOf('spool_detail');
+  await post({...first, detail: history('New server')});
+  await post({...old, detail: history('Previous server')});
+  assert(text(panel(1)).includes('New server') && !text(panel(1)).includes('Previous server'), 'the former server cannot replace this history');
+  eq([old.origin, first.origin], [3, 4], 'the reads identify their list');
+  const refresh = async () => {
+    const n = sentOf('spool_detail').length;
+    await load(4);
+    await until(() => sentOf('spool_detail').length > n, 'fresh detail asked');
+    return lastOf('spool_detail');
+  };
+  const earlier = await refresh(), latest = await refresh();
+  assert(Number.isInteger(latest.ref) && earlier.ref !== latest.ref, 'each refresh has its own ref');
+  await post({...earlier, detail: history('Superseded')});
+  await post({...latest, origin: 3, detail: history('Wrong server')});
+  await post({type: 'spool_detail', detail: history('Unidentified')});
+  assert(text(panel(1)).includes('New server'), 'only the latest request for this server can replace the old answer');
+  await post({...latest, detail: history('Newest')});
+  await post({...earlier, detail: history('Older')});
+  assert(text(panel(1)).includes('Newest'), 'a slower refresh cannot put old history back');
 `);
 test('detail facts follow the Display switches', `
   await spools([{...SPOOLS[0], price: 20, extra: {dried: '"2026-11-01"'}, rfid_tags: ['04AB']}], {display: {...DEFAULTS, group_same: false, location: false, dried: false, rfid: false}});
@@ -739,7 +827,7 @@ test('page grammar: each tab opens with a page header and one primary action; th
   assert(byTest('sync').title.includes('2 OrcaSlicer filament presets'), 'the presets made are said on Sync Presets: ' + byTest('sync').title);
   eq(text(byTest('count')), '', 'the toolbar counts only while a search or filter narrows the list');
   await open(1);
-  const primary = () => qa('.oui-page .p-button').filter(b => b.offsetParent !== null && !/p-button-(secondary|danger|text)/.test(b.className)).map(text);
+  const primary = () => qa('.oui-page .oui-btn').filter(b => b.offsetParent !== null && !/oui-btn-(secondary|danger|text)/.test(b.className)).map(text);
   eq(primary(), ['Add Spool'], 'one primary action on the page');
   const d = panel(1);
   assert(d.closest('.oui-split[data-detail]'), 'the detail sits beside the list in the shared split');
@@ -790,7 +878,7 @@ test('a retry that fails with the same error as before still settles its toast',
   assert(alerts().includes('Connection refused'), 'and is shown: ' + alerts());
 `);
 test('B-20: action errors stay until closed and are announced; successes clear', `
-  await spools(SPOOLS);
+  await spools(SPOOLS, {display: {...DEFAULTS, group_same: false}});
   await click(byTest('sync'));
   assert(toasts().includes('Syncing presets'), 'pending announced: ' + toasts());
   await sleep(6000);
@@ -802,15 +890,19 @@ test('B-20: action errors stay until closed and are announced; successes clear',
   assert(alerts().includes('Spoolman refused'), 'still there after 9 s');
   await click(btn('Close', liveToasts().find(x => x.getAttribute('role') === 'alert')));
   await until(() => !alerts(), 'closed');
-  await post({type: 'action_result', ok: true, text: 'Spool #1 updated'});
+  await open(1);
+  await more(1, 'Mark dried today');
+  await post({type: 'action_result', request: writeRequest('dried'), action: 'dried', ok: true, text: 'Spool #1 updated'});
   assert(toasts().includes('Spool #1 updated'), 'success shown');
   await sleep(5600);
   await until(() => !toasts().includes('Spool #1 updated'), 'success clears after 5 s');
 `, { slow: true });
 test('toasts: one stack bottom-right, each with a Close button', `
-  await spools(SPOOLS);
+  await spools(SPOOLS, {display: {...DEFAULTS, group_same: false}});
   await post({type: 'sent', ok: false, text: 'First failure'});
-  await post({type: 'action_result', ok: true, text: 'Spool #2 updated'});
+  await open(2);
+  await more(2, 'Mark dried today');
+  await post({type: 'action_result', request: writeRequest('dried'), action: 'dried', ok: true, text: 'Spool #2 updated'});
   const host = q('.oui-toasts');
   eq(qa('.oui-toasts').length, 1, 'one host');
   assert(host.getAttribute('aria-label') === 'Messages', 'named region');
@@ -855,36 +947,46 @@ test('S03: Send acts on the preset picked in the spool detail, and explains itse
   await spools(SPOOLS, {display: {...DEFAULTS, group_same: false}});
   await open(1);
   assert(!byTest('send'), 'no Send before the detail says which presets the spool has');
-  await post({type: 'spool_detail', detail: {id: 1, sign: '£', grams: 0, cost: null, rate: null, weeks: null, prints: [],
+  const nextDetail = async () => {
+    const n = sentOf('spool_detail').length;
+    await spools(SPOOLS, {display: {...DEFAULTS, group_same: false}});
+    await until(() => sentOf('spool_detail').length > n, 'a new detail request');
+  };
+  await post({...lastOf('spool_detail'), detail: {id: 1, sign: '£', grams: 0, cost: null, rate: null, weeks: null, prints: [],
     presets: [{name: '_local/spooler/PLA #1 @Snapmaker U1', label: 'Snapmaker U1', linked: false}, {name: '_local/spooler/PLA #1 @Sovol SV06', label: 'Sovol SV06', linked: false}]}});
   await until(() => byTest('send'), 'Send shown');
   eq(text(byTest('send')), 'Send to Spoolman', 'label');
   assert(text(q('#' + byTest('send').getAttribute('aria-describedby'))).includes('unsaved edits of the preset picked here'), 'description');
-  eq(text(q('.p-select-label', byTest('preset-pick'))), 'Snapmaker U1', 'first preset picked, named by its printer');
+  eq(text(q('.oui-select-label', byTest('preset-pick'))), 'Snapmaker U1', 'first preset picked, named by its printer');
   assert(!/@|_local|PLA #1/.test(text(byTest('preset-pick'))), 'never by the raw name of the preset: ' + text(byTest('preset-pick')));
   eq(text(q('label', byTest('detail-preset'))), 'Send settings from', 'the field says what it is for');
   await click(byTest('send'));
   eq(lastOf('send'), {type: 'send', spool: 1, preset: '_local/spooler/PLA #1 @Snapmaker U1', origin: 3}, 'sent with the spool, the picked preset and the list origin');
-  await post({type: 'spool_detail', detail: {id: 1, sign: '£', grams: 0, cost: null, rate: null, weeks: null, prints: [],
+  await nextDetail();
+  await post({...lastOf('spool_detail'), detail: {id: 1, sign: '£', grams: 0, cost: null, rate: null, weeks: null, prints: [],
     presets: [{name: 'My PLA', label: 'Snapmaker U1', linked: true}]}});
   await until(() => text(byTest('preset-pick')).includes('My PLA · your preset'), 'a linked preset is named as yours');
   await post({type: 'sent', ok: true, text: 'Sent.'});
   await until(() => !byTest('send').disabled, 'a filament link sends');
-  await post({type: 'spool_detail', detail: {id: 1, sign: '£', grams: 0, cost: null, rate: null, weeks: null, prints: [],
+  await nextDetail();
+  await post({...lastOf('spool_detail'), detail: {id: 1, sign: '£', grams: 0, cost: null, rate: null, weeks: null, prints: [],
     presets: [{name: 'My PLA', label: 'Snapmaker U1', linked: true, own: true}, {name: '_local/spooler/PLA #1 @Sovol SV06', label: 'Sovol SV06', linked: false}]}});
   await until(() => byTest('send').disabled, 'a link of this spool alone is not sent');
   assert(text(byTest('send-help')).includes('Linked to this spool only'), 'and says why');
   assert(text(q('#' + byTest('send').getAttribute('aria-describedby'))).includes('Linked to this spool only'), 'Send is described by the reason itself, not by the (i) button');
-  await post({type: 'spool_detail', detail: {id: 1, sign: '£', grams: 0, cost: null, rate: null, weeks: null, prints: [], presets: []}});
+  await nextDetail();
+  await post({...lastOf('spool_detail'), detail: {id: 1, sign: '£', grams: 0, cost: null, rate: null, weeks: null, prints: [], presets: []}});
   await until(() => byTest('no-presets'), 'no preset yet: says how to get one');
   assert(!byTest('send'), 'nothing to send');
   // The plugin says which presets have something to send: only those are offered, and with none the block is gone.
-  await post({type: 'spool_detail', detail: {id: 1, sign: '£', grams: 0, cost: null, rate: null, weeks: null, prints: [],
+  await nextDetail();
+  await post({...lastOf('spool_detail'), detail: {id: 1, sign: '£', grams: 0, cost: null, rate: null, weeks: null, prints: [],
     presets: [{name: '_local/spooler/PLA #1 @Snapmaker U1', label: 'Snapmaker U1', linked: false, send: false},
               {name: '_local/spooler/PLA #1 @Sovol SV06', label: 'Sovol SV06', linked: false, send: true}]}});
   await until(() => byTest('send'), 'Send shown for the preset with edits');
-  eq(text(q('.p-select-label', byTest('preset-pick'))), 'Sovol SV06', 'only the preset with something to send is offered');
-  await post({type: 'spool_detail', detail: {id: 1, sign: '£', grams: 0, cost: null, rate: null, weeks: null, prints: [],
+  eq(text(q('.oui-select-label', byTest('preset-pick'))), 'Sovol SV06', 'only the preset with something to send is offered');
+  await nextDetail();
+  await post({...lastOf('spool_detail'), detail: {id: 1, sign: '£', grams: 0, cost: null, rate: null, weeks: null, prints: [],
     presets: [{name: '_local/spooler/PLA #1 @Snapmaker U1', label: 'Snapmaker U1', linked: false, send: false}]}});
   await until(() => !byTest('detail-preset'), 'nothing to send: no Send block');
   assert(!byTest('no-presets'), 'and no "no presets" note: the spool has one');
@@ -1005,7 +1107,7 @@ test('single-extruder Klipper card: change spool, clear only with a spool, resul
   await click(btn('Clear'));
   assert(dialogText().includes('SV06'), 'clear asks');
   await yes();
-  eq(lastOf('moon_spool'), {type: 'moon_spool', id: 'auto-sv', spool: null}, 'clear sent');
+  eq(lastOf('moon_spool'), {type: 'moon_spool', id: 'auto-sv', spool: null, origin: 3, expected: 7}, 'clear sent');
   await post({type: 'moon_spool', id: 'auto-sv', ok: false, text: 'SV06 refused <x>'});
   assert(alerts().includes('SV06 refused <x>'), 'result as an error toast, as text: ' + alerts());
   await post({type: 'live', live: {links: {'auto-sv': 'live'}, printers: [sv(null)]}});
@@ -1039,7 +1141,7 @@ test('changing the active spool while printing asks again, naming the consequenc
   await until(() => dialogOpen());
   assert(btn('Clear it anyway'), 'clear wording');
   await yes();
-  eq(lastOf('moon_spool'), {type: 'moon_spool', id: 'auto-sv', spool: null, confirm: true}, 'confirmed clear');
+  eq(lastOf('moon_spool'), {type: 'moon_spool', id: 'auto-sv', spool: null, origin: 3, expected: 7, confirm: true}, 'confirmed clear');
 `);
 test('a confirmed spool change keeps the list the spool was picked from (r6)', `
   const sv = {id: 'auto-sv', link: 'auto-sv', name: 'SV06', heads: false, units: [], ext: {...TRAY, spool: 7}, spool_set: true, age: 0};
@@ -1120,6 +1222,20 @@ test('a printer found from the presets can be removed, stays removed, and comes 
   assert(!q('.oui-menu'), 'nothing removed: Add printer adds at once');
   eq(lastOf('printers').printers.filter(p => !p.auto).length, 1, 'a new hand-added printer');
 `);
+for (const [lang, width] of [['de_DE', 320], ['pt_BR', 380], ['ru_RU', 380]]) {
+  test('empty printer panel keeps Add printer in view in ' + lang, `
+    await spools(SPOOLS);
+    await tab('printer');
+    const add = byTest('add-printer'), empty = add.closest('.oui-empty');
+    const box = empty.getBoundingClientRect(), button = add.getBoundingClientRect();
+    assert(button.width && button.left >= box.left && button.right <= box.right, 'the full action fits its panel');
+    const title = q('.oui-empty-text', empty);
+    assert(title.clientWidth > 0 && title.scrollWidth <= title.clientWidth + 1, 'the printer message is readable');
+    assert(document.documentElement.scrollWidth <= innerWidth, 'no horizontal page scrolling');
+    add.focus(); await press('Enter');
+    await until(() => lastOf('printers')?.printers?.length === 1 && document.activeElement?.matches('input'), 'keyboard adds a printer and focuses its name');
+  `, { width, lang });
+}
 test('Add printer stops at the 16 hand-added printers the plugin keeps, and says so (SPL-008)', `
   const mine = Array.from({length: 16}, (_, i) => ({id: 'm' + i, name: 'Bench ' + i, units: []}));
   const voron = {id: 'auto-v', name: 'Voron', auto: true, kind: 'moonraker', ip: 'http://10.0.0.9', units: []};
@@ -1266,7 +1382,7 @@ test('a CANVAS slot takes a spool picked by hand, even while printing', `
   await show([loose]);
   await click(q('[data-act="bind"]'));
   await pickId(2);
-  eq(lastOf('spool_action'), {type: 'spool_action', action: 'bind', id: 2, printer: cc.id, slot: 4, origin: lastOf('spool_action').origin}, 'the second CANVAS counts on from the first');
+  eq(lastOf('spool_action'), {type: 'spool_action', action: 'bind', id: 2, printer: cc.id, slot: 4, origin: lastOf('spool_action').origin, request: 1}, 'the second CANVAS counts on from the first');
   await answered('bind');   // one slot write at a time (r5)
   assert(text(q('.tc')).includes('assigned by you'), 'the slot says it was picked by hand: ' + text(q('.tc')));
   await show([{...loose, spool: 2, linked: 'spooler'}]);
@@ -1288,7 +1404,7 @@ test('a Bambu slot on Live Link takes a spool by hand; an RFID spool keeps its s
   await click(qa('[data-act="bind"]')[0]);
   await pickId(2);
   await yes();
-  eq(lastOf('spool_action'), {type: 'spool_action', action: 'bind', id: 2, printer: a1.id, slot: 5, origin: lastOf('spool_action').origin}, 'AMS 2 slot 2 is tray 5');
+  eq(lastOf('spool_action'), {type: 'spool_action', action: 'bind', id: 2, printer: a1.id, slot: 5, origin: lastOf('spool_action').origin, request: 1}, 'AMS 2 slot 2 is tray 5');
   await answered('bind');   // one slot write at a time (r5)
   assert(text(cards()[1]).includes('assigned by you'), 'a hand link says so: ' + text(cards()[1]));
   await click(qa('[data-act="bind"]')[1]);
@@ -1320,10 +1436,10 @@ test('Klipper printer: hand-set gates, toolheads, slice fill switch and presets 
   eq(lastOf('printers').printers.find(p => p.id === 'auto-v').slice_fill, false, 'slice fill off');
   assert(qa('[data-test="presets"]').length === 2, 'two fillable printers: each asks for its presets');
   // Opened where it is seen: the overlay closes when the page scrolls, as a click on an option would make it.
-  q('.p-multiselect', kc()).scrollIntoView({ block: 'start' }); await settle();
-  q('.p-multiselect', kc()).click();
-  await until(() => qa('.p-multiselect-overlay [role=option]').length === 2, 'presets listed');
-  await mouse(qa('.p-multiselect-overlay [role=option]').find(o => text(o).includes('Voron 0.4')));
+  q('.oui-multiselect', kc()).scrollIntoView({ block: 'start' }); await settle();
+  q('.oui-multiselect', kc()).click();
+  await until(() => qa('.oui-multiselect-overlay [role=option]').length === 2, 'presets listed');
+  await mouse(qa('.oui-multiselect-overlay [role=option]').find(o => text(o).includes('Voron 0.4')));
   eq(lastOf('slice_map'), {type: 'slice_map', map: {'Voron 0.4': 'auto-v'}}, 'preset given to the Voron');
   await press('Escape'); await settle();
   await post({type: 'live', live: {links: {}, printers: []}, printers_rev: 5, printers: [{...voron, units: [{kind: 'tool', slots: ['1']}, {kind: 'tool', slots: [null]}]}, mk4]});
@@ -1392,19 +1508,55 @@ test('assign spool: a Kobra ACE slot and a U1 toolhead take a spool from a searc
   eq(sentOf('spool_action').length, 0, 'nothing picked yet');
   await click(q('.oui-spick-list [data-spool="2"]'));
   await until(() => sentOf('spool_action').length, 'picked once the dialog closed');
-  eq(lastOf('spool_action'), {type: 'spool_action', action: 'bind', id: 2, printer: 'auto-k', slot: 1, origin: 3}, 'ACE slot 2 linked, with the list origin');
+  eq(lastOf('spool_action'), {type: 'spool_action', action: 'bind', id: 2, printer: 'auto-k', slot: 1, origin: 3, request: 1}, 'ACE slot 2 linked, with the list origin');
   await answered('bind');   // one slot write at a time (r5)
   await click(qa('[data-act="bind"]', u)[0]);
   await until(() => q('[data-test="picker"]', u), 'the U1 picker');
   assert(q('[data-colour][aria-current="true"]', u), 'the colour of the spool in the slot now is marked');
   await pickId(1, u);
-  eq(lastOf('spool_action'), {type: 'spool_action', action: 'bind', id: 1, printer: 'auto-u', slot: 0, origin: 3}, 'U1 T1 linked');
+  eq(lastOf('spool_action'), {type: 'spool_action', action: 'bind', id: 1, printer: 'auto-u', slot: 0, origin: 3, request: 2}, 'U1 T1 linked');
   await answered('bind');   // one slot write at a time (r5)
   await click(q('[data-act="unbind"]', u));
   await until(dialogOpen, 'unassign asks'); await no();
   eq(sentOf('spool_action').filter(m => m.action === 'unbind').length, 0, 'going back sends nothing');
   await click(q('[data-act="unbind"]', u)); await yes();
-  eq(lastOf('spool_action'), {type: 'spool_action', action: 'unbind', id: 1, printer: 'auto-u', slot: 0, origin: 3}, 'unassign sent for the spool the slot shows (the one just picked)');
+  eq(lastOf('spool_action'), {type: 'spool_action', action: 'unbind', id: 1, printer: 'auto-u', slot: 0, origin: 3, request: 3}, 'unassign sent for the spool the slot shows (the one just picked)');
+`);
+test('lost reply: a slot waits for fresh data and a late refusal cannot undo the next assignment', LIVE_SLOTS + `
+  await three();
+  const k = panelOf('Anycubic Kobra X');
+  const slot = () => text(qa('.tc', k)[1]);
+  const bind = async () => { await click(qa('[data-act="bind"]', k)[1]); await pickId(2, k); return lastOf('spool_action'); };
+  const n = sentOf('live').length, reads = sentOf('refresh').length;
+  const first = await bind();
+  assert(slot().includes('Shelf B'), 'the new spool initially shows');
+  await until(() => toasts().toLowerCase().includes('unknown'), 'timeout announced');
+  assert(byTest('bind-unconfirmed') && !slot().includes('Shelf B'), 'the assignment is explicitly unconfirmed');
+  assert(sentOf('live').length > n && sentOf('refresh').length > reads, 'requests fresh printer and spool data');
+  for (let i = 0; i < 3; i++) await post({type: 'live', live: LIVE3()});
+  assert(!byTest('bind-unconfirmed') && !slot().includes('Shelf B'), 'identical reports restore the true assignment');
+  const second = await bind();
+  await post({type: 'action_result', request: first.request, action: 'bind', ok: false, text: 'late refusal'});
+  assert(slot().includes('Shelf B') && !toasts().includes('late refusal'), 'the old reply did not roll back the new pick');
+  await post({type: 'action_result', request: second.request, action: 'bind', ok: true, patched: true});
+  assert(slot().includes('Shelf B') && !byTest('bind-unconfirmed'), 'the new pick was confirmed');
+`, shortWait);
+test('lost reply: a partially applied slot change requires verification and newer reports survive refusals', LIVE_SLOTS + `
+  await three();
+  const k = panelOf('Anycubic Kobra X');
+  const slot = () => text(qa('.tc', k)[1]);
+  await click(qa('[data-act="bind"]', k)[1]); await pickId(2, k);
+  await post({type: 'action_result', action: 'bind', request: writeRequest('bind'), ok: false, patched: true, text: 'Partial assignment'});
+  assert(byTest('bind-unconfirmed') && toasts().includes('Partial assignment'), 'a partial change is not presented as a clean refusal');
+  eq(lastOf('refresh'), {type: 'refresh'}, 'partial change must be verified from Spoolman');
+  await post({type: 'live', live: LIVE3()});
+  await click(qa('[data-act="bind"]', k)[1]); await pickId(2, k);
+  const newer = LIVE3();
+  newer.printers[0].units[0].trays[1] = lt(1, 1, 'kobracontrol');
+  await post({type: 'live', live: newer});
+  assert(slot().includes('Shelf A'), 'meanwhile an authoritative assignment came in');
+  await post({type: 'action_result', action: 'bind', request: writeRequest('bind'), ok: false, text: 'refused'});
+  assert(slot().includes('Shelf A'), 'a refusal does not erase a newer snapshot');
 `);
 test('a picked spool shows in its slot at once; a refused write puts the slot back; a plugin-applied one asks for the cached list', LIVE_SLOTS + `
   await three();
@@ -1413,14 +1565,14 @@ test('a picked spool shows in its slot at once; a refused write puts the slot ba
   assert(!slot2().includes('Shelf B'), 'the slot holds no spool: ' + slot2());
   await click(qa('[data-act="bind"]', k)[1]); await pickId(2, k);
   assert(slot2().includes('Shelf B') && !slot2().includes('#2') && slot2().includes('Kobra Control'), 'shown before any answer: ' + slot2());
-  await post({type: 'action_result', ok: false, action: 'bind', text: 'refused'});
+  await post({type: 'action_result', request: writeRequest('bind'), ok: false, action: 'bind', text: 'refused'});
   assert(!slot2().includes('Shelf B'), 'put back when refused: ' + slot2());
   eq(lastOf('refresh'), {type: 'refresh'}, 'a refusal reads Spoolman as before');
   await click(qa('[data-act="bind"]', k)[1]); await pickId(2, k);
   const binds = sentOf('spool_action').length;
   await click(qa('[data-act="bind"]', k)[2]); await pickId(1, k);
   eq(sentOf('spool_action').length, binds, 'a second slot write waits for the answer to the first: its undo stays right (r5)');
-  await post({type: 'action_result', ok: true, patched: true, action: 'bind', text: 'linked'});
+  await post({type: 'action_result', request: writeRequest('bind'), ok: true, patched: true, action: 'bind', text: 'linked'});
   assert(slot2().includes('Shelf B'), 'kept when it worked: ' + slot2());
   eq(lastOf('refresh'), {type: 'refresh', cached: true}, 'the list the plugin already changed comes first');
 `);
@@ -1439,18 +1591,51 @@ test('assign spool while the printer prints asks first', LIVE_SLOTS + `
   await until(dialogOpen, 'printing asks'); assert(dialogText().includes('is printing'), dialogText()); await no();
   eq(sentOf('spool_action').length, 0, 'nothing sent when going back');
   await click(qa('[data-act="bind"]', k)[1]); await pickId(2, k); await yes();
-  eq(lastOf('spool_action').action, 'bind', 'sent once confirmed');
+  eq(sentOf('spool_action').map(a => [a.action, a.origin]), [['bind', 3]], 'one confirmation for the original list');
 `);
-test('a slot write asked about keeps the list its spool was picked from (r6)', LIVE_SLOTS + `
+test('a slot write needs fresh confirmation if the inventory source changes (r6)', LIVE_SLOTS + `
   await three({state: 'RUNNING', name: 'plate', pct: 10});
   const k = panelOf('Anycubic Kobra X');
   await click(qa('[data-act="bind"]', k)[1]); await pickId(2, k);
   await until(dialogOpen, 'printing asks');
   await spools(SPOOLS, {origin: 4, printers: [auto('auto-k', 'Anycubic Kobra X'), auto('auto-u', 'Snapmaker U1'), auto('auto-s', 'Sovol SV06')], live_ok: true});
-  assert(dialogOpen(), 'still asking');
+  await until(() => !dialogOpen(), 'the question about the old list closes');
+  eq(sentOf('spool_action').length, 0, 'no write to either source');
+  const next = panelOf('Anycubic Kobra X');
+  await click(qa('[data-act="bind"]', next)[1]); await pickId(2, next);
+  await until(dialogOpen, 'the new list needs its own confirmation');
+  eq(sentOf('spool_action').length, 0, 'picking the same id does not reuse consent');
   await yes();
-  eq(lastOf('spool_action').origin, 3, 'the list it was picked from, not the one read while asking');
+  eq(sentOf('spool_action').map(a => [a.action, a.origin, a.printer, a.slot, a.id]),
+    [['bind', 4, 'auto-k', 1, 2]], 'only the fresh choice reaches the new list');
 `);
+test('Kobra Control distinguishes loading, a missing report, no feeder, a saved holder and live slots', LIVE_SLOTS + `
+  await spools(SPOOLS, {printers: [auto('auto-k', 'Anycubic Kobra X')], live_ok: true});
+  await tab('printer');
+  const printer = LIVE3().printers[0];
+  const report = extra => post({type: 'live', live: {links: {'auto-k': 'live'},
+    printers: [{...printer, via: 'kobracontrol', units: [], ...extra}]}});
+  await report({});
+  const kobraPanel = panelOf('Anycubic Kobra X');
+  assert(text(kobraPanel).includes('Live via Kobra Control'), 'connected');
+  assert(text(kobraPanel).includes('Waiting for the printer'), 'starts waiting');
+  await until(() => byTest('slot-refresh'), 'recovery after 45 seconds');
+  assert(text(kobraPanel).includes('Check the slots in Kobra Control'), 'recovery instructions');
+  await click(byTest('slot-refresh'));
+  assert(lastOf('refresh').manual, 'requests a new read');
+  await report({boxes_reported: true});
+  assert(text(kobraPanel).includes('Kobra Control reports no ACE or holder slots'), 'confirmed empty');
+  assert(!text(kobraPanel).includes('Waiting for the printer'), 'no unbounded wait');
+  await report({boxes_reported: true, manual_holder: true, ext: lt(0, null, '')});
+  assert(text(kobraPanel).includes('Holder material set in Kobra Control'), 'manual source stated');
+  assert(!q('[data-act="bind"]', kobraPanel), 'no invented slot');
+  await report({boxes_reported: true, units: printer.units});
+  assert(q('[data-act="bind"]', kobraPanel) && !byTest('waiting'), 'slots replace the empty state');
+  await report({via: ''});
+  await until(() => byTest('slot-refresh'), 'a direct Kobra link also offers recovery');
+  assert(!text(kobraPanel).includes('Check the slots in Kobra Control'), 'no companion required for a direct link');
+  assert(document.documentElement.scrollWidth <= innerWidth, 'no horizontal scroll');
+`, {width: 380, host: 'const timer=window.setTimeout;window.setTimeout=(f, ms, ...a)=>timer(f, ms===45000?400:ms,...a);'});
 test('printer notes once at the top, one true chip per printer, no made-up printer percentage, one plus on Add printer', LIVE_SLOTS + `
   await three();
   const all = text(q('.pv'));  // the collapsed How booking works counts too
@@ -1627,7 +1812,56 @@ test('booking: grams editable and required, chosen spool sent with origin; undo 
   await click(q('[data-run="b"] [data-usage="undo"]'));
   await until(dialogOpen, 'undo dialog'); assert(dialogText().includes('400 g + 5') && dialogText().includes('405'), 'shows what goes back: ' + dialogText());
   await click(q('[data-usage="unbook"]'));
-  eq(lastOf('usage_undo'), {type: 'usage_undo', run: 'b'}, 'undo sent');
+  eq(lastOf('usage_undo'), {type: 'usage_undo', run: 'b', grams: 5}, 'undo sent with the weight confirmed');
+`);
+test('booking: positive grams require a destination and explain it on the correct picker', `
+  const pendingSlot = {slot: 1, grams: null, state: 'open', label: '', spool: null, material: 'PLA'};
+  const run = (id, rows) => ({id, name: 'Cube', printer: 'X1', result: 'finished', time: Date.now() / 1000, state: 'pending', src: 'none', rows});
+  const usage = {enabled: true, mode: 'ask', prints: [run('a', [pendingSlot]), run('b', [{...pendingSlot, grams: 9}])]};
+  await spools(SPOOLS, {usage}); await tab('printer');
+  if (!q('#us-list')) await click(q('.us-toggle summary'));
+  const a = q('[data-run="a"]'), input = q('.us-g input', a), book = q('[data-usage="book"]', a);
+  await type(input, '15');
+  assert(book.disabled && !lastOf('usage_book'), 'positive weight without a destination cannot be sent');
+  const picker = q('.us-sel [role="combobox"]', a);
+  const why = document.getElementById(picker.getAttribute('aria-describedby'));
+  assert(picker.getAttribute('aria-invalid') === 'true' && why && a.contains(why) && text(why).includes('Choose a spool'), 'the affected combobox describes its own error');
+  assert(!text(a).includes('needs grams'), 'valid grams are not flagged');
+  await type(input, '0');
+  assert(!book.disabled && !picker.hasAttribute('aria-invalid') && !picker.hasAttribute('aria-describedby'), 'zero needs no spool');
+  await click(book);
+  eq(lastOf('usage_book').rows, [{slot: 1, grams: 0}], 'zero explicitly settles the slot');
+  await post({type: 'usage', usage});
+  await type(input, '15');
+  await pick(q('.us-sel', a), 'Acme · Black · Shelf A · 400 g');
+  assert(!book.disabled && !picker.hasAttribute('aria-invalid') && !text(a).includes('Not identified'), 'the selected spool clears the warning');
+`, {width: 380});
+test('booking: a saved tray can match later and a mixed print can book its ready slots', `
+  const pendingSlot = {slot: 1, grams: 15, state: 'open', label: '', spool: null, material: 'PLA'};
+  const run = (id, rows) => ({id, name: 'Cube', printer: 'X1', result: 'finished', time: Date.now() / 1000, state: 'pending', rows});
+  const usage = {enabled: true, mode: 'ask', prints: [run('late', [{...pendingSlot, can_match: true}]), run('mixed', [pendingSlot, {...pendingSlot, slot: 2, spool: 2, label: 'Black'}])]};
+  await spools(SPOOLS, {usage}); await tab('printer');
+  if (!q('#us-list')) await click(q('.us-toggle summary'));
+  const late = q('[data-run="late"]'), mixed = q('[data-run="mixed"]');
+  assert(!q('.us-sel [aria-invalid="true"]', late), 'a deferred identity is usable without a manual pick');
+  await click(q('[data-usage="book"]', late));
+  eq(lastOf('usage_book').rows, [{slot: 1, grams: 15}], 'the host checks the saved identity');
+  await post({type: 'usage', usage: {...usage, notice: 'Choose a spool for slot 1.'}});
+  assert(toasts().includes('Choose a spool for slot 1'), 'a failed deferred lookup explains how to continue');
+  assert(q('.us-sel [aria-invalid="true"]', mixed) && !q('[data-usage="book"]', mixed).disabled, 'the ready slot can be booked while the other one waits');
+  await click(q('[data-usage="book"]', mixed));
+  eq(lastOf('usage_book').run, 'mixed', 'the pending print was submitted');
+`);
+test('booking: Undo shows the actual combined credit to a spool used by two slots', `
+  const usage = {enabled: true, mode: 'ask', prints: [{id: 'shared', name: 'Cube', printer: 'X1', result: 'finished',
+    time: Date.now() / 1000, state: 'booked', rows: [10, 4].map((grams, i) => ({slot: i + 1, grams, label: 'Black', spool: 1, state: 'booked'}))}]};
+  await spools(SPOOLS, {usage}); await tab('printer');
+  if (!q('#us-list')) await click(q('.us-toggle summary'));
+  await click(q('[data-usage="undo"]')); await until(dialogOpen, 'undo dialog');
+  eq(qa('.us-undo li').length, 1, 'one credit per spool');
+  assert(dialogText().includes('400 g + 14 g = 414 g'), 'correct final weight: ' + dialogText());
+  await click(q('[data-usage="unbook"]'));
+  eq(lastOf('usage_undo'), {type: 'usage_undo', run: 'shared', grams: 14}, 'combined total sent');
 `);
 for (const [host, shown, pasted] of [['en', '2.5 g', '7.5 g'], ['de', '2,5 g', '7,5 g'], ['es', '2,5 g', '7,5 g'], ['pt_BR', '2,5 g', '7,5 g']]) {
   test(`usage grams: "2.5" typed and "7.5" pasted keep their decimal in ${host}`, `
@@ -1650,6 +1884,24 @@ for (const [host, shown, pasted] of [['en', '2.5 g', '7.5 g'], ['de', '2,5 g', '
   eq(input().value, ${JSON.stringify(pasted)}, 'pasted');
   `, { lang: host });
 }
+test('plate check: every slot must be verified for the quantity OK badge', `
+  await spools(SPOOLS);
+  await tab('printer');
+  const plateRow = { status: 'ok', slots: 'Slot 1', name: 'Black', colour: '111111', meta: '', headline: 'Quantity OK',
+    detail: 'needs 60 g', fill: .6, need_pct: .2, ids: [1], first: 0 };
+  const plateMissing = { ...plateRow, slots: 'Slot 2', status: 'unknown', headline: 'Not checked', detail: 'Unknown weight', ids: [] };
+  const plateSummary = () => q('[data-test="plate"] .oui-panel-meta .oui-status');
+  for (const rows of [[plateRow, plateMissing], [plateMissing], []]) {
+    await post({type: 'plate', time: '10:01', rows});
+    await settle();
+    assert(!plateSummary() || !text(plateSummary()).includes('Quantity OK'), 'unknown or absent weights do not pass a plate');
+    if (rows.length) assert(text(byTest('plate')).includes('Not checked'), 'the unchecked row stays visible');
+    else assert(!byTest('plate'), 'an empty result clears the plate panel');
+  }
+  await post({type: 'plate', time: '10:02', rows: [plateRow, {...plateRow, slots: 'Slot 2'}]});
+  await settle();
+  eq(text(plateSummary()), 'Quantity OK', 'only checked rows pass');
+`, { mode: 'main' });
 test('plate check: rows, attention pill, recheck and dismiss', `
   await spools(SPOOLS);
   await post({type: 'plate', time: '10:00', rows: [{status: 'short', colour: '111111', slots: 'T1', name: 'Black', meta: 'Acme', fill: .4, spool_colour: '111111', need_pct: .6,
@@ -1688,6 +1940,29 @@ test('weekly use is split by filament, each part named', `
   await tab('stats');
   eq(sentOf('stats').length, asked + 1, 'opening the tab again asks for fresh figures (SPL-072)');
 `);
+test('stats: narrow docks keep the history heading legible and the last column reachable', `
+  await spools(SPOOLS, {usage: {enabled: true, mode: 'ask', prints: []}, stats: {on: true, cur: 'spoolman'}});
+  await tab('stats');
+  await until(() => lastOf('stats'), 'stats asked');
+  const s = {period: lastOf('stats').period, since: 1700000000, sign: '€', grams: 11380, prints: 14, cost: 241.2, low: 0, mats: [], top: [], soon: [],
+    weeks: Array.from({length: 8}, (_, i) => ({start: 1700000000 + i * 604800, now: i === 7, parts: [{g: 1422.5, label: 'PLA', colour: '112233'}]})),
+    waste: {model: 11000, support: 230, purge: 150, mcost: 234, scost: 4, pcost: 3, cost: 7, prints: 12}, worst: [],
+    failed: {prints: 0, g: 0, cost: 0}, shelf: {g: 800, value: 10, unpriced: 0, mats: []}, history: [{time: 1700000000, name: 'test', printer: 'P', result: 'finished',
+      rows: [{spool: 1, grams: 1422.5, label: 'PLA', material: 'PLA', colour: '112233', cost: 12}]}]};
+  await post({type: 'stats', stats: s});
+  const heading = q('.stv-hh .oui-disclosure-title'), summary = q('.stv-hh summary');
+  assert(heading.clientWidth > 60 && heading.clientHeight < 60, 'the history title has room to wrap between words');
+  const values = qa('.stv-wv').map(el => el.getBoundingClientRect());
+  assert(values.length === 8 && values.every((v, i) => !i || v.top >= values[i - 1].bottom || v.left >= values[i - 1].right), 'weekly weights stay separate');
+  if (!q('.stv-hh').open) await click(summary);
+  summary.focus(); await press('Tab');
+  const scroll = document.activeElement;
+  assert(scroll.contains(q('#stv-hist table')) && scroll.scrollWidth > scroll.clientWidth, 'Tab reaches the wide table');
+  eq(scroll.getAttribute('role'), 'region', 'named scrolling region');
+  eq(scroll.getAttribute('aria-label'), text(heading), 'uses the localized history name');
+  scroll.scrollLeft = scroll.scrollWidth;
+  assert(q('#stv-hist tbody td:last-child').getBoundingClientRect().right <= scroll.getBoundingClientRect().right + 1, 'last column fits');
+`, {width: 320, lang: 'de'});
 test('stats tiles, shelf, waste, failed marker, history and export', `
   await spools(SPOOLS, {usage: {enabled: true, mode: 'ask', prints: []}, stats: {on: true, cur: 'spoolman'}});
   await tab('stats');
@@ -2012,10 +2287,37 @@ test('editor: add a spool of an existing filament, with typed extra fields and a
   await type(q('#se-sx-dryer'), 'Box 3');
   await click(byTest('editor-save'));
   eq(lastOf('spool_action'), {type: 'spool_action', origin: 3, action: 'create', filament_id: 5,
-    spool: {remaining_weight: 750, location: 'Shelf C', archived: false, extra: {dryer: 'Box 3', sealed: true}}, ref: 1}, 'create: only filled fields');
-  await post({type: 'action_result', action: 'create', ok: true, text: 'Added spool #44.', ref: editorRef()});
+    spool: {remaining_weight: 750, location: 'Shelf C', archived: false, extra: {dryer: 'Box 3', sealed: true}}, ref: 1, request: 1}, 'create: only filled fields');
+  await post({type: 'action_result', request: writeRequest('create'), action: 'create', ok: true, text: 'Added spool #44.', ref: editorRef()});
   await until(() => !dialogOpen(), 'the editor closes');
   assert(text(document.body).includes('Added spool #44.'), 'the result is shown');
+`);
+test('lost reply: the editor offers an accessible retry and rejects an older answer', `
+  await spools(SPOOLS);
+  await click(byTest('add-spool'));
+  await until(dialogOpen, 'dialog opens');
+  const first = editorRef();
+  await until(() => byTest('editor-retry'), 'loading has a time limit');
+  assert(byTest('editor-error').getAttribute('role') === 'alert' && text(byTest('editor-error')).includes('No answer'), 'timeout announced');
+  eq(text(byTest('editor-retry')), 'Try again', 'the button says what to do');
+  byTest('editor-retry').focus(); await press('Enter');
+  await until(() => editorRef() > first, 'the retry asks again');
+  assert(!byTest('editor-error'), 'the old error is gone while loading');
+  await post(editorData(null, first));
+  assert(!byTest('editor-pick'), 'a late answer cannot populate the retried dialog');
+  await loaded();
+  assert(byTest('editor-pick') && !byTest('editor-error'), 'the current answer loaded the editor');
+`, shortWait);
+test('lost reply: an editor that is still loading closes on a server change', `
+  await spools(SPOOLS, {display: {...DEFAULTS, group_same: false}});
+  await open(1);
+  await click(byTest('detail-edit'));
+  await until(dialogOpen, 'editing');
+  const first = editorRef();
+  await spools(SPOOLS, {origin: 4});
+  await post(editorData(RAW1, first));
+  await until(() => !dialogOpen(), 'the older form cannot load from the new server');
+  assert(toasts().includes('spool source changed'), 'the dialog explained why it closed');
 `);
 test('editor: a new filament in German, decimals typed with a point, two colours and a choice field', `
   await spools(SPOOLS);
@@ -2036,7 +2338,7 @@ test('editor: a new filament in German, decimals typed with a point, two colours
   await click(byTest('editor-add-colour'));
   eq(qa('.se-col input[type=color]').length, 2, 'two colours');
   assert(q('#se-dir'), 'their direction');
-  await pick(q('#se-fx-grade').closest('.p-select'), 'B');
+  await pick(q('#se-fx-grade').closest('.oui-select'), 'B');
   await type(q('#se-fx-shrink'), '0.4');
   eq(q('#se-fx-shrink').value, '0,4 %', 'unit and decimal');
   assert(!q('#se-fx-orca_settings'), 'Spooler\\'s own filament field stays out');
@@ -2051,8 +2353,8 @@ test('editor: a new filament in German, decimals typed with a point, two colours
   await click(byTest('editor-save'));
   eq(lastOf('spool_action'), {type: 'spool_action', origin: 3, action: 'create', spool: {initial_weight: 1000, remaining_weight: 1000, archived: false},
     filament: {vendor: 'Polymaker', name: 'Galaxy', material: 'PETG', multi_color_hexes: 'FF0000,FF0000', multi_color_direction: 'coaxial', diameter: 2.85, density: 1.27,
-      extra: {grade: 'B', shrink: 0.4}}, ref: 1}, 'create with a new filament');
-  await post({type: 'action_result', action: 'create', ok: false, text: 'Filament #21 angelegt, aber Spoolman hat die Spule abgelehnt', filament: 21, ref: 1});
+      extra: {grade: 'B', shrink: 0.4}}, ref: 1, request: 1}, 'create with a new filament');
+  await post({type: 'action_result', request: writeRequest('create'), action: 'create', ok: false, text: 'Filament #21 angelegt, aber Spoolman hat die Spule abgelehnt', filament: 21, ref: 1});
   assert(dialogOpen() && text(byTest('editor-error')).includes('#21'), 'the refusal stays visible');
   await click(byTest('editor-save'));
   const retry = lastOf('spool_action');
@@ -2103,12 +2405,12 @@ test('editor: edit sends only changes, says the filament is shared, and keeps a 
   await type(q('#se-noz'), '215');
   await click(byTest('editor-save'));
   eq(lastOf('spool_action'), {type: 'spool_action', origin: 3, id: 1, action: 'save', spool: {location: 'Dry box'}, filament: {settings_extruder_temp: 215},
-    was: {spool: {location: 'Shelf A'}, filament: {settings_extruder_temp: null, id: 5}}, ref: 1}, 'only what changed, with what Spoolman held');
-  await post({type: 'action_result', action: 'save', ok: false, text: 'Spoolman refused it (HTTP 422): density', ref: editorRef()});
+    was: {spool: {location: 'Shelf A'}, filament: {settings_extruder_temp: null, id: 5}}, ref: 1, request: 1}, 'only what changed, with what Spoolman held');
+  await post({type: 'action_result', request: writeRequest('save'), action: 'save', ok: false, text: 'Spoolman refused it (HTTP 422): density', ref: editorRef()});
   assert(dialogOpen() && text(byTest('editor-error')).includes('HTTP 422'), 'the refusal stays visible in the editor');
   await click(byTest('editor-cancel'));
   await until(() => q('[data-dlg="confirm"]'), 'unsaved edits: asked before they are thrown away (SPL-076)');
-  assert(text(q('[data-dlg="confirm"]').closest('.p-dialog')).includes('changes that aren’t saved'), 'the editor\\'s own wording');
+  assert(text(q('[data-dlg="confirm"]').closest('.oui-dialog')).includes('changes that aren’t saved'), 'the editor\\'s own wording');
   await click(q('[data-dlg="confirm"]'));
   await until(() => !dialogOpen(), 'closed');
   await click(q('[data-edit="1"]'));
@@ -2129,7 +2431,7 @@ test('another Spoolman meanwhile: the open editor, the detail and a send keep th
   await type(q('#se-loc'), 'Dry box');
   await click(byTest('editor-save'));
   eq([lastOf('spool_action').action, lastOf('spool_action').origin], ['save', 3], 'saved with the origin it opened on: the plugin refuses it');
-  await post({type: 'action_result', action: 'save', ok: false, text: 'refused', ref: editorRef()});
+  await post({type: 'action_result', request: writeRequest('save'), action: 'save', ok: false, text: 'refused', ref: editorRef()});
   await press('Escape'); await until(() => q('[data-dlg="confirm"]'), 'the refused edit is unsaved: asked first (SPL-076)');
   await click(q('[data-dlg="confirm"]')); await until(() => !dialogOpen(), 'editor closed');
   await open(1);
@@ -2213,8 +2515,8 @@ test('rfid: a new RFID spool is offered; Add opens the editor on the matching fi
   assert(text(byTest('preview-weight')).includes('800 g of 1,000 g'), 'weights from the tray: ' + text(byTest('preview-weight')));
   await click(byTest('editor-save'));
   eq(lastOf('spool_action'), {type: 'spool_action', origin: 3, action: 'create', filament_id: 12,
-    spool: {initial_weight: 1000, remaining_weight: 800, archived: false}, tag: TAG, ref: 1}, 'create with the tag');
-  await post({type: 'action_result', action: 'create', ok: true, text: 'Added spool #44.', ref: editorRef()});
+    spool: {initial_weight: 1000, remaining_weight: 800, archived: false}, tag: TAG, ref: 1, request: 1}, 'create with the tag');
+  await post({type: 'action_result', request: writeRequest('create'), action: 'create', ok: true, text: 'Added spool #44.', ref: editorRef()});
   await until(() => !dialogOpen(), 'the editor closes');
   await post({type: 'live', live: {links: {p1: 'live'}, printers: [X1]}, rfid: []});
   assert(!byTest('rfid'), 'known from now on: no offer');
@@ -2263,15 +2565,15 @@ test('editor: Use with picks the printers of a spool preset, and sends only a ch
   await edTab('presets');
   assert(text(q('#se-usewith').closest('.oui-formrow') || q('#se-usewith').parentElement.parentElement).includes('Automatic'), 'empty means automatic');
   await click(byTest('editor-usewith'));
-  await until(() => q('.p-multiselect-overlay') && !q('.p-multiselect-overlay[class*="enter-active"]'), 'printer list open');
-  const opt = qa('.p-multiselect-overlay [role=option]').find(o => text(o) === 'Sovol SV06');
+  await until(() => q('.oui-multiselect-overlay') && !q('.oui-multiselect-overlay[class*="enter-active"]'), 'printer list open');
+  const opt = qa('.oui-multiselect-overlay [role=option]').find(o => text(o) === 'Sovol SV06');
   assert(opt, 'the printers are offered by name');
   await mouse(opt); await settle();
-  await press('Escape'); await until(() => !q('.p-multiselect-overlay'), 'list closed');
+  await press('Escape'); await until(() => !q('.oui-multiselect-overlay'), 'list closed');
   await click(byTest('editor-save'));
   eq(lastOf('spool_action').spool, {use_with: ['Sovol SV06 0.4 nozzle']}, 'the printer preset picked');
   eq(lastOf('spool_action').was.spool, {use_with: null}, 'with what Spoolman held');
-  await post({type: 'action_result', action: 'save', ok: true, text: 'Saved spool #1.', ref: editorRef()});
+  await post({type: 'action_result', request: writeRequest('save'), action: 'save', ok: true, text: 'Saved spool #1.', ref: editorRef()});
   await until(() => !dialogOpen(), 'closed');
   await click(q('[data-edit="1"]'));
   await post({...editorData(RAW1), editor: {...editorData(RAW1).editor, use_with: {on: false, printers: ${PRINTERS}, value: null}}});
@@ -2318,14 +2620,20 @@ test('editor: Based on shows each printer\'s preset by its name, with no score o
   await click(mbox.querySelectorAll('.oui-match-option')[1]);
   const picked = lastOf('spool_action');
   eq([picked.action, picked.target, picked.name, picked.filament], ['match_parent', 'Snapmaker U1 (0.4 nozzle)', 'Generic PLA Silk @U1', RAW1.filament.id], 'remembers it at once');
-  await post({type: 'action_result', action: 'match_parent', ok: true, text: '', ref: editorRef(),
+  await post({type: 'action_result', request: writeRequest('match_parent'), action: 'match_parent', ok: true, text: '', ref: editorRef(),
               match: [{...match, name: 'Generic PLA Silk @U1', source: 'remembered', score: 5, reasons: choices[1].reasons}]});
   await until(() => vis(byTest('editor-match')) === 'Snapmaker U1 Generic PLA Silk Change', 'the new pick, by its name, with no score and no tag saying where it came from: ' + vis(byTest('editor-match')));
   assert(dialogOpen(), 'the editor stays open');
-  await post({type: 'action_result', action: 'match_parent', ok: true, text: '', ref: editorRef(), match: [{...match, confident: false}]});
+  await click(byTest('editor-match').querySelector('.oui-match-change'));
+  await until(() => qa('.oui-match-option', byTest('editor-match')).some(o => text(q('.oui-match-option-name', o)) === 'Automatic'), 'choice available');
+  await click(qa('.oui-match-option', byTest('editor-match')).find(o => text(q('.oui-match-option-name', o)) === 'Automatic'));
+  await post({type: 'action_result', request: writeRequest('match_parent'), action: 'match_parent', ok: true, text: '', ref: editorRef(), match: [{...match, confident: false}]});
   await until(() => q('.oui-match-unsure', byTest('editor-match')), 'a pick the plugin was not sure of has a small mark');
   eq(q('.oui-match-unsure', byTest('editor-match')).title, 'Another preset is a close match. Worth a look.', 'which says why, and nothing about scores');
-  await post({type: 'action_result', action: 'match_parent', ok: true, text: '', ref: editorRef(),
+  await click(byTest('editor-match').querySelector('.oui-match-change'));
+  await until(() => qa('.oui-match-option', byTest('editor-match')).some(o => text(o) === 'Generic PLA Silk'), 'choice available');
+  await click(qa('.oui-match-option', byTest('editor-match')).find(o => text(o) === 'Generic PLA Silk'));
+  await post({type: 'action_result', request: writeRequest('match_parent'), action: 'match_parent', ok: true, text: '', ref: editorRef(),
               match: [{...match, name: 'Generic PLA Silk @U1', source: 'remembered', score: 5, reasons: choices[1].reasons}]});
   await click(byTest('editor-match').querySelector('.oui-match-change'));
   await until(() => text(byTest('editor-match')).includes('Automatic'), 'Automatic offered for a pick made by hand');
@@ -2344,7 +2652,7 @@ test('settings: presets per spool and Advanced tuning, off by default, saved wit
   await click(q('#tune-on'));
   await until(() => byTest('tune-base'), 'tuning fields');
   await pick(byTest('tune-base'), 'Generic PLA Silk');
-  assert(!qa('.p-select-overlay [role=option]').length, 'closed');
+  assert(!qa('.oui-select-overlay [role=option]').length, 'closed');
   await type(q('#tune-filament_flow_ratio'), '0.95');
   await type(q('#tune-pressure_advance'), '0.035');
   await type(q('#tune-fan_max_speed'), '80');
@@ -2371,6 +2679,33 @@ test('settings: G-code from Spoolman is off by default, says it runs on the prin
   await click(q('#gcode-on'));
   await click(byTest('save'));
   eq(lastOf('save').presets.gcode, true, 'turned on, saved on');
+  eq(lastOf('save').confirm_gcode, true, 'the user turned it on for this address');
+`);
+test('settings: changing the source drops G-code consent until explicitly granted for that address', `
+  const a = 'https://a.example', b = 'https://b.example';
+  const show = () => post({type: 'show_view', view: 'settings', url: a, source: 'spoolman', low_stock: 100,
+    presets: {per_spool: false, tuning: false, materials: {}, ofd: false, gcode: true, gcode_origin: a},
+    display: DEFAULTS, drying: {}, progress: {}, stats: {}});
+  await show();
+  await until(() => q('#gcode-on')?.checked, 'A already has consent');
+  q('#url').value += '/';
+  q('#url').dispatchEvent(new Event('input', {bubbles: true})); await settle();
+  assert(q('#gcode-on').checked, 'trailing slash keeps the saved address');
+  await type(q('#url'), b);
+  assert(!q('#gcode-on').checked, 'B has no consent');
+  await click(byTest('test'));
+  await post({type: 'test_result', source: 'spoolman', ok: true, url: b, view: 'settings'});
+  await click(byTest('save'));
+  assert(!lastOf('save').presets.gcode && !lastOf('save').confirm_gcode, 'connection test did not give consent');
+  await post({type: 'settings_error', view: 'settings'});
+  await click(q('#gcode-on'));
+  await click(byTest('save'));
+  assert(lastOf('save').presets.gcode && lastOf('save').confirm_gcode, 'explicit consent after save failure and retry');
+  await type(q('#url'), a);
+  assert(!q('#gcode-on').checked, 'switching back does not transplant consent');
+  await show();
+  await click(q('label[for="src-bambu"]'));
+  assert(!q('#gcode-on').checked && q('#gcode-on').disabled, 'Bambu does not use Spoolman G-code');
 `);
 
 test('settings: the Open Filament Database consent is shown, not a toggle, with Revoke; nothing about its kept list, and nothing asked of it', `
@@ -2437,7 +2772,7 @@ test('editor: Add Spool looks up the Open Filament Database only after the click
   assert(text(byTest('editor-ofd')).includes('Acme Matte PLA (OFD)') && !text(byTest('editor-ofd')).includes('Spooler chooses automatically'), 'the pick shows');
   await click(byTest('editor-save'));
   eq([lastOf('spool_action').action, lastOf('spool_action').filament_id, lastOf('spool_action').ofd], ['create', 5, 'ee9f'], 'the create carries the OFD id');
-  await post({type: 'action_result', action: 'create', ok: true, text: 'Added spool #44.', ref: editorRef()});
+  await post({type: 'action_result', request: writeRequest('create'), action: 'create', ok: true, text: 'Added spool #44.', ref: editorRef()});
   await until(() => !dialogOpen(), 'the editor closes');
   // Consent given: the next Add Spool looks up as soon as the spool step opens, without a click.
   const before = sentOf('spool_action').filter(m => m.action === 'ofd_suggest').length;
@@ -2577,11 +2912,11 @@ test('2000 spools: the slot picker draws one swatch per colour and a colour\'s d
   if (!q('#us-list')) await click(q('.us-toggle summary'));
   t0 = performance.now();
   q('[data-run="a"] .us-sel').click();
-  await until(() => qa('.p-select-overlay [role=option]').length, 'the usage list opens');
-  assert(qa('.p-select-overlay [role=option]').length < 60, 'usage list: only the rows in view are drawn: ' + qa('.p-select-overlay [role=option]').length);
+  await until(() => qa('.oui-select-overlay [role=option]').length, 'the usage list opens');
+  assert(qa('.oui-select-overlay [role=option]').length < 60, 'usage list: only the rows in view are drawn: ' + qa('.oui-select-overlay [role=option]').length);
   assert(performance.now() - t0 < 750, 'the usage list opens at once');
-  await type(q('.p-select-overlay .p-select-filter'), 'Spool 1999 '); await settle();
-  const found = qa('.p-select-overlay [role=option]').map(text);
+  await type(q('.oui-select-overlay .oui-list-filter input'), 'Spool 1999 '); await settle();
+  const found = qa('.oui-select-overlay [role=option]').map(text);
   assert(found.length === 1 && found[0].startsWith('Acme · Spool 1999 · ') && !found[0].includes('#'), 'every spool can be found, not only the first 300: ' + found);
   await press('Escape'); await settle();
 `);
@@ -2634,9 +2969,9 @@ test('review r1: an undone row is never booked again; the mode waits while a boo
   assert(!q('[data-run="a"] [data-slot="1"] .us-g') && q('[data-run="a"] [data-slot="2"] .us-g'), 'only the open row takes grams');
   await click(q('[data-run="a"] [data-usage="book"]'));
   eq(lastOf('usage_book').rows, [{slot: 2, grams: 4}], 'only the open row is sent');
-  assert(byTest('usage-mode').classList.contains('p-disabled'), 'the mode waits while the booking runs');
+  assert(byTest('usage-mode').classList.contains('oui-disabled'), 'the mode waits while the booking runs');
   await post({type: 'usage', usage});
-  assert(!byTest('usage-mode').classList.contains('p-disabled'), 'answered: the mode can change again');
+  assert(!byTest('usage-mode').classList.contains('oui-disabled'), 'answered: the mode can change again');
 `);
 test('review r1: spool actions one at a time while Spoolman answers; a confirmed archive never goes to another spool', `
   await spools(SPOOLS, {display: {...DEFAULTS, group_same: false}});
@@ -2646,7 +2981,7 @@ test('review r1: spool actions one at a time while Spoolman answers; a confirmed
   await click(q('[data-detail="1"] [data-act="sp-go"]'));
   eq(sentOf('spool_action').filter(m => m.action === 'use').length, 1, 'sent once');
   assert(q('[data-detail="1"] [data-act="sp-go"]').disabled && q('#sc-in-1').value === '50', 'the form waits for the answer with what was typed (SPL-074)');
-  await post({type: 'action_result', action: 'use', ok: true, text: 'Used 50 g.'});
+  await post({type: 'action_result', request: writeRequest('use'), action: 'use', ok: true, text: 'Used 50 g.'});
   assert(byTest('spool-actions') && !byTest('spool-actions').disabled, 'answered: the form closes and the actions are back');
   await more(1, 'Archive');
   await until(dialogOpen, 'archive asks');
@@ -2660,12 +2995,12 @@ test('a refused card action keeps the form and its text; Open in Spoolman holds 
   await click(btn('Note', panel(1)));
   await type(q('#sc-in-1'), 'Dry before use');
   await click(q('[data-detail="1"] [data-act="sp-go"]'));
-  await post({type: 'action_result', action: 'comment', ok: false, text: 'Spoolman could not be reached.'});
+  await post({type: 'action_result', request: writeRequest('comment'), action: 'comment', ok: false, text: 'Spoolman could not be reached.'});
   eq(q('#sc-in-1') && q('#sc-in-1').value, 'Dry before use', 'still open with the note, to send again');
   assert(!q('[data-detail="1"] [data-act="sp-go"]').disabled, 'and Save works again');
   await click(q('[data-detail="1"] [data-act="sp-go"]'));
   eq(sentOf('spool_action').filter(m => m.action === 'comment').length, 2, 'sent again as typed');
-  await post({type: 'action_result', action: 'comment', ok: true, text: 'Note saved.'});
+  await post({type: 'action_result', request: writeRequest('comment'), action: 'comment', ok: true, text: 'Note saved.'});
   await click(q('[aria-label="Open in Spoolman"]', panel(1)));
   eq(lastOf('spool_action').action, 'open', 'asked to open');
   const reads = sentOf('refresh').length;
@@ -2693,7 +3028,7 @@ test('review r1: a number typed in Low stock counts before the field is left; th
 test('review r1: less than a week left, in Russian, takes its own wording', `
   await spools(SPOOLS, {display: {...DEFAULTS, group_same: false}});
   await open(1);
-  await post({type: 'spool_detail', detail: {id: 1, sign: '£', grams: 80, cost: 2.5, rate: 900, weeks: 0.4, prints: []}});
+  await post({...lastOf('spool_detail'), detail: {id: 1, sign: '£', grams: 80, cost: 2.5, rate: 900, weeks: 0.4, prints: []}});
   const d = text(panel(1));
   assert(d.includes('< 1 нед.') && !d.includes('< 1 неделя'), 'genitive: ' + d);
 `, { lang: 'ru_RU' });
@@ -2765,6 +3100,327 @@ test('a page that never starts and reports nothing says so after the wait', `
 `, { unmounted: true, host: "window.__spoolerStartMs = 300; const append = Element.prototype.append; "
   + "Element.prototype.append = function (...nodes) { return append.apply(this, nodes.filter(n => !(n.tagName === 'SCRIPT' && n.type === 'module'))); };" });
 
+test('live tray stock: one active spool per id, shared by the card and its confirmations', `
+  {
+    const blue = { id: 413, location: 'U1 T3', remaining_weight: 111, initial_weight: 1000, filament: { name: 'Blue' } };
+    const coral = { ...blue, id: '413', location: 'Box', remaining_weight: 99, filament: { name: 'Coral' } };
+    const archived = { ...coral, archived: true };
+    const printer = { id: 'u1', name: 'U1', auto: true, managed: true, units: [] };
+    const list = (spools, origin = 1) => post({ type: 'spools', ok: true, cached: true, origin, source: 'spoolman', spools });
+    const report = (spool, job = null) => post({ type: 'live', live: { links: { u1: 'live' }, printers: [
+      { ...printer, link: 'u1', heads: true, bind: 'T', job, units: [{ id: 0, kind: 'ams', trays: [
+        { empty: true }, { empty: true }, { slot: 2, name: 'Head', type: 'PETG', remain: 37, spool, linked: 'u1control' }
+      ] }] }
+    ] } });
+    const card = () => qa('.pp .tc')[2];
+    const unlink = () => q('[data-act="unbind"]', card());
+    const actions = () => sent().filter(m => m.type === 'spool_action');
+    async function askBlue() {
+      await click(unlink());
+      await until(dialogOpen, 'unbind confirmation');
+      assert(dialogText().includes('Blue') && !dialogText().includes('Coral'), dialogText());
+    }
+    async function verifyStale() {
+      await until(() => !dialogOpen(), 'the outdated confirmation closes');
+      eq(actions(), [], 'an old answer cannot unlink a different spool');
+    }
+    await post({ type: 'spools', ok: true, origin: 1, source: 'spoolman', printers: [printer], live_ok: true, spools: [blue] });
+    await click(q('[data-tab="printer"]'));
+    await report('413');
+    for (const rows of [[blue, coral], [coral, blue], [archived], []]) {
+      await list(rows);
+      assert(text(card()).includes('Head') && text(q('[data-source="printer"]', card())).includes('37%'), 'printer still shown');
+      assert(!q('[data-source="spoolman"], [data-act="bind"], [data-act="unbind"]', card()), 'no resolved stock or link actions');
+      assert(!/Box|U1 T3|Blue|Coral|Low stock/.test(text(card())), 'no stock metadata');
+    }
+    await list([blue, { ...coral, id: 413 }]);
+    assert(!unlink() && q('[data-test="bind-unconfirmed"]', card()), 'numeric duplicate needs a fresh list');
+    await click(q('[data-test="bind-unconfirmed"] button', card()));
+    eq(last('refresh'), { type: 'refresh', manual: true }, 'refresh remains available');
+    await list([archived, blue]);
+    assert(text(card()).includes('111 g') && text(card()).includes('U1 T3'), 'only active stock returns without another report');
+    await askBlue(); await no();
+    for (const rows of [[blue, coral], [coral], [archived], []]) {
+      await list([blue]); await askBlue(); await list(rows); await verifyStale();
+    }
+    await list([blue]); await askBlue(); await list([blue], 2); await verifyStale();
+    await list([blue]); await askBlue(); await report(414); await report(413); await verifyStale();
+    await askBlue(); await list([blue], 1); await list([blue, { ...coral, id: 415 }]);
+    assert(dialogOpen(), 'another spool can change without cancelling this question');
+    await no();
+    await report(413, { state: 'RUNNING' });
+    await askBlue(); await yes(); await until(dialogOpen, 'printing confirmation');
+    await list([blue, coral]); await verifyStale();
+    const spare = { ...blue, id: 414, filament: { name: 'Spare', color_hex: 'ff8800' } };
+    const pickSpare = async () => {
+      await list([blue, spare]); await report(413, { state: 'RUNNING' });
+      await click(q('[data-act="bind"]', card())); await pickId(414, card());
+      await until(dialogOpen, 'while printing, changing the linked spool asks first');
+    };
+    await pickSpare(); await report(412, { state: 'RUNNING' }); await verifyStale();
+    await pickSpare(); await list([blue, spare, { ...spare, id: '414' }]); await verifyStale();
+
+    await list([{ ...blue, id: '413' }]); await report(413);
+    await askBlue(); await list([blue]); await report('413'); await yes();
+    eq(actions(), [{ type: 'spool_action', action: 'unbind', id: 413, printer: 'u1', slot: 2, origin: 1, request: 1 }], 'one confirmed link');
+    eq([...__t.violations, ...__t.errors, ...__t.rejections, ...__t.submits], [], 'clean mock page');
+  }
+`);
+
+test('single-extruder Klipper confirmation uses active stock and expires on a second active match', `
+  const sv = {id: 'auto-sv', link: 'auto-sv', name: 'SV06', units: [], ext: {...TRAY, spool: 7}, spool_set: true, age: 0};
+  const red = {id: 8, remaining_weight: 900, filament: {name: 'PETG Red', color_hex: 'ff0000'}};
+  const old = {id: 8, archived: true, filament: {name: 'Old spool'}};
+  const sendList = rows => spools(rows, {printers: [{id: 'auto-sv', name: 'SV06', auto: true, ip: '192.0.2.7', units: []}], live_ok: true});
+  await sendList([old, red]);
+  await tab('printer');
+  await post({type: 'live', live: {links: {'auto-sv': 'live'}, printers: [sv]}});
+  await click(btn('Change spool')); await pickId(8);
+  const question = {type: 'moon_spool', id: 'auto-sv', spool: 8, origin: 3, ok: false, confirm: true, state: 'RUNNING'};
+  await post(question);
+  await until(dialogOpen, 'the active row asks for confirmation');
+  assert(dialogText().includes('PETG Red') && !dialogText().includes('Old spool'), dialogText());
+  await sendList([red, {...old, archived: false, id: '8'}]);
+  await until(() => !dialogOpen(), 'a duplicate invalidates the choice');
+  await sendList([red]);
+  eq(sentOf('moon_spool').length, 1, 'no confirmed change after ambiguity');
+  await post({...question, spool: 'bad'});
+  assert(!dialogOpen(), 'a malformed spool is not a request to clear');
+  eq(sentOf('moon_spool').length, 1, 'no implicit clear');
+`);
+
+for (const busy of [false, true]) test('clearing a Klipper spool tracks the active spool during ' + (busy ? 'the print warning' : 'the first question'), `
+  const report = spool => post({type: 'live', live: {links: {sv: 'live'}, printers: [
+    {id: 'sv', link: 'sv', name: 'SV06', units: [], ext: {...TRAY, spool}, spool_set: true, age: 0}]}});
+  await spools(SPOOLS, {printers: [{id: 'sv', name: 'SV06', auto: true, ip: '192.0.2.7', units: []}], live_ok: true});
+  await tab('printer');
+  await report(1);
+  await click(btn('Clear'));
+  await until(dialogOpen, 'clear the first spool');
+  if (${busy}) {
+    await yes();
+    eq(sentOf('moon_spool').length, 1, 'one request before the printer asks');
+    await post({type: 'moon_spool', id: 'sv', spool: null, expected: 1, origin: 3, ok: false, confirm: true, state: 'RUNNING'});
+    await until(dialogOpen, 'second confirmation while printing');
+  }
+  await report('1');
+  assert(dialogOpen(), 'refreshing the same spool keeps the question');
+  const before = sentOf('moon_spool').length;
+  await report(2);
+  if (dialogOpen()) await click(q('[data-dlg="confirm"]', dialogEl()));
+  await until(() => !dialogOpen(), 'close the old question');
+  eq(sentOf('moon_spool').length, before, 'an answer for the old spool cannot clear its replacement');
+  await post({type: 'moon_spool', id: 'sv', spool: null, expected: 1, origin: 3, ok: false, confirm: true, state: 'RUNNING'});
+  assert(!dialogOpen(), 'a late warning about the old spool cannot reopen the question');
+  await click(btn('Clear'));
+  await yes();
+  eq(sentOf('moon_spool').length, before + 1, 'a fresh clear still works');
+  eq(lastOf('moon_spool'), {type: 'moon_spool', id: 'sv', spool: null, origin: 3, expected: 2}, 'new request has no inherited print consent');
+`);
+// ------------------------------------------------------------------ usage picker: one id on two active spools
+const UP_HELP = `
+  const nowS = Date.now() / 1000;
+  const mk = (id, name, w, extra) => ({id, remaining_weight: w, initial_weight: 1000, location: 'Shelf ' + name[0], filament: {id: 70 + (name.charCodeAt(0) % 20), name, material: 'PLA', color_hex: '111111', vendor: {name: 'Acme'}}, ...(extra || {})});
+  const slot = (n, extra) => ({slot: n, grams: 15, state: 'open', label: '', spool: null, material: 'PLA', ...(extra || {})});
+  const usageOf = (rows, id) => ({enabled: true, mode: 'ask', prints: [{id: id || 'dup', name: 'Cube', printer: 'X1', result: 'finished', time: nowS, state: 'pending', src: 'none', rows}]});
+  const optionsOf = async root => {
+    root.click(); await until(() => q('.oui-select-overlay') && !q('.oui-select-overlay[class*="enter-active"]'), 'overlay');
+    const o = qa('.oui-select-overlay [role=option]').map(text); await press('Escape'); await until(() => !q('.oui-select-overlay'), 'overlay closed'); await settle(); return o;
+  };
+  const sel = (a, n) => q('[data-slot="' + (n || 1) + '"] .us-sel', a);
+  const shownIn = (a, n) => text(q('.oui-select-label', sel(a, n)));
+  const asks = (a, n) => text(q('[data-slot="' + (n || 1) + '"] .us-full[role="status"]', a)).includes('Choose a spool');
+  const ALPHA = 'Acme · Alpha · Shelf A · 800 g', BLACKS = ['Acme · Black · Shelf A · 400 g', 'Acme · Black · Shelf B · 980 g'];
+  const open1 = async () => { await tab('printer'); if (!q('#us-list')) await click(q('.us-toggle summary')); };
+`;
+test('usage picker: two active spools with one id are never offered or booked, whatever their spelling and order', UP_HELP + `
+  const spellings = [[19, 19], [19, '19'], ['19', 19]];
+  const orders = [[['Zulu', 800], ['Alpha', 300]], [['Alpha', 300], ['Zulu', 800]]];
+  let n = 0, first = true;
+  for (const ids of spellings) for (const order of orders) {
+    const run = 'dup' + n++, usage = usageOf([slot(1)], run), where = JSON.stringify(ids) + ' ' + order.map(x => x[0]).join('>');
+    await spools([...order.map(([name, w], k) => mk(ids[k], name, w)), ...SPOOLS], {usage});
+    if (first) { await open1(); first = false; }
+    const a = q('[data-run="' + run + '"]');
+    eq(await optionsOf(sel(a)), BLACKS, 'only the unambiguous spools are offered: ' + where);
+    assert(q('[data-usage="book"]', a).disabled && asks(a), 'a positive weight still needs a spool: ' + where);
+    await pick(sel(a), BLACKS[1]);
+    assert(shownIn(a) === BLACKS[1] && !q('[data-usage="book"]', a).disabled, 'another spool can be chosen: ' + where);
+    await click(q('[data-usage="book"]', a));
+    eq(lastOf('usage_book'), {type: 'usage_book', run, rows: [{slot: 1, grams: 15, spool: '2'}], origin: 3}, 'the chosen spool is the one booked: ' + where);
+    await post({type: 'usage', usage});
+  }
+  eq(sentOf('usage_book').filter(m => m.rows.some(r => r.spool === '19')).length, 0, 'the ambiguous id is never sent');
+`);
+test('usage picker: a second active spool with the chosen id retires the draft choice, keeps the grams and recovers with the list', UP_HELP + `
+  const usage = usageOf([slot(1)]), one = mk(19, 'Alpha', 800);
+  await spools([one, ...SPOOLS], {usage}); await open1();
+  const a = q('[data-run="dup"]'), book = () => q('[data-usage="book"]', a), grams = () => q('.us-g input', a).value;
+  await pick(sel(a), ALPHA);
+  await type(q('.us-g input', a), '21');
+  assert(shownIn(a) === ALPHA && !book().disabled && !asks(a), 'a unique id can be chosen');
+  const gone = async (list, what) => {
+    await spools(list, {usage});
+    assert(shownIn(a) !== ALPHA && book().disabled && asks(a), 'the choice is retired and asked again: ' + what);
+    assert(grams() === '21 g', 'the typed grams stay: ' + what + ' ' + grams());
+  };
+  await gone([one, mk(19, 'Zulu', 300), ...SPOOLS], 'same number');
+  eq(await optionsOf(sel(a)), BLACKS, 'neither twin is offered');
+  await spools([one, ...SPOOLS], {usage});
+  assert(shownIn(a) === ALPHA && !book().disabled && grams() === '21 g', 'the list is clean again: the draft choice returns');
+  await gone([one, mk('19', 'Zulu', 300), ...SPOOLS], 'number and text');
+  await spools([one, ...SPOOLS], {usage});
+  assert(shownIn(a) === ALPHA && !book().disabled, 'recovered after the text twin leaves');
+  await post({type: 'spools', ok: false, origin: 9, error: 'down', error_code: 'read_failed', source: 'spoolman'});
+  assert(book().disabled && asks(a) && grams() === '21 g', 'an emptied list leaves no hidden choice');
+  await spools([one, ...SPOOLS], {usage});
+  assert(shownIn(a) === ALPHA && !book().disabled && grams() === '21 g', 'recovered after the list came back');
+  eq(sentOf('usage_book').length, 0, 'nothing was sent while the choice was retired');
+  await click(book());
+  eq(lastOf('usage_book'), {type: 'usage_book', run: 'dup', rows: [{slot: 1, grams: 21, spool: '19'}], origin: 3}, 'the recovered draft books once');
+`);
+test('usage picker: an archived twin is no duplicate; 0 g, a saved tray and an assigned slot stay available beside duplicates', UP_HELP + `
+  const old = mk(19, 'Old', 50, {archived: true}), one = mk(19, 'Alpha', 800), twin = mk('19', 'Zulu', 300), twins = [one, twin, ...SPOOLS];
+  let usage = usageOf([slot(1)], 'arch');
+  await spools([old, one, ...SPOOLS], {usage}); await open1();
+  let a = q('[data-run="arch"]');
+  eq(await optionsOf(sel(a)), [ALPHA, ...BLACKS], 'the archived twin neither hides nor doubles the active spool');
+  await pick(sel(a), ALPHA); await click(q('[data-usage="book"]', a));
+  eq(lastOf('usage_book'), {type: 'usage_book', run: 'arch', rows: [{slot: 1, grams: 15, spool: '19'}], origin: 3}, 'the one active spool books');
+  await post({type: 'usage', usage});
+  usage = usageOf([slot(1)], 'zero'); await spools(twins, {usage}); a = q('[data-run="zero"]');
+  await type(q('.us-g input', a), '0');
+  assert(!q('[data-usage="book"]', a).disabled && !q('[aria-invalid="true"]', sel(a)) && !asks(a), '0 g needs no spool');
+  await click(q('[data-usage="book"]', a));
+  eq(lastOf('usage_book').rows, [{slot: 1, grams: 0}], '0 g settles the slot without a spool');
+  await post({type: 'usage', usage});
+  usage = usageOf([slot(1, {can_match: true})], 'match'); await spools(twins, {usage}); a = q('[data-run="match"]');
+  assert(!q('[data-usage="book"]', a).disabled && !q('[aria-invalid="true"]', sel(a)) && !asks(a), 'a saved tray can still match later');
+  await click(q('[data-usage="book"]', a));
+  eq(lastOf('usage_book').rows, [{slot: 1, grams: 15}], 'the host looks the saved tray up');
+  await post({type: 'usage', usage});
+  usage = usageOf([slot(1), slot(2, {spool: 2, label: 'Acme Black', grams: 4})], 'other'); await spools(twins, {usage}); a = q('[data-run="other"]');
+  assert(!q('[data-slot="2"] .us-sel', a) && text(q('[data-slot="2"]', a)).includes('Acme Black') && q('[aria-invalid="true"]', sel(a, 1)) && asks(a, 1), 'the assigned slot is intact, the open one asks');
+  await click(q('[data-usage="book"]', a));
+  eq(lastOf('usage_book').rows, [{slot: 1, grams: 15}, {slot: 2, grams: 4}], 'the ready slot books beside the waiting one, with no spool for the waiting one');
+  assert(byTest('usage-mode').classList.contains('oui-disabled') && q('[data-usage="book"]', a).disabled, 'unavailable while the booking runs');
+  eq(lastOf('usage_book').origin, 3, 'the origin travels');
+`);
+// ------------------------------------------------------------------ usage picker: a manual choice that goes away, and the undo balance
+test('usage picker: a manual choice that becomes unavailable never falls back to the saved tray, beside ready slots', UP_HELP + `
+  const one = mk(19, 'Alpha', 800), twin = mk(19, 'Zulu', 300), strid = mk('19', 'Zulu', 300), tray = {can_match: true};
+  const rowsOf = () => [slot(1, tray), slot(2, {spool: 2, label: 'Acme Black', grams: 4}), slot(3, tray)];
+  const usage = usageOf(rowsOf(), 'held'), a = () => q('[data-run="held"]'), book = () => q('[data-usage="book"]', a());
+  const grams = n => q('[data-slot="' + n + '"] .us-g input', a()).value;
+  await spools([one, ...SPOOLS], {usage}); await open1();
+  await pick(sel(a(), 1), ALPHA); await type(q('[data-slot="1"] .us-g input', a()), '21');
+  assert(shownIn(a(), 1) === ALPHA && !asks(a(), 1) && !book().disabled, 'a unique id is chosen on a slot with a saved tray');
+  const held = async (list, what) => {
+    await spools(list, {usage});
+    assert(shownIn(a(), 1) !== ALPHA && asks(a(), 1) && q('[aria-invalid="true"]', sel(a(), 1)), 'the lost choice is asked again, saved tray or not: ' + what);
+    assert(!asks(a(), 3) && !q('[aria-invalid="true"]', sel(a(), 3)), 'a slot with no manual choice still waits for the tray: ' + what);
+    assert(grams(1) === '21 g' && !book().disabled, 'the grams stay and the ready slots stay bookable: ' + what);
+    await click(book());
+    eq(lastOf('usage_book'), {type: 'usage_book', run: 'held', rows: [{slot: 1, grams: null}, {slot: 2, grams: 4}, {slot: 3, grams: 15}], origin: 3},
+      'the lost slot is held with no weight, the ready ones are booked: ' + what);
+    await post({type: 'usage', usage});
+  };
+  await held([one, twin, ...SPOOLS], 'a second active spool with the id');
+  await held([one, strid, ...SPOOLS], 'a second one spelled as text');
+  await held([...SPOOLS], 'the spool left the list');
+  await held([{...one, archived: true}, ...SPOOLS], 'the spool was archived');
+  await spools([one, ...SPOOLS], {usage});
+  assert(shownIn(a(), 1) === ALPHA && !asks(a(), 1) && grams(1) === '21 g', 'the list is clean again: the choice returns with its grams');
+  await click(book());
+  eq(lastOf('usage_book').rows, [{slot: 1, grams: 21, spool: '19'}, {slot: 2, grams: 4}, {slot: 3, grams: 15}], 'the recovered choice books');
+  await post({type: 'usage', usage});
+  await spools([one, twin, ...SPOOLS], {usage});
+  await type(q('[data-slot="1"] .us-g input', a()), '0');
+  assert(!asks(a(), 1) && !q('[aria-invalid="true"]', sel(a(), 1)), '0 g needs no spool');
+  await click(book());
+  eq(lastOf('usage_book').rows, [{slot: 1, grams: 0}, {slot: 2, grams: 4}, {slot: 3, grams: 15}], '0 g settles the slot with no weight taken');
+  assert(sentOf('usage_book').flatMap(x => x.rows).every(r => r.slot !== 1 || r.spool || !(r.grams > 0)), 'a positive weight never travels without its spool');
+  assert(sentOf('usage_book').every(x => x.origin === 3 && x.run === 'held'), 'the origin and the run travel');
+`);
+test('usage picker: a lost manual choice alone cannot be booked; a saved tray with no choice and a host spool still can', UP_HELP + `
+  const one = mk(19, 'Alpha', 800), twin = mk(19, 'Zulu', 300), tray = {can_match: true};
+  let usage = usageOf([slot(1, tray)], 'solo');
+  await spools([one, ...SPOOLS], {usage}); await open1();
+  let a = q('[data-run="solo"]');
+  await pick(sel(a, 1), ALPHA);
+  await spools([one, twin, ...SPOOLS], {usage});
+  assert(q('[data-usage="book"]', a).disabled && asks(a, 1) && q('[aria-invalid="true"]', sel(a, 1)), 'the only slot waits for a new choice');
+  eq(sentOf('usage_book').length, 0, 'nothing is sent for it');
+  await spools([...SPOOLS], {usage});
+  await pick(sel(a, 1), BLACKS[1]);
+  assert(!q('[data-usage="book"]', a).disabled && !asks(a, 1), 'a new choice is accepted');
+  await click(q('[data-usage="book"]', a));
+  eq(lastOf('usage_book').rows, [{slot: 1, grams: 15, spool: '2'}], 'the new choice is what is booked, not the saved tray');
+  await post({type: 'usage', usage});
+  usage = usageOf([slot(1, tray)], 'late'); await spools([one, twin, ...SPOOLS], {usage}); a = q('[data-run="late"]');
+  await click(q('[data-usage="book"]', a));
+  eq(lastOf('usage_book').rows, [{slot: 1, grams: 15}], 'with no manual choice the host still tries the saved tray');
+  await post({type: 'usage', usage});
+  usage = usageOf([slot(1)], 'host'); await spools([one, ...SPOOLS], {usage}); a = q('[data-run="host"]');
+  await pick(sel(a, 1), ALPHA);
+  usage = usageOf([slot(1, {spool: 2, label: 'Acme Black'})], 'host'); await spools([one, twin, ...SPOOLS], {usage}); a = q('[data-run="host"]');
+  assert(!q('[data-slot="1"] .us-sel', a) && text(q('[data-slot="1"]', a)).includes('Acme Black') && !asks(a, 1) && !q('[data-usage="book"]', a).disabled, 'a slot the host identified later does not wait for the lost choice');
+  await click(q('[data-usage="book"]', a));
+  eq(lastOf('usage_book').rows, [{slot: 1, grams: 15}], 'the host books its own spool');
+`);
+test('usage undo: the balance comes from the one active spool, and only what comes back is shown when it is uncertain', `
+  const copy = (spool, extra) => ({...SPOOLS[0], ...spool, ...(extra || {})});
+  const print = id => ({id, name: 'Cube', printer: 'X1', result: 'finished', time: Date.now() / 1000, state: 'booked',
+    rows: [{slot: 1, grams: 5, label: 'Acme Black', spool: 1, state: 'booked'}]});
+  const usage = {enabled: true, mode: 'ask', prints: ['u1', 'u2', 'u3', 'u4', 'u5'].map(print)};
+  const check = async (run, list, want, what) => {
+    await spools(list, {usage});
+    if (!q('#us-list')) await click(q('.us-toggle summary'));
+    await click(q('[data-run="' + run + '"] [data-usage="undo"]')); await until(dialogOpen, 'undo dialog');
+    eq(qa('.us-undo li').map(li => text(q('.oui-num', li))), [want], what);
+    await click(q('[data-usage="unbook"]'));
+    eq(lastOf('usage_undo'), {type: 'usage_undo', run, grams: 5}, 'the action is the same: ' + what);
+    await post({type: 'usage', usage}); await until(() => !dialogOpen(), 'dialog closed');
+  };
+  await tab('printer');
+  await check('u1', [SPOOLS[0], SPOOLS[1]], '400 g + 5 g = 405 g', 'one active spool');
+  await check('u2', [copy({remaining_weight: 50, archived: true}), ...SPOOLS], '400 g + 5 g = 405 g', 'an archived copy first does not give the balance');
+  await check('u3', [SPOOLS[0], copy({remaining_weight: 77}), SPOOLS[1]], '+ 5 g', 'two active spools with the id: only what comes back');
+  await check('u4', [copy({id: '1'}), SPOOLS[1]], '400 g + 5 g = 405 g', 'the id spelled as text is the same spool');
+  await check('u5', [copy({remaining_weight: 50, archived: true}), SPOOLS[1]], '+ 5 g', 'only an archived copy: only what comes back');
+`);
+// ------------------------------------------------------------------ usage picker: the destination the host shows is the one booked
+test('usage picker: a slot the host identified is booked as shown, never to a hidden draft choice', UP_HELP + `
+  const one = mk(19, 'Alpha', 800), twin = mk(19, 'Zulu', 300), tray = {can_match: true};
+  const rowsOf = open => [slot(1, open ? {} : {spool: 2, label: 'Acme Black'}), slot(2, {grams: 4}), slot(3, tray)];
+  const usage = open => usageOf(rowsOf(open), 'seen'), a = () => q('[data-run="seen"]');
+  const book = () => q('[data-usage="book"]', a()), grams = n => q('[data-slot="' + n + '"] .us-g input', a()).value;
+  await spools([one, ...SPOOLS], {usage: usage(true)}); await open1();
+  await pick(sel(a(), 1), ALPHA); await type(q('[data-slot="1"] .us-g input', a()), '21');
+  await pick(sel(a(), 2), BLACKS[0]);
+  assert(shownIn(a(), 1) === ALPHA && grams(1) === '21 g' && shownIn(a(), 2) === BLACKS[0], 'the draft choices and the grams are in place');
+  const seen = [];
+  const booked = async (what, list) => {
+    await spools(list, {usage: usage(false)});
+    const r1 = q('[data-slot="1"]', a());
+    assert(text(q('.us-spool', r1)).includes('Acme Black') && !q('.us-sel', r1) && !asks(a(), 1) && grams(1) === '21 g' && !book().disabled,
+      'the host spool is shown with no picker, the typed grams stay and Book is ready: ' + what);
+    await click(book());
+    seen.push({what, shown: text(q('.us-spool', r1)), picker: !!q('.us-sel', r1), grams: grams(1), rows: lastOf('usage_book').rows});
+    await post({type: 'usage', usage: usage(false)});
+  };
+  await booked('the draft choice is still valid', [one, ...SPOOLS]);
+  await booked('the draft id is on two active spools', [one, twin, ...SPOOLS]);
+  await booked('the list is clean again and the draft choice is back', [one, ...SPOOLS]);
+  const want = what => ({what, shown: 'Acme Black', picker: false, grams: '21 g', rows: [{slot: 1, grams: 21}, {slot: 2, grams: 4, spool: '1'}, {slot: 3, grams: 15}]});
+  eq(seen, ['the draft choice is still valid', 'the draft id is on two active spools', 'the list is clean again and the draft choice is back'].map(want),
+    'the host spool is booked as shown, the other slots keep their choice and their tray');
+  eq(sentOf('usage_book').map(x => x.origin + x.run), ['3seen', '3seen', '3seen'], 'the origin and the run travel');
+  await post({type: 'usage', usage: usage(true)});
+  assert(shownIn(a(), 1) === ALPHA && grams(1) === '21 g' && !book().disabled, 'the host no longer names a spool: the kept draft choice shows again');
+  await click(book());
+  eq(lastOf('usage_book').rows, [{slot: 1, grams: 21, spool: '19'}, {slot: 2, grams: 4, spool: '1'}, {slot: 3, grams: 15}], 'what is shown is what is booked');
+`);
 const workers = workerCount();   // WORKERS, default 2, at most 4: pages of the one browser
 const filter = process.argv[2];
 const chosen = scenarios.filter(s => !filter || s.name.includes(filter));

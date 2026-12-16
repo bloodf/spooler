@@ -30,6 +30,18 @@ class ProgressTest(unittest.TestCase):
         return {"print_stats": {"state": state, "filename": "a.gcode", "print_duration": took},
                 "virtual_sdcard": {"progress": progress}}
 
+    def test_layer_evidence_requires_a_valid_current_layer(self):
+        def progress(info):
+            return mr.moon_progress({"print_stats": {"state": "printing", "info": info}})
+
+        for layer in (0, 1, 5):
+            report = progress({"current_layer": layer, "total_layer": 5})
+            self.assertEqual((report["layer_num"], report["total_layer_num"]), (layer, 5))
+        for info in (None, [], "1", {}, {"total_layer": 3}, {"current_layer": 6, "total_layer": 5}):
+            self.assertNotIn("layer_num", progress(info))
+        self.assertNotIn("total_layer_num", progress({"total_layer": True}))
+        self.assertEqual(progress({"current_layer": 2})["layer_num"], 2)
+
     def test_huge_or_odd_durations_never_raise(self):
         # A poll that raises shows the printer as unreachable: an odd number must only drop the time left.
         for took in (1e308, float("inf"), float("nan"), -5, True, "100"):

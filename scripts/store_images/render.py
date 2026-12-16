@@ -312,7 +312,7 @@ def plugin_page(sp, view: str, spools_msg: dict, live_msg: dict, *,
       {script}
     }});
     Promise.all([steps, sleep(1200)]).then(async function () {{
-      if (!document.querySelector('#app .p-button')) throw Error('Vue did not mount');
+      if (!document.querySelector('#app .oui-btn')) throw Error('Vue did not mount');
       await sleep(300);
       document.documentElement.dataset.renderReady = 'true';
     }});

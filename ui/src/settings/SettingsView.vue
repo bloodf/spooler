@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import Button from 'primevue/button';
-import InputText from 'primevue/inputtext';
-import InputNumber from 'primevue/inputnumber';
-import Select from 'primevue/select';
-import Checkbox from 'primevue/checkbox';
-import RadioButton from 'primevue/radiobutton';
+import Button from '@orca-plugins/ui-foundation/src/ui/Button.vue';
+import InputText from '@orca-plugins/ui-foundation/src/ui/InputText.vue';
+import InputNumber from '@orca-plugins/ui-foundation/src/ui/InputNumber.vue';
+import Select from '@orca-plugins/ui-foundation/src/ui/Select.vue';
+import Checkbox from '@orca-plugins/ui-foundation/src/ui/Checkbox.vue';
+import RadioButton from '@orca-plugins/ui-foundation/src/ui/RadioButton.vue';
 import { OuiFormRow, OuiFormSection, OuiHint, OuiIcon, OuiRequirement, OuiRequirementList, OuiSettingsPages, OuiStatus, OuiSwatch, type OuiSettingsSection } from '@orca-plugins/ui-foundation/src/components';
 import { chart, check, drop, eye, files, info, languages, layers, note, plug, plus, printer, save as saveIcon, scale, settings as settingsIcon, spoolman, store, x } from '@orca-plugins/ui-foundation/src/icons';
 import SourceBlock from './SourceBlock.vue';
@@ -264,7 +264,7 @@ onMounted(follow);
       <span v-if="saveWhy" id="save-why" class="oui-meta">{{ saveWhy }}</span>
       <span class="oui-spacer" />
       <Button severity="secondary" text :label="t('common.cancel')" data-test="cancel" @click="leave" />
-      <Button :label="t('set.save')" :disabled="!ready || !dirty" :loading="saving" aria-describedby="save-why" data-test="save" @click="save"><template #icon><OuiIcon :icon="saveIcon" :size="14" /></template></Button>
+      <Button :label="t('set.save')" :disabled="!ready || !dirty" :loading="saving" :aria-describedby="saveWhy ? 'save-why' : undefined" data-test="save" @click="save"><template #icon><OuiIcon :icon="saveIcon" :size="14" /></template></Button>
     </template>
   </OuiSettingsPages>
   </div>

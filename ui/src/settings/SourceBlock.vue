@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import Button from 'primevue/button';
-import InputText from 'primevue/inputtext';
-import Password from 'primevue/password';
-import Select from 'primevue/select';
-import RadioButton from 'primevue/radiobutton';
+import Button from '@orca-plugins/ui-foundation/src/ui/Button.vue';
+import InputText from '@orca-plugins/ui-foundation/src/ui/InputText.vue';
+import Password from '@orca-plugins/ui-foundation/src/ui/Password.vue';
+import Select from '@orca-plugins/ui-foundation/src/ui/Select.vue';
+import RadioButton from '@orca-plugins/ui-foundation/src/ui/RadioButton.vue';
 import { OuiBanner, OuiIcon } from '@orca-plugins/ui-foundation/src/components';
 import { plug } from '@orca-plugins/ui-foundation/src/icons';
 import { boot } from '../core/boot';

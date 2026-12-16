@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import Button from 'primevue/button';
-import Checkbox from 'primevue/checkbox';
-import RadioButton from 'primevue/radiobutton';
-import Select from 'primevue/select';
+import Button from '@orca-plugins/ui-foundation/src/ui/Button.vue';
+import Checkbox from '@orca-plugins/ui-foundation/src/ui/Checkbox.vue';
+import RadioButton from '@orca-plugins/ui-foundation/src/ui/RadioButton.vue';
+import Select from '@orca-plugins/ui-foundation/src/ui/Select.vue';
 import { longList, OuiBanner, OuiFormRow, OuiFormSection, OuiHint, OuiStatus } from '@orca-plugins/ui-foundation/src/components';
 import { files } from '@orca-plugins/ui-foundation/src/icons';
 import EditorNumber from '../components/EditorNumber.vue';
-import { form, saved } from './state';
+import { form, saved, setGcode } from './state';
 import { t } from '../core/i18n';
 import * as bridge from '../core/bridge';
 import { TUNE_FIELDS, basesFor, matName, setTune, tuneMaterials, type TuneKey } from '../logic/presets';
@@ -20,7 +20,7 @@ const mode = computed({ get: () => (form.presets.per_spool ? 'spool' : 'filament
 const switching = computed(() => form.presets.per_spool !== !!saved.value.presets?.per_spool);
 const tuning = computed({ get: () => form.presets.tuning, set: v => { form.presets = { ...form.presets, tuning: !!v }; } });
 // G-code from Spoolman (GitHub #202): off by default; Spoolman may be shared, and this text runs on the printer.
-const gcode = computed({ get: () => !!form.presets.gcode, set: v => { form.presets = { ...form.presets, gcode: !!v }; } });
+const gcode = computed({ get: () => !!form.presets.gcode, set: setGcode });
 
 // Open Filament Database: contacted only from Add Spool, once the user agreed there (Find a community preset; the old
 // toggle, when it was on, counts as that). Here the consent is shown and can be revoked, and nothing on this page contacts
@@ -59,7 +59,8 @@ function set(key: TuneKey | 'parent', v: number | string | null): void {
       <OuiHint :label="t('ofd.title')" data-test="ofd-help"><span class="sp-hint-p">{{ t('ofd.help') }}</span><span class="sp-hint-p">{{ t('ofd.credit') }}</span></OuiHint>
     </OuiFormRow>
     <OuiFormRow :label="t('presets.gcode')" for="gcode-on" :hint="t('presets.gcodeHelp')">
-      <Checkbox v-model="gcode" input-id="gcode-on" binary aria-describedby="gcode-help" data-test="gcode-on" /><span id="gcode-help" class="oui-sr">{{ t('presets.gcodeHelp') }}</span></OuiFormRow>
+      <Checkbox v-model="gcode" input-id="gcode-on" binary :disabled="form.source !== 'spoolman' || !form.url.trim()"
+                aria-describedby="gcode-help" data-test="gcode-on" /><span id="gcode-help" class="oui-sr">{{ t('presets.gcodeHelp') }}</span></OuiFormRow>
     <OuiFormRow :label="t('presets.tuning')" for="tune-on" :hint="t('presets.tuningHelp')">
       <Checkbox v-model="tuning" input-id="tune-on" binary aria-describedby="tune-help" data-test="tune-on" /><span id="tune-help" class="oui-sr">{{ t('presets.tuningHelp') }}</span></OuiFormRow>
     <template v-if="tuning">

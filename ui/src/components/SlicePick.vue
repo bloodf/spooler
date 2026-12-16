@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, watch } from 'vue';
-import Dialog from 'primevue/dialog';
-import Button from 'primevue/button';
+import Dialog from '@orca-plugins/ui-foundation/src/ui/Dialog.vue';
+import Button from '@orca-plugins/ui-foundation/src/ui/Button.vue';
 import { OuiSpool } from '@orca-plugins/ui-foundation/src/components';
 import { m, spoolName, words } from '../state/main';
 import { answerPick } from '../state/printers';

@@ -193,6 +193,22 @@ class ActionTest(Settings):
         self.assertTrue(sp.display_settings()["archived"])
         call.assert_not_called()
 
+    def test_the_filter_reports_a_failed_save(self):
+        with mock.patch.object(sp._core, "update_settings", return_value=False):
+            result, call = self.act({"action": "show_archived", "on": True})
+        self.assertFalse(result["ok"])
+        self.assertIn("s.json", result["text"])
+        self.assertFalse(sp.display_settings()["archived"])
+        call.assert_not_called()
+
+    def test_write_responses_identify_each_request_independently_of_the_editor(self):
+        replies = []
+        with (mock.patch.object(sp, "spawn", side_effect=lambda fn: fn()),
+              mock.patch.object(sp, "spool_action", return_value={"ok": False, "text": "refused"})):
+            for request in (6, 7, False, "untrusted"):
+                sp.start_spool_action({"action": "save", "ref": 3, "request": request}, replies.append)
+        self.assertEqual([(r["ref"], r.get("request")) for r in replies], [(3, 6), (3, 7), (3, None), (3, None)])
+
 
 class Response:
     def __init__(self, body):

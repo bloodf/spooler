@@ -7,7 +7,7 @@ them), and the compiled page sits next to it as `plugin/spooler/app.html`. The m
 
 ## The page
 
-The tab, the spool window and the Settings window show one Vue 3 + PrimeVue 5 page (the shared Orca UI
+The tab, the spool window and the Settings window show one Vue 3 page (the shared Orca UI
 foundation, the `@orca-plugins/ui-foundation` dependency pinned by tag in `ui/package.json` to a release of github.com/bloodf/orca-ui-foundation, with its licences, Lucide icons and the Manrope font included). `ui/` builds it into a single offline HTML file; `scripts/embed_ui.py`
 writes it to `plugin/spooler/app.html`, which the wheel ships as `spooler/app.html` and `ui_page()` reads, and records
 its hash, size and the bundled licences in `plugin/spooler/ui_build.py`. The page's script is served deflated and
@@ -95,10 +95,11 @@ first time one is saved.
 `send_changes()` writes density, diameter and cost to Spoolman's own fields and everything else to
 the filament's `orca_settings`, in the section for that printer. A value that changed in Spoolman
 meanwhile is kept: the filament is read again just before the PATCH and the edit is merged
-three-way (`merge_settings()`, removals included). From Spoolman 0.26, which merges a PATCH's
-extra map key by key, only `orca_settings` is sent; older versions get the whole map back as just
-read. Spoolman has no precondition for a PATCH, so a change landing between that last read and the
-write can still be overwritten: the merge narrows the window, it doesn't close it.
+three-way (`merge_settings()`, removals included). From Spoolman 0.26 only `orca_settings`
+is sent in the filament's extra fields. Earlier versions replace that entire map and receive
+the latest fields with the changes applied. The spool editor uses the same rule for filaments.
+Spools gained individual field updates earlier, in 0.22. Spoolman has no precondition for
+a PATCH, so another change after the final read can still be overwritten.
 
 ## One source per operation
 
@@ -115,6 +116,27 @@ Bambu Live Link prints are booked here; PrusaLink, OctoPrint and Klipper printer
 Prints on `auto-` printers that book themselves (u1control books the U1, Moonraker with its Spoolman
 integration books other Klipper printers) are never sent to Spoolman: `usage_finish()` only notes
 them in `history.json` (`_record()`), from the job file's grams, so the Stats tab shows them.
+If the spool list is unavailable, the worker retries the same run. A write failure leaves the
+run eligible for retry. The history write precedes the completed marker in `usage.json`.
+
+For Moonraker jobs, Spooler compares per-tool weights with the total and the number of
+materials, colours and preset names. Missing weights must keep their positions. When only
+the total is available, or those fields disagree, Spooler checks the G-code footer. A total
+by itself cannot identify the active spool in a multi-filament job. If the footer also
+lacks a usable breakdown, Spooler leaves the slice plan or manual entry in place. It
+applies the fraction printed before rounding grams for booking.
+
+U1 Control can also share up to 200 confirmed prints in the local `u1control/prints.json` file.
+While usage is enabled, `u1history.note_u1_prints()` reads receipts for the selected Spoolman on
+the peer heartbeat. It needs neither a printer connection nor a new inventory request. A receipt
+ID identifies one print across restarts and partial toolhead retries. Matching an independent
+live estimate requires the same server, a digest of the printer address and job path, and print
+times consistent with the same run. The confirmed weights take precedence in either arrival order.
+Repeated uses of the same path remain separate prints. The cached spool list can supply names and
+costs after a server outage. If two active spools share the same ID, Spooler keeps the
+confirmed weight and waits for a unique record before filling in the name and price.
+It never replaces a confirmed price. The receipt reader has no booking or Undo path.
+
 Anycubic printers report no print state to Spooler; the Kobra prints Kobra Control books are noted
 from its `prints.json` instead (see Presence). Each booked print records the Spoolman
 it belongs to and is only booked there; prints recorded before that are left for booking by hand.
@@ -123,7 +145,10 @@ applied (timeout, dropped connection, server error) or a state that couldn't be 
 row `unknown`, which is never sent again by itself: the page asks you to check Spoolman and say
 whether it was applied. Undo adds the grams back with `PUT spool/<id>/use` and a negative weight,
 one SQL update on Spoolman's side, and is refused unless Spoolman reports 0.18 or newer.
-`usage.json` and `history.json` are written in one step (`_write_json()`).
+Each file is replaced atomically. When `history.json` is missing or damaged, a valid
+`history.json.bak` can restore the last saved list. Deleting only the primary file
+therefore does not reset the history. Spooler preserves damaged bytes before repair
+and refuses to replace an unrecognized format or a file it cannot read.
 
 ## Printers
 
@@ -279,10 +304,14 @@ books them, it must publish `"books": ["anycubic"]` under `provides` in `presenc
 change, so Kobra Control stops booking in that Spoolman and no print counts twice.
 Kobra Control lists each print it booked in `<OrcaSlicer data folder>/kobracontrol/prints.json` (the
 last 200: id, finish time, file, printer name and model, its Spoolman, grams and spool per slot). On
-every beat, when that file changed, Spooler notes each print not yet in `history.json` (by id,
-`note_kobra_prints()`), history only, like `_record()`: nothing is sent to Spoolman. Slots without a
-linked spool are left out. A print in Spooler's own Spoolman waits until Spooler has read its spools,
-so its labels and costs are filled in.
+every beat, when that file changes, `note_kobra_prints()` imports new prints into `history.json`.
+For version 1 records marked `confirmed_slots: true`, the same print ID can acquire more confirmed
+slots after a retry. Spooler accepts additions only when the original identity and every earlier
+slot agree. It preserves each recorded cost. Older unmarked records remain final. Slots without a
+linked spool keep only their position and grams in `history.json`, with no cost or usage row, and Stats leaves them out. A print in Spooler's own Spoolman waits until Spooler has read its spools,
+so its labels and costs are filled in. For confirmed slots, a repeated active spool ID
+also delays the import until the catalogue identifies a single spool. Imported quantities keep the hundredths of a gram
+reported by Kobra Control. Importing history does not change spool balances.
 
 u1control does the same in `<OrcaSlicer data folder>/u1control/presence.json`, and
 kobracontrol (Anycubic Kobra X) in

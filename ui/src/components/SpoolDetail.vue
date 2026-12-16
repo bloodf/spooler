@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue';
-import Button from 'primevue/button';
-import Column from 'primevue/column';
-import DataTable from 'primevue/datatable';
-import InputText from 'primevue/inputtext';
-import Select from 'primevue/select';
-import SelectButton from 'primevue/selectbutton';
+import Button from '@orca-plugins/ui-foundation/src/ui/Button.vue';
+import Column from '@orca-plugins/ui-foundation/src/ui/Column.vue';
+import DataTable from '@orca-plugins/ui-foundation/src/ui/DataTable.vue';
+import InputText from '@orca-plugins/ui-foundation/src/ui/InputText.vue';
+import Select from '@orca-plugins/ui-foundation/src/ui/Select.vue';
+import SelectButton from '@orca-plugins/ui-foundation/src/ui/SelectButton.vue';
 import { longList, OuiHint, OuiIcon, OuiKeyValue, OuiLevel, OuiMenu, OuiPanel, OuiSpark, OuiSpool, OuiSwatch, presetDisplayName, type OuiFact, type OuiMenuItem } from '@orca-plugins/ui-foundation/src/components';
 import { archive as archiveIcon, chevronDown, download, edit, external, scale, spool as spoolIcon, store, upload, x } from '@orca-plugins/ui-foundation/src/icons';
 import SpoolChips from './SpoolChips.vue';
@@ -17,7 +17,7 @@ import { ask, prompt } from '../core/dialog';
 import { note, usageState, PENDING_TIMEOUT_MS } from '../state/main';
 import { whenLost } from '../core/lost';
 import { t, tn, fmt, locale } from '../core/i18n';
-import { driedDays, gramsValid, parseGrams, formatWeight, levelTone, lowLevel, noteText, originalWeight, percentLeft, shown, spoolDirection, spoolPaint, tagUids, type Spool } from '../logic/spools';
+import { driedDays, gramsValid, parseGrams, formatWeight, levelTone, lowLevel, noteText, originalWeight, percentLeft, shown, spoolDirection, spoolPaint, spoolPricePerKg, tagUids, type Spool } from '../logic/spools';
 
 // The selected spool, beside the list: its picture, what it is and how much is left (the big figure with its level),
 // what you can do to it (Spoolman only), its facts, its weekly use and the prints that used it. The plugin sends the print history
@@ -50,7 +50,7 @@ async function undoPrint(p: Detail['prints'][number]) {
   if (!await ask({ title: t('usage.undoTitle'), text: t('detail.undoText', { name: p.name || t('stats.print'), g: `${fmt.number(p.grams, 1)} g` }),
     yes: t('usage.addBack'), no: t('common.goBack') }) || !still(id, org) || usageState.undoing || usageState.booking) return;
   usageState.undoing = true;
-  bridge.postMain({ type: 'usage_undo', run: p.run, spool: id });
+  bridge.postMain({ type: 'usage_undo', run: p.run, spool: id, grams: p.grams });
 }
 
 // The amount, big: grams (or the percentage, when Settings asks for it), with the rest as its sub line.
@@ -78,10 +78,7 @@ const weeks = computed(() => {
   return out.map(v => Math.round(v));
 });
 const dried = computed(() => driedDays(s.value));
-const price = computed(() => {
-  const raw = (s.value as { price?: unknown }).price ?? (f.value as { price?: unknown }).price;
-  return typeof raw === 'number' && typeof original.value === 'number' && original.value > 0 ? (raw / original.value) * 1000 : null;
-});
+const price = computed(() => spoolPricePerKg(s.value));
 const dupe = computed(() => { const d = dupes.value.get(f.value.id as number); return d && d.count > 1 ? d : null; });
 // A fact with nothing to say is left out (a column of dashes says nothing); the location stays, as the place to see it is unset.
 const facts = computed<OuiFact[]>(() => ([
@@ -223,7 +220,7 @@ async function save() {
         <Button severity="secondary" :label="t('menu.weight')" data-focus-key="act:weight" data-act="weight" @click="setMode('weigh')"><template #icon><OuiIcon :icon="scale" :size="14" /></template></Button>
         <Button severity="secondary" :label="t('menu.move')" data-focus-key="act:move" data-act="move" @click="setMode('move', s.location || '')" />
         <Button severity="secondary" :label="t('menu.noteLabel')" data-focus-key="act:note" data-act="note" @click="setMode('note', s.comment || '')" />
-        <Button severity="secondary" :label="t('menu.more')" aria-haspopup="menu" data-act="more" @click="e => more?.open(e, moreItems)"><template #icon><OuiIcon :icon="chevronDown" :size="14" /></template></Button>
+        <Button severity="secondary" :label="t('menu.more')" aria-haspopup="menu" data-act="more" @click="(e: MouseEvent) => more?.open(e, moreItems)"><template #icon><OuiIcon :icon="chevronDown" :size="14" /></template></Button>
       </fieldset>
       <OuiMenu ref="more" />
       <p v-if="sourceOff && !menu.mode" id="sd-off" class="oui-sr" data-test="actions-off">{{ t('detail.actionsOff', { reason: sourceOff }) }}</p>
@@ -278,7 +275,7 @@ async function save() {
 </template>
 
 <style>
-.orca-ui .sd-back.p-button { margin: calc(-1 * var(--oui-s2)) 0 var(--oui-s2); padding-inline: 0; }
+.orca-ui .sd-back.oui-btn { margin: calc(-1 * var(--oui-s2)) 0 var(--oui-s2); padding-inline: 0; }
 .sd-empty { justify-content: space-between; flex-wrap: wrap; margin-top: var(--oui-s3); padding: var(--oui-s2) var(--oui-s3); border-radius: var(--oui-radius); background: var(--oui-raised); }
 /* The picture is the spool itself, on a neutral well; nothing in the panel is filled with a hue. */
 .sd-well { display: grid; place-items: center; padding: var(--oui-s4); }
@@ -291,7 +288,7 @@ async function save() {
 .sd-name { font-size: var(--oui-text-lg); font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; }
 .sd-sub { display: flex; align-items: center; gap: 6px; }
 .sd-amount { display: grid; gap: 6px; }
-.orca-ui .sd-reorder.p-button { justify-self: start; padding-inline: 0; }
+.orca-ui .sd-reorder.oui-btn { justify-self: start; padding-inline: 0; }
 .sd-figure { font-size: var(--oui-text-2xl); font-weight: 700; letter-spacing: -.015em; line-height: 1.1; }
 .sd-amount[data-stale] { color: var(--oui-muted); }
 .sd-act { margin-top: var(--oui-s4); }

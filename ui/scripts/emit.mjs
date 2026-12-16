@@ -6,7 +6,7 @@ const html = await readFile(new URL('../dist/index.html', import.meta.url), 'utf
 for (const marker of ['__BOOT__']) {
   if (html.split(marker).length !== 2) throw new Error(`built page must contain ${marker} exactly once`);
 }
-// `@import` followed by a URL or quoted path: PrimeVue 5's style sanitizer carries the bare word in a regex.
+// `@import` followed by a URL or quoted path: reject external stylesheet imports.
 if (/<script[^>]+src=|<link[^>]+href="http|@import\s*(?:url\(|["'])|url\(http/i.test(html)) throw new Error('built page references an external resource');
 if (/\bnew Function\b|\beval\(/.test(html)) throw new Error('built page uses eval / new Function');
 const out = new URL('../dist/spooler-ui.html', import.meta.url);

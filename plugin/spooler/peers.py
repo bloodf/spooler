@@ -8,9 +8,11 @@
 import hashlib
 import json
 import os
+import re
 import threading
 import time
 import urllib.parse
+from collections import Counter
 from pathlib import Path
 
 from . import mesh as _mesh  # noqa: I001 - the foundation's plugin mesh (python/mesh.py, copied by embed_ui.py)
@@ -104,7 +106,7 @@ def label_for_target(target: str) -> str:
 #                    "low_stock_grams", "rows": [stock rows, as stock.json's], "error"}, refreshed on every read;
 #   "stock": {"v": 1}: it also writes stock.json for an older U1 Control or Kobra Control that asks through its file.
 # A companion on the mesh is read from its entry: its "printers" ({"host", "name", "family", "connected", "link_name",
-# and for "kobra-lan" "device" and "boxes"}) and its "slot_links" capability ({"v": 1, "links": <unix ms>}).
+# and for "kobra-lan" "device", "boxes", "boxes_reported" and optional "holder"}) and "slot_links" ({"v": 1, "links": <unix ms>}).
 # An older one is read from <data folder>/<plugin>/presence.json, as before:
 #   {"schema": "orca-plugin-presence", "version": 1, "plugin": "spooler", "plugin_version": ...,
 #    "session": <random per load>, "pid": <process>, "started", "ts": <unix s>, "state": "active"|"stopped", ...}
@@ -185,7 +187,7 @@ def _entry_doc(peer: "_mesh.Peer") -> dict:
     """A companion on the mesh, in the shape an older one's presence file has: "printers" (the ones whose MQTT
     client it holds), "locations" (the name each printer's slot links use) and "links" (its last link change)."""
     printers = [p for p in peer.printers if isinstance(p, dict)]
-    held = [{"host": p.get("host"), "device": p.get("device"), "connected": p.get("connected"), "boxes": p.get("boxes")}
+    held = [{key: p[key] for key in ("host", "device", "connected", "boxes", "boxes_reported", "holder") if p.get(key) is not None}
             for p in printers if p.get("family") == KOBRA_FAMILY]
     links = peer.cap("slot_links", 1) or {}
     return {"printers": held, "locations": [{"host": p.get("host"), "name": p.get("link_name") or p.get("name")}
@@ -205,13 +207,14 @@ def _read_peer(plugin: str) -> dict | None:
         return None
     if peer.source != "memory":
         return peer.legacy
-    try:   # an entry of an odd shape (caps a list, printers a dict) raises in Peer's helpers: nothing read
+    doc = None
+    try:
         doc = _entry_doc(peer)
         file = _view()._legacy_peer(plugin)
         return _merged(doc, peer, file.legacy) if file is not None and file.running else doc
     except Exception:  # noqa: BLE001
         _core.log.exception("Could not read %s's presence", plugin)
-        return None
+        return doc   # unusable legacy data never releases a printer already held in memory
 
 
 def _merged(doc: dict, peer: "_mesh.Peer", file: dict) -> dict:
@@ -221,7 +224,7 @@ def _merged(doc: dict, peer: "_mesh.Peer", file: dict) -> dict:
     out = {key: file[key] for key in ("wants", "printer") if key in file}
     out["links"] = doc["links"] if peer.cap("slot_links", 1) else file.get("links")
     held, listed = doc["printers"], file.get("printers")
-    out["printers"] = held if any(isinstance(p.get("boxes"), list) for p in held) or not isinstance(listed, list) else listed
+    out["printers"] = _merge_holds(held, listed if isinstance(listed, list) else [])
     locations = file.get("locations") if isinstance(file.get("locations"), list) else []
     hosts = {_hostname(item.get("host")) for item in locations if isinstance(item, dict)}
     out["locations"] = locations + [item for item in doc["locations"]
@@ -354,7 +357,9 @@ def publish_stock(url: str, spools: list | None, error: str = "", request: int |
     origin = _spoolman_sync.current_origin()
     if origin[0] != _sources.clean_url(url):
         return False
-    live = _core.active_spools(spools or [])
+    # Resolve IDs before ranking or truncating. A conflicting copy can be past the public row limit.
+    by_id, _ = _history_spools(spools)
+    live = [row for sid, row in by_id.items() if sid > 0]
     limit = _core.parse_low(_core.get_settings().get("low_stock_grams"))
     first = _core.use_first_id(live)
     rows = [stock_row(s, limit, first) for s in live[:STOCK_ROWS]]
@@ -436,6 +441,8 @@ def _hostname(address: object) -> str:
         host, port = parts.hostname or "", parts.port
     except ValueError:
         return ""
+    if ":" in host:  # IPv6's last group is not a port
+        host = f"[{host}]"
     return (f"{host}:{port}" if port else host) if text and host else ""
 
 
@@ -450,8 +457,30 @@ def same_host(a: str, b: str) -> bool:
     return host_a == host_b and (not port_a or not port_b or port_a == port_b)
 
 
+def _matching_holds(printers: list, host: str) -> list[dict]:
+    """Prefer an exact host and port. Without a port there can be several candidates."""
+    found = [p for p in printers if isinstance(p, dict) and same_host(_hostname(p.get("host")), host)]
+    return [p for p in found if _hostname(p["host"]) == host] or found
+
+
+def _merge_holds(held: list, listed: list) -> list[dict]:
+    """Both sources reserve printers. Fill missing slot data only for an unambiguous match."""
+    merged = []
+    for p in held:
+        matches = _matching_holds(listed, _hostname(p.get("host")))
+        if len(matches) == 1 and _matching_holds(held, _hostname(matches[0]["host"])) == [p]:
+            other = matches[0]
+            # Newer Kobra Control publishes one complete snapshot. Do not revive an old holder or
+            # slots from the file while it is connecting, or after it reported an empty list.
+            if "boxes_reported" not in p and not isinstance(p.get("boxes"), list):
+                p = {**other, **p}
+        merged.append(p)
+    merged.extend(p for p in listed if isinstance(p, dict) and not _matching_holds(held, _hostname(p.get("host"))))
+    return merged
+
+
 def kobra_holds(address: str) -> dict | None:
-    """{"connected", "device", "boxes"} of the printer at this address while a running companion holds its MQTT
+    """{"connected", "device", "boxes", optional "boxes_reported" and "holder"} while a companion holds its MQTT
     client (Kobra Control: an older one's presence "printers", or a "kobra-lan" printer on the mesh), connected or
     still connecting; None when none does. Never raises."""
     host = _hostname(address)
@@ -468,12 +497,31 @@ def kobra_holds(address: str) -> dict | None:
 
 
 def _held(printers: list, host: str) -> dict | None:
-    for held in printers:
-        if isinstance(held, dict) and same_host(_hostname(held.get("host")), host):
-            boxes = held.get("boxes") if held.get("connected") is True and isinstance(held.get("boxes"), list) else []
-            return {"connected": held.get("connected") is True, "device": str(held.get("device") or "")[:64],
-                    "boxes": boxes[:KOBRA_BOXES]}
-    return None
+    matches = _matching_holds(printers, host)
+    if not matches:
+        return None
+    if len(matches) != 1:
+        return {"connected": False, "device": "", "boxes": []}   # reserved, but never guess whose slots to show
+    held = matches[0]
+    live = held.get("connected") is True
+    boxes = held.get("boxes")
+    report = {"connected": live, "device": str(held.get("device") or "")[:64],
+              "boxes": boxes[:KOBRA_BOXES] if live and isinstance(boxes, list) else []}
+    if "boxes_reported" in held:
+        reported = live and held["boxes_reported"] is True and isinstance(boxes, list)
+        report["boxes_reported"] = reported
+        if not reported:
+            report["boxes"] = []
+        # A hand-entered material is not a detected spool. No other holder data crosses to the page.
+        holder = held.get("holder")
+        if reported and not boxes and isinstance(holder, dict) and isinstance(holder.get("type"), str):
+            material = " ".join(holder["type"].split())[:64]
+            if material and "://" not in material:
+                report["holder"] = {"type": material}
+                color = holder.get("color")
+                if isinstance(color, list) and len(color) == 3 and all(type(v) is int and 0 <= v <= 255 for v in color):
+                    report["holder"]["color"] = color[:]
+    return report
 
 
 def watch_peer_links() -> None:
@@ -496,11 +544,36 @@ def watch_peer_links() -> None:
 
 # Kobra Control books its own prints in Spoolman and lists each one it booked in <data folder>/kobracontrol/prints.json
 # (the last 200): {"schema": "kobracontrol-prints", "version": 1, "prints": [{"id", "finished_at": <unix s>, "file",
-# "printer", "model", "spoolman": <origin>, "slots": [{"slot", "grams", "spool": <id or null>}]}]}. Spooler notes each
-# one in its print history once (by id), like a U1 print (rfid._record): it never books them in Spoolman.
+# "printer", "model", "spoolman": <origin>, "slots": [{"slot", "grams", "spool": <id or null>}]}]}. With
+# "confirmed_slots": true a later snapshot can add confirmations to that print. Spooler never books them.
 KOBRA_PRINTS = "prints.json"
 KOBRA_PRINTS_SCHEMA = "kobracontrol-prints"
 KOBRA_PRINTS_MAX = 200   # the contract's "last 200": a longer list is not read past them
+_KOBRA_UUID = re.compile(r"kobra-[0-9a-fA-F]{32}")
+
+
+def _kobra_id(value: str) -> str:
+    """UUID aliases must also collide with an older, case-preserving history id."""
+    return value.lower() if _KOBRA_UUID.fullmatch(value) else value
+
+
+def _kobra_slots(slots: object) -> dict | None:
+    """Validate a whole snapshot, including unlinked positions, before accepting any additions."""
+    if not isinstance(slots, list) or len(slots) > 32:
+        return None
+    positions = {}
+    for row in slots:
+        if not isinstance(row, dict) or "spool" not in row:
+            return None
+        slot, spool, grams = row.get("slot"), row["spool"], row.get("grams")
+        if type(slot) is not int or not 0 <= slot < 32 or slot in positions:
+            return None
+        if spool is not None and (type(spool) is not int or spool <= 0):
+            return None
+        if type(grams) not in (int, float) or not 0 < grams < 1e12 or round(grams, 2) != grams:
+            return None
+        positions[slot] = row
+    return positions
 
 
 def kobra_entry(rec: object) -> dict | None:
@@ -508,76 +581,128 @@ def kobra_entry(rec: object) -> dict | None:
     num = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and 0 < v < 1e12  # noqa: E731
     if not isinstance(rec, dict) or not isinstance(rec.get("id"), str) or not rec["id"] or not num(rec.get("finished_at")):
         return None
+    text = lambda v, n=80: " ".join(str(v).split())[:n] if isinstance(v, str) else ""  # noqa: E731
+    entry = {"id": "kobra-" + rec["id"][:64], "time": rec["finished_at"], "name": text(rec.get("file")).rsplit("/", 1)[-1],
+             "printer": text(rec.get("printer")) or text(rec.get("model")) or "Anycubic", "result": "finished", "pct": 100,
+             "origin": text(rec.get("spoolman"), 2000)}
+    if "confirmed_slots" in rec:
+        if rec["confirmed_slots"] is not True or not _KOBRA_UUID.fullmatch(entry["id"]) or entry["time"] >= 32e9:
+            return None
+        fixed = [rec.get(k) for k in ("file", "printer", "model", "spoolman")]
+        origin = origin_key(rec["spoolman"]) if isinstance(rec.get("spoolman"), str) else ""
+        if not all(isinstance(v, str) for v in fixed) or not origin:
+            return None
+        positions = _kobra_slots(rec.get("slots"))
+        if positions is None:
+            return None
+        # The display fields lose the path, long names and sometimes the model. Compare the originals
+        # across restarts without copying the full file path or a private address to history.
+        key = hashlib.sha256(json.dumps(fixed).encode("ascii")).hexdigest()
+        rows = [{"slot": i, "spool": s["spool"], "grams": s["grams"]} for i, s in sorted(positions.items())]
+        return {**entry, "id": entry["id"].lower(), "origin": origin, "kobra_key": key,
+                "rows": [r for r in rows if r["spool"] is not None],
+                "kobra_unlinked": [r for r in rows if r["spool"] is None]}
     slots = rec.get("slots") if isinstance(rec.get("slots"), list) else []
-    rows = [{"spool": s["spool"], "grams": round(s["grams"], 1), "state": "booked", "label": "", "material": "", "colour": ""}
+    rows = [{"spool": s["spool"], "grams": round(s["grams"], 2), "state": "booked", "label": "", "material": "", "colour": ""}
             for s in slots if isinstance(s, dict) and isinstance(s.get("spool"), int) and not isinstance(s["spool"], bool)
             and num(s.get("grams"))]
-    text = lambda v, n=80: " ".join(str(v).split())[:n] if isinstance(v, str) else ""  # noqa: E731
-    return {"id": "kobra-" + rec["id"][:64], "time": rec["finished_at"], "name": text(rec.get("file")).rsplit("/", 1)[-1],
-            "printer": text(rec.get("printer")) or text(rec.get("model")) or "Anycubic", "result": "finished", "pct": 100,
-            "rows": rows, "origin": text(rec.get("spoolman"), 2000)}
+    return {**entry, "rows": rows}
+
+
+def origin_key(url: object) -> str:
+    text = str(url or "").strip()
+    text = text if "://" in text else "http://" + text
+    try:
+        parts = urllib.parse.urlsplit(text)
+        host, port, scheme = parts.hostname, parts.port, parts.scheme.lower()
+    except ValueError:
+        return ""
+    if not host or scheme not in ("http", "https"):
+        return ""
+    port = "" if port in (None, {"http": 80, "https": 443}[scheme]) else f":{port}"
+    return f"{scheme}://{f'[{host}]' if ':' in host else host}{port}{parts.path.rstrip('/')}"
 
 
 def same_origin(a: object, b: object) -> bool:
     """Whether two Spoolman addresses are one, spelled as Kobra Control's normalize_origin does: scheme and host in
     lower case, "http://" when there is no scheme, the default port and a trailing "/" dropped, no credentials."""
-    def key(url: object) -> str:
-        text = str(url or "").strip()
-        text = text if "://" in text else "http://" + text
-        try:
-            parts = urllib.parse.urlsplit(text)
-            host, port, scheme = parts.hostname, parts.port, parts.scheme.lower()
-        except ValueError:
-            return ""
-        if not host or scheme not in ("http", "https"):
-            return ""
-        port = "" if port in (None, {"http": 80, "https": 443}[scheme]) else f":{port}"
-        return f"{scheme}://{f'[{host}]' if ':' in host else host}{port}{parts.path.rstrip('/')}"
-    ka = key(a)
-    return bool(ka) and ka == key(b)
+    ka = origin_key(a)
+    return bool(ka) and ka == origin_key(b)
+
+
+def _history_spools(spools: list | None) -> tuple[dict, set]:
+    """Only a unique active spool can supply stock, or a name and price for confirmed grams."""
+    active = _core.active_spools(spools or [])
+    counts = Counter(sid for row in active if isinstance(sid := row.get("id"), (int, float, str)))
+    by_id = {row["id"]: row for row in active if type(row.get("id")) is int}
+    # Match both integer keys used in history and text IDs used by the printer lookup.
+    ambiguous = {sid for sid in by_id if counts[sid] + counts[str(sid)] > 1}
+    for sid in ambiguous:
+        del by_id[sid]
+    return by_id, ambiguous
 
 
 def note_kobra_prints() -> None:
     """Note Kobra Control's new finished prints in Spooler's history (history only, never booked). Reads the file
     again only when it changed; a print whose Spoolman is Spooler's waits until Spooler has read its spools."""
     root = _filament_profiles._orca_data_dir()
-    path = root / KOBRACONTROL / KOBRA_PRINTS if root else None
-    try:
-        stamp = path.stat().st_mtime_ns if path else None
-        if stamp is None or stamp == _peer["prints"]:
-            return
-        doc = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    if not root:
         return
-    if not isinstance(doc, dict) or doc.get("schema") != KOBRA_PRINTS_SCHEMA or doc.get("version") != 1 \
+    path = root / KOBRACONTROL / KOBRA_PRINTS
+    try:
+        stat = path.stat()
+        stamp = (stat.st_mtime_ns, stat.st_size, stat.st_ino)  # replacements can share a timestamp
+        if stamp == _peer["prints"]:
+            return
+        doc = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_stats._history_fields)
+    except (OSError, ValueError, RecursionError):
+        return
+    if not isinstance(doc, dict) or doc.get("schema") != KOBRA_PRINTS_SCHEMA \
+            or type(doc.get("version")) is not int or doc["version"] != 1 \
             or not isinstance(doc.get("prints"), list):
         _peer["prints"] = stamp
         return
+    records = doc["prints"][-KOBRA_PRINTS_MAX:]
+    # Count before filtering: a malformed or legacy twin still makes the owner ambiguous.
+    ids = Counter(_kobra_id("kobra-" + r["id"][:64]) for r in records
+                  if isinstance(r, dict) and isinstance(r.get("id"), str))
+    entries = [e for e in map(kobra_entry, records) if e and ids[_kobra_id(e["id"])] == 1]
     own = _spoolman_sync.current_origin()[0]
-    spools = _core._spool_cache["spools"] if own and _core._spool_cache["url"] == own else None
-    by_id = {sp.get("id"): sp for sp in spools or []}
+    cache = _core._spool_cache.copy()
+    spools = cache["spools"] if own and cache["url"] == own else None
+    by_id, ambiguous = _history_spools(spools)
     # Never wait on the booking lock here (a booking holds it across Spoolman requests and this is the heartbeat):
     # another window or thread holding it means the next beat tries again.
     if not _netprinters._usage_lock.acquire(blocking=False):
         return
     done, skip = True, _peer.setdefault("kobra_empty", set())
     try:
-        seen = {e.get("id") for e in _stats.hist_raw() if isinstance(e, dict)} | skip
-        notes = []
-        for entry in filter(None, map(kobra_entry, doc["prints"][-KOBRA_PRINTS_MAX:])):
-            if entry["id"] in seen:
-                continue
-            here = bool(own) and same_origin(own, entry["origin"])
-            if here and spools is None:
-                done = False   # labels and costs come from Spooler's spool list: try again once it is read
+        seen = set()
+        if any("kobra_key" not in e for e in entries):
+            # An unreadable history is not permission for a legacy print to replace a confirmed one.
+            seen.update(_kobra_id(e["id"]) for e in _stats.hist_raw(strict=True)
+                        if isinstance(e, dict) and isinstance(e.get("id"), str))
+        notes, confirmed = [], []
+        for entry in entries:
+            legacy = "kobra_key" not in entry
+            key = _kobra_id(entry["id"])
+            if key in skip or (legacy and key in seen):
                 continue
             if not entry["rows"]:
-                skip.add(entry["id"])   # no linked spool: nothing to note, and not looked at again this session
+                if legacy:
+                    skip.add(key)   # only legacy prints are final on first sight
                 continue
-            # Spooler's own address (it may carry a password Kobra Control left out) so the Stats tab shows it.
-            notes.append(({**entry, "origin": own if here else entry["origin"]}, by_id if here else {}))
-        if notes:
-            _stats.hist_note_many(notes)   # the history read and written once for the whole backlog
+            here = bool(own) and (legacy or own != _sources.BAMBU_KEY) and same_origin(own, entry["origin"])
+            if here and (spools is None or (not legacy and any(r["spool"] in ambiguous for r in entry["rows"]))):
+                done = False   # labels and costs come from Spooler's spool list: try again once it is read
+                continue
+            if legacy:
+                # Legacy Stats filters compare Spooler's own spelling of the address.
+                notes.append(({**entry, "origin": own if here else entry["origin"]}, by_id if here else {}))
+            else:
+                confirmed.append((entry, by_id if here else {}))
+        if notes or confirmed:
+            _stats.hist_note_many(notes, kobra=confirmed)   # one locked write for the whole backlog
     except OSError:
         _core.log.exception("Could not note Kobra Control's prints in Spooler's history")
         done = False
@@ -601,6 +726,7 @@ def peer_tick() -> None:
         publish_presence()
         watch_peer_links()
         note_kobra_prints()
+        _u1history.note_u1_prints()
         wants = stock_wants()
         if wants is None:
             return
@@ -899,4 +1025,5 @@ from . import rfid as _rfid  # noqa: E402
 from . import sources as _sources  # noqa: E402
 from . import spoolman_sync as _spoolman_sync  # noqa: E402
 from . import stats as _stats  # noqa: E402
+from . import u1history as _u1history  # noqa: E402
 from . import ui_build as _ui_build  # noqa: E402

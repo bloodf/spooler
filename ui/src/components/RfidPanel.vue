@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import Button from 'primevue/button';
+import Button from '@orca-plugins/ui-foundation/src/ui/Button.vue';
 import { OuiIcon, OuiPanel, OuiSpool } from '@orca-plugins/ui-foundation/src/components';
 import { plus, rfid } from '@orca-plugins/ui-foundation/src/icons';
 import * as bridge from '../core/bridge';

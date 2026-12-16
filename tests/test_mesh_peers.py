@@ -219,8 +219,78 @@ class MeshCompanionsWithPresenceFiles(MeshCase):
                     printers=[{"host": "10.0.0.5", "device": "dev1", "connected": True, "boxes": self.BOX}])
         self.assertEqual(sp.kobra_holds("10.0.0.5"), {"connected": True, "device": "", "boxes": []})
 
+    def test_a_partial_file_never_releases_a_reservation_in_memory(self):
+        for listed in ([], [{"host": "workshop.example", "connected": True, "boxes": self.BOX}]):
+            self.legacy("kobracontrol", printers=listed)
+            self.assertEqual(sp.kobra_holds("10.0.0.5"), {"connected": True, "device": "", "boxes": []})
+            if listed:
+                self.assertEqual(sp.kobra_holds("workshop.example")["boxes"], self.BOX)
+
+    def test_a_mesh_report_only_supersedes_its_own_printer(self):
+        known = {"host": "lab.example:7125", "family": "kobra-lan", "connected": True, "boxes": [], "boxes_reported": True}
+        waiting = {"host": "lab.example:7126", "family": "kobra-lan", "connected": True}
+        registry().entries["kobracontrol"]["printers"] = [known, waiting]
+        self.legacy("kobracontrol", printers=[{**p, "boxes": self.BOX} for p in (known, waiting)])
+        self.assertEqual(sp.kobra_holds("lab.example:7125")["boxes"], [])
+        self.assertTrue(sp.kobra_holds("lab.example:7125")["boxes_reported"])
+        self.assertEqual(sp.kobra_holds("http://LAB.example:7126/")["boxes"], self.BOX)
+        self.assertIsNone(sp.kobra_holds("lab.example:7127"))
+        self.assertFalse(sp.kobra_holds("lab.example")["connected"], "hold an ambiguous address without guessing a printer")
+        self.legacy("kobracontrol", printers=[{"host": "lab.example", "connected": True, "boxes": self.BOX}])
+        self.assertEqual(sp.kobra_holds("lab.example:7126")["boxes"], [], "a shared host cannot supply either port")
+
+    def test_slots_or_a_manual_holder_from_the_mesh_do_not_depend_on_a_file(self):
+        self.legacy("kobracontrol", pid=os.getpid() + 1, printers=[])
+        live = registry().entries["kobracontrol"]["printers"][0]
+        live.update(boxes=self.BOX, boxes_reported=True)
+        self.assertEqual(sp.kobra_holds("10.0.0.5")["boxes"], self.BOX)
+        live.update(boxes=[], holder={"type": "PLA", "color": [0, 0, 255], "other": "ignored"})
+        self.assertEqual(sp.kobra_holds("10.0.0.5")["holder"], {"type": "PLA", "color": [0, 0, 255]})
+        live.update(boxes_reported=False)
+        self.assertNotIn("holder", sp.kobra_holds("10.0.0.5"))
+        live.update(connected=False, boxes=self.BOX, boxes_reported=True)
+        self.assertEqual(sp.kobra_holds("10.0.0.5")["boxes"], [])
+
+    def test_stale_presence_does_not_override_or_supplement_a_live_mesh(self):
+        self.legacy("kobracontrol", ts=time.time() - 1000,
+                    printers=[{"host": "10.0.0.5", "connected": True, "boxes": self.BOX}])
+        self.assertEqual(sp.kobra_holds("10.0.0.5")["boxes"], [])
+
+    def test_unreadable_legacy_data_cannot_release_an_active_ipv6_printer(self):
+        live = registry().entries["kobracontrol"]["printers"][0]
+        live.update(host="[2001:db8::5]", boxes=self.BOX)
+        self.assertIsNotNone(sp.kobra_holds("http://[2001:db8::5]:18910"))
+        self.assertIsNone(sp.kobra_holds("http://[2001:db8::6]:18910"))
+        with mock.patch.object(sp._mesh.Mesh, "_legacy_peer", side_effect=OSError("read failed")), \
+                mock.patch.object(sp._core.log, "exception"):
+            self.assertEqual(sp.kobra_holds("http://[2001:db8::5]:18910")["boxes"], self.BOX)
+
 
 class OlderCompanionsThroughFiles(MeshCase):
+    def test_ambiguous_spools_cannot_reach_either_stock_channel_or_win_use_first(self):
+        self.start()
+        self.legacy("kobracontrol")
+        one = dict(SPOOLS[0], used_weight=10)
+        spare = dict(one, id=8, remaining_weight=45)
+        other = dict(one, id=9, archived=True)
+
+        def publish(rows):
+            with mock.patch.object(sp._spoolman_sync, "current_origin", return_value=(sp.clean_url(URL), 2)):
+                self.assertTrue(sp.publish_stock(URL, rows))
+            shared = registry().entries["spooler"]["caps"]["spool_source"]
+            self.assertEqual(self.read("spooler", "stock.json")["spools"], shared["rows"])
+            self.assertEqual(shared["count"], len(shared["rows"]))
+            return [(r["id"], r["remaining"], r["use_first"]) for r in shared["rows"]]
+
+        for sid in (7, "7", 7.0):
+            conflict = dict(one, id=sid, remaining_weight=11, used_weight=0)
+            for rows in ([one, spare, conflict], [conflict, one, spare], [one, spare, conflict, conflict]):
+                with self.subTest(sid=repr(sid), order=[r["remaining_weight"] for r in rows]):
+                    self.assertEqual(publish(rows), [(8, 45, False)])
+        with mock.patch.object(sp._peers, "STOCK_ROWS", 2):
+            self.assertEqual(publish([one, spare, one]), [(8, 45, False)])
+        self.assertEqual(publish([dict(one, archived=True), one, other, spare]), [(7, 500, True), (8, 45, False)])
+
     def test_an_older_u1_that_asks_gets_stock_json(self):
         self.start()
         self.legacy("u1control")

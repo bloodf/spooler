@@ -5,6 +5,7 @@
 
 """Card actions on the Spools tab and the spool editor (Add Spool, Edit Spool)."""
 
+import copy
 import datetime
 import json
 import math
@@ -96,6 +97,14 @@ def _binds(location: object, letter: str, names: tuple, number: int, others: tup
     return _moonraker._location_key(location) in {_moonraker._location_key(_moonraker.location_for(name, letter, number)) for name in names}
 
 
+def _slot_spool(sid: int) -> dict | None:
+    """Read the location just before changing it. Never clear a slot based on cached data."""
+    item = _spoolman_sync.spoolman_call("GET", f"spool/{sid}")
+    if isinstance(item, dict) and _pos_int(item.get("id")) == sid and not item.get("archived"):
+        return item
+    return None
+
+
 def slot_bind(sid: int, pid: object, slot: object, on: bool) -> dict:
     """Link spool sid to a live printer's slot, or unlink it, as the spool's Spoolman location, read back by
     whoever shows the slot: "<printer name> T<n>" for a Snapmaker U1 toolhead (U1 Control), "<printer name> S<n>"
@@ -126,10 +135,16 @@ def slot_bind(sid: int, pid: object, slot: object, on: bool) -> dict:
         location = _moonraker.location_for(_peers.location_write(target, printer["ip"], own) or names[-1], letter, number)
     spools = _core._spool_cache["spools"] or []
     spool = _moonraker._spool_by_id(sid, spools)
-    if spool is None:
+    current = _slot_spool(sid) if spool is not None else None
+    if current is None:
         return no(_i18n.tr("That spool isn't in Spoolman, or it is archived."))
+    # A fresh location can match the first of several active rows for the same spool.
+    if _moonraker._duplicate_spool_id(current["id"], spools):
+        return no(_i18n.tr("Spooler could not finish that. Check the spool in Spoolman."))
+    if _moonraker._location_key(spool.get("location")) != _moonraker._location_key(current.get("location")):
+        return no(_i18n.tr("The spool's location changed. Refresh and check the slot before trying again."))
     if not on:
-        if not _binds(spool.get("location"), letter, names, number, others):
+        if not _binds(current.get("location"), letter, names, number, others):
             return no(_i18n.tr("Spool {spool} isn't linked to {slot}.", spool=_rfid.spool_word(sid), slot=location))
         _spoolman_sync.spoolman_call("PATCH", f"spool/{sid}", {"location": None})
         spool["location"] = None   # the page's next list is the cached one, already right
@@ -138,22 +153,37 @@ def slot_bind(sid: int, pid: object, slot: object, on: bool) -> dict:
         return {"ok": True, "patched": True, "text": _i18n.tr("Spool {spool} is no longer linked to {slot}.", spool=_rfid.spool_word(sid), slot=location)}
     _spoolman_sync.spoolman_call("PATCH", f"spool/{sid}", {"location": location})
     spool["location"] = location
-    # Spoolman's list as it is now, not the cached one: a spool another plugin or window linked here since the last
-    # read must be cleared too (SPL-109). The cached list stands in when the read fails.
+    # Re-read all occupants after the link and each previous occupant before unlinking. An unavailable
+    # list is never permission to fall back to the cache, which could erase another window's move.
     try:
         live = _spoolman_sync.spoolman_call("GET", "spool")
-    except Exception as exc:  # noqa: BLE001 - the link itself is saved; only the clean-up falls back
-        _core.log.warning("Could not read the spools again before clearing the slot: %s", exc)
-        live = None
-    cached = {s.get("id"): s for s in spools}
-    for other in [s for s in live if isinstance(s, dict)] if isinstance(live, list) else spools:
-        # With the other printers' names known, only this printer's exact links: a loose "<anything> U1 T<n>" may
-        # be another U1's. Without them (an older U1 Control), every link that binds here, so one spool is in a slot.
-        if other.get("id") != sid and not other.get("archived") and _binds(other.get("location"), letter, names, number, others, exact):
-            _spoolman_sync.spoolman_call("PATCH", f"spool/{other['id']}", {"location": None})
-            cached.get(other.get("id"), {})["location"] = None
-    _peers.links_changed()
-    _elegoo.redraw(str(pid))
+        if not isinstance(live, list) or not all(isinstance(s, dict) and _pos_int(s.get("id")) for s in live):
+            raise ValueError("Invalid spool list")
+        linked = _moonraker._spool_by_id(sid, live)
+        if (not linked or _moonraker._duplicate_spool_id(sid, live)
+                or _moonraker._location_key(linked.get("location")) != _moonraker._location_key(location)):
+            raise ValueError("Link no longer current")
+        cached = {s.get("id"): s for s in spools}
+        for other in live:
+            # A loose "<anything> U1 T<n>" may be another U1's. When names are known only exact links count.
+            oid = other["id"]
+            if oid == sid or other.get("archived") or not _binds(other.get("location"), letter, names, number, others, exact):
+                continue
+            fresh = _slot_spool(oid)
+            if fresh is None or _moonraker._duplicate_spool_id(oid, live):
+                raise ValueError("Could not verify slot occupant")
+            if _moonraker._location_key(fresh.get("location")) != _moonraker._location_key(other.get("location")):
+                cached.get(oid, {})["location"] = fresh.get("location")
+                continue
+            _spoolman_sync.spoolman_call("PATCH", f"spool/{oid}", {"location": None})
+            cached.get(oid, {})["location"] = None
+    except Exception as exc:  # the link was saved, even when cleanup failed
+        _core.log.warning("Could not verify the other slot links: %s", exc)
+        return {"ok": False, "patched": True, "text": _i18n.tr(
+            "Spoolman accepted the link, but other links could not be verified. Refresh and check {slot} in Spoolman.", slot=location)}
+    finally:
+        _peers.links_changed()
+        _elegoo.redraw(str(pid))
     return {"ok": True, "patched": True, "text": _i18n.tr("Spool {spool} linked to {slot}.", spool=_rfid.spool_word(sid), slot=location)}
 
 
@@ -172,9 +202,16 @@ def _spool_write(action: str, sid: int, data: dict) -> dict:
         if grams is None:
             return no(_i18n.tr("Enter a weight between 0 and {max} g.", max=_i18n.fmt_num(MAX_GRAMS, group=True)))
         if action == "use":
+            # The cached list as it stands, read once and before the write: two active rows for this id are not told
+            # apart by their order, and a list read while the PUT is in flight must not rename or reprice what it booked.
+            cached = _core._spool_cache["spools"] or []
+            if _moonraker._duplicate_spool_id(sid, cached):
+                return no(_i18n.tr("Spooler could not finish that. Check the spool in Spoolman."))
+            known = copy.deepcopy(_moonraker._spool_by_id(sid, cached))   # None: not in the catalogue
+            word = _rfid.spool_word(sid, known if known is not None else {})   # {}: no second read of the cache for a spool not in it
             _rfid.spoolman_use(sid, grams)
-            text = _i18n.tr("Used {grams} g of spool {spool}.", grams=_i18n.fmt_num(grams, 1, group=True), spool=_rfid.spool_word(sid))
-            return {"ok": True, "text": " ".join(filter(None, [text, _note_use(sid, grams)]))}
+            text = _i18n.tr("Used {grams} g of spool {spool}.", grams=_i18n.fmt_num(grams, 1, group=True), spool=word)
+            return {"ok": True, "text": " ".join(filter(None, [text, _note_use(sid, grams, {sid: known} if known else {})]))}
         _spoolman_sync.spoolman_call("PUT", f"spool/{sid}/measure", {"weight": round(grams, 1)})
         return {"ok": True, "text": _i18n.tr("Spool {spool} set from a scale weight of {grams} g.", spool=_rfid.spool_word(sid), grams=_i18n.fmt_num(grams, 1, group=True))}
     if action in ("archive", "unarchive"):
@@ -457,7 +494,9 @@ def _merge_edit(changes: dict, was: dict, now: dict) -> tuple[dict, list, dict]:
             kept.append(key)
         elif has != value:
             patch[key] = value
-    now_extra, was_extra = now.get("extra") or {}, was.get("extra") or {}
+    now_extra, was_extra = now.get("extra", {}), was.get("extra") or {}
+    if changes.get("extra") and not isinstance(now_extra, dict):
+        raise RuntimeError(_i18n.tr(EDITOR_INVALID, field="extra"))
     extra = {}
     for key, value in (changes.get("extra") or {}).items():
         if now_extra.get(key) != was_extra.get(key) and now_extra.get(key) != value:
@@ -467,11 +506,9 @@ def _merge_edit(changes: dict, was: dict, now: dict) -> tuple[dict, list, dict]:
     return patch, kept, extra
 
 
-def _extra_patch(extra: dict, now: dict, version: tuple | None) -> dict:
-    """The extra map to PATCH for these changed keys (None empties one), by Spoolman version, read
-    from its source: from 0.26 the map is merged key by key and null empties a key; from 0.22 it
-    is merged but takes no null; before, a PATCH replaces the whole map, so it goes back whole, as
-    just read, with the changes on top. Raises RuntimeError with what to tell the user."""
+def _extra_patch(extra: dict, now: dict, version: tuple | None, *, filament: bool) -> dict:
+    """Spoolman merges spool fields from 0.22, filament fields and null removals from 0.26.
+    On versions that replace the entire map, send the latest values with the changes on top."""
     if version is None:
         raise RuntimeError(_i18n.tr(EDITOR_NO_VERSION))
     if version >= _spoolman_sync.SPOOLMAN_EXTRA_MERGE:
@@ -480,8 +517,9 @@ def _extra_patch(extra: dict, now: dict, version: tuple | None) -> dict:
         cleared = sorted(k for k, v in extra.items() if v is None)
         if cleared:
             raise RuntimeError(_i18n.tr(EDITOR_NO_CLEAR, fields=", ".join(cleared)))
-        return extra
-    now_extra = now.get("extra") or {}
+        if not filament:
+            return extra
+    now_extra = now.get("extra")
     if not isinstance(now_extra, dict) or not all(isinstance(k, str) and isinstance(v, str) for k, v in now_extra.items()):
         raise RuntimeError(_i18n.tr(EDITOR_NO_EXTRA))
     return {k: v for k, v in {**now_extra, **extra}.items() if v is not None}
@@ -552,7 +590,8 @@ def editor_save(sid: int, data: dict) -> dict:
         had = {**had, "extra": {**(had.get("extra") or {}), _filament_profiles.PRESET_LINK_FIELD: old if isinstance(old, str) else None}}
         was_spool, was_fil = (had, was_fil) if kind == "spool" else (was_spool, had)
     now = _spoolman_sync.spoolman_call("GET", f"spool/{sid}")
-    now = now if isinstance(now, dict) else {}
+    if not isinstance(now, dict) or _pos_int(now.get("id")) != sid:
+        return no(_i18n.tr(EDITOR_INVALID, field="id"))
     filament = now.get("filament") if isinstance(now.get("filament"), dict) else {}
     fid = _pos_int(filament.get("id"))
     s_patch, kept, s_extra = _merge_edit(spool_changes, was_spool, now)
@@ -577,9 +616,9 @@ def editor_save(sid: int, data: dict) -> dict:
     if s_extra or f_extra:
         version = _spoolman_sync.spoolman_version(fresh=True)
         if s_extra:
-            s_patch["extra"] = _extra_patch(s_extra, now, version)
+            s_patch["extra"] = _extra_patch(s_extra, now, version, filament=False)
         if f_extra:
-            f_patch["extra"] = _extra_patch(f_extra, filament, version)
+            f_patch["extra"] = _extra_patch(f_extra, filament, version, filament=True)
     if f_patch:
         _spoolman_sync.spoolman_call("PATCH", f"filament/{fid}", _for_spoolman(f_patch, filament))
     if s_patch:
@@ -731,7 +770,8 @@ def spool_action(data: object) -> dict:
     action = data.get("action")
     if action == "show_archived":
         on = data.get("on") is True   # read under the settings lock: another display change isn't undone
-        _core.update_settings(lambda now: {"display": _core.parse_display({**_core.parse_display(now.get("display")), "archived": on})})
+        if not _core.update_settings(lambda now: {"display": _core.parse_display({**_core.parse_display(now.get("display")), "archived": on})}):
+            return {"ok": False, "text": _i18n.tr("Could not write settings to {file}. Check that this folder is writable.", file=_core.SETTINGS_FILE)}
         return {"ok": True, "text": ""}
     if action not in ("locations", "editor", "create", "save", "match_parent", "ofd_suggest") and action not in SPOOL_ACTIONS:
         return {"ok": False, "text": _i18n.tr("Unknown spool action.")}
@@ -742,7 +782,7 @@ def spool_action(data: object) -> dict:
         return {"ok": False, "text": _i18n.tr("No spool chosen.")}
     try:
         with _spoolman_sync.pinned_origin():
-            if action not in ("locations", "editor", "ofd_suggest") and stale_list(data):
+            if action != "ofd_suggest" and stale_list(data):
                 return {"ok": False, "text": _i18n.tr(STALE_LIST)}
             if action == "locations":
                 found = _spoolman_sync.spoolman_call("GET", "location")
@@ -789,9 +829,11 @@ def start_spool_action(data: object, post) -> None:
         if action not in ("locations", "editor", "ofd_suggest"):
             _core._spool_cache["time"] = float("-inf")
             _rfid._archived_tags["time"] = float("-inf")  # an archive or unarchive changes them
-        ref = data.get("ref") if isinstance(data, dict) else None  # the editor's own count: its answer finds the right editor
-        post({"type": "action_result", "action": action, **result,
-              **({"ref": ref} if isinstance(ref, int) and not isinstance(ref, bool) else {})})
+        # A dialog can submit more than once. Its ref identifies the editor, request the individual write.
+        ids = {k: data[k] for k in ("ref", "request") if isinstance(data, dict) and type(data.get(k)) is int}
+        if action == "locations" and type(data.get("origin")) is int:
+            ids["origin"] = data["origin"]
+        post({"type": "action_result", "action": action, **result, **ids})
     _filament_profiles.spawn(work)
 
 
@@ -809,6 +851,11 @@ def _book_state(entry: dict) -> str:
     if any(row["state"] not in ("booked", "undone") for row in rows):   # "open"
         return "pending"
     return "booked" if any(row["state"] == "booked" for row in rows) else "undone"
+
+
+def _slot_unknown(entry: dict, row: dict) -> bool:
+    """A job file can repeat a slot. The user's answer identifies only the print and slot."""
+    return any(r["state"] == "unknown" and r.get("slot") == row.get("slot") for r in entry["rows"])
 
 
 def _send_row(data: dict, row: dict, op: str, request) -> bool:
@@ -839,12 +886,14 @@ def usage_book(entry_id: str, chosen: list | None) -> str:
     """Book the open rows to their spools; chosen holds manual picks. Returns a notice for the
     page, "" when there is none. Raises OSError when the booking state can't be saved."""
     wanted = {}
+    missing = []
     for item in chosen if isinstance(chosen, list) else []:
         if isinstance(item, dict):
             wanted[_live_updates._int(item.get("slot"))] = item
     with _spoolman_sync.pinned_origin() as origin:
         url = origin[0]
-        by_id = {sp.get("id"): sp for sp in (_plate_check.plate_spools(url) if url and url != _sources.BAMBU_KEY else None) or []}
+        spools = (_plate_check.plate_spools(url) if url and url != _sources.BAMBU_KEY else None) or []
+        by_id = {sp.get("id"): sp for sp in spools}
         with _netprinters._usage_lock:
             data = _netprinters.usage_load(strict=True)
             entry = next((e for e in data["prints"] if e.get("id") == entry_id), None)
@@ -853,13 +902,13 @@ def usage_book(entry_id: str, chosen: list | None) -> str:
             if not url or _spoolman_sync.origin_tag(entry.get("origin")) != _spoolman_sync.origin_tag(url):
                 return _i18n.tr(ORIGIN_TEXT)
             for row in entry["rows"]:
-                if row["state"] in ("booked", "undone", "unknown", "sending"):
+                if row["state"] in ("booked", "undone", "unknown", "sending") or _slot_unknown(entry, row):
                     continue   # only open rows: an undone one was taken back on purpose and is never booked again
                 pick = wanted.get(row["slot"], {})
                 spool = _live_updates._int(pick.get("spool")) if pick.get("spool") not in (None, "") else row["spool"]
                 if spool is None and isinstance(row.get("tray"), dict) and by_id:
                     # Ended while Spoolman was away: the tray's tag or spool id matched now, as at the print's end.
-                    found = _netprinters.match_spool(row["tray"], list(by_id.values()))
+                    found = _netprinters.match_spool(row["tray"], spools)
                     spool = found["id"] if found else None
                 if isinstance(pick.get("grams"), bool):
                     continue   # true is no weight
@@ -876,36 +925,51 @@ def usage_book(entry_id: str, chosen: list | None) -> str:
                     _netprinters.usage_save(data)
                     continue
                 if not isinstance(spool, int) or isinstance(spool, bool) or spool <= 0:
-                    continue   # no spool picked, or no Spoolman id (0, -5): nothing is sent
+                    missing.append(_i18n.tr("Choose a spool for slot {slot} to book its weight.", slot=row["slot"]))
+                    continue
+                if _moonraker._duplicate_spool_id(spool, spools):   # two active spools share this id: by_id keeps the last
+                    missing.append(_i18n.tr("Spooler could not finish that. Check the spool in Spoolman."))
+                    continue
                 picked = {key: row.get(key) for key in ("spool", "label")}
                 # Named before the request: a row left unknown says which spool to check in Spoolman.
                 label = (_rfid._spool_label(by_id[spool]) if spool in by_id else
                          row.get("label") if spool == row["spool"] and row.get("label") else _rfid.spool_word(spool))
                 row.update(spool=spool, grams=round(grams, 1), label=label)
+                # Save only the display and cost fields needed to restore history after an interrupted write.
+                row.pop("booking_detail", None)
+                if by_id.get(spool):
+                    row["booking_detail"] = _stats._history_detail(row, by_id[spool])
                 if not _send_row(data, row, "book", lambda: _rfid.spoolman_use(spool, grams)):
                     if row["state"] == "open":   # certainly not applied: the slot's own spool or the picker again
                         row.update(picked)
+                        row.pop("booking_detail", None)
                         _netprinters.usage_save(data)
                     continue
                 row.update(state="booked", error="")
                 _core.log.info("Booked %.1f g to Spoolman spool %s", grams, spool)
+                entry.update(state=_book_state(entry), history_pending=True)
                 _netprinters.usage_save(data)
             entry["state"] = _book_state(entry)
-            _netprinters.usage_save(data)
-            return _hist_after(entry, by_id)
+            # The whole entry is written again: a row confirmed earlier with a repeated id must not take a copy's name.
+            return " ".join(filter(None, [*missing, _finish_history(data, entry, _peers._history_spools(spools)[0])]))
 
 
-def _note_use(sid: int, grams: float) -> str:
+def _note_use(sid: int, grams: float, by_id: dict | None = None) -> str:
     """Grams used typed on a spool count in Stats and the spool's history like a booked print with no file name.
-    Returns a notice when the history file can't be written ("" otherwise); Spoolman already has the use."""
+    by_id is the spool as the click started with it ({} when it was not in the catalogue); without it the cached list
+    is read, and a spool that list repeats is not priced or named. Returns a notice when the history file can't be
+    written ("" otherwise); Spoolman already has the use."""
     origin = getattr(_spoolman_sync._op, "origin", None)
     url = origin[0] if origin else _sources.clean_url(_core.get_settings().get("spoolman_url"))
-    spool = _moonraker._spool_by_id(sid, _core._spool_cache["spools"] or [])
+    if by_id is None:
+        cached = _core._spool_cache["spools"] or []
+        spool = None if _moonraker._duplicate_spool_id(sid, cached) else _moonraker._spool_by_id(sid, cached)
+        by_id = {sid: spool} if spool else {}
     entry = {"id": "use-" + uuid.uuid4().hex, "time": time.time(), "name": "", "printer": "", "result": "",
              "rows": [{"spool": sid, "grams": round(grams, 1), "state": "booked"}], **({"origin": _spoolman_sync.origin_tag(url)} if url else {})}
     try:
         with _netprinters._usage_lock:
-            return _hist_after(entry, {sid: spool} if spool else {})
+            return _hist_after(entry, by_id)
     except _core.LockBusy:
         return _i18n.tr("Spoolman has the change, but Spooler could not update its history file.")
 
@@ -919,7 +983,7 @@ def _hist_after(entry: dict, by_id: dict) -> str:
     return ""
 
 
-def usage_undo(entry_id: str, spool: int | None = None) -> str:
+def usage_undo(entry_id: str, spool: int | None = None, grams: object = None) -> str:
     """Add a booked print's grams back to its spools, or to that one spool only (undone from the spool's details).
     Returns a notice, "" when there is none."""
     with _spoolman_sync.pinned_origin() as origin:
@@ -938,8 +1002,15 @@ def usage_undo(entry_id: str, spool: int | None = None) -> str:
             entry = next((e for e in data["prints"] if e.get("id") == entry_id), None)
             if not _undoable(entry):
                 return ""
-            for row in entry["rows"]:
-                if row["state"] != "booked" or (spool is not None and row.get("spool") != spool):
+            if _spoolman_sync.origin_tag(entry.get("origin")) != _spoolman_sync.origin_tag(origin[0]):
+                return _i18n.tr(ORIGIN_TEXT)
+            rows = [r for r in entry["rows"] if r["state"] == "booked" and (spool is None or r.get("spool") == spool)]
+            # Another window may have booked more slots since the confirmation was shown.
+            if grams is not None and (type(grams) not in (int, float) or
+                                      round(sum(r.get("grams") or 0 for r in rows), 1) != grams):
+                return _i18n.tr("The booked weight changed. Refresh and check the total before undoing.")
+            for row in rows:
+                if _slot_unknown(entry, row):
                     continue
                 if not row.get("grams"):   # 0 g: nothing was booked, nothing to add back
                     row.update(state="undone", error="")
@@ -948,10 +1019,23 @@ def usage_undo(entry_id: str, spool: int | None = None) -> str:
                     continue
                 row.update(state="undone", error="")
                 _core.log.info("Added %.1f g back to Spoolman spool %s", row["grams"], row["spool"])
+                # History is written once for the whole print. A stop before the next intent must
+                # leave the remaining weight and the need to update history together on disk.
+                entry.update(state=_book_state(entry), history_pending=True)
                 _netprinters.usage_save(data)
             entry["state"] = _book_state(entry)
-            _netprinters.usage_save(data)
-            return _hist_after(entry, {})
+            return _finish_history(data, entry, {})
+
+
+def _finish_history(data: dict, entry: dict, by_id: dict) -> str:
+    """Clear the local recovery flag only after history has caught up with the ledger."""
+    notice = _hist_after(entry, by_id)
+    if notice:
+        entry["history_pending"] = True
+    else:
+        entry.pop("history_pending", None)
+    _netprinters.usage_save(data)
+    return notice
 
 
 def _undoable(entry: dict | None) -> bool:

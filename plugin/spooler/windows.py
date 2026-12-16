@@ -58,6 +58,26 @@ def _spawn_refresh(view, worker) -> None:
         raise
 
 
+def _start_spool_detail(data: dict, post) -> None:
+    """Keep history and the presets read on the UI thread on the same server and list generation."""
+    origin = _spoolman_sync.current_origin()
+    generation = data.get("origin", origin[1])
+    if type(generation) is not int or generation != origin[1] or origin[0] == _sources.BAMBU_KEY:
+        return
+    sid, ref = data.get("id"), data.get("ref")
+    send = _spoolman_sync.sendable(sid)
+
+    def worker():
+        if not _spoolman_sync.origin_live(origin):
+            return
+        detail = _stats.spool_detail(sid, send)
+        if _spoolman_sync.origin_live(origin):
+            post({"type": "spool_detail", "detail": detail, "origin": generation,
+                  **({"ref": ref} if type(ref) is int else {})})
+
+    _filament_profiles.spawn(worker, name="spooler-detail")
+
+
 def source_unchanged(src: str, url: str) -> bool:
     """Whether Save keeps the spool source and address already saved: that needs no new connection test, so the
     other settings save while Spoolman is unreachable (owner, SPL-047). A changed source needs a passed test."""
@@ -66,17 +86,26 @@ def source_unchanged(src: str, url: str) -> bool:
     return src == "bambu" or _sources.clean_url(url) == _sources.clean_url(_core.get_settings().get("spoolman_url"))
 
 
-def save_form_extras(data: dict) -> None:
-    """The Settings form's groups saved beside the source: only once the save is let through."""
-    _core.save_display(data.get("display"))
-    _core.save_drying(data.get("drying"))
-    url = _sources.clean_url((data.get("url") or "").strip()) if _sources.parse_source(data.get("source")) == "spoolman" else ""
-    _filament_profiles.save_presets(data.get("presets"), url or None)
-    _capabilities.save_auto_keep(data.get("auto_keep_slots"))
-    _capabilities.save_refresh(data.get("refresh_s"))
-    _core.save_spool_view(data.get("spool_view"))
-    _spoolman_sync.save_calibration_mode(data.get("save_calibration"))
-    _spoolman_sync.save_auto_send(data.get("auto_send"))
+def _form_update(now: dict, settings: dict, data: dict) -> dict:
+    """Collect all submitted fields under update_settings' lock. Nothing takes effect until the write succeeds."""
+    changes = dict(settings)
+    for key, parse in (("display", _core.parse_display), ("drying", _core.parse_drying)):
+        if isinstance(data.get(key), dict):
+            changes[key] = parse(data[key])
+    if isinstance(data.get("presets"), dict):
+        changes["presets"] = _filament_profiles.form_presets(
+            now, data["presets"], _spoolman_sync._origin_key(settings), data.get("confirm_gcode") is True)
+    for key in ("auto_keep_slots", "auto_send"):
+        if isinstance(data.get(key), bool):
+            changes[key] = data[key]
+    refresh = data.get("refresh_s")
+    if type(refresh) is int and _capabilities.parse_refresh(refresh) == refresh:
+        changes["spoolman_refresh_s"] = refresh
+    if data.get("spool_view") is not None:
+        changes["spool_view"] = _core.parse_view(data["spool_view"])
+    if data.get("save_calibration") in _spoolman_sync.CALIBRATION_MODES:
+        changes["save_calibration"] = data["save_calibration"]
+    return changes
 
 
 # Settings handlers shared by both hosts: the separate window (SpoolerWindow, OrcaSlicer without plugin pages) and
@@ -85,10 +114,12 @@ def save_form_extras(data: dict) -> None:
 # (_SettingsView) is always open.
 def _host_save_settings(self, url, low_stock, plate_check=True,
                    plate_margin=_core.DEFAULT_MARGIN, weight="both", cart=False, src="spoolman",
-                   progress=None, columns=None, stats=None):
+                        progress=None, columns=None, stats=None, data=None):
     _core.sync_config(self)  # take a pending plugin-manager edit first, so this save wins over it
     settings = _core.settings_form(url, low_stock, plate_check, plate_margin, weight, cart, src, progress, columns, stats)
-    if _core.update_settings(settings):
+    if _core.update_settings(lambda now: _form_update(now, settings, data or {})):
+        if data and isinstance(data.get("auto_keep_slots"), bool):
+            _capabilities.auto_keep_check()
         _core.log.info("Settings saved (url=%s, low stock=%s g, filament check=%s, margin=%s%%)",
                  _core.split_auth(url or "")[0], settings["low_stock_grams"], settings["plate_check"],
                  settings["plate_margin_percent"])
@@ -189,8 +220,6 @@ def _host_on_settings(self, data):
         src = _sources.parse_source(data.get("source"))
         verified = source_unchanged(src, url) or (
             self._verified_bambu if src == "bambu" else _sources.clean_url(url) == self._verified_url)
-        if verified:
-            save_form_extras(data)
         if not verified:
             if self._settings_window is not None:
                 self._settings_window.post({
@@ -204,11 +233,13 @@ def _host_on_settings(self, data):
         saved = self._save_settings(url, data.get("low_stock"), data.get("plate_check"),
                                     data.get("plate_margin"), data.get("weight_display"),
                                     data.get("show_cart"), src, data.get("progress"),
-                                    data.get("spool_columns"), data.get("stats"))
+                                    data.get("spool_columns"), data.get("stats"), data=data)
         if saved:
             self._after_save()
             if self._settings_window is not None:
                 self._settings_window.close()
+        elif self._settings_window is not None:
+            self._settings_window.post({"type": "settings_error"})  # the host dialog already explains the failure
     elif msg_type == "open_guide":
         _guide.open_guide()
     elif msg_type == "rfid_unskip":
@@ -371,8 +402,7 @@ class SpoolerWindow(orca.script.ScriptPluginCapabilityBase):
         elif msg_type == "stats_export":
             _filament_profiles.spawn(lambda: self._post({"type": "stats_export", **_stats.export_history(data.get("period"))}), name="spooler-export")
         elif msg_type == "spool_detail":
-            send = _spoolman_sync.sendable(data.get("id"))  # on the UI thread, where the presets are read
-            _filament_profiles.spawn(lambda: self._post({"type": "spool_detail", "detail": _stats.spool_detail(data.get("id"), send)}), name="spooler-detail")
+            _start_spool_detail(data, self._post)
         elif msg_type == "send":
             _spoolman_sync.start_send(self._post, chosen=data)
         elif msg_type in ("calibration_save", "calibration_skip"):
@@ -525,7 +555,8 @@ if _core._PAGES:
             self._testing = False
             self._queued_test = None
             self._checking_update = False
-            _plate_check._plate["page"] = self
+            with _plate_check._plate_lock:
+                _plate_check._plate["page"] = self
 
         def get_name(self):
             return _core.PLUGIN_NAME
@@ -578,8 +609,8 @@ if _core._PAGES:
                         _filament_profiles.spawn(_stats.scrub_origins)
                     _core.sync_config(self)
                     self._push_data(fast=msg_type == "ready" or data.get("cached") is True)
-                    if msg_type == "ready" and _plate_check._plate["payload"]:
-                        _plate_check.send_plate(_plate_check._plate["payload"])
+                    if msg_type == "ready":
+                        _plate_check.replay_plate(self)
                 elif msg_type == "settings":
                     self._open_settings()
                 elif msg_type == "order":
@@ -612,12 +643,13 @@ if _core._PAGES:
                 elif msg_type == "stats_export":
                     _filament_profiles.spawn(lambda: self.post_message({"type": "stats_export", **_stats.export_history(data.get("period"))}))
                 elif msg_type == "spool_detail":
-                    send = _spoolman_sync.sendable(data.get("id"))  # on the UI thread, where the presets are read
-                    _filament_profiles.spawn(lambda: self.post_message({"type": "spool_detail", "detail": _stats.spool_detail(data.get("id"), send)}))
+                    _start_spool_detail(data, self.post_message)
                 elif msg_type == "plate_recheck":
-                    _filament_profiles.spawn(_plate_check.recheck)
+                    _plate_check.request_recheck()
                 elif msg_type == "plate_dismiss":
-                    _plate_check._plate.update(payload=None, slots=[])
+                    # A result already in post_message can arrive after the local dismissal.
+                    if _plate_check.reset_plate()[1]:
+                        _filament_profiles.spawn(lambda: _plate_check.clear_plate(only_if_empty=True))
                 elif msg_type == "send":
                     _spoolman_sync.start_send(self.post_message, chosen=data)
                 elif msg_type in ("calibration_save", "calibration_skip"):
@@ -740,8 +772,9 @@ if _core._PAGES:
             _live_updates.stop_workers()
             _peers.stop_presence()
             _guide.close_guide()
-            if _plate_check._plate.get("page") is self:
-                _plate_check._plate["page"] = None   # nothing posts to a page that is gone
+            with _plate_check._plate_lock:
+                if _plate_check._plate.get("page") is self:
+                    _plate_check._plate["page"] = None
 
 
 if _core._SLICING:
@@ -753,25 +786,29 @@ if _core._SLICING:
             return "Spooler Filament Check"
 
         def execute(self, ctx):
+            clear = False
             try:
-                if ctx.step == getattr(orca.slicing.Step, "posSlice", None):
-                    if _plate_check._plate["payload"]:
-                        _filament_profiles.spawn(_plate_check.clear_plate)
+                if ctx.step not in (getattr(orca.slicing.Step, "posSlice", None), orca.slicing.Step.psGCodePostProcess):
                     return orca.ExecutionResult.success()
+                request, clear = _plate_check.reset_plate()
                 if ctx.step != orca.slicing.Step.psGCodePostProcess:
+                    if clear:
+                        _filament_profiles.spawn(lambda: _plate_check.clear_plate(only_if_empty=True))
                     return orca.ExecutionResult.success()
                 enabled, margin = _core.plate_settings()
                 slots = _plate_check.plate_slots(ctx, _plate_check.parse_usage(_plate_check.read_tail(ctx.gcode_path)))
                 _netprinters.usage_plan(slots, *_netprinters.slice_dest(ctx))
                 _netprinters.slice_fill_ctx(ctx, slots)
-                if enabled:
-                    if any(slot["grams"] > 0 for slot in slots):
-                        # Off the slicing thread: it may fetch the spool list, and UI calls from
-                        # here can deadlock while the GUI waits for slicing to finish.
-                        threading.Thread(target=_plate_check.run_check, args=(slots, margin),
-                                         daemon=True).start()
+                if enabled and any(slot["grams"] > 0 or slot.get("missing_grams") for slot in slots):
+                    # Fetching stock and posting to the UI must stay off the slicing thread.
+                    plate = _plate_check.for_plate(ctx, slots)
+                    threading.Thread(target=_plate_check.run_check, args=(plate, margin, request, clear),
+                                     daemon=True).start()
+                    clear = False  # run_check owns the clear after a successful start
             except Exception:
                 _core.log.exception("Filament check failed")
+            if clear:
+                _filament_profiles.spawn(lambda: _plate_check.clear_plate(only_if_empty=True))
             return orca.ExecutionResult.success()
 
 

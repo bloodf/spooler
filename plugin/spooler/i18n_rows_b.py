@@ -215,6 +215,14 @@ TEXT_ROWS: dict[str, tuple[str, str, str, str, str, str]] = {
         "Profil z Open Filament Database nie pasuje do żadnej z drukarek, więc Spooler sam wybierze profil.",
         "Профиль Open Filament Database не подходит ни одному из ваших принтеров, поэтому Spooler выберет профиль сам.",
     ),
+    "Choose a spool for slot {slot} to book its weight.": (
+        "Escolha uma bobina para registrar o peso do slot {slot}.",
+        "Elige un carrete para registrar el peso de la ranura {slot}.",
+        "Wählen Sie eine Spule für Platz {slot}, um das Gewicht zu buchen.",
+        "请选择槽位 {slot} 的料盘以记录用量。",
+        "Wybierz szpulę dla slotu {slot}, aby zapisać zużycie.",
+        "Выберите катушку для слота {slot}, чтобы учесть расход.",
+    ),
     "No spool chosen.": (
         "Nenhuma bobina escolhida.",
         "No se eligió ningún carrete.",

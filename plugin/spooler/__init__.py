@@ -44,6 +44,7 @@ from . import (  # noqa: F401
     spoolman_sync,
     stats,
     tab,
+    u1history,
     ui_build,
     windows,
     wizard,
