@@ -7,8 +7,8 @@
 
 
 # --- BEGIN GENERATED UI: scripts/embed_ui.py from ui/ (npm run build); do not edit ---
-UI_PAGE_SHA256 = "a0c532628b65d31a07c0fbab6d658645f04fea280d44e9335e39ed45e92258c2"
-UI_PAGE_BYTES = 738056
+UI_PAGE_SHA256 = "b9680c3f9b45f009efea98293fd65d38f6e80400a381293f2fff50325f7e547d"
+UI_PAGE_BYTES = 738076
 UI_FOUNDATION = "6.0.0"
 # Third-party licences of the embedded page (Clsx, Lucide icons, Manrope font, Reka UI, Tailwind CSS, Tailwind Merge, Vue).
 UI_LICENSES = (
