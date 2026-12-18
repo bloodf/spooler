@@ -3,6 +3,13 @@
 Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); entries before
 0.9.0 are Spoolio's.
 
+## [0.45.0] - 2026-12-18
+
+### Added
+
+- **Confirm before saving preset changes to Spoolman** in Settings > Source, off by default. When on, preset edits and a saved copy's changes that Spooler would send by itself wait in the Spooler tab, listing each setting's old and new value, until you choose **Save to Spoolman** or **Skip**. Send to Spoolman works as before (thanks @CroVlado).
+- **Also apply to the other colours of <manufacturer> <material>** under Send to Spoolman and in the save prompt, off until ticked. It writes the sent settings to every other colour of the same manufacturer and material in your spool list, matched with case and spacing ignored, and keeps each colour's own colour, name, comment, lot, price and spool weights (thanks @orca_f04b73d023).
+
 ## [0.44.0] - 2026-12-16
 
 ### Added
