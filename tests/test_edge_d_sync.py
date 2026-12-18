@@ -167,7 +167,7 @@ class SavedCopy(unittest.TestCase):
         notices = []
         with mock.patch.object(sp, "calibration_mode", return_value="auto"), mock.patch.object(sp, "source", return_value="spoolman"), \
                 mock.patch.object(sp, "saved_copy_changes", return_value=("P", {"k": ("1", "2")})), \
-                mock.patch.object(sp, "start_send", side_effect=lambda done, edits: done({"ok": False, "text": "no"})), \
+                mock.patch.object(sp, "start_send", side_effect=lambda done, edits, colours=False: done({"ok": False, "text": "no"})), \
                 mock.patch.object(sp, "push_notice", lambda kind, text: notices.append(kind)):
             sp.send_saved_copy("Copy")
         self.assertEqual(notices, ["warning"])
@@ -206,7 +206,7 @@ class CalibrationAnswers(unittest.TestCase):
             return True
         posted = []
         with mock.patch.object(sp, "get_settings", lambda: dict(settings)), mock.patch.object(sp, "update_settings", update), \
-                mock.patch.object(sp, "start_send", side_effect=lambda done, edits: done({"ok": False})):
+                mock.patch.object(sp, "start_send", side_effect=lambda done, edits, colours=False: done({"ok": False})):
             sp.answer_calibration({"type": "calibration_save", "name": "P"}, posted.append)
         self.assertEqual(settings["calibration_asks"], {"P": {key: ["1", "2"]}})
         self.assertEqual(posted[-1]["asks"][0]["name"], "P")

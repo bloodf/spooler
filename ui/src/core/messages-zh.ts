@@ -69,6 +69,7 @@ export const zhCN: Record<MessageKey, string> = {
   'cal.key.filament_notes': '耗材丝备注',
   'cal.announce': '有 Spooler 预设的校准值待查看。',
   'cal.saving': '正在将校准值保存到 Spoolman…',
+  'set.confirmSend': '将预设更改保存到 Spoolman 前先确认', 'set.confirmSendHelp': 'Spooler 原本会自动发送的预设修改和校准值，会在列出每个旧值和新值的提示中等待，直到您选择“保存到 Spoolman”或“跳过”。“发送到 Spoolman”不受影响。', 'cal.titleEdits': '将预设更改保存到 Spoolman？', 'cal.textEdits': '{name} 的设置已更改。在您保存之前，不会向 Spoolman 写入任何内容。', 'cal.colours': '同时应用到 {group} 的其他颜色（{n}）', 'cal.coloursHelp': 'Spoolman 将每种颜色保存为单独的耗材丝。勾选后，这些设置也会写入您料盘列表中同一制造商和材料的所有其他颜色；每种颜色保留各自的颜色、名称、备注、批号和料盘重量。',
   'cal.key.filament_flow_ratio': '流量比例',
   'cal.key.pressure_advance': '压力提前', 'cal.key.adaptive_pressure_advance': '启用自适应压力提前', 'cal.key.adaptive_pressure_advance_model': '自适应压力提前测量值', 'cal.key.adaptive_pressure_advance_overhangs': '悬垂自适应压力提前', 'cal.key.adaptive_pressure_advance_bridges': '桥接压力提前',
   'cal.key.filament_max_volumetric_speed': '最大体积速度',

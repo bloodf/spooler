@@ -18,7 +18,8 @@ export interface Usage { enabled: boolean; mode: 'ask' | 'auto' | 'off'; prints:
 export interface PlateRow { status: string; colour: string; slots: string; name: string; meta: string; fill: number; spool_colour: string;
   need_pct: number; headline: string; detail: string; ids: number[]; first: number }
 export interface CalibChange { key: string; old: string; new: string; unit?: string }
-export interface CalibAsk { name: string; changes: CalibChange[] }
+/** edits: holds more than calibrated values (Confirm before saving preset changes); colours/group: other colours of its vendor and material. */
+export interface CalibAsk { name: string; changes: CalibChange[]; edits?: boolean; colours?: number; group?: string }
 export type NoteKind = 'error' | 'unknown' | 'warn' | 'success' | 'info' | 'pending';
 
 export const PENDING_TIMEOUT_MS = 30_000;
@@ -330,7 +331,9 @@ export function refresh(): void {
 }
 export function syncPresets(): void { note('pending', t('list.syncing'), 'send'); bridge.postMain({ type: 'sync_presets' }); }
 /** Send to Spoolman for one of a spool's OrcaSlicer presets (picked in its detail), never the one last opened in OrcaSlicer. */
-export function sendEdits(spool: number, preset: string): void { note('pending', t('list.sending'), 'send'); bridge.postMain({ type: 'send', spool, preset, origin: m.origin }); }
+export function sendEdits(spool: number, preset: string, colours = false): void {
+  note('pending', t('list.sending'), 'send'); bridge.postMain({ type: 'send', spool, preset, origin: m.origin, ...(colours ? { colours: true } : {}) });
+}
 /** Waiting calibrated values; a new one is also announced in the status region (the panel itself isn't a live region). */
 function setCalibration(asks: CalibAsk[]): void {
   const known = new Set(m.calibration.map(a => a.name));
@@ -338,10 +341,10 @@ function setCalibration(asks: CalibAsk[]): void {
   m.calibration = asks;
 }
 /** Save or Skip one waiting set of calibrated values (only Save writes to Spoolman). */
-export function answerCalibration(name: string, save: boolean): void {
+export function answerCalibration(name: string, save: boolean, colours = false): void {
   if (save) note('pending', t('cal.saving'), 'send');
   else m.calibration = m.calibration.filter(a => a.name !== name);
-  bridge.postMain({ type: save ? 'calibration_save' : 'calibration_skip', name });
+  bridge.postMain({ type: save ? 'calibration_save' : 'calibration_skip', name, ...(save && colours ? { colours: true } : {}) });
 }
 /** The settings page a link asked for (s-src, ...), opened once Settings shows; '' = the remembered page. */
 export const settingsPage = ref('');

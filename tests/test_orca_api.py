@@ -265,7 +265,7 @@ class SavedCopyTest(unittest.TestCase):
         orca.host.preset_bundle = lambda: types.SimpleNamespace(filaments=Filaments(self.presets))
         sp._recent_filaments.clear()
         self.sent = []
-        self.patches = [mock.patch.object(sp, "start_send", lambda post, edits=None, auto=False: self.sent.append(edits)),
+        self.patches = [mock.patch.object(sp, "start_send", lambda post, edits=None, auto=False, colours=False: self.sent.append(edits)),
                         mock.patch.object(sp, "source", return_value="spoolman"),
                         mock.patch.object(sp, "get_settings", return_value={"save_calibration": "auto"})]
         for patch in self.patches:

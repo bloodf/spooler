@@ -74,6 +74,7 @@ def settings_boot(current_url: str, low_stock_grams: float, plate_check: bool = 
         "log_path": str(_core.LOG_FILE), "auto_keep_slots": _capabilities.auto_keep_on(), "refresh_s": _capabilities.refresh_secs(),
         "rfid_skipped": _rfid.rfid_skipped_count(),
         "save_calibration": _spoolman_sync.calibration_mode(), "auto_send": _spoolman_sync.auto_send_on(),
+        "confirm_send": _spoolman_sync.confirm_send_on(),
     }
 
 

@@ -37,7 +37,7 @@ class AskTest(unittest.TestCase):
         self.sent, self.notices, self.page = [], [], []
         self.reply = {"type": "sent", "ok": True, "text": "Sent."}
 
-        def start_send(post, edits=None, auto=False):
+        def start_send(post, edits=None, auto=False, colours=False):
             self.sent.append(edits)
             post(dict(self.reply))
 
@@ -190,7 +190,7 @@ class UnsavedEditsTest(unittest.TestCase):
         self.settings, self.started, self.notices, self.page = {}, [], [], []
         orca.host.preset_bundle = lambda: bundle({"filament_flow_ratio": "0.95", "filament_notes": '"dry 4 h"'})
         self.patches = [
-            mock.patch.object(sp, "start_send", lambda post, edits=None, auto=False: self.started.append(edits)),
+            mock.patch.object(sp, "start_send", lambda post, edits=None, auto=False, colours=False: self.started.append(edits)),
             mock.patch.object(sp, "source", return_value="spoolman"),
             mock.patch.object(sp, "get_settings", lambda: dict(self.settings)),
             mock.patch.object(sp, "save_settings", lambda s: self.settings.update(s) or True),
@@ -261,7 +261,7 @@ class LockTest(unittest.TestCase):
             settings.update(new)
             return True
 
-        def start_send(post, edits=None, auto=False):
+        def start_send(post, edits=None, auto=False, colours=False):
             started.wait()
             post({"type": "sent", "ok": False, "text": "refused"})
 
@@ -280,7 +280,7 @@ class UnknownVersionTest(unittest.TestCase):
     def ticks(self, error):
         calls, posted = [], []
 
-        def send(name, changes, snapshot, where=None, origin=None):
+        def send(name, changes, snapshot, where=None, origin=None, colours=False):
             calls.append(changes)
             raise error
 

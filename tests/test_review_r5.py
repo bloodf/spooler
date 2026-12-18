@@ -144,7 +144,7 @@ class CalibrationOriginTest(unittest.TestCase):
     def test_failed_send_after_a_move_not_kept_as_the_new_servers(self):
         sp._spoolman_sync.offer_calibration("PLA", {"pressure_advance": ("0.03", "0.02")})
 
-        def start_send(post, edits=None, auto=False):
+        def start_send(post, edits=None, auto=False, colours=False):
             self.settings.now["spoolman_url"] = B   # Settings moved while it was sent
             post({"type": "sent", "ok": False, "text": "moved"})
         with mock.patch.object(sp._spoolman_sync, "start_send", start_send):

@@ -91,7 +91,7 @@ export function save(): void {
     weight_display: form.weight_display, show_cart: form.show_cart, spool_columns: form.spool_columns, spool_view: form.spool_view, progress: { ...form.progress },
     stats: { ...form.stats }, display: { ...form.display }, drying: { ...form.drying }, auto_keep_slots: form.auto_keep_slots, refresh_s: form.refresh_s,
     presets: JSON.parse(JSON.stringify(form.presets)), confirm_gcode: !!confirmedFor && confirmedFor === gcodeSource.value,
-    save_calibration: form.save_calibration, auto_send: form.auto_send,
+    save_calibration: form.save_calibration, auto_send: form.auto_send, confirm_send: form.confirm_send,
   });
   // The plugin answers by closing Settings (show_view main / window close) or with a test_result refusal.
   window.setTimeout(() => { saving.value = false; }, 4000);
@@ -115,7 +115,7 @@ function onMessage(d: any): void {
       stats: { on: true, cur: 'spoolman', ...(d.stats || {}) }, ...(d.display ? { display: d.display } : {}), ...(d.drying ? { drying: d.drying } : {}),
       ...(d.cur_code ? { cur_code: d.cur_code } : {}), auto_keep_slots: d.auto_keep_slots === true,
       ...(d.presets ? { presets: d.presets } : {}), ...(Array.isArray(d.parents) ? { parents: d.parents } : {}),
-      save_calibration: ['auto', 'never'].includes(d.save_calibration) ? d.save_calibration : 'ask', auto_send: d.auto_send !== false,
+      save_calibration: ['auto', 'never'].includes(d.save_calibration) ? d.save_calibration : 'ask', auto_send: d.auto_send !== false, confirm_send: d.confirm_send === true,
       ...(typeof d.refresh_s === 'number' ? { refresh_s: d.refresh_s } : {}) });
     return;
   }

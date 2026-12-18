@@ -344,35 +344,77 @@ def merge_settings(base: dict, local: dict, remote: dict, target: str) -> tuple[
     return merged, conflicts
 
 
-def send_changes(name: str, changes: dict, snapshot: dict, where: tuple | None = None, origin: tuple | None = None) -> str:
+def send_changes(name: str, changes: dict, snapshot: dict, where: tuple | None = None, origin: tuple | None = None,
+                 colours: bool = False) -> str:
     """Write a Spooler preset's changed settings into its filament's orca_settings field, in the
     section for the preset's printer, and rebuild the presets. Returns what happened, for the user.
     where, (filament id, printer preset), is for a preset that isn't Spooler's (one linked to a spool).
     Runs on a worker thread. Every request goes to the Spoolman the presets were built from.
-    origin: the source the edits were read for (on the UI thread); a change since stops the send."""
+    origin: the source the edits were read for (on the UI thread); a change since stops the send.
+    colours: also write the sent settings to the other colours of the filament's vendor and material."""
     outer = getattr(_op, "origin", None)
     if origin is not None:
         _op.origin = origin   # pinned_origin below shares it: no request reaches a server the edits weren't read for
     try:
-        return _send_pinned(name, changes, snapshot, where)
+        return _send_pinned(name, changes, snapshot, where, colours)
     finally:
         _op.origin = outer
 
 
-def _send_pinned(name: str, changes: dict, snapshot: dict, where: tuple | None) -> str:
+def _send_pinned(name: str, changes: dict, snapshot: dict, where: tuple | None, colours: bool = False) -> str:
     with pinned_origin() as origin:
         if not origin_live(origin):
             raise OriginChanged()
         if _filament_profiles._profiles.get("gen") not in (None, origin[1]):
             raise OriginChanged()
-        return _send_changes(name, changes, snapshot, where)
+        return _send_changes(name, changes, snapshot, where, colours)
 
 
-def _send_changes(name: str, changes: dict, snapshot: dict, where: tuple | None = None) -> str:
+def _send_changes(name: str, changes: dict, snapshot: dict, where: tuple | None = None, colours: bool = False) -> str:
     fid, target = where or next((key[:2] for key, known in _filament_profiles._profiles["names"].items() if known == name), (None, ""))
     if fid is None:
         raise RuntimeError(_i18n.tr("{name} is no longer a Spooler preset. Refresh, then send it again.", name=name))
+    sent, kept, other = _write_filament(fid, target, name, changes, where is None)
+    group, shared, missed = "", [], []
+    if colours and sent:
+        # Cost is per spool and often differs by colour: never copied.
+        group, shared, missed = _write_colours(fid, target, {key: changes[key] for key in sent if key != "filament_cost"})
+    # Always, so the presets also take the values Spoolman kept. OrcaSlicer's reload keeps every
+    # unsaved edit, so a kept setting's edit stays unsaved for the user to send again or discard.
+    _auto["kept"][name] = set(kept)
+    result = _peers.load_spools_synced(snapshot) or {}
+    rebuild_error = (result.get("profiles") or {}).get("error") if result.get("ok") else result.get("error")
+    notes = []
+    if sent:
+        notes.append(_i18n.tr("Sent {settings} to Spoolman for {name}.", settings=", ".join(sent), name=name))
+    if shared:
+        notes.append(_i18n.tr("Also sent them to {n} other colours of {group}: {names}.",
+                              n=len(shared), group=group, names=", ".join(shared)))
+    if missed:
+        notes.append(_i18n.tr("Not sent to {names}: Spoolman could not be read or changed for them; see the log.",
+                              names=", ".join(missed)))
+    if kept and where is not None:  # your own preset isn't rebuilt from Spoolman: it keeps your value
+        notes.append(_i18n.tr("Kept Spoolman's newer value for {fields}: it changed there while you were editing.",
+                        fields=", ".join(kept)))
+    elif kept:
+        notes.append(_i18n.tr("Kept Spoolman's newer value for {settings}: the preset now has it, and your "
+                        "change stays unsaved; send again to use yours, or discard it.", settings=", ".join(kept)))
+    if other:
+        notes.append(_i18n.tr("Not sent: {settings}. Spoolman's {field} field holds only "
+                        "calibration settings; colour, vendor, material and name come from its own fields.",
+                        settings=", ".join(other), field=_filament_profiles.ORCA_SETTINGS_FIELD))
+    if rebuild_error:
+        notes.append(_i18n.tr("The presets were not rebuilt: {error}", error=rebuild_error))
+    return _i18n._sentences(notes)
 
+
+def _write_filament(fid: int, target: str, name: str, changes: dict, check_saved: bool,
+                    kind: tuple | None = None) -> tuple[list, list, list]:
+    """Write changes into one filament's orca_settings section for target (and its own Spoolman fields): (sent, kept,
+    other). check_saved: a saved value that differs from what Spoolman gives the preset now was changed in Spoolman
+    meanwhile, and is kept (a Spooler preset's own filament). kind: the (vendor, material) the filament must still
+    have, or nothing is written (another colour of it). Only orca_settings and the native fields are written: the
+    colour, name, comment, lot and spools stay as they are."""
     def read_filament() -> dict:
         value = spoolman_call("GET", f"filament/{int(fid)}")
         if not isinstance(value, dict) or _editor._pos_int(value.get("id")) != fid:
@@ -380,6 +422,8 @@ def _send_changes(name: str, changes: dict, snapshot: dict, where: tuple | None 
         return value
 
     filament = read_filament()
+    if kind is not None and filament_kind(filament) != kind:
+        raise NotSent(f"filament {fid} is no longer the same vendor and material")
     base = _filament_profiles.orca_settings_data(filament)
     data = _filament_profiles.orca_settings_data(filament)
     if data is None:  # Never overwrite what can't be read back.
@@ -393,7 +437,7 @@ def _send_changes(name: str, changes: dict, snapshot: dict, where: tuple | None 
     for key, (text, saved) in sorted(changes.items()):
         if key not in _filament_profiles.ORCA_SETTINGS_KEYS:
             other.append(key)
-        elif where is None and key in now and not _same(now[key], orca_items(saved or "", key)):
+        elif check_saved and key in now and not _same(now[key], orca_items(saved or "", key)):
             # A Spooler preset's saved value is what Spoolman gave it: another value means Spoolman
             # changed since. Your own linked preset's saved value is yours, so it says nothing of that.
             kept.append(key)
@@ -445,27 +489,71 @@ def _send_changes(name: str, changes: dict, snapshot: dict, where: tuple | None 
         patch["extra"] = _editor._extra_patch({_filament_profiles.ORCA_SETTINGS_FIELD: value}, fresh, version, filament=True)
     if patch:
         spoolman_call("PATCH", f"filament/{int(fid)}", patch)
-    # Always, so the presets also take the values Spoolman kept. OrcaSlicer's reload keeps every
-    # unsaved edit, so a kept setting's edit stays unsaved for the user to send again or discard.
-    _auto["kept"][name] = set(kept)
-    result = _peers.load_spools_synced(snapshot) or {}
-    rebuild_error = (result.get("profiles") or {}).get("error") if result.get("ok") else result.get("error")
-    notes = []
-    if sent:
-        notes.append(_i18n.tr("Sent {settings} to Spoolman for {name}.", settings=", ".join(sent), name=name))
-    if kept and where is not None:  # your own preset isn't rebuilt from Spoolman: it keeps your value
-        notes.append(_i18n.tr("Kept Spoolman's newer value for {fields}: it changed there while you were editing.",
-                        fields=", ".join(kept)))
-    elif kept:
-        notes.append(_i18n.tr("Kept Spoolman's newer value for {settings}: the preset now has it, and your "
-                        "change stays unsaved; send again to use yours, or discard it.", settings=", ".join(kept)))
-    if other:
-        notes.append(_i18n.tr("Not sent: {settings}. Spoolman's {field} field holds only "
-                        "calibration settings; colour, vendor, material and name come from its own fields.",
-                        settings=", ".join(other), field=_filament_profiles.ORCA_SETTINGS_FIELD))
-    if rebuild_error:
-        notes.append(_i18n.tr("The presets were not rebuilt: {error}", error=rebuild_error))
-    return _i18n._sentences(notes)
+    return sent, kept, other
+
+
+# --- Other colours of the same filament ------------------------------------------------------
+# Spoolman keeps each colour of a vendor's material as its own filament (Polymaker PLA Matte Red, Blue...).
+# Send to Spoolman and a confirmed prompt can, when asked each time, also write the sent settings to the
+# other colours in the spool list, matched by vendor and material with case and spacing ignored.
+
+
+def _fold(value: object) -> str:
+    return " ".join(str(value or "").split()).casefold()
+
+
+def filament_kind(filament: object) -> tuple | None:
+    """(vendor, material) folded for comparison; None when either is missing (it matches nothing)."""
+    if not isinstance(filament, dict):
+        return None
+    vendor = filament.get("vendor")
+    kind = (_fold(vendor.get("name") if isinstance(vendor, dict) else ""), _fold(filament.get("material")))
+    return kind if all(kind) else None
+
+
+def colour_siblings(fid: object) -> tuple[str, tuple | None, list[dict]]:
+    """(label "Vendor Material", kind, the other filaments of that vendor and material in the spool list)."""
+    filaments: dict = {}
+    for spool in _core.current_spools():
+        filament = spool.get("filament") if isinstance(spool, dict) else None
+        if isinstance(filament, dict) and _editor._pos_int(filament.get("id")):
+            filaments.setdefault(filament["id"], filament)
+    own = filaments.get(fid)
+    kind = filament_kind(own)
+    if kind is None:
+        return "", None, []
+    label = f"{str(own['vendor'].get('name')).strip()} {str(own.get('material')).strip()}"
+    return label, kind, [f for i, f in sorted(filaments.items()) if i != fid and filament_kind(f) == kind]
+
+
+def colour_info(fid: object) -> dict:
+    """{"colours": n, "group": "Vendor Material"} for the page's "Also apply to other colours"; {} with none."""
+    group, _kind, others = colour_siblings(fid)
+    return {"colours": len(others), "group": group} if others else {}
+
+
+def _colour_name(filament: dict) -> str:
+    hex_ = str(filament.get("color_hex") or "").strip()
+    return str(filament.get("name") or "").strip() or (f"#{hex_}" if hex_ else f"#{filament.get('id')}")
+
+
+def _write_colours(fid: int, target: str, changes: dict) -> tuple[str, list, list]:
+    """Write changes to the other colours of fid's vendor and material: (group, names written, names not)."""
+    group, kind, others = colour_siblings(fid)
+    shared, missed = [], []
+    if not changes:
+        return group, shared, missed
+    for filament in others:
+        name = _colour_name(filament)
+        try:
+            sent, _kept, _other = _write_filament(filament["id"], target, name, changes, False, kind)
+        except OriginChanged:
+            raise
+        except Exception:
+            _core.log.exception("Could not send the settings to %s (filament %s)", name, filament["id"])
+            sent = []
+        (shared if sent else missed).append(name)
+    return group, shared, missed
 
 
 def native_value(key: str, text: str, filament: dict) -> float | None:
@@ -511,12 +599,14 @@ def auto_send(post) -> None:
     # Calibrated values follow "Save calibrated values to Spoolman": asked about (Ask), left
     # unsent (Never) or sent with the rest (Automatically). Sending only the other settings leaves
     # the calibrated ones in orca_settings as Spoolman has them: the send merges key by key.
-    mode = calibration_mode()
-    calibrated = {key: value for key, value in changes.items() if key in CALIBRATION_KEYS}
-    if calibrated and mode != "auto":
+    # "Confirm before saving preset changes" (off by default) holds every change for Save or Skip instead.
+    mode, confirm = calibration_mode(), confirm_send_on()
+    if mode == "never":
         changes = {key: value for key, value in changes.items() if key not in CALIBRATION_KEYS}
-        if mode == "ask":
-            offer_calibration(name, calibrated)
+    held = {key: value for key, value in changes.items() if confirm or (mode == "ask" and key in CALIBRATION_KEYS)}
+    changes = {key: value for key, value in changes.items() if key not in held}
+    if held:
+        offer_calibration(name, held, confirm)
     if not changes:
         return
     _core.log.info("Sending %s's edits to Spoolman", name)
@@ -602,6 +692,11 @@ def auto_send_on() -> bool:
     return _core.parse_flag(_core.get_settings().get("auto_send"), True)
 
 
+def confirm_send_on() -> bool:
+    """Hold the changes Spooler would send by itself for Save or Skip (Settings > Source; off by default)."""
+    return _core.parse_flag(_core.get_settings().get("confirm_send"), False)
+
+
 def save_auto_send(value: object) -> None:
     if isinstance(value, bool):
         _core.update_settings({"auto_send": value})
@@ -657,8 +752,14 @@ def _edit_asks(edit) -> bool:
 def calibration_asks() -> list[dict]:
     """The change sets waiting on the page, oldest first."""
     return [{"name": name, "changes": [{"key": key, "old": old, "new": new, "unit": CALIBRATION_UNITS.get(key, "")}
-                                       for key, (new, old) in sorted(changes.items())]}
+                                       for key, (new, old) in sorted(changes.items())],
+             **({"edits": True} if set(changes) - CALIBRATION_KEYS else {}), **colour_info(_preset_filament(name))}
             for name, changes in _asks().items()]
+
+
+def _preset_filament(name: str) -> object:
+    """The Spoolman filament id of a Spooler preset, by its name; None when it isn't one now."""
+    return next((key[0] for key, known in _filament_profiles._profiles["names"].items() if known == name), None)
 
 
 def _calib_mark(changes: dict) -> dict:
@@ -675,9 +776,9 @@ def _post_asks() -> None:
     _plate_check.send_plate_message({"type": "calibration", "asks": calibration_asks()})
 
 
-def offer_calibration(target: str, changes: dict) -> None:
+def offer_calibration(target: str, changes: dict, confirm: bool = False) -> None:
     """Put a change set up for Save or Skip on the page, unless it was skipped or is already
-    waiting as it is."""
+    waiting as it is. confirm: held by "Confirm before saving preset changes", which the notice says."""
     with _calib_lock:
         # Skipped values aren't asked about again until they change.
         if _skipped(_core.get_settings()).get(target) == _calib_mark(changes):
@@ -687,8 +788,12 @@ def offer_calibration(target: str, changes: dict) -> None:
         if not _edit_asks(lambda asks: {**{k: v for k, v in asks.items() if k != target}, target: changes}):
             _core.log.warning("The calibrated values of %s could not be kept for Save or Skip", target)
             return   # not saved: no notice pointing at a prompt the page won't show
-    _plate_check.push_notice("info", _i18n.tr("Spooler: {name} has new calibrated values. Open Spooler to save them to "
-                           "Spoolman or skip them.", name=target))
+    if confirm:
+        _plate_check.push_notice("info", _i18n.tr("Spooler: {name} has preset changes waiting for you. Open Spooler to save "
+                                                  "them to Spoolman or skip them.", name=target))
+    else:
+        _plate_check.push_notice("info", _i18n.tr("Spooler: {name} has new calibrated values. Open Spooler to save them to "
+                               "Spoolman or skip them.", name=target))
     _post_asks()
 
 
@@ -702,9 +807,9 @@ def send_saved_copy(name: str) -> None:
         edits = saved_copy_changes(name)
         if edits is None:
             return
-        if mode == "ask":
+        if mode == "ask" or confirm_send_on():
             _core.log.info("%s was saved from %s; asking before sending its changes to Spoolman", name, edits[0])
-            offer_calibration(*edits)
+            offer_calibration(*edits, mode != "ask")
             return
         _core.log.info("%s was saved from %s; sending its changes to Spoolman", name, edits[0])
 
@@ -721,6 +826,7 @@ def answer_calibration(data: dict, post) -> None:
     and merged just before writing); Skip remembers the values so the same ones aren't asked again."""
     name = str(data.get("name") or "")
     skip = data.get("type") == "calibration_skip"
+    colours = data.get("colours") is True   # also to the other colours of its vendor and material, ticked on the page
     with _calib_lock:
         changes = _asks().get(name)
         if changes is not None:
@@ -754,15 +860,18 @@ def answer_calibration(data: dict, post) -> None:
         post(result)
         post({"type": "calibration", "asks": calibration_asks()})
 
-    start_send(done, (name, changes))
+    start_send(done, (name, changes), colours=colours)
 
 
-def start_send(post, edits: tuple | None = None, auto: bool = False, chosen: dict | None = None) -> None:
+def start_send(post, edits: tuple | None = None, auto: bool = False, chosen: dict | None = None,
+               colours: bool = False) -> None:
     """Send preset changes to Spoolman: edits (name, changes), else those of the preset picked on the
     page (chosen: {"spool", "preset"}), else the unsaved changes of the Spooler preset open in
     OrcaSlicer. Call it on the UI thread, where the presets are read; post() gets {"type": "sent",
-    "ok": ..., "text": ...} when it is done."""
+    "ok": ..., "text": ...} when it is done. colours (or chosen's "colours": true): also write the sent settings to
+    the other colours of the filament's vendor and material."""
     where = None
+    colours = colours or (isinstance(chosen, dict) and chosen.get("colours") is True)
     try:
         origin = current_origin()   # the source the edits and the spool are read for, here on the UI thread
         if _auto["busy"]:
@@ -794,7 +903,7 @@ def start_send(post, edits: tuple | None = None, auto: bool = False, chosen: dic
 
     def worker():
         try:
-            text, ok = send_changes(name, changes, snapshot, where, origin), True
+            text, ok = send_changes(name, changes, snapshot, where, origin, colours), True
         except Exception as exc:
             _core.log.exception("Sending %s to Spoolman failed", name)
             text, ok = _rfid._spoolman_error(exc), False

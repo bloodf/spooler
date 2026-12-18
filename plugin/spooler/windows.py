@@ -95,7 +95,7 @@ def _form_update(now: dict, settings: dict, data: dict) -> dict:
     if isinstance(data.get("presets"), dict):
         changes["presets"] = _filament_profiles.form_presets(
             now, data["presets"], _spoolman_sync._origin_key(settings), data.get("confirm_gcode") is True)
-    for key in ("auto_keep_slots", "auto_send"):
+    for key in ("auto_keep_slots", "auto_send", "confirm_send"):
         if isinstance(data.get(key), bool):
             changes[key] = data[key]
     refresh = data.get("refresh_s")
@@ -742,6 +742,7 @@ if _core._PAGES:
                 "auto_keep_slots": _capabilities.auto_keep_on(), "refresh_s": _capabilities.refresh_secs(),
                 "rfid_skipped": _rfid.rfid_skipped_count(),
                 "save_calibration": _spoolman_sync.calibration_mode(), "auto_send": _spoolman_sync.auto_send_on(),
+                "confirm_send": _spoolman_sync.confirm_send_on(),
             })
             self._check_connection(saved_url, self._settings_window)
 

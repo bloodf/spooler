@@ -62,4 +62,28 @@ TEXT_ROWS = {
         "Spooler: profile filamentu {name} uruchamiają teraz G-code ze Spoolmana ({key}).",
         "Spooler: профили {name} теперь выполняют G-code из Spoolman ({key}).",
     ),
+    "Spooler: {name} has preset changes waiting for you. Open Spooler to save them to Spoolman or skip them.": (
+        "Spooler: {name} tem alterações de perfil esperando por você. Abra o Spooler para salvá-las no Spoolman ou ignorá-las.",
+        "Spooler: {name} tiene cambios de perfil esperándote. Abre Spooler para guardarlos en Spoolman u omitirlos.",
+        "Spooler: {name} hat Profiländerungen, die auf Sie warten. Öffnen Sie Spooler, um sie in Spoolman zu speichern oder zu überspringen.",
+        "Spooler：{name} 有等待您确认的预设更改。打开 Spooler 将其保存到 Spoolman，或跳过。",
+        "Spooler: {name} ma zmiany profilu czekające na ciebie. Otwórz Spooler, aby zapisać je w Spoolmanie albo pominąć.",
+        "Spooler: у {name} есть изменения профиля, ожидающие вас. Откройте Spooler, чтобы сохранить их в Spoolman или пропустить.",
+    ),
+    "Also sent them to {n} other colours of {group}: {names}.": (
+        "Também enviados para {n} outras cores de {group}: {names}.",
+        "También se enviaron a {n} colores más de {group}: {names}.",
+        "Auch an {n} weitere Farben von {group} gesendet: {names}.",
+        "也已发送到 {group} 的其他 {n} 种颜色：{names}。",
+        "Wysłano je też do {n} innych kolorów {group}: {names}.",
+        "Также отправлено в {n} других цветов {group}: {names}.",
+    ),
+    "Not sent to {names}: Spoolman could not be read or changed for them; see the log.": (
+        "Não enviados para {names}: não foi possível ler ou alterar esses filamentos no Spoolman; veja o log.",
+        "No se enviaron a {names}: no se pudieron leer ni cambiar en Spoolman; consulta el registro.",
+        "Nicht an {names} gesendet: Sie konnten in Spoolman nicht gelesen oder geändert werden; siehe Protokoll.",
+        "未发送到 {names}：无法在 Spoolman 中读取或更改它们；请查看日志。",
+        "Nie wysłano do {names}: nie udało się ich odczytać ani zmienić w Spoolmanie; zajrzyj do logu.",
+        "Не отправлено в {names}: не удалось прочитать или изменить их в Spoolman; см. журнал.",
+    ),
 }

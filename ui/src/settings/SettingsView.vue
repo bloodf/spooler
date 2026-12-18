@@ -119,6 +119,7 @@ onMounted(follow);
             <RadioButton v-model="form.save_calibration" :input-id="`cal-${v}`" name="save-calibration" :value="v" /><label :for="`cal-${v}`">{{ t(`set.calibration.${v}`) }}</label></span></div>
           <OuiHint :label="t('set.calibration')" :text="t('set.calibrationMore')" />
         </OuiFormRow>
+        <OuiFormRow v-if="form.source === 'spoolman'" :label="t('set.confirmSend')" for="confirm-send" :hint="t('set.confirmSendHelp')"><Checkbox v-model="form.confirm_send" input-id="confirm-send" binary aria-describedby="confirm-send-help" data-test="confirm-send" /><span id="confirm-send-help" class="oui-sr">{{ t('set.confirmSendHelp') }}</span></OuiFormRow>
         <OuiFormRow v-if="form.source === 'spoolman'" :label="t('set.autoSend')" for="auto-send" :hint="t('set.autoSendHelp')"><Checkbox v-model="form.auto_send" input-id="auto-send" binary aria-describedby="auto-send-help" data-test="auto-send" /><span id="auto-send-help" class="oui-sr">{{ t('set.autoSendHelp') }}</span></OuiFormRow>
         <OuiFormRow v-if="form.source === 'spoolman'" :label="t('set.refresh')" :hint="t('set.refreshHelp')">
           <Select :model-value="form.refresh_s ?? REFRESH_DEFAULT_S" :options="[0, 10, 15, 30, 60, 120, 300].map(n => ({ value: n, label: n ? t('set.refreshOption', { n }) : t('set.refreshOff') }))"

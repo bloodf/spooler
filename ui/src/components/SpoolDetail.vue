@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue';
 import Button from '@orca-plugins/ui-foundation/src/ui/Button.vue';
+import Checkbox from '@orca-plugins/ui-foundation/src/ui/Checkbox.vue';
 import Column from '@orca-plugins/ui-foundation/src/ui/Column.vue';
 import DataTable from '@orca-plugins/ui-foundation/src/ui/DataTable.vue';
 import InputText from '@orca-plugins/ui-foundation/src/ui/InputText.vue';
@@ -23,7 +24,8 @@ import { driedDays, gramsValid, parseGrams, formatWeight, levelTone, lowLevel, n
 // what you can do to it (Spoolman only), its facts, its weekly use and the prints that used it. The plugin sends the print history
 // (spool_detail) when the spool is picked.
 interface Detail { prints: { time: number; name?: string; grams: number; cost?: number | null; run?: string; undo?: boolean }[]; grams: number; cost: number | null; sign: string; rate: number | null; weeks: number | null;
-  presets?: { name: string; label: string; linked: boolean; own?: boolean; send?: boolean }[] }
+  presets?: { name: string; label: string; linked: boolean; own?: boolean; send?: boolean }[];
+  /** Other colours of this filament's vendor and material in the spool list, for "Also apply to the other colours". */ colours?: number; group?: string }
 const props = defineProps<{ spool: Spool; /** Opened from a stack of this many spools: a link back to its list. */ back?: number }>();
 const s = computed(() => props.spool);
 const f = computed(() => s.value.filament || {});
@@ -103,6 +105,8 @@ const presets = computed(() => { const list = (detail.value?.presets ?? []).filt
   return list.map(p => ({ value: p.name, label: p.linked ? t('detail.presetLinked', { name: presetDisplayName(p.name) })
     : !p.label ? presetDisplayName(p.name) : twice(p.label) ? `${p.label} · ${presetDisplayName(p.name)}` : p.label })); });
 const presetPick = ref('');
+const allColours = ref(false);   // off until ticked, for each spool
+watch(() => s.value.id, () => { allColours.value = false; });
 // A link of this spool alone: Spoolman keeps settings on the filament every spool of it shares, so the plugin won't send it.
 const ownLink = computed(() => !!detail.value?.presets?.find(p => p.name === presetPick.value)?.own);
 watch(presets, list => { if (!list.some(o => o.value === presetPick.value)) presetPick.value = list[0]?.value ?? ''; }, { immediate: true });
@@ -230,10 +234,15 @@ async function save() {
         <div class="oui-field"><label :for="`sd-preset-${s.id}`">{{ t('detail.preset') }}</label>
           <Select v-model="presetPick" :input-id="`sd-preset-${s.id}`" :options="presets" option-label="label" option-value="value" :virtual-scroller-options="longList(presets.length, 32)" size="small" fluid aria-describedby="sd-send-h" data-test="preset-pick" /></div>
         <Button severity="secondary" size="small" :label="t('list.send')" :disabled="!!sourceOff || pending('send') || !presetPick || ownLink" aria-describedby="sd-send-h" data-test="send"
-                @click="sendEdits(s.id, presetPick)"><template #icon><OuiIcon :icon="upload" :size="14" /></template></Button>
+                @click="sendEdits(s.id, presetPick, allColours && !!detail.colours)"><template #icon><OuiIcon :icon="upload" :size="14" /></template></Button>
         <OuiHint :label="t('list.send')" :text="ownLink ? t('detail.ownLink') : t('list.sendHelp')" data-test="send-help" />
         <!-- What the picker and Send are described by: the (i)'s own bubble is hidden while closed, and so not read from here. -->
         <span id="sd-send-h" class="oui-sr">{{ ownLink ? t('detail.ownLink') : t('list.sendHelp') }}</span>
+        <p v-if="detail.colours && !ownLink" class="oui-row sd-colours" data-test="send-colours">
+          <Checkbox v-model="allColours" :input-id="`sd-colours-${s.id}`" binary aria-describedby="sd-colours-h" />
+          <label :for="`sd-colours-${s.id}`">{{ t('cal.colours', { group: detail.group ?? '', n: detail.colours }) }}</label>
+          <OuiHint :label="t('cal.colours', { group: detail.group ?? '', n: detail.colours })" :text="t('cal.coloursHelp')" />
+          <span id="sd-colours-h" class="oui-sr">{{ t('cal.coloursHelp') }}</span></p>
       </template>
       <p v-else class="oui-meta oui-row" data-test="no-presets">{{ t('detail.noPresets') }}
         <Button severity="secondary" text size="small" :label="t('list.sync')" :disabled="!!sourceOff || pending('send')" @click="syncPresets"><template #icon><OuiIcon :icon="download" :size="14" /></template></Button></p>
@@ -303,6 +312,7 @@ async function save() {
 /* Send to Spoolman: the label, the preset across the panel, then the button with its (i). */
 .sd-preset { display: flex; flex-wrap: wrap; align-items: center; gap: var(--oui-s2); margin-top: var(--oui-s4); }
 .sd-preset > .oui-field { flex: 1 0 100%; min-width: 0; }
+.sd-colours { flex: 1 0 100%; gap: var(--oui-s2); }
 .sd-note { display: grid; gap: 2px; margin-top: var(--oui-s3); overflow-wrap: anywhere; }
 .sd-usage { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--oui-s3); margin-top: var(--oui-s4); padding: var(--oui-s3);
   border-radius: var(--oui-radius); background: var(--oui-raised); }

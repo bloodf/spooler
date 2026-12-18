@@ -257,6 +257,7 @@ def get_settings() -> dict:
         "progress": {},
         "stats": {},
         "auto_send": True,
+        "confirm_send": False,
         "save_calibration": "ask",
         "auto_keep_slots": False,
         "spoolman_refresh_s": REFRESH_DEFAULT,
@@ -691,6 +692,7 @@ CONFIG_KEYS = {
     "show_cart": lambda v: parse_flag(v, default=False),
     "spool_columns": lambda v: parse_columns(v),
     "auto_send": lambda v: parse_flag(v),
+    "confirm_send": lambda v: parse_flag(v, default=False),
     "save_calibration": lambda v: _spoolman_sync.parse_calibration_mode(v),
     "auto_keep_slots": lambda v: parse_flag(v, default=False),
     "spoolman_refresh_s": lambda v: _capabilities.parse_refresh(v),
@@ -766,7 +768,7 @@ def default_config() -> dict:
     settings = dict(get_settings())
     defaults = {**settings, "low_stock_grams": LOW_DEFAULT, "plate_check": True,
                 "plate_margin_percent": DEFAULT_MARGIN, "weight_display": "both", "show_cart": False,
-                "spool_columns": 1, "auto_send": True, "save_calibration": "ask",
+                "spool_columns": 1, "auto_send": True, "confirm_send": False, "save_calibration": "ask",
                 "auto_keep_slots": False, "spoolman_refresh_s": REFRESH_DEFAULT}
     return public_config(defaults)  # The Spoolman address and source stay: they are yours.
 

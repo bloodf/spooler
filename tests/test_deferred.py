@@ -160,7 +160,7 @@ class FreshVersionTest(unittest.TestCase):
         self.assertEqual(call.call_count, 1)
 
     def test_send_changes_checks_the_version_fresh(self):
-        body = inspect.getsource(sp._send_changes)
+        body = inspect.getsource(sp._write_filament)
         self.assertIn("spoolman_version(fresh=True)", body)
 
 

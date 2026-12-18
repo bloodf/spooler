@@ -146,6 +146,26 @@ and max volumetric speed in unsaved edits wait in the same prompt; other unsaved
 themselves. Settings > **Source** >
 "Save calibrated values to Spoolman" can make this Automatically or Never instead.
 
+To review every change before it reaches Spoolman, turn on **Confirm before saving preset changes to
+Spoolman** in Settings > Source (off by default). Then nothing Spooler would send by itself is written
+right away: unsaved edits and a saved copy's changes wait in the same prompt, which lists each setting
+with the preset's value and the new one, until you press **Save to Spoolman** or **Skip** (the changes
+stay in your preset). Calibrated values set to Never are still left out. **Send to Spoolman** in a
+spool's detail is already your confirmation and works as before.
+
+### Applying a change to every colour
+
+Spoolman keeps each colour of a material as its own filament: Polymaker PLA Matte Red and Matte Blue
+are two filaments. When other colours of the same manufacturer and material are in your spool list,
+**Send to Spoolman** and the prompt show **Also apply to the other colours of <manufacturer>
+<material> (n)**, with n the number of other colours. It is off each time until you tick it. Ticked,
+the settings sent are also written into each of those filaments' `orca_settings` section for the
+same printer (density and diameter into their own fields too). Each colour keeps its own colour,
+name, comment, lot, price and spool weights, and its other settings. Manufacturer and material are
+matched with case and extra spaces ignored; a filament with no manufacturer or material matches
+nothing, and one whose manufacturer or material changed in Spoolman since the list was read is left
+alone. The result says which colours got the settings and which could not be written.
+
 ### Using your own preset for a spool
 
 If you already have a tuned filament preset of your own (pressure advance, flow, temperatures, cooling),

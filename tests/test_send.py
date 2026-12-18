@@ -227,7 +227,7 @@ class StartTest(unittest.TestCase):
         orca.host.preset_bundle = lambda: bundle({"filament_flow_ratio": "0.95"})
         sent = threading.Event()
         posted = []
-        sp.send_changes = lambda name, changes, snapshot, where=None, origin=None: f"{name}: {sorted(changes)} {threading.current_thread() is not main}"
+        sp.send_changes = lambda name, changes, snapshot, where=None, origin=None, colours=False: f"{name}: {sorted(changes)} {threading.current_thread() is not main}"
         main = threading.current_thread()
         sp.start_send(lambda data: (posted.append(data), sent.set()))
         self.assertTrue(sent.wait(5))
@@ -350,7 +350,7 @@ class AutoSendTest(unittest.TestCase):
     def setUp(self):
         self.started = []
         self.originals = (sp.start_send, sp.source, sp.get_settings)
-        sp.start_send = lambda post, edits=None, auto=False: self.started.append(edits)
+        sp.start_send = lambda post, edits=None, auto=False, colours=False: self.started.append(edits)
         sp.source = lambda: "spoolman"
         sp.get_settings = lambda: {"save_calibration": "auto"}
         sp._auto.update(seen=None, sent=None, busy=False)

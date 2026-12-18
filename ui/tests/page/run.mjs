@@ -2010,6 +2010,43 @@ test('calibrated values from a saved copy wait for Save or Skip', `
   await spools(SPOOLS);
   assert(!box(), 'a list without asks shows none');
 `);
+test('held preset changes: titled as changes, other colours only when ticked', `
+  const ASK = {name: 'Polymaker PLA Red @U1', edits: true, colours: 2, group: 'Polymaker PLA', changes: [{key: 'fan_max_speed', old: '80', new: '100', unit: '%'}]};
+  await spools(SPOOLS, {calibration: [ASK]});
+  await until(() => byTest('calibration'), 'prompt shown');
+  assert(text(byTest('calibration')).includes('Save preset changes to Spoolman?'), 'titled as preset changes: ' + text(byTest('calibration')));
+  assert(text(byTest('calibration')).includes('Polymaker PLA Red has changed settings'), 'says what changed');
+  const box = byTest('cal-colours');
+  assert(box && text(box).includes('Also apply to the other colours of Polymaker PLA (2)'), 'offers the other colours with their count');
+  assert(!q('input', box).checked, 'off until ticked');
+  await click(byTest('cal-save'));
+  eq(lastOf('calibration_save'), {type: 'calibration_save', name: 'Polymaker PLA Red @U1'}, 'unticked: this filament only');
+  await post({type: 'sent', ok: true, text: 'Sent.'});
+  await post({type: 'calibration', asks: [ASK]});
+  await click(q('input', byTest('cal-colours')));
+  await click(byTest('cal-save'));
+  eq(lastOf('calibration_save'), {type: 'calibration_save', name: 'Polymaker PLA Red @U1', colours: true}, 'ticked: the other colours too');
+  await post({type: 'sent', ok: true, text: 'Sent.'});
+  await post({type: 'calibration', asks: [{name: 'Acme PLA', changes: [{key: 'filament_flow_ratio', old: '0.98', new: '0.95'}]}]});
+  await until(() => byTest('calibration') && !byTest('cal-colours'), 'no other colours: no box');
+  assert(text(byTest('calibration')).includes('Save calibrated values to Spoolman?'), 'calibrated values keep their title');
+`);
+test('Send to Spoolman: also to the other colours only when ticked', `
+  await spools(SPOOLS, {display: {...DEFAULTS, group_same: false}});
+  await open(1);
+  await post({...lastOf('spool_detail'), detail: {id: 1, sign: '£', grams: 0, cost: null, rate: null, weeks: null, prints: [], colours: 3, group: 'Acme PLA',
+    presets: [{name: '_local/spooler/PLA #1 @Snapmaker U1', label: 'Snapmaker U1', linked: false}]}});
+  await until(() => byTest('send'), 'Send shown');
+  assert(text(byTest('send-colours')).includes('Also apply to the other colours of Acme PLA (3)'), 'offered with the count');
+  assert(!q('input', byTest('send-colours')).checked, 'off until ticked');
+  await click(byTest('send'));
+  eq(lastOf('send'), {type: 'send', spool: 1, preset: '_local/spooler/PLA #1 @Snapmaker U1', origin: 3}, 'unticked: this filament only');
+  await post({type: 'sent', ok: true, text: 'Sent.'});
+  await until(() => !byTest('send').disabled, 'send again');
+  await click(q('input', byTest('send-colours')));
+  await click(byTest('send'));
+  eq(lastOf('send'), {type: 'send', spool: 1, preset: '_local/spooler/PLA #1 @Snapmaker U1', origin: 3, colours: true}, 'ticked: the other colours too');
+`);
 test('calibrated values: plate and ironing labels, units, notes kept whole', `
   await spools(SPOOLS, {calibration: [{name: 'Acme PLA', changes: [
     {key: 'filament_ironing_speed', old: '30', new: '25', unit: 'mm/s'}, {key: 'filament_notes', old: '', new: 'dry 4 h, 65C'},
@@ -2058,12 +2095,16 @@ test('settings: one switch per Display option, drying table, save waits for a pa
   await click(q('#cal-auto'));
   assert(q('#auto-send').checked, 'preset edits are sent by themselves by default (SPL-118)');
   await click(q('#auto-send'));
+  assert(!q('#confirm-send').checked, 'confirming preset changes is off by default');
+  eq(text(q('label[for=confirm-send]')), 'Confirm before saving preset changes to Spoolman', 'confirm label');
+  await click(q('#confirm-send'));
   assert(q('#view-table').checked, 'spool list: table by default');
   await click(q('#view-cards'));
   await click(byTest('save'));
   const s = lastOf('save');
   eq([s.view, s.display.diameter, s.drying['NYLON CF'], s.drying.HIPS, s.url, s.auto_keep_slots, s.save_calibration, s.spool_view, s.auto_send],
     ['settings', true, 0, 9, 'http://spoolman:7912', true, 'auto', 'cards', false], 'saved');
+  eq(s.confirm_send, true, 'confirm before saving preset changes saved');
 `);
 test('settings: reopened, the refresh interval saved this session is what a save sends back', `
   await until(() => byTest('settings-btn'));

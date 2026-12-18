@@ -509,9 +509,12 @@ def spool_detail(spool_id: object, send: set | None = None) -> dict:
     rate = weekly_rates(hist, time.time()).get(sid)
     left = next((sp.get("remaining_weight") for sp in (_plate_check.plate_spools(url) if url else None) or [] if sp.get("id") == sid), None)
     weeks = left / rate if rate and isinstance(left, (int, float)) else None
+    spool = _moonraker._spool_by_id(sid, _core._spool_cache.get("spools") or [])
     presets = [{**{k: v for k, v in p.items() if k != "where"}, "send": send is None or p["name"] in send}
-               for p in _spoolman_sync.spool_presets(_moonraker._spool_by_id(sid, _core._spool_cache.get("spools") or []))]
+               for p in _spoolman_sync.spool_presets(spool)]
+    fid = spool["filament"].get("id") if isinstance(spool, dict) and isinstance(spool.get("filament"), dict) else None
     return {"id": sid, "prints": prints, "grams": round(sum(p["grams"] for p in prints), 1), "presets": presets,
+            **(_spoolman_sync.colour_info(fid) if presets else {}),
             "cost": round(sum(costs), 2) if costs else None, "rate": round(rate, 1) if rate else None,
             "weeks": round(weeks, 1) if weeks is not None else None, "code": code, "sign": CUR_SIGNS.get(code, code + " ")}
 
