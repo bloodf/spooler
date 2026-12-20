@@ -147,12 +147,13 @@ def slot_bind(sid: int, pid: object, slot: object, on: bool) -> dict:
         if not _binds(current.get("location"), letter, names, number, others):
             return no(_i18n.tr("Spool {spool} isn't linked to {slot}.", spool=_rfid.spool_word(sid), slot=location))
         _spoolman_sync.spoolman_call("PATCH", f"spool/{sid}", {"location": None})
-        spool["location"] = None   # the page's next list is the cached one, already right
+        _core.place_spools({sid: None})   # the page's next list is the cached one, already right
         _peers.links_changed()
         _elegoo.redraw(str(pid))
         return {"ok": True, "patched": True, "text": _i18n.tr("Spool {spool} is no longer linked to {slot}.", spool=_rfid.spool_word(sid), slot=location)}
     _spoolman_sync.spoolman_call("PATCH", f"spool/{sid}", {"location": location})
-    spool["location"] = location
+    # The kept lists change once, at the end: a live report made meanwhile never sees two spools in the slot.
+    moves = {sid: location}
     # Re-read all occupants after the link and each previous occupant before unlinking. An unavailable
     # list is never permission to fall back to the cache, which could erase another window's move.
     try:
@@ -163,7 +164,6 @@ def slot_bind(sid: int, pid: object, slot: object, on: bool) -> dict:
         if (not linked or _moonraker._duplicate_spool_id(sid, live)
                 or _moonraker._location_key(linked.get("location")) != _moonraker._location_key(location)):
             raise ValueError("Link no longer current")
-        cached = {s.get("id"): s for s in spools}
         for other in live:
             # A loose "<anything> U1 T<n>" may be another U1's. When names are known only exact links count.
             oid = other["id"]
@@ -173,15 +173,16 @@ def slot_bind(sid: int, pid: object, slot: object, on: bool) -> dict:
             if fresh is None or _moonraker._duplicate_spool_id(oid, live):
                 raise ValueError("Could not verify slot occupant")
             if _moonraker._location_key(fresh.get("location")) != _moonraker._location_key(other.get("location")):
-                cached.get(oid, {})["location"] = fresh.get("location")
+                moves[oid] = fresh.get("location")
                 continue
             _spoolman_sync.spoolman_call("PATCH", f"spool/{oid}", {"location": None})
-            cached.get(oid, {})["location"] = None
+            moves[oid] = None
     except Exception as exc:  # the link was saved, even when cleanup failed
         _core.log.warning("Could not verify the other slot links: %s", exc)
         return {"ok": False, "patched": True, "text": _i18n.tr(
             "Spoolman accepted the link, but other links could not be verified. Refresh and check {slot} in Spoolman.", slot=location)}
     finally:
+        _core.place_spools(moves)
         _peers.links_changed()
         _elegoo.redraw(str(pid))
     return {"ok": True, "patched": True, "text": _i18n.tr("Spool {spool} linked to {slot}.", spool=_rfid.spool_word(sid), slot=location)}
@@ -223,9 +224,7 @@ def _spool_write(action: str, sid: int, data: dict) -> dict:
             return no(_i18n.tr("A location is text of at most {max} characters.", max=LOCATION_MAX))
         location = " ".join(location.split())
         _spoolman_sync.spoolman_call("PATCH", f"spool/{sid}", {"location": location or None})
-        held = _moonraker._spool_by_id(sid, _core._spool_cache["spools"] or [])
-        if held is not None:
-            held["location"] = location or None   # the page's next list is the cached one, already right
+        _core.place_spools({sid: location or None})   # the page's next list is the cached one, already right
         _peers.links_changed()   # a location typed here may link or unlink a slot of U1 Control or Kobra Control
         _elegoo.redraw_all()
         return {"ok": True, "patched": True, "text": _i18n.tr("Spool {spool} moved to {location}.", spool=_rfid.spool_word(sid), location=location) if location
@@ -630,6 +629,7 @@ def editor_save(sid: int, data: dict) -> dict:
             _core.log.warning("Saving spool #%s after its filament failed: %s", sid, exc)
             return no(_i18n.tr("Saved the filament of spool {spool}, but Spoolman refused the spool: {error}", spool=_rfid.spool_word(sid), error=_error_text(exc)))
         if "location" in s_patch:   # a location may link or unlink a printer slot, as Move does
+            _core.place_spools({sid: s_patch["location"]})
             _peers.links_changed()
             _elegoo.redraw_all()
         if keep_left:

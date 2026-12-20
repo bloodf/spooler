@@ -166,7 +166,7 @@ export const sourceOff = computed(() => {
 });
 
 // ------------------------------------------------------------------ messages
-const listeners = { actionOk: new Set<() => void>(), actionDone: new Set<(d: any) => void>(), plate: new Set<() => void>(), detail: new Set<(d: any) => void>(), stats: new Set<(d: any) => void>(),
+const listeners = { actionOk: new Set<() => void>(), live: new Set<() => void>(), actionDone: new Set<(d: any) => void>(), plate: new Set<() => void>(), detail: new Set<(d: any) => void>(), stats: new Set<(d: any) => void>(),
   statsExport: new Set<(d: any) => void>(), moonConfirm: new Set<(d: any) => void>(), editor: new Set<(d: any) => void>() };
 export const on = <K extends keyof typeof listeners>(k: K, h: Parameters<(typeof listeners)[K]['add']>[0]) => {
   (listeners[k] as Set<any>).add(h); return () => (listeners[k] as Set<any>).delete(h);
@@ -316,7 +316,7 @@ function onMessage(d: any): void {
       if (Array.isArray(d.slice_picks)) m.slicePicks = d.slice_picks;
       if (Array.isArray(d.printer_presets)) m.printerPresets = d.printer_presets;
       const key = liveSig(d.live);
-      if (key !== m.liveKey) { m.liveKey = key; m.live = d.live; m.unconfirmedSlots.clear(); }
+      if (key !== m.liveKey) { m.liveKey = key; m.live = d.live; m.unconfirmedSlots.clear(); listeners.live.forEach(h => h()); }
       if (Array.isArray(d.rfid)) m.rfid = d.rfid;   // a live message without offers (a Moonraker spool change) keeps them
       if (d.usage) setUsage(d.usage, false);
       break;

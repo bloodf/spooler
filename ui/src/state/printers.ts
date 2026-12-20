@@ -1,5 +1,5 @@
 import { reactive } from 'vue';
-import { traySpoolId } from '../logic/traySpool';
+import { trayAt, traySpoolId } from '../logic/traySpool';
 import * as bridge from '../core/bridge';
 import { m, note, on, pending, pollLive, postSpoolWrite, sourceOff, spoolFor, spoolIn } from './main';
 import { t } from '../core/i18n';
@@ -106,33 +106,46 @@ export function bindSlot(link: string, slot: number, spool: number, on: boolean,
 
 // A refusal can undo our preview, never a newer snapshot from the printer.
 const LINKED = { T: 'u1control', S: 'kobracontrol', C: 'spooler', A: 'spooler' } as const;
-let undoBind: { before: LivePrinter[]; preview: LivePrinter[]; key: string } | null = null;
+let undoBind: { before: LivePrinter[]; preview: LivePrinter[]; key: string; again: (now: LivePrinter[]) => void } | null = null;
 function showBound(link: string, slot: number, spool: number, on: boolean): void {
   const found = on ? spoolFor.value(spool) : null;
   if (on && !found) return;
-  const before = m.live.printers;
-  const tray = (lv: LivePrinter, tr: Tray): Tray => (on && found
-    ? { ...tr, empty: false, spool, linked: LINKED[lv.bind || 'T'], name: found.filament?.name || tr.name, type: found.filament?.material || tr.type,
-        colour: found.filament?.color_hex || tr.colour }
-    : { ...tr, spool: null, linked: '' });
-  const next = before.map(lv => (lv.link !== link ? lv : { ...lv, units: lv.units.map(u => ({ ...u, trays: u.trays.map((tr, i) => (linkSlot(lv, u, i) === slot ? tray(lv, tr) : tr)) })),
-    ...(lv.bind === 'A' && slot === BAMBU_EXT && lv.ext ? { ext: tray(lv, lv.ext) } : {}) }));
-  m.live = { ...m.live, printers: next };
-  undoBind = { before, preview: m.live.printers, key: link + ':' + slot };
+  const held = (printers: LivePrinter[]) => {
+    const lv = printers.find(p => p.link === link);
+    return String((lv && trayAt(lv, slot)?.spool) ?? '');
+  };
+  const tray = (lv: LivePrinter, tr: Tray, n: number): Tray => {
+    if (n === slot) return on && found
+      ? { ...tr, empty: false, spool, linked: LINKED[lv.bind || 'T'], name: found.filament?.name || tr.name, type: found.filament?.material || tr.type,
+          colour: found.filament?.color_hex || tr.colour }
+      : { ...tr, spool: null, linked: '' };
+    // A spool has one location: linked here, it leaves the printer's slot it was linked to before.
+    return on && String(tr.spool) === String(spool) && (Object.values(LINKED) as string[]).includes(tr.linked || '') ? { ...tr, spool: null, linked: '' } : tr;
+  };
+  const show = (before: LivePrinter[]) => {
+    const next = before.map(lv => (lv.link !== link ? lv : { ...lv, units: lv.units.map(u => ({ ...u, trays: u.trays.map((tr, i) => tray(lv, tr, linkSlot(lv, u, i))) })),
+      ...(lv.bind === 'A' && lv.ext ? { ext: tray(lv, lv.ext, BAMBU_EXT) } : {}) }));
+    m.live = { ...m.live, printers: next };
+    undoBind = { before, preview: m.live.printers, key: link + ':' + slot, again };
+  };
+  const was = held(m.live.printers);
+  // A report made before the write still names the slot's earlier spool: it must not flash back. Any other spool is news.
+  const again = (now: LivePrinter[]) => { if (held(now) === was) show(now); };
+  show(m.live.printers);
 }
+on('live', () => undoBind?.again(m.live.printers));
 on('actionDone', d => {
   if ((d.action === 'bind' || d.action === 'unbind') && undoBind) {
     if (!d.ok) {
       if (m.live.printers === undoBind.preview) m.live = { ...m.live, printers: undoBind.before };
       // A dropped reply or partial update tells us neither which link was saved nor who occupies the slot.
-      // Accept the very next snapshot even if identical to the one before the preview.
-      m.liveKey = '';
-      if (d.unknown || d.patched) {
-        m.unconfirmedSlots.add(undoBind.key);
-        pollLive();
-      }
+      if (d.unknown || d.patched) m.unconfirmedSlots.add(undoBind.key);
     }
     undoBind = null;
+    // Ask for the slots as they are now and accept the answer even if identical to the one before the preview: kept back
+    // as "nothing new", it would show only with the next slot's change, as if that one had moved this slot (#226).
+    m.liveKey = '';
+    pollLive();
   }
 });
 

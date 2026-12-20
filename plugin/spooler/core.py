@@ -780,9 +780,38 @@ def current_spools() -> list[dict]:
     return (_spool_cache["spools"] or []) if _spool_cache["url"] == key else []
 
 
+_placed: dict = {}   # (spool source, spool id) -> (when Spooler wrote it, location)
+_place_lock = threading.Lock()
+
+
+def _set_locations(rows: list[dict], moves: dict) -> None:
+    for sid, location in moves.items():
+        row = _moonraker._spool_by_id(sid, rows)
+        if row is not None:
+            row["location"] = location
+
+
+def place_spools(moves: dict) -> None:
+    """Put the locations Spooler just wrote to Spoolman, {spool id: location}, in the lists it keeps, all in one step.
+    A list read that began before the write takes them too when it arrives (get_spools): its answer can still hold
+    the old locations, and a slot would go back to its earlier spool (#226)."""
+    pinned = getattr(_spoolman_sync._op, "origin", None)
+    if pinned is not None and not _spoolman_sync.origin_live(pinned):
+        return   # Settings moved on: the lists kept now are another server's
+    key = (pinned or _spoolman_sync.current_origin())[0]
+    kept = _sources.list_key(key)
+    with _place_lock:
+        now = time.monotonic()
+        _placed.update({(key, sid): (now, location) for sid, location in moves.items()})
+        _set_locations(_spool_cache["spools"] or [], moves)
+        if _sources._listed["key"] == kept:   # other rows than the cache's once something else read the list
+            _set_locations(_sources._listed["spools"] or [], moves)
+
+
 def get_spools(spoolman_url: str) -> dict:
     """Return ``{"ok": True, "spools": [...]}`` or ``{"ok": False, "error": "..."}``."""
     path = "spool?allow_archived=true" if display_settings()["archived"] else "spool"
+    began = time.monotonic()
     try:
         data = _sources._spoolman_open(spoolman_url, path)
         if not isinstance(data, list):
@@ -803,8 +832,11 @@ def get_spools(spoolman_url: str) -> dict:
     if pinned is not None and not _spoolman_sync.origin_live(pinned):
         return {"ok": True, "spools": data}  # read from a source the settings left: don't cache it
     # Archived spools are only for the Spools tab: everything else reads the cache.
-    _spool_cache.update(url=spoolman_url, time=time.monotonic(), spools=active_spools(data),
-                        **_rfid.rfid_known(spoolman_url, data, path != "spool"))
+    tags = _rfid.rfid_known(spoolman_url, data, path != "spool")   # may ask Spoolman: not under the lock
+    with _place_lock:
+        _set_locations(data, {sid: location for (url, sid), (at, location) in _placed.items()
+                              if url == spoolman_url and at >= began})
+        _spool_cache.update(url=spoolman_url, time=time.monotonic(), spools=active_spools(data), **tags)
     _peers.publish_stock(spoolman_url, data)   # for u1control, only while it shows the stock
     notices = low_stock_crossed(spoolman_url, _spool_cache["spools"])
     if notices:
@@ -1071,6 +1103,7 @@ def split_auth(url: str) -> tuple[str, dict]:
 from . import capabilities as _capabilities  # noqa: E402
 from . import filament_profiles as _filament_profiles  # noqa: E402
 from . import i18n as _i18n  # noqa: E402
+from . import moonraker as _moonraker  # noqa: E402
 from . import peers as _peers  # noqa: E402
 from . import plate_check as _plate_check  # noqa: E402
 from . import rfid as _rfid  # noqa: E402

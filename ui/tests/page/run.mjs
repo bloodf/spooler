@@ -1576,6 +1576,50 @@ test('a picked spool shows in its slot at once; a refused write puts the slot ba
   assert(slot2().includes('Shelf B'), 'kept when it worked: ' + slot2());
   eq(lastOf('refresh'), {type: 'refresh', cached: true}, 'the list the plugin already changed comes first');
 `);
+const AMS = `
+const p1s = {id: 'b1', name: 'P1S', type: 'bambu', ip: '192.0.2.20', has_code: true, units: []};
+const AMS_SPOOLS = [1, 2, 3, 4].map(id => ({...SPOOLS[0], id, location: 'Place ' + id, filament: {...SPOOLS[0].filament, id, name: 'Reel ' + id}}));
+const held = (...ids) => ({links: {b1: 'live'}, printers: [{id: 'b1', link: 'b1', name: 'P1S', age: 0, bind: 'A', ext: null, units: [{id: 0, kind: 'ams',
+  trays: ids.map((spool, slot) => ({...TRAY, slot, name: 'PLA', spool, linked: spool ? 'spooler' : '', rfid: false}))}]}]});
+const shows = () => qa('.tc').map(c => Number((/Place (\\d)/.exec(text(c)) || [])[1] || 0));
+const change = async (slot, id) => { await click(qa('[data-act="bind"]')[slot - 1]); await pickId(id); };
+const report = (...ids) => post({type: 'live', live: held(...ids)});
+async function ams() {
+  await spools(AMS_SPOOLS, {printers: [p1s], live_ok: true});
+  await tab('printer');
+  await report(null, null, 1, 2);
+  eq(shows(), [0, 0, 1, 2], 'slot 3 holds spool 1, slot 4 spool 2');
+}
+`;
+test('AMS: an assignment asks for the slots again and never holds back a report that differs from it (#226)', AMS + `
+  await ams();
+  await change(3, 3);
+  eq(shows(), [0, 0, 3, 2], 'the pick shows at once');
+  const asked = sentOf('live').length;
+  await answered('bind');
+  assert(sentOf('live').length > asked, 'the slots are asked for as soon as the change is answered');
+  await report(null, null, 1, 2);
+  eq(shows(), [0, 0, 1, 2], 'a report equal to the one before the change is shown now, not with the next slot changed');
+`);
+test('AMS: a report made before a change was written does not bring the old spool back (#226)', AMS + `
+  await ams();
+  await change(3, 3); await answered('bind'); await report(null, null, 3, 2);
+  await change(4, 4);
+  await report(null, 1, 3, 2);
+  eq(shows(), [0, 1, 3, 4], 'the rest of the report is taken, the slot being changed keeps the pick, slot 3 stays');
+  await post({type: 'action_result', request: writeRequest('bind'), ok: false, action: 'bind', text: 'refused'});
+  eq(shows(), [0, 1, 3, 2], 'a refusal goes back to the newest report');
+`);
+test('AMS: a spool moved to another slot leaves the one it was in (#226)', AMS + `
+  await ams();
+  await change(4, 1);
+  eq(shows(), [0, 0, 0, 1], 'one spool, one slot');
+  await post({type: 'action_result', request: writeRequest('bind'), ok: false, action: 'bind', text: 'refused'});
+  eq(shows(), [0, 0, 1, 2], 'both slots are put back when refused');
+  await change(4, 1); await answered('bind'); await report(null, null, null, 1);
+  await change(3, 3);
+  eq(shows(), [0, 0, 3, 1], 'changing slot 3 leaves slot 4 alone');
+`);
 test('the last list shows at once and the read that follows settles the status', `
   await post({type: 'spools', ok: true, cached: true, read_at: Date.now() / 1000 - 600, origin: 3, source: 'spoolman', spools: SPOOLS});
   eq(qa('[data-stack]').length, 1, 'the cached list is drawn');
