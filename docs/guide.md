@@ -83,7 +83,10 @@ chamber temperature and minimal chamber temperature (`chamber_minimal_temperatur
 from 0 to 1500), fan speeds (also overhang and auxiliary fan, layers with the fan off and the
 full-speed layer), the overhang fan threshold (`overhang_fan_threshold`: one of `0%`, `10%`, `25%`,
 `50%`, `75%`, `95%`), the layer time the fan ramps up below (`fan_cooling_layer_time`, 0 to 1000 s),
-slow-down settings (also `dont_slow_down_outer_wall`: `1`/`0` or `true`/`false`), minimal purge on
+slow-down settings (also `dont_slow_down_outer_wall`: `1`/`0` or `true`/`false`), the switches for
+chamber temperature control, the overhang and bridge fan and slowing down for layer cooling
+(`activate_chamber_temp_control`, `enable_overhang_bridge_fan`, `slow_down_for_layer_cooling`, also
+`1`/`0` or `true`/`false`), minimal purge on
 the wipe tower, shrinkage (also in Z), softening temperature, density, diameter, cost and notes.
 Other keys are ignored, and so is a value OrcaSlicer doesn't take (text that isn't one number, say
 `"0,95"`, for a number setting, a threshold not in the list, a number out of range). Spooler says

@@ -3,6 +3,12 @@
 Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); entries before
 0.9.0 are Spoolio's.
 
+## [Unreleased]
+
+### Added
+
+- `orca_settings` takes three more on/off filament settings: `activate_chamber_temp_control`, `enable_overhang_bridge_fan` and `slow_down_for_layer_cooling`. Without them a chamber temperature, an overhang fan speed or a slow-down layer time from Spoolman did nothing when the inherited preset had the switch off.
+
 ## [0.45.1] - 2026-12-20
 
 ### Fixed
