@@ -780,8 +780,9 @@ def current_spools() -> list[dict]:
     return (_spool_cache["spools"] or []) if _spool_cache["url"] == key else []
 
 
-_placed: dict = {}   # (spool source, spool id) -> (when Spooler wrote it, location)
-_place_lock = threading.Lock()
+_placed: dict = {}   # (spool source, spool id) -> (number of the write, location)
+_place_seq = {"n": 0}   # writes so far: a clock can't order a write and a read within one tick (15.6 ms on Windows)
+_place_lock = threading.Lock()   # guards both
 
 
 def _set_locations(rows: list[dict], moves: dict) -> None:
@@ -801,8 +802,9 @@ def place_spools(moves: dict) -> None:
     key = (pinned or _spoolman_sync.current_origin())[0]
     kept = _sources.list_key(key)
     with _place_lock:
-        now = time.monotonic()
-        _placed.update({(key, sid): (now, location) for sid, location in moves.items()})
+        _place_seq["n"] += 1
+        seq = _place_seq["n"]
+        _placed.update({(key, sid): (seq, location) for sid, location in moves.items()})
         _set_locations(_spool_cache["spools"] or [], moves)
         if _sources._listed["key"] == kept:   # other rows than the cache's once something else read the list
             _set_locations(_sources._listed["spools"] or [], moves)
@@ -811,7 +813,8 @@ def place_spools(moves: dict) -> None:
 def get_spools(spoolman_url: str) -> dict:
     """Return ``{"ok": True, "spools": [...]}`` or ``{"ok": False, "error": "..."}``."""
     path = "spool?allow_archived=true" if display_settings()["archived"] else "spool"
-    began = time.monotonic()
+    with _place_lock:
+        began = _place_seq["n"]
     try:
         data = _sources._spoolman_open(spoolman_url, path)
         if not isinstance(data, list):
@@ -834,8 +837,8 @@ def get_spools(spoolman_url: str) -> dict:
     # Archived spools are only for the Spools tab: everything else reads the cache.
     tags = _rfid.rfid_known(spoolman_url, data, path != "spool")   # may ask Spoolman: not under the lock
     with _place_lock:
-        _set_locations(data, {sid: location for (url, sid), (at, location) in _placed.items()
-                              if url == spoolman_url and at >= began})
+        _set_locations(data, {sid: location for (url, sid), (seq, location) in _placed.items()
+                              if url == spoolman_url and seq > began})
         _spool_cache.update(url=spoolman_url, time=time.monotonic(), spools=active_spools(data), **tags)
     _peers.publish_stock(spoolman_url, data)   # for u1control, only while it shows the stock
     notices = low_stock_crossed(spoolman_url, _spool_cache["spools"])

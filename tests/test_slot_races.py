@@ -36,6 +36,7 @@ class Case(unittest.TestCase):
                       mock.patch.object(sp, "printers_cfg", return_value=[dict(p) for p in CFG]),
                       mock.patch.object(sp, "_spoolman_open", self.open), mock.patch.object(sp, "ensure_fields", lambda: None),
                       mock.patch.object(sp, "links_changed", lambda: None),
+                      mock.patch.dict(sp._placed, clear=True),
                       mock.patch.dict(sp._listed, key="", spools=None, sig="", at=0.0),
                       mock.patch.dict(sp._spool_cache, url="", time=0.0, spools=[])):
             patch.start()
@@ -133,9 +134,19 @@ class LateReadTest(Case):
     def test_a_location_changed_in_spoolman_afterwards_is_taken(self):
         self.assertTrue(sp.slot_bind(3, "b1", 2, True)["ok"])
         self.server[3]["location"], self.server[1]["location"] = None, "P1S A3"
-        with mock.patch.object(sp.time, "monotonic", return_value=sp.time.monotonic() + 1):
-            sp.fresh_spools(None)
+        sp.fresh_spools(None)
         self.assertEqual(self.slots(), (1, 2))
+
+    def test_reads_and_writes_within_one_clock_tick_keep_their_order(self):
+        # Windows' clock moves every 15.6 ms: a read and a write can carry the same time.
+        with mock.patch.object(sp.time, "monotonic", return_value=sp.time.monotonic()):
+            arrive = self.held_read(lambda: sp.get_spools(URL))
+            self.assertTrue(sp.slot_bind(3, "b1", 2, True)["ok"])
+            arrive()
+            self.assertEqual(self.slots(), (3, 2), "a read begun before the write keeps the write")
+            self.server[3]["location"], self.server[1]["location"] = None, "P1S A3"
+            self.assertTrue(sp.get_spools(URL)["ok"])
+            self.assertEqual(self.slots(), (1, 2), "a read begun after it takes Spoolman's newer locations")
 
 
 class SwitchTest(Case):
