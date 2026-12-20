@@ -86,6 +86,9 @@ ORCA_SETTINGS_KEYS = frozenset({
     # GitHub #202: outer walls at full speed while slowing down, when the overhang fan starts, the layer time the
     # fan ramps up below, and the chamber temperature the start G-code waits for ([chamber_minimal_temperature]).
     "dont_slow_down_outer_wall", "overhang_fan_threshold", "fan_cooling_layer_time", "chamber_minimal_temperature",
+    # The switches the values above depend on: the printer heating its chamber to chamber_temperature, the overhang
+    # and bridge fan (overhang_fan_speed, overhang_fan_threshold), slowing down short layers (slow_down_layer_time).
+    "activate_chamber_temp_control", "enable_overhang_bridge_fan", "slow_down_for_layer_cooling",
 })
 # (filament id, key) already reported as not used, so the log and the notice say it once per session
 _ignored_keys: set = set()
@@ -94,6 +97,7 @@ _ignored_keys: set = set()
 TEXT_KEYS = frozenset({"filament_notes", "adaptive_pressure_advance_model", "filament_start_gcode", "filament_end_gcode"})
 # Settings with a fixed shape (PrintConfig.cpp): on/off (written "1"/"0"), one of OrcaSlicer's choices, a number in range.
 BOOL_KEYS = frozenset({"dont_slow_down_outer_wall", "enable_pressure_advance", "adaptive_pressure_advance",
+                       "activate_chamber_temp_control", "enable_overhang_bridge_fan", "slow_down_for_layer_cooling",
                        "adaptive_pressure_advance_overhangs"})
 # The listed settings OrcaSlicer holds as nullable per-filament overrides (PrintConfig.cpp
 # is_filament_extruder_override_key): only these take "nil"; OrcaSlicer refuses the whole bundle for "nil" elsewhere.

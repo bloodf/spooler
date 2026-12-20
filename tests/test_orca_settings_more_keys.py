@@ -40,6 +40,17 @@ class PlainKeysTest(Base):
             out = sp.orca_settings(filament({"dont_slow_down_outer_wall": raw}), U1)
             self.assertEqual(out, {"dont_slow_down_outer_wall": [want]}, raw)
 
+    def test_cooling_switches_applied(self):
+        keys = ("activate_chamber_temp_control", "enable_overhang_bridge_fan", "slow_down_for_layer_cooling")
+        f = filament({"Snapmaker U1": {"activate_chamber_temp_control": 1, "enable_overhang_bridge_fan": "true",
+                                       "slow_down_for_layer_cooling": False}})
+        self.assertEqual(sp.orca_settings(f, U1), {"activate_chamber_temp_control": ["1"],
+                                                   "enable_overhang_bridge_fan": ["1"], "slow_down_for_layer_cooling": ["0"]})
+        preset = sp.profile_preset(f, "x", U1_04, U1)
+        self.assertEqual(sp.preset_problem(preset), "")
+        for key in keys:
+            self.assertEqual(sp.orca_settings(filament({key: "yes"}), U1), {}, key)
+
     def test_bad_bool_skipped(self):
         for raw in (2, "yes", "0.5", None, [1, 2, "x"]):
             self.assertEqual(sp.orca_settings(filament({"dont_slow_down_outer_wall": raw}), U1), {}, raw)
