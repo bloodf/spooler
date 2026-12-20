@@ -3,6 +3,14 @@
 Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); entries before
 0.9.0 are Spoolio's.
 
+## [0.45.1] - 2026-12-20
+
+### Fixed
+
+- Changing the spool in one slot no longer brings back an earlier spool in another (#226, thanks @geeksmith). A spool list that Spooler had asked Spoolman for before the change could arrive after it and put the old assignments back until the next read.
+- After **Assign**, **Change spool** or **Unassign**, the **Printer** tab asks for the slots again at once and always shows the answer. It used to hold back a report equal to the one before the change, which then appeared only when you changed the next slot.
+- While a change is being saved, the slot no longer flips back to its old spool, and a spool moved to another slot leaves the slot it was in right away.
+
 ## [0.45.0] - 2026-12-18
 
 ### Added
