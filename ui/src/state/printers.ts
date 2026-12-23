@@ -3,6 +3,7 @@ import { trayAt, traySpoolId } from '../logic/traySpool';
 import * as bridge from '../core/bridge';
 import { m, note, on, pending, pollLive, postSpoolWrite, sourceOff, spoolFor, spoolIn } from './main';
 import { t } from '../core/i18n';
+import { spoolPaint } from '../logic/spools';
 import { ask } from '../core/dialog';
 import { addUnit, BAMBU_EXT, linkSlot, mapPresets, newPrinterId, withGates, type LivePrinter, type ManualPrinter, type PrinterType, type SlicePick, type Tray, type UnitKind } from '../logic/printers';
 
@@ -117,7 +118,7 @@ function showBound(link: string, slot: number, spool: number, on: boolean): void
   const tray = (lv: LivePrinter, tr: Tray, n: number): Tray => {
     if (n === slot) return on && found
       ? { ...tr, empty: false, spool, linked: LINKED[lv.bind || 'T'], name: found.filament?.name || tr.name, type: found.filament?.material || tr.type,
-          colour: found.filament?.color_hex || tr.colour }
+          colour: spoolPaint(found.filament || {}).color?.replace(/^#/, '') || tr.colour }
       : { ...tr, spool: null, linked: '' };
     // A spool has one location: linked here, it leaves the printer's slot it was linked to before.
     return on && String(tr.spool) === String(spool) && (Object.values(LINKED) as string[]).includes(tr.linked || '') ? { ...tr, spool: null, linked: '' } : tr;

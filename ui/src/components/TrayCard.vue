@@ -4,7 +4,7 @@ import { OuiIcon, OuiLevel, OuiSlot, OuiStatus, presetDisplayName } from '@orca-
 import { rfid } from '@orca-plugins/ui-foundation/src/icons';
 import { m, spoolName } from '../state/main';
 import { t, locale } from '../core/i18n';
-import { LEVEL_KEY, formatWeight, levelTone, lowLevel, originalWeight, percentLeft, shown, spoolFraction, type Spool } from '../logic/spools';
+import { LEVEL_KEY, formatWeight, levelTone, lowLevel, originalWeight, percentLeft, shown, spoolFraction, spoolPaint, type Spool } from '../logic/spools';
 import type { Tray } from '../logic/printers';
 
 // One live slot (AMS tray, toolhead, external spool) as the printer reports it, with the spool it holds. One amount:
@@ -22,7 +22,7 @@ const fill = computed(() => spoolFraction(spool.value, tr.value.remain));
 const ex = computed(() => shown(d.value, 'exact_weight'));
 const level = computed(() => lowLevel(spool.value?.remaining_weight, m.low));
 const sub = computed(() => [shown(d.value, 'head_vendor') ? spool.value?.filament?.vendor?.name || '' : '', shown(d.value, 'head_material') ? tr.value.type || '' : '',
-  shown(d.value, 'head_colour_code') && tr.value.colour ? '#' + tr.value.colour.toUpperCase() : ''].filter(Boolean).join(' · '));
+  shown(d.value, 'head_colour_code') && tr.value.colour ? '#' + tr.value.colour.replace(/^#/, '').toUpperCase() : ''].filter(Boolean).join(' · '));
 const weight = computed(() => {
   const s = spool.value;
   if (!shown(d.value, 'head_weight') || !s || typeof s.remaining_weight !== 'number') return '';
@@ -38,6 +38,14 @@ const where = computed(() => (shown(d.value, 'head_spool') && spool.value
   ? [(spool.value.filament?.name || '') === (tr.value.name || '') ? '' : spoolName(spool.value), spool.value.location || '', by.value ? t(by.value[0]) : ''].filter(Boolean).join(' · ') : ''));
 const tip = computed(() => [profile.value ? t('tray.preset', { p: profile.value }) : '', by.value && (spool.value || m.source !== 'spoolman') ? t(by.value[1]) : ''].filter(Boolean).join(' · '));
 const empty = computed(() => !!tr.value.empty);
+// A slot linked through a Spoolman location is drawn in that spool's colours (all of a multi-colour one), the way its
+// name and weight show, never in what the printer's tray still reads of the spool before it (#226).
+const LINKS = ['u1control', 'kobracontrol', 'spooler'];
+const paint = computed(() => {
+  if (empty.value) return { color: null, colors: null };
+  const own = spool.value && LINKS.includes(tr.value.linked || '') ? spoolPaint(spool.value.filament || {}) : null;
+  return own && (own.color || own.colors?.length) ? own : { color: tr.value.colour ? '#' + tr.value.colour.replace(/^#/, '') : null, colors: null };
+});
 // The preset has a line of its own only when it says more than the slot already does: Spooler's preset of the loaded
 // filament is named after it (manufacturer, material, name), which the card shows above. The tooltip always has it.
 const presetLine = computed(() => {
@@ -48,7 +56,7 @@ const spoolPct = computed(() => (weight.value && spool.value ? percentLeft(spool
 </script>
 <template>
   <OuiSlot class="tc" :label="label" :tool="tool" :active="active && !empty" :empty-label="emptyLabel ?? t('tray.empty')" :title="(!empty && tip) || undefined"
-           :name="empty ? null : tr.name || tr.type" :material="empty ? null : tr.type" :color="!empty && tr.colour ? '#' + tr.colour : null"
+           :name="empty ? null : tr.name || tr.type" :material="empty ? null : tr.type" v-bind="paint"
            :remaining="fill" :initial="1">
     <template v-if="!empty && (active || level)" #state>
       <OuiStatus v-if="active" state="busy">{{ t('progress.inUseSlot') }}</OuiStatus>

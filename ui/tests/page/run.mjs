@@ -1620,6 +1620,27 @@ test('AMS: a spool moved to another slot leaves the one it was in (#226)', AMS +
   await change(3, 3);
   eq(shows(), [0, 0, 3, 1], 'changing slot 3 leaves slot 4 alone');
 `);
+test('AMS: a spool changed by hand keeps its own colour after the printer answers (#226)', AMS + `
+  const fil = (id, name, more) => ({...SPOOLS[0].filament, id, name, ...more});
+  const reels = [{...AMS_SPOOLS[0], filament: fil(1, 'Yellow', {color_hex: 'FFFF00'})}, {...AMS_SPOOLS[1], filament: fil(2, 'Green', {color_hex: '00FF00'})},
+    {...AMS_SPOOLS[2], filament: fil(3, 'Duo', {color_hex: '', multi_color_hexes: 'FF0000,0000FF'})}];
+  await spools(reels, {printers: [p1s], live_ok: true});
+  await tab('printer');
+  // The printer's tray still reads the yellow spool loaded before, whichever spool is linked to the slot.
+  const yellow = spool => post({type: 'live', live: {links: {b1: 'live'}, printers: [{id: 'b1', link: 'b1', name: 'P1S', age: 0, bind: 'A', ext: null,
+    units: [{id: 0, kind: 'ams', trays: [{...TRAY, slot: 0, name: 'PLA', colour: 'FFFF00', spool, linked: 'spooler', rfid: false}]}]}]}});
+  const strip = () => q('.tc .oui-slot-strip').style.background, wind = () => q('.tc .oui-spool').style.getPropertyValue('--oui-spool-paint');
+  await yellow(1);
+  eq(strip(), 'rgb(255, 255, 0)', 'yellow first');
+  await click(q('[data-act="bind"]')); await pickId(2);
+  eq(strip(), 'rgb(0, 255, 0)', 'the green pick shows at once');
+  await answered('bind'); await yellow(2);
+  eq([strip(), wind().toLowerCase()], ['rgb(0, 255, 0)', '#00ff00'], 'and stays green when the printer answers');
+  await click(q('[data-act="bind"]')); await pickId(3);
+  await answered('bind'); await yellow(3);
+  assert(/gradient/.test(strip()) && /255, 0, 0/.test(strip()) && /0, 0, 255/.test(strip()), 'a multi-colour spool draws its colours: ' + strip());
+  assert(!/255, 255, 0/.test(strip()), 'never the yellow the tray reads: ' + strip());
+`);
 test('the last list shows at once and the read that follows settles the status', `
   await post({type: 'spools', ok: true, cached: true, read_at: Date.now() / 1000 - 600, origin: 3, source: 'spoolman', spools: SPOOLS});
   eq(qa('[data-stack]').length, 1, 'the cached list is drawn');

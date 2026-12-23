@@ -356,7 +356,23 @@ def _bambu_tray(tray: dict, key: int, name: str, spools: list[dict] | None) -> d
     if found is not None:
         return dict(tray, spool_id=found["id"], linked="rfid")
     found = bambu_linked(spools, name, key)
-    return dict(tray, spool_id=found["id"], linked="spooler") if found is not None else tray
+    return _linked_tray(tray, found) if found is not None else tray
+
+
+def _linked_tray(tray: dict, spool: dict) -> dict:
+    """A Bambu tray linked by hand: the spool's own colour, material and name over what the printer's tray reads
+    (it still reports the spool loaded before), as Kobra Control's and Elegoo's linked slots show (#226). What the
+    spool's filament doesn't say stays the printer's: no colour is never drawn white. A copy: the report is kept.
+    An empty tray stays empty (as booking reads it): a link left over from an unloaded spool paints nothing."""
+    if not (tray.get("tray_type") or tray.get("tray_color")):
+        return dict(tray, spool_id=spool["id"], linked="spooler")
+    filament = spool.get("filament") or {}
+    multi = (_sources._hex6(c.strip()) for c in str(filament.get("multi_color_hexes") or "").split(","))
+    colour = _sources._hex6(filament.get("color_hex")) or next(filter(None, multi), "")
+    return dict(tray, spool_id=spool["id"], linked="spooler",
+                tray_color=colour + "FF" if colour else tray.get("tray_color", ""),
+                tray_type=str(filament.get("material") or tray.get("tray_type") or ""),
+                tray_sub_brands=str(filament.get("name") or _rfid._spool_label(spool) or tray.get("tray_sub_brands") or ""))
 
 
 def live_apply(dev_id: str, name: str, doc: object, link: str = "", full: bool = False, track: bool = True) -> None:

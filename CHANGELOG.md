@@ -3,6 +3,12 @@
 Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); entries before
 0.9.0 are Spoolio's.
 
+## [0.46.1] - 2026-12-23
+
+### Fixed
+
+- A Bambu slot you assign a spool to on the **Printer** tab now keeps that spool's colour (#226, thanks @geeksmith). After **Change spool** the drawn spool and the colour strip flashed the new colour and then went back to the old one, because they followed the colour the printer's tray still reported for the spool loaded before. The slot now shows the assigned spool's colour, material and name, all of a multi-colour spool's colours, and the printer's own reading again once the spool is unassigned. A spool whose filament has no colour keeps the printer's colour instead of turning white.
+
 ## [0.46.0] - 2026-12-20
 
 ### Added

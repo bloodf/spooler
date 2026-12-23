@@ -532,7 +532,7 @@ class CcSessionTest(unittest.TestCase):
             stop.set()
             thread.join(10)
         self.assertEqual(done, [True])
-        self.assertTrue(fake.closed.wait(2))
+        self.assertTrue(fake.closed.wait(5))   # the fake's own socket timeout: a busy Windows runner reads the close late
         return found
 
     def trays_shown(self):

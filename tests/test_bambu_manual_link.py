@@ -110,6 +110,52 @@ class ShowTest(Base):
         self.assertEqual(sp._live["printers"]["b1"]["bind"], "A")
 
 
+class LinkedColourTest(Base):
+    """#226: a slot linked by hand shows the linked spool's colour, material and name, not what the printer's tray
+    still reads of the spool loaded before; the swatch never flashes back to it after the bind."""
+    def setUp(self):
+        super().setUp()
+        self.spools.append({"id": 9, "archived": False, "remaining_weight": 700, "initial_weight": 1000,
+                            "location": "My A1 A3", "extra": {}, "last_used": "",
+                            "filament": {"id": 9, "name": "Green PETG", "material": "PETG", "color_hex": "00FF00"}})
+        self.spools[1]["location"] = ""   # spool 9 holds A3 now
+        with sp._live_lock:
+            sp._live["printers"]["b1"]["units"][0][2] = {"id": "2", "tray_type": "PLA", "tray_color": "FFFF00FF",
+                                                         "tray_sub_brands": "Yellow PLA", "remain": 40}
+
+    def slot(self):
+        printer = next(p for p in sp.live_snapshot()["printers"] if p["id"] == "b1")
+        return printer["units"][0]["trays"][2]
+
+    def test_linked_spool_paints_the_slot(self):
+        tray = self.slot()
+        self.assertEqual((tray["colour"], tray["type"], tray["name"]), ("00FF00", "PETG", "Green PETG"))
+        self.assertEqual((tray["spool"], tray["linked"], tray["remain"], tray["empty"]), (9, "spooler", 40, False))
+
+    def test_what_the_filament_lacks_stays_the_printers(self):
+        self.spools[-1]["filament"] = {"id": 9, "name": "", "material": "", "color_hex": ""}
+        tray = self.slot()
+        self.assertEqual((tray["colour"], tray["type"]), ("FFFF00", "PLA"))   # never a made-up white
+        self.assertEqual(tray["spool"], 9)
+
+    def test_multi_colour_spool_shows_its_first_colour(self):
+        self.spools[-1]["filament"] = {"id": 9, "name": "Duo", "material": "PLA", "multi_color_hexes": "#00ff00, 0000FF"}
+        self.assertEqual(self.slot()["colour"], "00FF00")
+
+    def test_unbound_slot_shows_the_printer_again(self):
+        self.assertEqual(self.slot()["colour"], "00FF00")
+        self.spools[-1]["location"] = ""
+        tray = self.slot()
+        self.assertEqual((tray["colour"], tray["type"], tray["name"], tray["spool"]), ("FFFF00", "PLA", "Yellow PLA", None))
+        self.assertEqual(sp._live["printers"]["b1"]["units"][0][2]["tray_color"], "FFFF00FF")   # report never mutated
+
+    def test_an_empty_tray_stays_empty(self):
+        with sp._live_lock:
+            sp._live["printers"]["b1"]["units"][0][2] = {"id": "2"}
+        tray = self.slot()
+        self.assertEqual((tray["empty"], tray["colour"], tray["spool"]), (True, "", 9))
+
+
 class BookTest(Base):
     RUN = {"id": "r", "file": [{"n": 1, "grams": 10.0, "preset": "", "material": "PLA", "colour": "FF0000"}],
            "plan": None, "job": {}, "pct": 100, "result": "finished", "printer": "My A1", "printer_id": "b1",
