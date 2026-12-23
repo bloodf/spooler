@@ -19,7 +19,7 @@ Check how much filament is left before you print. See your Spoolman inventory, p
 
 ![Stock becomes filament presets](https://raw.githubusercontent.com/bloodf/spooler/main/assets/orca-cloud/spooler-feature-02-presets-en.png)
 
-**Presets.** Generate OrcaSlicer filament presets from stock or link an existing preset. Choose which preset changes to send back to Spoolman.
+**Presets.** Generate OrcaSlicer filament presets from stock or link an existing preset. Choose which preset changes to send back to Spoolman. Optionally turn on **Confirm before saving preset changes to Spoolman** in **Settings > Source** to review each change first, or tick the box that applies sent settings to the other colours of the same manufacturer and material.
 
 ![What each slot holds](https://raw.githubusercontent.com/bloodf/spooler/main/assets/orca-cloud/spooler-feature-03-slots-en.png)
 
@@ -34,6 +34,8 @@ Printer support varies across Klipper/Moonraker, Snapmaker U1, Anycubic, Elegoo 
 ## Privacy
 
 No telemetry or separate Spooler account. Spooler contacts your configured servers and printers, GitHub for release checks and Bambu Cloud if you choose it. Use a trusted network. Keep access codes and local data private.
+
+English, Brazilian Portuguese, Spanish, German, Simplified Chinese, Polish and Russian.
 
 Spoolman writes include setup fields, stock changes, preset edits you send and booked usage. The **Find a community preset** action in Add Spool contacts the Open Filament Database (openfilamentdatabase.org) only with your permission. Reorder searches open in your browser when you click them.
 

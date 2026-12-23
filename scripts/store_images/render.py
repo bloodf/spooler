@@ -86,13 +86,17 @@ SCENES = {
           .filter(function (tr) { return tr.getBoundingClientRect().bottom > innerHeight - 12; })
           .forEach(function (tr) { tr.remove(); });
         document.activeElement.blur();"""},
-    # "Turn stock into filament presets": the setup guide's step about the presets
+    # "Turn stock into filament presets": the Presets page of Settings (Settings opens on a list of its pages)
     "presets": {"view": "settings", "script": """
-        // Keep the settings tabs that fit: the strip scrolls sideways, so the last one would be cut in half.
-        var strip = document.querySelector('.oui-settings-tabs').getBoundingClientRect().right;
-        Array.from(document.querySelectorAll('.oui-settings-link'))
-          .filter(function (tab) { return tab.getBoundingClientRect().right > strip; })
-          .forEach(function (tab) { tab.remove(); });"""},
+        document.querySelector('.oui-settings-link[data-section="s-presets"]').click();
+        await until(function () { return document.querySelector('.oui-settings-pages[data-open]'); });
+        await sleep(300);
+        // Longer labels (Portuguese) push the last setting past the square's edge: do not show it cut in half.
+        var rows = Array.from(document.querySelectorAll('#s-presets .oui-formrow')), edge = innerHeight - 12;
+        for (var p = rows[0] && rows[0].parentElement; p && p !== document.body; p = p.parentElement)
+          if (p.scrollHeight > p.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(p).overflowY)) edge = Math.min(edge, p.getBoundingClientRect().bottom - 2);
+        rows.filter(function (row) { return row.getBoundingClientRect().bottom > edge; }).forEach(function (row) { row.remove(); });
+        document.activeElement.blur();"""},
     # "See what each slot holds": the printers and their toolheads
     "slots": {"view": "printer", "display": {"head_rfid": False, "head_preset": False}, "script": """
         // Show the first printer's toolheads only, Assign and Change included: what follows them would be cut by the
@@ -189,7 +193,7 @@ def demo_state(sp):
             "kind": "moonraker", "auto": True, "has_code": True},
            {"id": "auto-sv06", "name": "Sovol SV06", "units": [], "ip": "http://192.168.1.41", "serial": "",
             "kind": "moonraker", "auto": True, "has_code": True}]
-    spools_msg = {"type": "spools", "ok": True, "spools": spools, "low_stock_grams": 100,
+    spools_msg = {"type": "spools", "ok": True, "spools": spools, "low_stock_grams": 100, "origin": 1,
                   "show_printer_tab": True,
                   "weight_display": "both", "show_cart": False, "spool_columns": 2,
                   "printers": cfg, "live_ok": True, "usage": {"enabled": True, "mode": "ask", "prints": []},
@@ -278,7 +282,8 @@ def plugin_page(sp, view: str, spools_msg: dict, live_msg: dict, *,
       if (m.type === "ready") after.forEach(send);
       if (m.type === "live") send(live);
       var reply = replies[m.type];
-      if (reply && reply.detail) reply = Object.assign({{}}, reply, {{detail: Object.assign({{id: m.id}}, reply.detail)}});
+      // The page takes a history only for the request it is waiting for: echo its server origin and read number.
+      if (reply && reply.detail) reply = Object.assign({{}}, reply, {{origin: m.origin, ref: m.ref, detail: Object.assign({{id: m.id}}, reply.detail)}});
       if (reply) send(reply);
     }}
   }};
