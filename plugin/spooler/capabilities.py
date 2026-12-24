@@ -44,7 +44,9 @@ def sync_for(snap: dict) -> set[str]:
     if not snap.get("host"):
         raise RuntimeError(_i18n.tr("The selected printer preset has no host address."))
     with _spoolman_sync.pinned_origin() as origin:
-        result = _core.get_spools("" if origin[0] == _sources.BAMBU_KEY else origin[0])
+        if origin[0] == _sources.BAMBU_KEY:   # Bambu Cloud spools carry no filament presets to sync
+            raise RuntimeError(_i18n.tr("Syncing presets needs Spoolman as the source."))
+        result = _core.get_spools(origin[0])
         if not result["ok"]:
             raise RuntimeError(result["error"])
         state = _peers.profile_sync(result["spools"], snap)
@@ -285,7 +287,7 @@ def auto_keep_check() -> None:
     """Start or stop the automatic Keep Slots Synced to match its setting. Never blocks: the loop runs
     on its own thread, and only once a snapshot of the presets exists. Never raises."""
     try:
-        on = auto_keep_on()
+        on = auto_keep_on() and _sources.source() == "spoolman"   # its sync needs Spoolman
         start = stop = None
         with _keep_lock:
             run = _keep["run"]

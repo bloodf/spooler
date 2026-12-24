@@ -139,5 +139,32 @@ class HandAddedPrinterTest(PrinterCrudCase):
         self.assertEqual(listed[0]["ip"], "", "a Bambu printer takes no port: the page refuses it before saving")
 
 
+class SettingsNotWrittenTest(PrinterCrudCase):
+    """A settings write that fails (another window holds the file, a full disk) must not pass for a save: the page
+    redraws from what is saved, and no connection starts on a printer list that was never written."""
+
+    def setUp(self):
+        super().setUp()
+        self.enterContext(mock.patch.object(sp, "save_settings", return_value=False))
+        self.before = dict(self.settings)
+        self.rev = sp._printers_rev["n"]
+
+    def test_printer_tab_save(self):
+        self.assertFalse(sp.save_from_page({"printers": [{"id": "p1", "name": "Printer", "units": []}]}))
+        self.assertEqual(sp._printers_rev["n"], self.rev + 1)
+        self.assertEqual((self.settings, self.synced), (self.before, 0))
+
+    def test_remove_found_printer(self):
+        self.assertFalse(sp.remove_auto(BASE))
+        self.assertEqual(self.listed(), ["Voron", "Trident"])
+        self.assertEqual(sp.printer_state()["removed_printers"], [])
+        self.assertEqual(self.synced, 0)
+
+    def test_slice_map(self):
+        sp.save_slice_map({"My MK4": "mk4"})
+        self.assertEqual(sp._printers_rev["n"], self.rev + 1)
+        self.assertEqual(sp.slice_map(), {})
+
+
 if __name__ == "__main__":
     unittest.main()

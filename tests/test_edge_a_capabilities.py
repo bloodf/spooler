@@ -111,9 +111,11 @@ class SyncAndLoad(unittest.TestCase):
     def test_sync_for_names_and_bambu_origin(self):
         self.assertEqual(sp.sync_for(self.snap), {"A", P + "B"})
         self.get_spools.assert_called_with("http://s.invalid")
-        with mock.patch.object(sp, "pinned_origin", side_effect=lambda: origin(sp.BAMBU_KEY)):
-            sp.sync_for(self.snap)
-        self.get_spools.assert_called_with("")
+        self.get_spools.reset_mock()
+        with mock.patch.object(sp, "pinned_origin", side_effect=lambda: origin(sp.BAMBU_KEY)), \
+                self.assertRaisesRegex(RuntimeError, "needs Spoolman as the source"):
+            sp.sync_for(self.snap)   # Bambu Cloud spools have no presets: never a fetch from "" (the saved URL)
+        self.get_spools.assert_not_called()
 
     def test_load_printer_filaments(self):
         commits = []
@@ -374,6 +376,23 @@ class KeepAuto(KeepBase):
             sp._ui_snap.clear()
             sp.auto_keep_check()
             self.assertIsNone(sp._keep["run"])
+
+    def test_auto_keep_check_off_with_bambu_source(self):
+        """Its sync needs Spoolman: with Bambu Cloud as the source the automatic loop never starts, and switching
+        the source to Bambu Cloud stops a running one and drops its keep_slots.json marker."""
+        settings = {"auto_keep_slots": True, "spool_source": "bambu"}
+        with mock.patch.object(sp, "get_settings", side_effect=lambda: settings), \
+                mock.patch.object(sp.KeepRun, "run_auto") as loop:
+            sp.auto_keep_check()
+            loop.assert_not_called()
+            self.assertIsNone(sp._keep["run"])
+            settings["spool_source"] = "spoolman"
+            sp.auto_keep_check()
+            self.assertTrue(sp._keep["run"].auto)
+            settings["spool_source"] = "bambu"
+            sp.auto_keep_check()
+            self.assertIsNone(sp._keep["run"])
+            self.marks.assert_called_with(False)
 
     def test_auto_keep_check_never_raises(self):
         with mock.patch.object(sp, "get_settings", side_effect=OSError("disk")), self.assertLogs(sp.log, "ERROR"):

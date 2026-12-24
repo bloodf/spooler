@@ -442,7 +442,8 @@ def slice_map(value: object = None) -> dict:
 
 def save_slice_map(value: object) -> None:
     with _printers._printers_lock:
-        _core.update_settings({"slice_map": slice_map(value)})
+        if not _core.update_settings({"slice_map": slice_map(value)}):
+            _printers.bump_printers_rev()   # not saved: the page redraws from the saved map
 
 
 def fill_printers(printers: list[dict]) -> list[dict]:

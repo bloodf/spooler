@@ -198,17 +198,18 @@ def unique_names(printers: list[dict]) -> list[dict]:
     return out
 
 
-def save_printers(value: object, ask: bool = False, stale: bool = False, origin: str | None = None) -> None:
+def save_printers(value: object, ask: bool = False, stale: bool = False, origin: str | None = None) -> bool:
     """Save the printers from the page (or a slice fill): the ones added by hand, and the slots set by hand on
     Klipper printers found from the presets. A Klipper printer missing from value keeps what it had. stale: the page
     held a list from before the spool source last changed (another server, or the same one with new credentials):
     nothing is saved, and the page is sent the saved printers to redraw from. origin: the source key the slots were
-    chosen for; checked again in the locked write, so a Settings change just before it saves nothing either."""
+    chosen for; checked again in the locked write, so a Settings change just before it saves nothing either.
+    False when nothing was saved."""
     if stale:
         bump_printers_rev()
-        return
+        return False
     with _printers_lock:
-        _save_printers(value, ask, origin)
+        return _save_printers(value, ask, origin)
 
 
 def save_from_page(data: dict) -> bool:
@@ -216,11 +217,10 @@ def save_from_page(data: dict) -> bool:
     came from a source Settings left since: their spool ids are another server's."""
     key, gen = _spoolman_sync.current_origin()
     stale = any(isinstance(o, int) and not isinstance(o, bool) and o != gen for o in (data.get("origin"), data.get("cfg_origin")))
-    save_printers(data.get("printers"), ask=True, stale=stale, origin=key)
-    return not stale
+    return save_printers(data.get("printers"), ask=True, stale=stale, origin=key)
 
 
-def _save_printers(value: object, ask: bool = False, origin: str | None = None) -> None:
+def _save_printers(value: object, ask: bool = False, origin: str | None = None) -> bool:
     moved = []
 
     def changes(settings: dict) -> dict:
@@ -228,15 +228,15 @@ def _save_printers(value: object, ask: bool = False, origin: str | None = None) 
             moved.append(True)
             return {}
         return _printer_changes(settings, value)
-    _core.update_settings(changes)
-    if moved:   # Settings moved to another source meanwhile: nothing saved; the page redraws from what is
-        bump_printers_rev()
-        return
+    if not _core.update_settings(changes) or moved:   # not written, or Settings moved to another source meanwhile:
+        bump_printers_rev()                              # nothing saved; the page redraws from what is
+        return False
     _moonraker.rename_auto(_core.get_settings())
     _live_updates.prune_codes()  # a printer removed takes its access code with it
     if ask:   # on the UI thread, before _local_sync starts a link that would reach a new address first
         ask_net_origins()
     _live_updates._local_sync()
+    return True
 
 
 _asked: set = set()   # PrusaLink and OctoPrint addresses asked for this session
@@ -256,13 +256,15 @@ def ask_net_origins() -> None:
 
 def remove_auto(host: object, gone: bool = True) -> bool:
     """Remove a printer found from the presets from the Printer tab (gone), or add it back. It stays removed,
-    across restarts and new preset snapshots, until added back. False when no such printer is found."""
+    across restarts and new preset snapshots, until added back. False when no such printer is found, or the
+    settings could not be saved."""
     with _printers_lock:
         pool = _moonraker._auto_printers if gone else _moonraker._removed_printers
         if not isinstance(host, str) or host not in {p["ip"] for p in pool}:
             return False
-        _core.update_settings(lambda settings: {"printer_removed": sorted(
-            (_moonraker.removed_hosts(settings) | {host}) if gone else (_moonraker.removed_hosts(settings) - {host}))})
+        if not _core.update_settings(lambda settings: {"printer_removed": sorted(
+                (_moonraker.removed_hosts(settings) | {host}) if gone else (_moonraker.removed_hosts(settings) - {host}))}):
+            return False   # not saved: the list stays as it was, and the page redraws from it
         _moonraker.set_removed(host, gone)
         _printers_rev["n"] += 1  # every open page takes the new list
         _live_updates.prune_codes()

@@ -63,9 +63,9 @@ class MonitorReprints(unittest.TestCase):
         self.assertEqual([(e["id"], e["receipt"]) for e in sp.hist_load()],
                          [("live-1", receipt()["id"]), ("live-2", receipt(2)["id"])])
 
-    def observe(self, status, at, progress=0.01):
-        job = sp.moon_progress({"print_stats": {"state": status, "filename": PATH},
-                                "virtual_sdcard": {"progress": progress}})
+    def observe(self, status, at, progress=0.01, used=None):
+        stats = {"state": status, "filename": PATH, **({} if used is None else {"filament_used": used})}
+        job = sp.moon_progress({"print_stats": stats, "virtual_sdcard": {"progress": progress}})
         job["ams"] = {"ams": [{"id": 0, "tray": [{"id": 0, "spool_id": 7}]}]}
         with mock.patch.object(sp.time, "time", return_value=at):
             sp.live_apply(DEV, "Desk", {"print": job}, link=DEV, full=True)
@@ -96,6 +96,20 @@ class MonitorReprints(unittest.TestCase):
             sp._end(DEV, event)
         self.assertEqual([(e["result"], e["time"]) for e in sp.hist_load()], [("cancelled", 161), ("finished", 191)])
         self.totals(2, 13.5)
+
+    def test_cancelled_klipper_print_books_the_millimetres_extruded(self):
+        """A Moonraker poll's filament_used reaches the run, so a cancelled print books what Klipper extruded
+        against the file's total (SPL-061), not its position in the file."""
+        self.fetch.return_value = [dict(FILE[0], total_mm=1000.0)]
+        with mock.patch.object(sp, "spawn") as spawn:
+            self.observe("printing", 100, used=10.0)
+            self.observe("printing", 150, .5, used=250.0)
+            self.assertEqual(self.state["run"]["used_mm"], 250.0)
+            self.observe("cancelled", 161, .5, used=250.0)
+        [event] = [c.args[2] for c in spawn.call_args_list if c.args[0] == sp._end]
+        self.assertEqual((event["result"], event["used_mm"]), ("cancelled", 250.0))
+        sp._end(DEV, event)
+        self.totals(1, 2.25)   # 9 g x 250/1000 mm, not 9 g x 50 %
 
     def test_done_before_active_cleanup_cannot_claim_a_new_start(self):
         stale = run(pct=1, job=sp.job_ident({"subtask_name": "ONE", "gcode_file": PATH}))

@@ -412,7 +412,7 @@ def live_apply(dev_id: str, name: str, doc: object, link: str = "", full: bool =
                 state["ext"].clear()
             else:
                 state["ext"].update(ext)
-        job = {k: report[k] for k in ("gcode_state", "mc_percent", "subtask_name", "gcode_file") + _rfid.JOB_KEYS
+        job = {k: report[k] for k in ("gcode_state", "mc_percent", "subtask_name", "gcode_file", "mc_filament_mm") + _rfid.JOB_KEYS
                if k in report}
         prog = state.setdefault("prog", {})
         was = str(prog.get("gcode_state") or "").upper()
