@@ -3,6 +3,22 @@
 Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); entries before
 0.9.0 are Spoolio's.
 
+## [0.47.0] - 2026-12-25
+
+### Added
+
+- `orca_settings` takes the rest of OrcaSlicer's filament **Setting Overrides > Retraction** (thanks @Nitzowsky): `filament_z_hop_types` (`Auto Lift`, `Normal Lift`, `Slope Lift` or `Spiral Lift`), `filament_retract_lift_above`, `filament_retract_lift_below`, `filament_retract_lift_enforce` (`All Surfaces`, `Top Only`, `Bottom Only` or `Top and Bottom`), `filament_retract_restart_extra`, `filament_retraction_minimum_travel`, `filament_retract_when_changing_layer`, `filament_wipe`, `filament_wipe_distance`, `filament_retract_before_wipe`, `filament_retract_after_wipe`, `filament_long_retractions_when_cut`, `filament_retraction_distances_when_cut`, `filament_retract_length_toolchange` and `filament_retract_restart_extra_toolchange`. Each also takes `"nil"`, which clears the override so the printer's own value applies again, and Send to Spoolman writes them back.
+
+### Fixed
+
+- A cancelled Klipper print now books the millimetres actually extruded (Moonraker's `mc_filament_mm`) instead of the position reached in the file.
+- **Load Printer Filaments** and **Keep Slots Synced** now need Spoolman as the source. With Bambu Cloud they ran against an empty Spoolman address; now they say why they can't run, and Settings hides the toggle.
+- A **Printer** tab save, a found-printer removal or a slice map save whose settings couldn't be written now shows as failed: nothing is synced from the unsaved list, and the page redraws from what is stored.
+
+### Changed
+
+- `@orca-plugins/ui-foundation` updated to 6.1.0 and `vite` to 8.4.6.
+
 ## [0.46.1] - 2026-12-23
 
 ### Fixed
