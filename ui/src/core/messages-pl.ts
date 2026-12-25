@@ -347,7 +347,7 @@ export const pl: Record<MessageKey, string> = {
   'set.autoKeepHelp': 'Sam uruchamia Keep Slots Synced przy otwarciu OrcaSlicer, dla drukarek Klipper. Nowość, domyślnie wyłączone: uruchomienie Wtyczki > Uruchom > Spooler: Keep Slots Synced zatrzymuje to do ponownego uruchomienia OrcaSlicer.',
   'set.progressHidden': 'Postęp druku jest ukryty. Karta Drukarka zaczyna się od twoich drukarek.',
   'set.stats': 'Statystyki', 'set.statsOn': 'Pokazuj kartę Statystyki', 'set.currency': 'Pokazuj koszty filamentu w:',
-  'set.cur.spoolman': 'Ze Spoolmana ({code})',
+  'set.cur.spoolman': 'Ze Spoolmana ({code})', 'set.cur.spoolmanAuto': 'Ze Spoolmana',
   'set.currencyHelp': 'Koszty pochodzą z cen szpul w Spoolmanie. Opcja „Ze Spoolmana” używa waluty ustawionej w ustawieniach Spoolmana. Wybór innej zmienia tylko symbol; ceny nie są przeliczane.',
   'set.statsKeep': 'Spooler nadal zapisuje historię wydruków, gdy karta jest ukryta, więc statystyki będą pełne, jeśli włączysz ją później.',
   'set.statsHidden': 'Karta Statystyki jest ukryta. Historia wydruków nadal jest zapisywana.',

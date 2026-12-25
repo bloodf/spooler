@@ -169,6 +169,11 @@ def _host_check_connection(self, url, window, src=None, asked=False):
             self._verified_bambu = bool(info.get("ok"))
         elif info.get("ok"):
             self._verified_url = _sources.clean_url(url)
+            try:   # Settings shows "From Spoolman (SEK)" once connected; a failed read never fails the Test
+                _stats.spoolman_currency(self._verified_url)
+                info = {**info, "cur_code": _stats.cached_currency(self._verified_url)}
+            except Exception as exc:
+                _core.log.info("Could not read the currency from Spoolman: %s", exc)
         try:
             if window.is_open():
                 window.post({"type": "test_result", "source": src, "url": url, **info, "requirements": _sources.requirements()})
@@ -738,7 +743,7 @@ if _core._PAGES:
                 "presets": _filament_profiles.presets_settings(), "parents": _filament_profiles.parent_bases(_filament_profiles._ui_snap.get("parents") or []),
                 "progress": _core.progress_settings(),
                 "stats": _core.stats_settings(),
-                "cur_code": _stats._cur["code"] or "EUR",
+                "cur_code": _stats.cached_currency(saved_url),
                 "auto_keep_slots": _capabilities.auto_keep_on(), "refresh_s": _capabilities.refresh_secs(),
                 "rfid_skipped": _rfid.rfid_skipped_count(),
                 "save_calibration": _spoolman_sync.calibration_mode(), "auto_send": _spoolman_sync.auto_send_on(),

@@ -315,7 +315,7 @@ export const zhCN: Record<MessageKey, string> = {
   'set.autoKeep': '自动保持当前盘的耗材丝槽位同步', 'set.autoKeepHelp': 'OrcaSlicer 打开时自动启动 Keep Slots Synced，适用于 Klipper 打印机。新功能，默认关闭：运行 插件 > 运行 > Spooler: Keep Slots Synced 会将其停止，直到 OrcaSlicer 重新启动。',
   'set.autoSend': '自动将预设修改发送到 Spoolman', 'set.autoSendHelp': 'Spooler 预设未保存的修改在不再变化后发送到 Spoolman。关闭：用“发送到 Spoolman”手动发送。',
   'set.progressHidden': '打印进度已隐藏。打印机标签页从您的打印机开始显示。',
-  'set.stats': '统计', 'set.statsOn': '显示统计标签页', 'set.currency': '耗材丝成本显示为：', 'set.cur.spoolman': '来自 Spoolman（{code}）',
+  'set.stats': '统计', 'set.statsOn': '显示统计标签页', 'set.currency': '耗材丝成本显示为：', 'set.cur.spoolman': '来自 Spoolman（{code}）', 'set.cur.spoolmanAuto': '来自 Spoolman',
   'set.currencyHelp': '成本来自 Spoolman 中的料盘价格。来自 Spoolman 使用 Spoolman 自身设置中的货币。选择其他货币只会更改符号，不会换算价格。',
   'set.statsKeep': '标签页隐藏期间，Spooler 仍会继续记录打印历史，所以之后再开启时统计数据是完整的。',
   'set.statsHidden': '统计标签页已隐藏。打印历史仍在记录。',

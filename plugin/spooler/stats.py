@@ -456,6 +456,26 @@ def stats_currency() -> str:
     return cfg["cur"].upper()
 
 
+def cached_currency(url: str = "") -> str:
+    """The currency Spoolman at this address last answered, read from the cache only. Empty before a good read
+    of that address: a page can wait for the real code, never show an EUR Spoolman never said."""
+    target = _sources.clean_url(url or _core.get_settings().get("spoolman_url"))
+    return (_cur.get("good") or "") if target and _cur["url"] == target else ""
+
+
+def resolved_currency(url: str = "") -> str:
+    """The currency prices are in: the one chosen in Settings, else Spoolman's own (read now when the cache is
+    old). Empty when Spoolman's has never been read."""
+    cfg = _core.stats_settings()
+    if cfg["cur"] != "spoolman":
+        return cfg["cur"].upper()
+    target = _sources.clean_url(url or _core.get_settings().get("spoolman_url"))
+    if not target:
+        return ""
+    spoolman_currency(target)
+    return (_cur.get("good") or "") if _cur["url"] == target else ""
+
+
 def period_start(period: object, now: float) -> float:
     days = PERIODS.get(str(period), 30)
     if days > 0:

@@ -315,7 +315,7 @@ export const es: Record<MessageKey, string> = {
   'set.autoKeep': 'Mantener sincronizadas automáticamente las ranuras de filamento de la cama', 'set.autoKeepHelp': 'Inicia Keep Slots Synced por sí solo al abrir OrcaSlicer, para impresoras Klipper. Nuevo y desactivado por defecto: ejecutar Plugins > Ejecutar > Spooler: Keep Slots Synced lo detiene hasta que se reinicie OrcaSlicer.',
   'set.autoSend': 'Enviar los cambios de perfil a Spoolman automáticamente', 'set.autoSendHelp': 'Los cambios sin guardar de un perfil de Spooler se envían a Spoolman cuando dejan de cambiar. Desactivado: envíelos con Enviar a Spoolman.',
   'set.progressHidden': 'El progreso de impresión está oculto. La pestaña Impresora empieza por tus impresoras.',
-  'set.stats': 'Estadísticas', 'set.statsOn': 'Mostrar la pestaña Estadísticas', 'set.currency': 'Mostrar los costes de filamento en:', 'set.cur.spoolman': 'De Spoolman ({code})',
+  'set.stats': 'Estadísticas', 'set.statsOn': 'Mostrar la pestaña Estadísticas', 'set.currency': 'Mostrar los costes de filamento en:', 'set.cur.spoolman': 'De Spoolman ({code})', 'set.cur.spoolmanAuto': 'De Spoolman',
   'set.currencyHelp': 'Los costes salen de los precios de los carretes en Spoolman. De Spoolman usa la moneda definida en los ajustes del propio Spoolman. Elegir otra solo cambia el símbolo; no convierte los precios.',
   'set.statsKeep': 'Spooler sigue guardando el historial de impresiones mientras la pestaña está oculta, así que tus estadísticas estarán completas si la activas más adelante.',
   'set.statsHidden': 'La pestaña Estadísticas está oculta. El historial de impresiones se sigue guardando.',

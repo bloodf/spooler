@@ -471,6 +471,8 @@ def editor_data(sid: int | None) -> dict:
     return {"fields": _editor_fields(), "filaments": filaments, "vendors": vendors, "spool": spool,
             "use_with": {"on": _filament_profiles.presets_settings()["per_spool"], "printers": printers, "value": chosen},
             "preset_link": link,
+            # Price unit: the currency set in Settings, else Spoolman's own; empty until it is known.
+            "cur_code": _stats.resolved_currency(),
             # Add Spool > Find a community preset runs at once when the user already agreed to contact the Open Filament Database.
             "ofd_consent": _filament_profiles.presets_settings()["ofd"],
             # Preset: the parent Spooler's presets of this filament copy, per printer, and the other candidates.

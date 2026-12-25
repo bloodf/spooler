@@ -28,6 +28,8 @@ export const m = reactive({
   received: false,
   spools: [] as Spool[],
   origin: null as number | null,
+  /** The currency prices are in, as the plugin last said (spool detail, stats, editor); '' until known, never a made-up EUR. */
+  curCode: boot.settings.cur_code || '',
   /** The source generation the printers (m.cfg) were drawn for: a save of them from an older one is refused. */
   cfgOrigin: null as number | null,
   source: 'spoolman' as string,
@@ -191,8 +193,15 @@ function renderCached(p: any): void {
   const next = p.spools || [], sig = JSON.stringify(next);
   if (sig !== spoolsSig || !m.spools.length) { m.spools = next; spoolsSig = sig; }
   if (!m.received) { m.received = true; m.loadedAt = typeof p.read_at === 'number' ? p.read_at * 1000 : Date.now(); }
-  m.origin = typeof p.origin === 'number' ? p.origin : null;
+  setOrigin(p);
   if (typeof p.source === 'string') m.source = p.source;
+}
+
+/** Another spool source's list: its currency is not this one's. */
+function setOrigin(p: any): void {
+  const next = typeof p.origin === 'number' ? p.origin : null;
+  if (m.origin !== null && next !== null && next !== m.origin) m.curCode = '';
+  m.origin = next;
 }
 
 function takeCfg(p: any): void {
@@ -227,7 +236,7 @@ function render(p: any): void {
   // inventory (seconds with thousands of spools) for nothing.
   const next = p.spools || [], sig = JSON.stringify(next);
   if (sig !== spoolsSig || !m.spools.length) { m.spools = next; spoolsSig = sig; }
-  m.origin = typeof p.origin === 'number' ? p.origin : null;
+  setOrigin(p);
   if (p.profiles) m.profiles = p.profiles;
   if (typeof p.low_stock_grams === 'number') m.low = p.low_stock_grams;
   if (typeof p.weight_display === 'string') m.wMode = p.weight_display;
@@ -282,13 +291,16 @@ function onMessage(d: any): void {
     case 'plate_clear': m.plate = null; listeners.plate.forEach(h => h()); break;
     // Only a stop is an error; the rest (try again, check Spoolman, history not updated) is a warning.
     case 'usage': if (d.usage?.notice) note(d.usage.tone === 'error' ? 'error' : 'warn', d.usage.notice, 'usage'); setUsage(d.usage, true); if (m.tab === 'stats') askStats(); break;
-    case 'spool_detail': listeners.detail.forEach(h => h(d)); break;
+    case 'spool_detail': if (d.detail?.code) m.curCode = d.detail.code; listeners.detail.forEach(h => h(d)); break;
     case 'stats_export': listeners.statsExport.forEach(h => h(d)); break;
-    case 'stats': listeners.stats.forEach(h => h(d.stats)); break;
+    case 'stats': if (d.stats?.code) m.curCode = d.stats.code; listeners.stats.forEach(h => h(d.stats)); break;
     case 'spool_changed': bridge.postMain({ type: 'refresh' }); break;
     case 'action_result':
       if (d.action === 'locations') { if (d.origin === m.origin) m.locations = d.ok ? d.locations || [] : []; return; }
-      if (d.action === 'editor' || d.action === 'ofd_suggest') { listeners.editor.forEach(h => h(d)); return; }
+      if (d.action === 'editor' || d.action === 'ofd_suggest') {
+        if (d.action === 'editor' && typeof d.editor?.cur_code === 'string' && d.editor.cur_code) m.curCode = d.editor.cur_code;
+        listeners.editor.forEach(h => h(d)); return;
+      }
       if (d.action === 'open') { if (d.text) note(d.ok ? 'success' : 'error', d.text); return; }   // nothing written: no wait, no refresh
       if (d.action === 'show_archived') {
         if (d.ok) bridge.postMain({ type: 'refresh' });

@@ -113,7 +113,7 @@ function onMessage(d: any): void {
       ...(d.plate_margin !== undefined ? { plate_margin: d.plate_margin } : {}), weight_display: d.weight_display || 'both', show_cart: d.show_cart === true,
       spool_columns: d.spool_columns === 2 ? 2 : 1, spool_view: d.spool_view === 'cards' ? 'cards' : 'table', progress: { on: true, finish: true, slot: true, idle: 'line', ...(d.progress || {}) },
       stats: { on: true, cur: 'spoolman', ...(d.stats || {}) }, ...(d.display ? { display: d.display } : {}), ...(d.drying ? { drying: d.drying } : {}),
-      ...(d.cur_code ? { cur_code: d.cur_code } : {}), auto_keep_slots: d.auto_keep_slots === true,
+      cur_code: typeof d.cur_code === 'string' ? d.cur_code : '', auto_keep_slots: d.auto_keep_slots === true,
       ...(d.presets ? { presets: d.presets } : {}), ...(Array.isArray(d.parents) ? { parents: d.parents } : {}),
       save_calibration: ['auto', 'never'].includes(d.save_calibration) ? d.save_calibration : 'ask', auto_send: d.auto_send !== false, confirm_send: d.confirm_send === true,
       ...(typeof d.refresh_s === 'number' ? { refresh_s: d.refresh_s } : {}) });
@@ -147,7 +147,11 @@ function onMessage(d: any): void {
     if (d.ok) {
       conn.verifiedUrl = norm(d.url || '');
       conn.verifiedText = t('settings.connected', { version: d.version });
-      if (norm(form.url) === conn.verifiedUrl) { conn.text = conn.verifiedText; conn.kind = 'ok'; }
+      if (norm(form.url) === conn.verifiedUrl) {
+        conn.text = conn.verifiedText; conn.kind = 'ok';
+        // Spoolman's currency, read with the test (#233): shown, and saved too so it never makes the form dirty.
+        if (typeof d.cur_code === 'string') { form.cur_code = d.cur_code; saved.value = { ...saved.value, cur_code: d.cur_code }; }
+      }
     } else if (!d.url || norm(d.url) === norm(form.url)) { conn.text = d.error || t('settings.failed'); conn.kind = 'error'; conn.detail = typeof d.detail === 'string' ? d.detail : ''; }
   }
 }

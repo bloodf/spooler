@@ -70,7 +70,7 @@ def settings_boot(current_url: str, low_stock_grams: float, plate_check: bool = 
         "plate_margin": plate_margin, "weight_display": _core.parse_weights(weight), "show_cart": bool(cart),
         "spool_columns": _core.parse_columns(columns), "spool_view": _core.spool_view(), "progress": _core.parse_progress(progress), "stats": _core.parse_stats(stats),
         "display": _core.display_settings(), "drying": _core.drying_settings(), "presets": _filament_profiles.presets_settings(),
-        "parents": _filament_profiles.parent_bases(_filament_profiles._ui_snap.get("parents") or []), "cur_code": _stats._cur["code"] or "EUR",
+        "parents": _filament_profiles.parent_bases(_filament_profiles._ui_snap.get("parents") or []), "cur_code": _stats.cached_currency(current_url),
         "log_path": str(_core.LOG_FILE), "auto_keep_slots": _capabilities.auto_keep_on(), "refresh_s": _capabilities.refresh_secs(),
         "rfid_skipped": _rfid.rfid_skipped_count(),
         "save_calibration": _spoolman_sync.calibration_mode(), "auto_send": _spoolman_sync.auto_send_on(),

@@ -58,6 +58,7 @@ class Base(unittest.TestCase):
         self.m["bambu_sign_in"] = stack.enter_context(mock.patch.object(sp, "bambu_sign_in", return_value={"ok": True, "step": "out"}))
         self.m["get_release"] = stack.enter_context(mock.patch.object(
             sp, "get_release", return_value={"ok": True, "url": "https://example.invalid/r", "version": "99.0"}))
+        self.m["spoolman_currency"] = stack.enter_context(mock.patch.object(sp, "spoolman_currency", return_value="EUR"))
         self.m["spawn"] = stack.enter_context(mock.patch.object(sp, "spawn", side_effect=run_now))
         self.windows = []
         self.ui = types.SimpleNamespace(message=mock.Mock(), create_window=mock.Mock(side_effect=self._new_window))
@@ -237,6 +238,21 @@ class WindowSettings(Base):
         self.assertEqual(self.win._verified_url, "http://x.invalid")
         self.win._on_settings({"type": "test", "url": None})
         self.m["ping"].assert_called_with("")
+
+    def test_test_result_carries_the_spoolman_currency(self):
+        """#233: Settings learns Spoolman's currency from a connection test."""
+        with mock.patch.dict(sp._cur, {"url": "http://c.invalid", "good": "SEK"}):
+            self.win._on_settings({"type": "test", "url": "http://c.invalid/"})
+        self.m["spoolman_currency"].assert_called_with("http://c.invalid")
+        self.assertEqual((self.sw.posted[-1]["type"], self.sw.posted[-1]["ok"], self.sw.posted[-1]["cur_code"]),
+                         ("test_result", True, "SEK"))
+        self.m["spoolman_currency"].side_effect = OSError("down")
+        self.win._on_settings({"type": "test", "url": "http://d.invalid"})
+        self.assertEqual((self.sw.posted[-1]["type"], self.sw.posted[-1]["ok"]), ("test_result", True))
+        self.assertNotIn("cur_code", self.sw.posted[-1])
+        self.m["ping"].return_value = {"ok": False, "error": "no"}
+        self.win._on_settings({"type": "test", "url": "http://e.invalid"})
+        self.assertNotIn("cur_code", self.sw.posted[-1])
 
     def test_bambu_test(self):
         self.win._on_settings({"type": "test", "source": "bambu"})

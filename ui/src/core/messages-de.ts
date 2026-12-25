@@ -315,7 +315,7 @@ export const de: Record<MessageKey, string> = {
   'set.autoKeep': 'Filament-Slots der Druckplatte automatisch synchron halten', 'set.autoKeepHelp': 'Startet Keep Slots Synced von selbst, wenn OrcaSlicer geöffnet wird, für Klipper-Drucker. Neu und standardmäßig aus: Plugins > Ausführen > Spooler: Keep Slots Synced stoppt es bis zum Neustart von OrcaSlicer.',
   'set.autoSend': 'Profiländerungen automatisch an Spoolman senden', 'set.autoSendHelp': 'Ungespeicherte Änderungen an einem Spooler-Profil werden an Spoolman gesendet, sobald sie sich nicht mehr ändern. Aus: Senden Sie sie mit „An Spoolman senden“.',
   'set.progressHidden': 'Der Druckfortschritt ist ausgeblendet. Der Tab Drucker beginnt mit Ihren Druckern.',
-  'set.stats': 'Statistik', 'set.statsOn': 'Tab Statistik anzeigen', 'set.currency': 'Filamentkosten anzeigen in:', 'set.cur.spoolman': 'Aus Spoolman ({code})',
+  'set.stats': 'Statistik', 'set.statsOn': 'Tab Statistik anzeigen', 'set.currency': 'Filamentkosten anzeigen in:', 'set.cur.spoolman': 'Aus Spoolman ({code})', 'set.cur.spoolmanAuto': 'Aus Spoolman',
   'set.currencyHelp': 'Die Kosten stammen aus den Spulenpreisen in Spoolman. Aus Spoolman verwendet die Währung aus den Einstellungen von Spoolman. Eine andere Auswahl ändert nur das Symbol; die Preise werden nicht umgerechnet.',
   'set.statsKeep': 'Spooler zeichnet den Druckverlauf weiter auf, während der Tab ausgeblendet ist. Ihre Statistik ist also vollständig, wenn Sie ihn später einschalten.',
   'set.statsHidden': 'Der Tab Statistik ist ausgeblendet. Der Druckverlauf wird weiter aufgezeichnet.',

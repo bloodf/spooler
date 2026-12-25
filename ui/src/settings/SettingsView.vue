@@ -38,6 +38,7 @@ const weights = computed(() => (['grams', 'percent', 'both'] as const).map(v => 
 const sample = computed(() => (form.weight_display === 'grams' ? fmt.grams(640) : form.weight_display === 'percent' ? '64%' : `64% · ${fmt.grams(640)}`));
 const sampleDone = computed(() => fmt.time(new Date(2026, 0, 1, 11, 24).getTime() / 1000));
 const curSign = computed(() => { const code = form.stats.cur === 'spoolman' ? form.cur_code : form.stats.cur.toUpperCase();
+  if (!code) return '';   // Spoolman's currency not read yet: no sign, never a made-up one
   return ({ GBP: '£', EUR: '€', USD: '$' } as Record<string, string>)[code] ?? code + ' '; });
 
 // Reorder preview: which spools would show the cart at this weight (from the list the tab already has).
@@ -64,7 +65,7 @@ function addMat() {
 function removeMat(name: string) { const { [name]: _gone, ...rest } = form.drying; form.drying = rest; }
 const setDays = (name: string, v: number | null) => { form.drying = { ...form.drying, [name]: v && v > 0 ? Math.min(3650, Math.round(v)) : 0 }; };
 
-const currencies = computed(() => [{ v: 'spoolman', label: t('set.cur.spoolman', { code: form.cur_code }) }, { v: 'gbp', label: '£ GBP' }, { v: 'eur', label: '€ EUR' }, { v: 'usd', label: '$ USD' }]);
+const currencies = computed(() => [{ v: 'spoolman', label: form.cur_code ? t('set.cur.spoolman', { code: form.cur_code }) : t('set.cur.spoolmanAuto') }, { v: 'gbp', label: '£ GBP' }, { v: 'eur', label: '€ EUR' }, { v: 'usd', label: '$ USD' }]);
 const langOptions = computed(() => [{ value: 'auto', label: t('lang.auto', { current: t(`lang.${autoLocale.value}`) }) },
   ...LOCALES.map(value => ({ value, label: t(`lang.${value}`) }))]);
 const setDisp = (k: string, v: unknown) => { form.display = { ...form.display, [k]: !!v }; };

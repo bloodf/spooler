@@ -133,6 +133,58 @@ class Currency(Base):
         self.settings = {"stats": {"cur": "spoolman"}, "spoolman_url": ""}
         self.assertEqual(sp.stats_currency(), "EUR")
 
+    def test_cached_currency_is_empty_until_a_good_read_of_that_address(self):
+        """#233: Edit spool and Settings showed EUR before Spoolman's SEK was read."""
+        self.settings = {"stats": {"cur": "spoolman"}, "spoolman_url": "http://a/"}
+        with mock.patch.dict(sp._cur, {"url": "", "code": "", "time": 0.0, "ok": True, "good": None}):
+            self.assertEqual(sp.cached_currency(), "", "cold cache")
+            with mock.patch.object(sp, "_spoolman_open", side_effect=OSError("down")):
+                sp.spoolman_currency("http://a")
+            self.assertEqual(sp._cur["code"], "EUR")
+            self.assertEqual(sp.cached_currency(), "", "an error with no good read before is not EUR")
+            sp._cur["time"] = 0.0
+            with mock.patch.object(sp, "_spoolman_open", return_value={"value": '"SEK"'}):
+                sp.spoolman_currency("http://a")
+            self.assertEqual(sp.cached_currency(), "SEK")
+            self.assertEqual(sp.cached_currency("http://a"), "SEK")
+            self.assertEqual(sp.cached_currency("http://b"), "", "another server's currency")
+            self.settings["spoolman_url"] = ""
+            self.assertEqual(sp.cached_currency(), "", "no address")
+
+    def test_resolved_currency(self):
+        self.settings = {"stats": {"cur": "spoolman"}, "spoolman_url": "http://a"}
+        with mock.patch.dict(sp._cur, {"url": "", "code": "", "time": 0.0, "ok": True, "good": None}):
+            with mock.patch.object(sp, "_spoolman_open", side_effect=OSError("down")):
+                self.assertEqual(sp.resolved_currency(), "", "cold cache and setting/currency failing")
+            sp._cur["time"] = 0.0
+            with mock.patch.object(sp, "_spoolman_open", return_value={"value": '"SEK"'}):
+                self.assertEqual(sp.resolved_currency(), "SEK")
+            self.settings["stats"] = {"cur": "usd"}
+            with mock.patch.object(sp, "_spoolman_open") as read:
+                self.assertEqual(sp.resolved_currency(), "USD", "Settings overrides Spoolman")
+            read.assert_not_called()
+        self.settings = {"stats": {"cur": "spoolman"}, "spoolman_url": ""}
+        self.assertEqual(sp.resolved_currency(), "")
+
+    def test_settings_boot_currency(self):
+        self.settings = {"stats": {"cur": "spoolman"}, "spoolman_url": "http://a"}
+        with mock.patch.dict(sp._cur, {"url": "", "code": "", "time": 0.0, "ok": True, "good": None}):
+            self.assertEqual(sp.settings_boot("http://a", 100)["cur_code"], "", "cold cache: never a made-up EUR")
+            with mock.patch.object(sp, "_spoolman_open", return_value={"value": '"SEK"'}):
+                sp.spoolman_currency("http://a")
+            self.assertEqual(sp.settings_boot("http://a", 100)["cur_code"], "SEK")
+            self.assertEqual(sp.settings_boot("http://b", 100)["cur_code"], "")
+
+    def test_editor_data_carries_the_price_currency(self):
+        with mock.patch.object(sp, "spoolman_call", return_value=None):
+            for cfg, answer, code in (({"cur": "spoolman"}, {"value": '"SEK"'}, "SEK"), ({"cur": "usd"}, None, "USD"),
+                                      ({"cur": "spoolman"}, OSError("down"), "")):
+                self.settings = {"stats": cfg, "spoolman_url": "http://a"}
+                with mock.patch.dict(sp._cur, {"url": "", "code": "", "time": 0.0, "ok": True, "good": None}), \
+                        mock.patch.object(sp, "_spoolman_open", **({"side_effect": answer} if isinstance(answer, Exception)
+                                                                   else {"return_value": answer})):
+                    self.assertEqual(sp.editor_data(None)["cur_code"], code)
+
 
 class StatsData(Base):
     def test_shelf_with_zero_weights_and_no_price(self):

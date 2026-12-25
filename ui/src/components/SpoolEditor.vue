@@ -29,6 +29,8 @@ import { useWithChanged, useWithPayload, type UseWithInfo } from '../logic/prese
 // filament shares) and the OrcaSlicer presets made from it. Every tab stays in the form, so Save sends them all.
 const adding = computed(() => editor.id == null);
 const data = computed(() => editor.data);
+// The editor's own answer (Settings' currency, else Spoolman's) first, else what the page last heard; blank while unknown (#233).
+const priceUnit = computed(() => typeof data.value?.cur_code === 'string' ? data.value.cur_code || null : m.curCode || null);
 const defs = computed(() => ({ spool: editable(data.value?.fields?.spool, boot.own_fields), filament: editable(data.value?.fields?.filament, boot.own_fields) }));
 const raw = computed<Raw | undefined>(() => data.value?.spool ?? undefined);
 const rawFil = computed<Raw | undefined>(() => raw.value?.filament ?? undefined);
@@ -265,7 +267,7 @@ async function save() {
               <InputText id="se-loc" v-model="sf.location" maxlength="64" list="se-locs" /></OuiFormRow>
             <datalist id="se-locs"><option v-for="l in [...new Set(m.spools.map(s => s.location).filter(Boolean))]" :key="l" :value="l" /></datalist>
             <OuiFormRow :label="t('editor.lot')" for="se-lot"><InputText id="se-lot" v-model="sf.lot_nr" maxlength="64" /></OuiFormRow>
-            <OuiFormRow :label="t('detail.price')" for="se-price"><EditorNumber id="se-price" v-model="sf.price" :min="0" :max="10000000" :digits="2" :unit="boot.settings.cur_code || null" /></OuiFormRow>
+            <OuiFormRow :label="t('detail.price')" for="se-price"><EditorNumber id="se-price" v-model="sf.price" :min="0" :max="10000000" :digits="2" :unit="priceUnit" /></OuiFormRow>
             <OuiFormRow :label="t('menu.noteLabel')" for="se-note" stacked><Textarea id="se-note" v-model="sf.comment" maxlength="1024" rows="2" auto-resize fluid /></OuiFormRow>
             <OuiFormRow v-if="!adding" :label="t('editor.archived')" for="se-arch"><ToggleSwitch v-model="sf.archived" input-id="se-arch" /></OuiFormRow>
             <h3 v-if="defs.spool.length" class="oui-label se-h" data-test="editor-own-spool">{{ t('editor.ownFields') }}</h3>

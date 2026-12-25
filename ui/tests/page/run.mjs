@@ -3131,6 +3131,46 @@ test('review r1: a number typed in Low stock counts before the field is left; th
   assert(text(q('#s-reorder').closest('section')).includes('250'), 'the preview follows: ' + text(q('#s-reorder').closest('section')));
   assert(text(byTest('cost-sample')).includes('24,10'), 'German decimals: ' + text(byTest('cost-sample')));
 `, { lang: 'de_DE' });
+test('GitHub #233: Edit spool shows the editor\'s currency (SEK), and no made-up EUR while none is known', `
+  const unit = () => q('#se-price').value + '|' + (q('#se-price').placeholder || '');
+  const withCur = (code, ref) => { const d = editorData({...RAW1, price: 249}, ref); return {...d, editor: {...d.editor, cur_code: code}}; };
+  await spools(SPOOLS, {display: {...DEFAULTS, group_same: false}});
+  await open(1);
+  await click(q('[data-edit="1"]'));
+  await post(withCur('SEK'));
+  await until(() => q('#se-price'), 'editor open');
+  await until(() => unit().includes('SEK'), 'SEK on the price: ' + unit());
+  assert(!unit().includes('EUR'), 'never EUR: ' + unit());
+  await click(byTest('editor-cancel'));
+  await until(() => !dialogOpen(), 'closed');
+  await click(q('[data-edit="1"]'));
+  await post(withCur(''));
+  await until(() => q('#se-price'), 'editor open again');
+  await settle();
+  assert(!/EUR|SEK|GBP|€/.test(unit()), 'no unit while the currency is unknown: ' + unit());
+`, { settings: { cur_code: '' } });
+test('GitHub #233: a spool detail\'s currency is the editor\'s unit when the editor brings none', `
+  const unit = () => q('#se-price').value + '|' + (q('#se-price').placeholder || '');
+  await spools(SPOOLS, {display: {...DEFAULTS, group_same: false}});
+  await open(1);
+  await post({...lastOf('spool_detail'), detail: {id: 1, code: 'SEK', sign: 'SEK ', grams: 80, cost: 2.5, rate: null, weeks: null, prints: []}});
+  await click(q('[data-edit="1"]'));
+  await post(editorData({...RAW1, price: 249}));
+  await until(() => q('#se-price'), 'editor open');
+  await until(() => unit().includes('SEK'), 'SEK from the detail: ' + unit());
+  assert(!unit().includes('EUR'), 'never EUR: ' + unit());
+`, { settings: { cur_code: '' } });
+test('GitHub #233: Settings says From Spoolman until the currency is read, then shows it from the test without unsaved changes', `
+  await post({type: 'show_view', view: 'settings', url: 'http://spoolman:7912', source: 'spoolman', low_stock: 100, display: DEFAULTS, drying: {}, progress: {}, stats: {on: true, cur: 'spoolman'}, cur_code: ''});
+  const group = () => text(q('[role="radiogroup"][aria-label="Show filament costs in:"]'));
+  await until(() => group().includes('From Spoolman'), 'currency choices: ' + group());
+  assert(!group().includes('()') && !group().includes('From Spoolman (EUR)'), 'no empty or made-up code: ' + group());
+  assert(!/€|EUR/.test(text(byTest('cost-sample'))), 'no made-up sign: ' + text(byTest('cost-sample')));
+  await post({type: 'test_result', source: 'spoolman', ok: true, url: 'http://spoolman:7912', version: '0.22', cur_code: 'SEK', view: 'settings'});
+  await until(() => group().includes('From Spoolman (SEK)'), 'the read code: ' + group());
+  assert(text(byTest('cost-sample')).includes('SEK 24.10'), 'sample in SEK: ' + text(byTest('cost-sample')));
+  assert(byTest('save').disabled, 'the read currency is not an unsaved change');
+`, { settings: { cur_code: '' } });
 test('review r1: less than a week left, in Russian, takes its own wording', `
   await spools(SPOOLS, {display: {...DEFAULTS, group_same: false}});
   await open(1);
