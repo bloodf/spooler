@@ -142,7 +142,7 @@ class Currency(Base):
                 sp.spoolman_currency("http://a")
             self.assertEqual(sp._cur["code"], "EUR")
             self.assertEqual(sp.cached_currency(), "", "an error with no good read before is not EUR")
-            sp._cur["time"] = 0.0
+            sp._cur["time"] = float("-inf")   # expired, whatever the machine's uptime (monotonic() starts near 0 on a fresh CI runner)
             with mock.patch.object(sp, "_spoolman_open", return_value={"value": '"SEK"'}):
                 sp.spoolman_currency("http://a")
             self.assertEqual(sp.cached_currency(), "SEK")
@@ -156,7 +156,7 @@ class Currency(Base):
         with mock.patch.dict(sp._cur, {"url": "", "code": "", "time": 0.0, "ok": True, "good": None}):
             with mock.patch.object(sp, "_spoolman_open", side_effect=OSError("down")):
                 self.assertEqual(sp.resolved_currency(), "", "cold cache and setting/currency failing")
-            sp._cur["time"] = 0.0
+            sp._cur["time"] = float("-inf")   # expired, whatever the machine's uptime (monotonic() starts near 0 on a fresh CI runner)
             with mock.patch.object(sp, "_spoolman_open", return_value={"value": '"SEK"'}):
                 self.assertEqual(sp.resolved_currency(), "SEK")
             self.settings["stats"] = {"cur": "usd"}
