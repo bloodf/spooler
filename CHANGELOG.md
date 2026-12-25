@@ -3,6 +3,12 @@
 Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); entries before
 0.9.0 are Spoolio's.
 
+## [0.47.1] - 2026-12-25
+
+### Fixed
+
+- **Edit spool** showed the price in EUR while the spool details showed Spoolman's own currency, for example SEK (#233, thanks @AliTavsan). The editor now takes the currency set in Settings, else Spoolman's, and keeps the one the spool details and Stats report; until it is known, the price has no unit instead of a made-up EUR. Settings shows **From Spoolman** until the currency is read and picks it up from the connection test, without counting as an unsaved change.
+
 ## [0.47.0] - 2026-12-25
 
 ### Added
