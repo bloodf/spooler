@@ -88,6 +88,20 @@ chamber temperature control, the overhang and bridge fan and slowing down for la
 (`activate_chamber_temp_control`, `enable_overhang_bridge_fan`, `slow_down_for_layer_cooling`, also
 `1`/`0` or `true`/`false`), minimal purge on
 the wipe tower, shrinkage (also in Z), softening temperature, density, diameter, cost and notes.
+
+The rest of the filament's **Setting Overrides > Retraction** are supported too:
+`filament_z_hop_types` (one of `Auto Lift`, `Normal Lift`, `Slope Lift`, `Spiral Lift`),
+`filament_retract_lift_above`, `filament_retract_lift_below`, `filament_retract_lift_enforce` (one of
+`All Surfaces`, `Top Only`, `Bottom Only`, `Top and Bottom`), `filament_retract_restart_extra`,
+`filament_retraction_minimum_travel`, `filament_retract_when_changing_layer` (`1`/`0` or
+`true`/`false`), `filament_wipe` (`1`/`0` or `true`/`false`), `filament_wipe_distance`,
+`filament_retract_before_wipe` and `filament_retract_after_wipe` (percentages, e.g. `"70%"`),
+`filament_long_retractions_when_cut` (`1`/`0` or `true`/`false`),
+`filament_retraction_distances_when_cut`, `filament_retract_length_toolchange` and
+`filament_retract_restart_extra_toolchange`. Like the retraction length and speeds, Z hop and the
+ironing settings, each of them also takes `"nil"`, which clears the override so the printer's own
+value applies again. `"nil"` is refused for every other key.
+
 Other keys are ignored, and so is a value OrcaSlicer doesn't take (text that isn't one number, say
 `"0,95"`, for a number setting, a threshold not in the list, a number out of range). Spooler says
 each one once, in OrcaSlicer's notifications and in its log, naming the filament and the key.

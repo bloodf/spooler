@@ -672,8 +672,12 @@ CALIBRATION_UNITS = {
     **dict.fromkeys(("filament_retraction_speed", "filament_deretraction_speed", "filament_ironing_speed",
                      "slow_down_min_speed"), "mm/s"),
     **dict.fromkeys(("filament_retraction_length", "filament_z_hop", "filament_ironing_spacing",
-                     "filament_ironing_inset", "filament_diameter"), "mm"),
-    **dict.fromkeys(("fan_min_speed", "fan_max_speed", "overhang_fan_speed", "additional_cooling_fan_speed"), "%"),
+                     "filament_ironing_inset", "filament_diameter", "filament_retract_lift_above",
+                     "filament_retract_lift_below", "filament_retract_restart_extra", "filament_retraction_minimum_travel",
+                     "filament_retract_length_toolchange", "filament_retract_restart_extra_toolchange",
+                     "filament_wipe_distance", "filament_retraction_distances_when_cut"), "mm"),
+    **dict.fromkeys(("fan_min_speed", "fan_max_speed", "overhang_fan_speed", "additional_cooling_fan_speed",
+                     "filament_retract_before_wipe", "filament_retract_after_wipe"), "%"),
     "filament_density": "g/cm³", "slow_down_layer_time": "s", "filament_minimal_purge_on_wipe_tower": "mm³",
 }
 

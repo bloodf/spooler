@@ -68,6 +68,12 @@ BED_TEMP_KEYS = tuple(f"{plate}_plate_temp{layer}"
 #   {"*": {"filament_ironing_flow": "15%"}, "Snapmaker U1": {"filament_max_volumetric_speed": 20}}
 # Only these keys, checked against PrintConfig.cpp, are used; any other is ignored.
 ORCA_SETTINGS_FIELD = "orca_settings"
+RETRACTION_OVERRIDE_KEYS = (
+    "filament_z_hop_types", "filament_retract_lift_above", "filament_retract_lift_below", "filament_retract_lift_enforce",
+    "filament_retract_restart_extra", "filament_retraction_minimum_travel", "filament_retract_when_changing_layer",
+    "filament_wipe", "filament_wipe_distance", "filament_retract_before_wipe", "filament_retract_after_wipe",
+    "filament_long_retractions_when_cut", "filament_retraction_distances_when_cut", "filament_retract_length_toolchange",
+    "filament_retract_restart_extra_toolchange")
 ORCA_SETTINGS_KEYS = frozenset({
     *BED_TEMP_KEYS, "nozzle_temperature", "nozzle_temperature_initial_layer",
     "filament_flow_ratio", "filament_max_volumetric_speed", "pressure_advance",
@@ -89,6 +95,8 @@ ORCA_SETTINGS_KEYS = frozenset({
     # The switches the values above depend on: the printer heating its chamber to chamber_temperature, the overhang
     # and bridge fan (overhang_fan_speed, overhang_fan_threshold), slowing down short layers (slow_down_layer_time).
     "activate_chamber_temp_control", "enable_overhang_bridge_fan", "slow_down_for_layer_cooling",
+    # The rest of the filament's Setting Overrides > Retraction (PrintConfig.cpp filament_extruder_override_keys).
+    *RETRACTION_OVERRIDE_KEYS,
 })
 # (filament id, key) already reported as not used, so the log and the notice say it once per session
 _ignored_keys: set = set()
@@ -98,16 +106,20 @@ TEXT_KEYS = frozenset({"filament_notes", "adaptive_pressure_advance_model", "fil
 # Settings with a fixed shape (PrintConfig.cpp): on/off (written "1"/"0"), one of OrcaSlicer's choices, a number in range.
 BOOL_KEYS = frozenset({"dont_slow_down_outer_wall", "enable_pressure_advance", "adaptive_pressure_advance",
                        "activate_chamber_temp_control", "enable_overhang_bridge_fan", "slow_down_for_layer_cooling",
-                       "adaptive_pressure_advance_overhangs"})
+                       "adaptive_pressure_advance_overhangs", "filament_retract_when_changing_layer", "filament_wipe",
+                       "filament_long_retractions_when_cut"})
 # The listed settings OrcaSlicer holds as nullable per-filament overrides (PrintConfig.cpp
 # is_filament_extruder_override_key): only these take "nil"; OrcaSlicer refuses the whole bundle for "nil" elsewhere.
 NULLABLE_KEYS = frozenset({"filament_retraction_length", "filament_retraction_speed", "filament_deretraction_speed",
                            "filament_z_hop", "filament_ironing_flow", "filament_ironing_speed", "filament_ironing_spacing",
-                           "filament_ironing_inset"})
+                           "filament_ironing_inset", *RETRACTION_OVERRIDE_KEYS})
 NOTES_MAX = 4000  # characters of filament_notes from orca_settings
 # A number as OrcaSlicer's own reader takes it whole (no "1_000", "1e3", " 5 " or "nan").
 _PLAIN_NUMBER = re.compile(r"-?\d+(\.\d+)?%?")
-ENUM_KEYS = {"overhang_fan_threshold": frozenset({"0%", "10%", "25%", "50%", "75%", "95%"})}
+# OrcaSlicer's enum choices as it writes them; a nullable one (comma separated per variant, never quoted) also takes "nil".
+ENUM_KEYS = {"overhang_fan_threshold": frozenset({"0%", "10%", "25%", "50%", "75%", "95%"}),
+             "filament_z_hop_types": frozenset({"Auto Lift", "Normal Lift", "Slope Lift", "Spiral Lift"}),
+             "filament_retract_lift_enforce": frozenset({"All Surfaces", "Top Only", "Bottom Only", "Top and Bottom"})}
 RANGE_KEYS = {"fan_cooling_layer_time": (0.0, 1000.0, False), "chamber_minimal_temperature": (0.0, 1500.0, True)}  # low, high, whole
 # Filament start/end G-code from orca_settings, only with Settings > Presets > "G-code from Spoolman" on (off by default):
 # Spoolman may be shared or remote, and this text runs on the printer. Each is capped, control characters are
@@ -375,6 +387,8 @@ def _bool_text(value: object) -> str | None:
 
 def _shaped_value(key: str, value: object) -> str | None:
     """A BOOL_KEYS, ENUM_KEYS or RANGE_KEYS value as OrcaSlicer's text, or None when it isn't one it takes."""
+    if key in NULLABLE_KEYS and isinstance(value, str) and value == "nil":
+        return "nil"
     if key in BOOL_KEYS:
         return _bool_text(value)
     if isinstance(value, bool) or not isinstance(value, (str, int, float)):
@@ -851,6 +865,9 @@ def preset_problem(preset: dict) -> str:
             return f"{key} is not a filament setting"
         elif not isinstance(value, list) or not value or not all(isinstance(v, str) for v in value):
             return f"{key} is not a list of text"
+        elif key in ENUM_KEYS:
+            if not all((v == "nil" and key in NULLABLE_KEYS) or v in ENUM_KEYS[key] for v in value):
+                return f"{key} is not an allowed value"
         elif key not in PRESET_TEXT and not all((v == "nil" and (key in NULLABLE_KEYS or key not in ORCA_SETTINGS_KEYS)) or _finite_text(v) for v in value):
             return f"{key} is not a number"
     return ""
