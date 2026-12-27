@@ -410,6 +410,18 @@ Live Link also takes a PrusaLink printer (the address, username and password sho
 under Settings > Network > PrusaLink) or an OctoPrint one (an application key). These report
 progress but not their spools, so their toolheads stay assigned by hand.
 
+A Flashforge printer (Creator 5 Pro, AD5X, Adventurer 5M and 5M Pro) is added the same way: choose
+**Flashforge** as the printer type and enter its IP address, serial number and check code. Turn on
+LAN-only mode in the printer's network settings to see the check code; the serial number is under
+About. Spooler reads the printer's LAN API on port 8898 (`POST /detail`) and sends the serial number
+and check code to the printer only; they never reach the page or the log. The card shows each
+toolhead (Creator 5 Pro) or material station slot (AD5X) with the material and colour the printer
+reports and the slot printing now, or the nozzle's material on a single-nozzle printer; assign a spool
+to each slot by hand. A refused serial number or check code shows on the card and stops polling until
+you save new ones. Flashforge prints are always asked before booking: the printer doesn't report how
+much filament each slot used, so the grams come from the last slice for that printer, and a cancelled
+print books the share it reached.
+
 ### Putting the loaded filament on the plate
 
 **Plugins > Run > "Spooler: Load Printer Filaments"** puts the preset for the filament each toolhead
@@ -484,6 +496,34 @@ still has no match, choose its spool and book again. Completed slots stay booked
 When two slots used the same spool, **Undo** shows their combined weight. Check that
 total before confirming. If a change gets no reply, check the spool in Spoolman before
 trying again. A timeout alone cannot tell you whether the weight changed.
+
+## Refreshing a project from Spoolman
+
+A project keeps the filament price (`filament_cost`), density (`filament_density`) and softening
+temperature (`temperature_vitrification`) it was saved with, even after Spoolman changed. With Spoolman
+as the source, **Refresh project from Spoolman** on the Spools tab compares them, slot by slot, with
+what Spoolman gives each slot's Spooler preset now:
+
+- A slot is matched by its Spooler filament id (`SPL...`), or by its preset name when exactly one
+  Spooler preset has it. Anything else is listed under **Not refreshed** with the reason: not a Spooler
+  preset, more than one preset matches, the preset is no longer made, or its filament has no spool in
+  stock.
+- A mixed slot (`filament_is_mixed`) takes the lowest softening temperature of its filaments. A fixed
+  mix takes the ratio-weighted price and density (`filament_mixed_sublayer_ratios`); a gradient mix
+  keeps its price and density. A mix with a filament that can't be matched is skipped whole.
+- **Changed in this project** marks a value that differs from the slot's saved preset, so you can see
+  what refreshing would replace.
+
+Pick the settings to refresh and press **Save refreshed copy**. Spooler asks OrcaSlicer for a copy
+of the open project, changes only those settings in `Metadata/project_settings.config` and in the
+embedded presets of the slots that changed, and saves the copy as
+`<project>-spoolman-<date>-<time>.3mf` in `<OrcaSlicer data folder>/spooler/refreshed/`. The project
+open in OrcaSlicer is never written. OrcaSlicer 2.5.3 doesn't let a plugin open a project, so open
+the copy with **File > Open Project** (**Show in folder** finds it).
+
+**Settings > Check opened projects against Spoolman** (off by default) compares each project you open
+in the background and shows a banner, plus an OrcaSlicer notification, only when some of the chosen
+settings differ. **Review changes** opens the same preview; nothing changes until you apply it.
 
 ## Stats tab
 

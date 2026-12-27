@@ -78,6 +78,23 @@ def _start_spool_detail(data: dict, post) -> None:
     _filament_profiles.spawn(worker, name="spooler-detail")
 
 
+def _refresh_message(msg_type: str, data: dict, post) -> None:
+    """Refresh project from Spoolman (#235): the page's preview, apply, open, folder, cancel and banner dismissal.
+    On the UI thread, where OrcaSlicer lets a plugin export and open projects."""
+    if msg_type == "refresh_preview":
+        _project_refresh.start_preview(post)
+    elif msg_type == "refresh_apply":
+        _project_refresh.start_apply(data, post)
+    elif msg_type == "refresh_open":
+        post(_project_refresh.open_copy(data))
+    elif msg_type == "refresh_folder":
+        _project_refresh.show_folder()
+    elif msg_type == "refresh_cancel":
+        _project_refresh.cancel()
+    elif msg_type == "refresh_dismiss":
+        _project_refresh.dismiss()
+
+
 def source_unchanged(src: str, url: str) -> bool:
     """Whether Save keeps the spool source and address already saved: that needs no new connection test, so the
     other settings save while Spoolman is unreachable (owner, SPL-047). A changed source needs a passed test."""
@@ -95,7 +112,7 @@ def _form_update(now: dict, settings: dict, data: dict) -> dict:
     if isinstance(data.get("presets"), dict):
         changes["presets"] = _filament_profiles.form_presets(
             now, data["presets"], _spoolman_sync._origin_key(settings), data.get("confirm_gcode") is True)
-    for key in ("auto_keep_slots", "auto_send", "confirm_send"):
+    for key in ("auto_keep_slots", "auto_send", "confirm_send", "project_check"):
         if isinstance(data.get(key), bool):
             changes[key] = data[key]
     refresh = data.get("refresh_s")
@@ -422,6 +439,8 @@ class SpoolerWindow(orca.script.ScriptPluginCapabilityBase):
             _spoolman_sync.auto_send(self._post)
         elif msg_type == "ui_language":
             _tab.save_ui_language(data.get("value"))
+        elif isinstance(msg_type, str) and msg_type.startswith("refresh_"):
+            _refresh_message(msg_type, data, self._post)
 
     def _push_data(self, fast=False):
         """Read the spool list and post it. fast: show the last list first (the page just opened, or a card action
@@ -616,6 +635,7 @@ if _core._PAGES:
                     self._push_data(fast=msg_type == "ready" or data.get("cached") is True)
                     if msg_type == "ready":
                         _plate_check.replay_plate(self)
+                        _project_refresh.replay(self)
                 elif msg_type == "settings":
                     self._open_settings()
                 elif msg_type == "order":
@@ -669,6 +689,8 @@ if _core._PAGES:
                     _spoolman_sync.auto_send(self.post_message)
                 elif msg_type == "ui_language":
                     _tab.save_ui_language(data.get("value"))
+                elif isinstance(msg_type, str) and msg_type.startswith("refresh_"):
+                    _refresh_message(msg_type, data, self.post_message)
             except Exception:
                 _core.log.exception("on_message() raised (%s)", _core.message_summary(arg0))
 
@@ -747,7 +769,7 @@ if _core._PAGES:
                 "auto_keep_slots": _capabilities.auto_keep_on(), "refresh_s": _capabilities.refresh_secs(),
                 "rfid_skipped": _rfid.rfid_skipped_count(),
                 "save_calibration": _spoolman_sync.calibration_mode(), "auto_send": _spoolman_sync.auto_send_on(),
-                "confirm_send": _spoolman_sync.confirm_send_on(),
+                "confirm_send": _spoolman_sync.confirm_send_on(), "project_check": _project_refresh.check_on(),
             })
             self._check_connection(saved_url, self._settings_window)
 
@@ -830,6 +852,7 @@ from . import netprinters as _netprinters  # noqa: E402
 from . import peers as _peers  # noqa: E402
 from . import plate_check as _plate_check  # noqa: E402
 from . import printers as _printers  # noqa: E402
+from . import project_refresh as _project_refresh  # noqa: E402
 from . import rfid as _rfid  # noqa: E402
 from . import sources as _sources  # noqa: E402
 from . import spoolman_sync as _spoolman_sync  # noqa: E402

@@ -10,6 +10,7 @@ import PrinterView from './components/PrinterView.vue';
 import StatsView from './components/StatsView.vue';
 import ConfirmDialog from './components/ConfirmDialog.vue';
 import SlicePick from './components/SlicePick.vue';
+import ProjectRefresh from './components/ProjectRefresh.vue';
 import SettingsView from './settings/SettingsView.vue';
 import { leave, saved } from './settings/state';
 import { boot } from './core/boot';
@@ -79,6 +80,7 @@ const state = computed<{ state: OuiState; label: string; text: string }>(() => {
     <template v-else>
       <main v-show="m.view === 'main'" class="oui-page">
         <CalibrationPanel />
+        <ProjectRefresh />
         <div v-show="tab === 'spools'" role="tabpanel" aria-labelledby="oui-tab-spools"><SpoolsView /></div>
         <div v-if="m.showPrinterTab" v-show="tab === 'printer'" role="tabpanel" aria-labelledby="oui-tab-printer"><PrinterView /></div>
         <div v-if="statsOn" v-show="tab === 'stats'" role="tabpanel" aria-labelledby="oui-tab-stats"><StatsView /></div>

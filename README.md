@@ -44,7 +44,7 @@ From a file:
 |---|---|
 | OrcaSlicer | 2.5.0 or later, for the plugin preset APIs |
 | A spool source | A [Spoolman](https://github.com/Donkie/Spoolman) server you can reach, or a Bambu Cloud account (read-only, experimental) |
-| Printers | Optional. Klipper/Moonraker, Snapmaker U1, Anycubic in LAN mode, Elegoo Centauri Carbon and Centauri Carbon 2, Bambu Lab in LAN mode, PrusaLink and OctoPrint are read |
+| Printers | Optional. Klipper/Moonraker, Snapmaker U1, Anycubic in LAN mode, Elegoo Centauri Carbon and Centauri Carbon 2, Bambu Lab in LAN mode, Flashforge, PrusaLink and OctoPrint are read |
 | System | Windows, macOS or Linux |
 
 [docs/install.md](docs/install.md) shows each step with a picture.
@@ -87,7 +87,8 @@ Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer) b
 | | Low stock | A notification when a spool crosses your threshold (100 g by default), and a **Use first** chip on the oldest opened spool of a filament. |
 | | Drying reminder | **Dried 12 d ago** on the spool, amber past the days set per material: PETG 30, TPU 14, PA 7, PVA 7, PC 14. |
 | | Slots on the plate | **Plugins > Run > Spooler: Load Printer Filaments** puts each slot's preset on the plate. **Keep Slots Synced** keeps doing it when a spool changes. |
-| | Usage booking | With Spoolman, the grams a print used on a Bambu Live Link, PrusaLink, OctoPrint or Klipper printer are booked to the spool in each slot: **Ask me before booking**, **Book automatically** or **Don't track**. |
+| | Usage booking | With Spoolman, the grams a print used on a Bambu Live Link, Flashforge, PrusaLink, OctoPrint or Klipper printer are booked to the spool in each slot: **Ask me before booking**, **Book automatically** or **Don't track**. |
+| | Refresh project from Spoolman | An older project keeps the filament price, density and softening temperature it was saved with. **Refresh project from Spoolman** on the Spools tab shows each slot's value next to Spoolman's (a fixed mix takes its filaments' ratio-weighted price and density and the lowest softening temperature; a gradient mix keeps its price and density), and **Save refreshed copy** writes a new `.3mf` with only the settings you pick changed. The open project is never written. **Check opened projects against Spoolman** in Settings raises a banner when an opened project differs. |
 | | Stats | Usage, cost and print history, filament lost to supports, purging and failed prints, the value on the shelf, and **Export to CSV**. |
 | | Works with U1 Control | Both plugins pick the same preset for a toolhead, and U1 Control books the filament used on the U1. |
 
@@ -124,6 +125,7 @@ How each printer is read:
 | Elegoo Centauri Carbon 2 | CANVAS slots, matched by brand, material and colour or assigned with **Assign spool**; print progress | IP address in the printer preset's host field, then the printer's access code on its card |
 | Elegoo Centauri Carbon on Elegoo's firmware (not yet tried on a real printer) | The same | IP address in the printer preset's host field |
 | Bambu Lab | AMS slots and the external spool as the printer reports them; a spool without an RFID tag can be assigned to a slot by hand | **Live Link** with IP address and access code, LAN mode on |
+| Flashforge Creator 5 Pro, AD5X, Adventurer 5M and 5M Pro | Toolheads or material station slots with their material and colour, the slot printing now, and print progress; a spool is assigned to each slot by hand | **Live Link** with IP address, serial number and check code (LAN-only mode on) |
 | PrusaLink, OctoPrint | Print progress; toolheads assigned by hand | **Live Link** with the printer's password or an application key |
 
 ## 🔒 Privacy and safety
@@ -133,11 +135,11 @@ Spooler has no telemetry and no account. It talks to the servers you point it at
 | Where | What Spooler reads | What Spooler writes |
 |---|---|---|
 | Your Spoolman server | Spools, filaments, locations and the server version | The extra fields it needs (`orca_settings`, `dried`, the three calibration fields, and `tag`, `use_with` and `orca_filament_preset` when you use RFID spools or preset links; it never deletes one), preset edits you send, spool actions you take and what you save in Add Spool and Edit Spool (assigning a spool to a slot sets its location), and booked grams |
-| Your printers, on the local network | Status reports over Moonraker (with an API key if it needs a login), PrusaLink, OctoPrint, Anycubic LAN mode, the Elegoo Centauri Carbon protocols and Bambu Live Link | Only Moonraker's active spool, when you use **Change spool** or **Clear** |
+| Your printers, on the local network | Status reports over Moonraker (with an API key if it needs a login), PrusaLink, OctoPrint, Flashforge's LAN API (port 8898; the serial number and check code go only to the printer), Anycubic LAN mode, the Elegoo Centauri Carbon protocols and Bambu Live Link | Only Moonraker's active spool, when you use **Change spool** or **Clear** |
 | Open Filament Database, if you allow it | A free community list of filament presets at `api.openfilamentdatabase.org`, only after you click **Find a community preset** in Add Spool. Nothing about your spools or printers is sent | Nothing. Revoke it under Settings > Presets |
 | Bambu Cloud, if you choose it | Your filament library | Nothing. The sign-in token is kept on your computer, never the password |
 | GitHub | The latest release number, when checking for an update | Nothing |
-| Your computer | OrcaSlicer's presets and the sliced plate's filament use | Its presets in OrcaSlicer's user folder, and settings, log, history and CSV exports in `<OrcaSlicer data folder>/spooler/` |
+| Your computer | OrcaSlicer's presets and the sliced plate's filament use | Its presets in OrcaSlicer's user folder, and settings, log, history, CSV exports and refreshed project copies in `<OrcaSlicer data folder>/spooler/` |
 
 Printer access codes and keys stay in that folder and go nowhere but the printer. The links to Bambu and Anycubic printers use self-signed certificates: Spooler trusts a printer's certificate the first time it connects and refuses a different one afterwards, until you choose **Printer replaced – trust new certificate** on the printer's card. The links to Elegoo printers are not encrypted, so the Centauri Carbon 2's access code crosses your network in the clear. The reorder cart opens a web search for the filament in your browser, only when you click it. Spooler downloads no code and starts no programs. [SECURITY.md](SECURITY.md) has the full list and how to report a problem.
 
@@ -182,7 +184,7 @@ Live updates use Spoolman's WebSocket at <code>/api/v1/spool</code>. The proxy m
 <details>
 <summary>Which prints does Spooler book to Spoolman?</summary>
 
-Bambu prints over Live Link. Klipper, PrusaLink and OctoPrint prints are always asked first, and Klipper only when Moonraker's own Spoolman integration isn't set up, so nothing counts twice. The Snapmaker U1 is booked by U1 Control. Anycubic Kobra prints are booked by Kobra Control, not by Spooler; Spooler lists them in its history. Prints on either Elegoo Centauri Carbon running Elegoo's firmware are not booked.
+Bambu prints over Live Link. Klipper, Flashforge, PrusaLink and OctoPrint prints are always asked first, and Klipper only when Moonraker's own Spoolman integration isn't set up, so nothing counts twice. The Snapmaker U1 is booked by U1 Control. Anycubic Kobra prints are booked by Kobra Control, not by Spooler; Spooler lists them in its history. Prints on either Elegoo Centauri Carbon running Elegoo's firmware are not booked.
 </details>
 
 <details>

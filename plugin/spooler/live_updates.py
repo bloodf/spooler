@@ -935,6 +935,12 @@ def _local_sync_locked() -> bool:
             wanted[printer["id"]] = {"ip": printer["ip"], "name": printer["name"], "kind": "moonraker",
                                      **({"code": code} if code else {})}
             continue
+        if printer.get("type") == "flashforge":
+            # The serial number and check code both go in every request: without either the printer answers nothing.
+            if printer.get("ip") and printer.get("serial") and code:
+                wanted[printer["id"]] = {"kind": "flashforge", "ip": printer["ip"], "serial": printer["serial"],
+                                         "code": code, "name": printer["name"]}
+            continue
         if printer.get("type") in _printers.NET_KINDS:
             if printer.get("ip") and code:
                 wanted[printer["id"]] = {"kind": printer["type"], "ip": printer["ip"], "user": printer.get("user", ""),
@@ -976,7 +982,8 @@ def _local_sync_locked() -> bool:
                       or _live["links"].get(pid) in ("auth", "serial", "elegoo_code", "elegoo_auth", "cert")):
             continue
         stop = threading.Event()
-        run = {"moonraker": _anycubic._moon_run, "prusalink": _netprinters._net_run, "octoprint": _netprinters._net_run}.get(link.get("kind"), _local_run)
+        run = {"moonraker": _anycubic._moon_run, "prusalink": _netprinters._net_run, "octoprint": _netprinters._net_run,
+               "flashforge": _flashforge._ff_run}.get(link.get("kind"), _local_run)
         thread = threading.Thread(target=run, args=(pid, link, stop), daemon=True)
         _local[pid] = {"link": link, "stop": stop, "thread": thread}
         thread.start()
@@ -1025,6 +1032,7 @@ def live_poll() -> dict:
 # Modules used only when a function runs, imported last: they may import this one in turn.
 from . import anycubic as _anycubic  # noqa: E402
 from . import filament_profiles as _filament_profiles  # noqa: E402
+from . import flashforge as _flashforge  # noqa: E402
 from . import i18n as _i18n  # noqa: E402
 from . import moonraker as _moonraker  # noqa: E402
 from . import netprinters as _netprinters  # noqa: E402

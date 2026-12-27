@@ -74,7 +74,7 @@ def settings_boot(current_url: str, low_stock_grams: float, plate_check: bool = 
         "log_path": str(_core.LOG_FILE), "auto_keep_slots": _capabilities.auto_keep_on(), "refresh_s": _capabilities.refresh_secs(),
         "rfid_skipped": _rfid.rfid_skipped_count(),
         "save_calibration": _spoolman_sync.calibration_mode(), "auto_send": _spoolman_sync.auto_send_on(),
-        "confirm_send": _spoolman_sync.confirm_send_on(),
+        "confirm_send": _spoolman_sync.confirm_send_on(), "project_check": _project_refresh.check_on(),
     }
 
 
@@ -186,6 +186,7 @@ def tab_html(initial_view: str, current_url: str, low_stock_grams: float,
 from . import capabilities as _capabilities  # noqa: E402
 from . import editor as _editor  # noqa: E402
 from . import filament_profiles as _filament_profiles  # noqa: E402
+from . import project_refresh as _project_refresh  # noqa: E402
 from . import rfid as _rfid  # noqa: E402
 from . import sources as _sources  # noqa: E402
 from . import spoolman_sync as _spoolman_sync  # noqa: E402

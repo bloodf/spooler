@@ -16,6 +16,7 @@ export interface SettingsBoot {
   save_calibration: 'ask' | 'auto' | 'never';
   /** Send unsaved edits of a Spooler preset to Spoolman by themselves (SPL-118). */ auto_send: boolean;
   /** Hold what Spooler would send by itself for Save or Skip (off by default). */ confirm_send: boolean;
+  /** Compare an opened project's filament settings with Spoolman and offer Review changes (#235; off by default). */ project_check: boolean;
 }
 export interface Boot {
   mode: 'tab' | 'main' | 'settings';
@@ -55,7 +56,7 @@ export const boot: Boot = {
     url: '', verified_url: '', default_url: 'http://localhost:7912', source: 'spoolman', low_stock: 100, plate_check: true,
     plate_margin: 10, weight_display: 'both', show_cart: false, spool_columns: 1, spool_view: 'table',
     progress: { on: true, finish: true, slot: true, idle: 'line' }, stats: { on: true, cur: 'spoolman' },
-    display: { ...DEFAULT_DISPLAY }, drying: {}, cur_code: '', log_path: '', auto_keep_slots: false, save_calibration: 'ask', auto_send: true, confirm_send: false,
+    display: { ...DEFAULT_DISPLAY }, drying: {}, cur_code: '', log_path: '', auto_keep_slots: false, save_calibration: 'ask', auto_send: true, confirm_send: false, project_check: false,
     presets: { ...DEFAULT_PRESETS }, parents: [],
     ...(raw.settings ?? {}),
   },

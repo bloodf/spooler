@@ -120,6 +120,8 @@ class SpoolerLoadFilaments(orca.script.ScriptPluginCapabilityBase):
                 _spoolman_sync.note_filament_selected(str(getattr(ctx, "name", "") or ""))
             if any(event == getattr(events, name, None) for name in ("ProjectOpened", "NewProject")):
                 _filament_profiles._project["n"] += 1
+            if event == getattr(events, "ProjectOpened", None):
+                _project_refresh.on_project_opened()   # opt-in: a banner when Spoolman has other values
             if any(event == getattr(events, name, None) for name in SNAPSHOT_EVENTS):
                 _moonraker.refresh_snapshot()
             if event == getattr(events, "PresetSaved", None) and getattr(ctx, "msg", "") == "new":
@@ -433,6 +435,7 @@ from . import i18n as _i18n  # noqa: E402
 from . import moonraker as _moonraker  # noqa: E402
 from . import peers as _peers  # noqa: E402
 from . import plate_check as _plate_check  # noqa: E402
+from . import project_refresh as _project_refresh  # noqa: E402
 from . import sources as _sources  # noqa: E402
 from . import spoolman_sync as _spoolman_sync  # noqa: E402
 from . import windows as _windows  # noqa: E402

@@ -11,10 +11,12 @@ import threading
 PRINTER_SLOTS = {"ams": 4, "ht": 1, "ext": 1, "tool": 1}
 # Manual printers: Bambu (Live Link over MQTT, the default) or a network printer read over HTTP.
 NET_KINDS = ("prusalink", "octoprint")
-PRINTER_TYPES = ("bambu",) + NET_KINDS
+# Flashforge (Creator 5 Pro, AD5X, Adventurer 5M): its LAN API on port 8898, with the serial number and check code.
+PRINTER_TYPES = ("bambu",) + NET_KINDS + ("flashforge",)
 # Printers whose prints are always asked before booking, never booked automatically: their report
-# can't say which toolhead printed, and some already book to Spoolman themselves.
-ASK_ONLY = NET_KINDS + ("moonraker",)
+# can't say which toolhead printed, some already book to Spoolman themselves, and a Flashforge has no
+# job file to read (its grams come from the last slice).
+ASK_ONLY = NET_KINDS + ("moonraker", "flashforge")
 
 
 def clean_host(value: object, port: bool = False) -> str:
@@ -170,8 +172,10 @@ def printers_cfg() -> list[dict]:
     # A PrusaLink or OctoPrint printer added for a preset's address takes it over: the card found from the preset
     # (which can't link it: "not a Moonraker, Anycubic or Centauri Carbon printer") goes (SPL-014).
     taken = {_host_key(p.get("ip")) for p in printers if p.get("type") in NET_KINDS and p.get("ip")}
+    # A Flashforge added by hand takes over its host whatever port the preset names (its API is on 8898).
+    flash = {_host_key(p.get("ip")) for p in printers if p.get("type") == "flashforge" and p.get("ip")}
     return unique_names(printers + [moon_entry(p, moon.get(p["id"])) for p in _moonraker._auto_printers
-                                    if _host_key(p["ip"]) not in taken])
+                                    if _host_key(p["ip"]) not in taken and _host_key(p["ip"]).split(":")[0] not in flash])
 
 
 def _host_key(ip: object) -> str:
@@ -239,7 +243,7 @@ def _save_printers(value: object, ask: bool = False, origin: str | None = None) 
     return True
 
 
-_asked: set = set()   # PrusaLink and OctoPrint addresses asked for this session
+_asked: set = set()   # PrusaLink, OctoPrint and Flashforge addresses asked for this session
 
 
 def ask_net_origins() -> None:
@@ -247,8 +251,8 @@ def ask_net_origins() -> None:
     for the whole host. Asked later from the poll thread, OrcaSlicer would ask for each URL apart (urllib) and the
     request would fail while the prompt is open."""
     for printer in printers_cfg():
-        if printer.get("type") in NET_KINDS and printer.get("ip"):
-            base = _moonraker.moon_base(printer["ip"])
+        if printer.get("type") in NET_KINDS + ("flashforge",) and printer.get("ip"):
+            base = _flashforge.ff_base(printer["ip"]) if printer["type"] == "flashforge" else _moonraker.moon_base(printer["ip"])
             if base and base not in _asked:
                 _asked.add(base)
                 _core.ask_origin(base)
@@ -353,6 +357,7 @@ def live_message() -> dict:
 # Modules used only when a function runs, imported last: they may import this one in turn.
 from . import core as _core  # noqa: E402
 from . import filament_profiles as _filament_profiles  # noqa: E402
+from . import flashforge as _flashforge  # noqa: E402
 from . import live_updates as _live_updates  # noqa: E402
 from . import moonraker as _moonraker  # noqa: E402
 from . import netprinters as _netprinters  # noqa: E402

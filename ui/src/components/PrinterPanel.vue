@@ -27,6 +27,8 @@ const lv = computed(() => m.live.printers.find(x => x.link === p.value.id) ?? nu
 const link = computed(() => m.live.links?.[p.value.id] ?? '');
 const live = computed(() => !!lv.value && link.value === 'live');
 const net = computed(() => isNet(p.value));
+// A Flashforge printer (#236) reports its slots but not which one a print used: its prints are asked before booking.
+const ff = computed(() => p.value.type === 'flashforge');
 // A Klipper printer that reports neither its toolheads' spools nor MMU gates: the spools are set here, by hand.
 const klipper = computed(() => isKlipperManual(p.value));
 const handSet = computed(() => klipper.value && p.value.units.length > 0);
@@ -50,7 +52,7 @@ const status = computed<{ state: OuiState; text: string } | null>(() => {
   if (link.value === 'elegoo_busy') return { state: 'warn', text: t('link.elegooBusy') };
   if (link.value === 'moon_auth') return { state: 'warn', text: t('link.moonAuth') };
   if (link.value === 'moon_key') return { state: 'error', text: t('link.moonKey') };
-  const failed: Record<string, string> = { auth: net.value ? t('link.authNet') : t('link.auth'), elegoo_auth: t('link.auth'), serial: t('link.serial'), cert: t('link.cert'),
+  const failed: Record<string, string> = { auth: net.value ? t('link.authNet') : ff.value ? t('link.authFlashforge') : t('link.auth'), elegoo_auth: t('link.auth'), serial: t('link.serial'), cert: t('link.cert'),
     unreachable: net.value ? t('link.unreachableNet', { ip: p.value.ip }) : t('link.unreachable', { ip: p.value.ip }),
     none: t(/^(https?:\/\/)?(127\.|localhost\b|\[?::1\]?)/i.test(p.value.ip) ? 'link.local' : 'link.none', { ip: p.value.ip }) };
   if (failed[link.value]) return { state: link.value === 'unreachable' ? 'offline' : 'error', text: failed[link.value] };
@@ -73,7 +75,7 @@ const chip = computed(() => {
   if (live.value && lv.value?.bind === 'T') return t('printer.chipU1');
   if (live.value && lv.value?.bind === 'S') return t('printer.chipKobra');
   if (live.value && lv.value?.hh && lv.value.units.length) return t('printer.chipHh');
-  if (net.value) return t('printer.chipNet');
+  if (net.value || ff.value) return t('printer.chipNet');
   if (!p.value.auto && !live.value) return t('printer.chipManual');
   return '';
 });
@@ -93,11 +95,12 @@ watch(() => ui.linkOpen, id => {
   if (id === p.value.id) Object.assign(form, { type: p.value.type || 'bambu', ip: p.value.ip || '', serial: p.value.serial || '', user: p.value.user || '',
     code: '', slice_fill: p.value.slice_fill !== false });
 });
-const types = computed(() => [{ value: 'bambu', label: t('link.typeBambu') }, { value: 'prusalink', label: 'PrusaLink' }, { value: 'octoprint', label: 'OctoPrint' }]);
-const codeLabel = computed(() => t(form.type === 'prusalink' ? 'link.password' : form.type === 'octoprint' ? 'link.apiKey' : 'link.code'));
-const codeHint = computed(() => (form.type === 'bambu' ? t('link.codePh') : form.type === 'prusalink' ? t('link.passwordPh') : t('link.apiKeyPh')));
+const types = computed(() => [{ value: 'bambu', label: t('link.typeBambu') }, { value: 'prusalink', label: 'PrusaLink' }, { value: 'octoprint', label: 'OctoPrint' }, { value: 'flashforge', label: 'Flashforge' }]);
+const codeLabel = computed(() => t(form.type === 'prusalink' ? 'link.password' : form.type === 'octoprint' ? 'link.apiKey' : form.type === 'flashforge' ? 'link.checkCode' : 'link.code'));
+const codeHint = computed(() => (form.type === 'bambu' ? t('link.codePh') : form.type === 'flashforge' ? t('link.ffPh') : form.type === 'prusalink' ? t('link.passwordPh') : t('link.apiKeyPh')));
+const formNet = computed(() => form.type === 'prusalink' || form.type === 'octoprint');
 const keepsCode = computed(() => p.value.has_code && (p.value.type || 'bambu') === form.type);
-const linkHelp = computed(() => t(form.type === 'prusalink' ? 'link.helpPrusa' : form.type === 'octoprint' ? 'link.helpOcto' : 'link.help'));
+const linkHelp = computed(() => t(form.type === 'prusalink' ? 'link.helpPrusa' : form.type === 'octoprint' ? 'link.helpOcto' : form.type === 'flashforge' ? 'link.helpFlashforge' : 'link.help'));
 function toggleLink() { ui.linkOpen = ui.linkOpen === p.value.id ? '' : p.value.id; }
 // The address is checked where it is typed: one the plugin can't use, or another printer's, is never saved.
 const tried = ref(false);
@@ -105,9 +108,11 @@ const addrError = computed(() => {
   const why = tried.value ? addressProblem(m.cfg, p.value.id, form.type, form.ip, m.live.links) : '';
   return why === 'bad' ? t('link.badAddress') : why === 'taken' ? t('link.addressTaken') : '';
 });
+// A Flashforge printer answers nothing without its serial number: it is asked for where it is typed.
+const serialError = computed(() => (tried.value && form.type === 'flashforge' && !!form.ip.trim() && !/^[A-Za-z0-9]{4,32}$/.test(form.serial.trim()) ? t('link.serialRequired') : ''));
 function linkSave(remove: boolean) {
   tried.value = !remove;
-  if (addrError.value) return;
+  if (addrError.value || serialError.value) return;
   saveLink(p.value.id, { ...form }, remove); ui.linkOpen = ''; tried.value = false;
 }
 
@@ -185,18 +190,19 @@ const toolOf = (u: ManualUnit) => { const n = u.kind === 'tool' ? p.value.units.
       <form v-if="ui.linkOpen === p.id" class="pp-link oui-well" @submit.prevent="linkSave(false)">
         <div class="oui-field"><label :for="`type-${p.id}`">{{ t('link.type') }}</label>
           <Select v-model="form.type" :input-id="`type-${p.id}`" :options="types" option-label="label" option-value="value" data-test="link-type" /></div>
-        <label class="oui-field"><span class="pp-lab">{{ form.type === 'bambu' ? t('link.ip') : t('link.address') }}</span>
+        <label class="oui-field"><span class="pp-lab">{{ form.type === 'bambu' || form.type === 'flashforge' ? t('link.ip') : t('link.address') }}</span>
           <InputText v-model="form.ip" :placeholder="form.type === 'octoprint' ? '192.168.1.50:5000' : '192.168.1.50'" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" :invalid="!!addrError" data-test="link-ip" @input="tried = false" />
           <span v-if="addrError" class="oui-formrow-error" role="alert" data-test="address-error">{{ addrError }}</span></label>
-        <label v-if="form.type === 'bambu'" class="oui-field"><span class="pp-lab">{{ t('link.serialLabel') }}</span><InputText v-model="form.serial" :placeholder="t('link.serialPh')" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" /></label>
+        <label v-if="form.type === 'bambu' || form.type === 'flashforge'" class="oui-field"><span class="pp-lab">{{ t('link.serialLabel') }}</span><InputText v-model="form.serial" :placeholder="form.type === 'flashforge' ? t('link.ffSerialPh') : t('link.serialPh')" maxlength="32" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" :invalid="!!serialError" data-test="link-serial" @input="tried = false" />
+          <span v-if="serialError" class="oui-formrow-error" role="alert" data-test="serial-error">{{ serialError }}</span></label>
         <label v-if="form.type === 'prusalink'" class="oui-field"><span class="pp-lab">{{ t('link.user') }}</span><InputText v-model="form.user" placeholder="maker" maxlength="64" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-test="link-user" /></label>
         <div class="oui-field"><label :for="`code-${p.id}`">{{ codeLabel }}</label>
           <Password v-model="form.code" :input-id="`code-${p.id}`" :feedback="false" toggle-mask :input-props="{ autocomplete: 'off' }" :placeholder="keepsCode ? t('link.codeSaved') : codeHint" fluid /></div>
-        <span v-if="form.type !== 'bambu'" class="oui-row pp-full"><Checkbox v-model="form.slice_fill" binary :input-id="`fill-${p.id}`" />
+        <span v-if="formNet" class="oui-row pp-full"><Checkbox v-model="form.slice_fill" binary :input-id="`fill-${p.id}`" />
           <label :for="`fill-${p.id}`">{{ t('link.sliceFill') }}</label></span>
         <div class="oui-row pp-full"><Button type="submit" :label="t('common.save')" />
           <Button severity="secondary" text :label="t('common.cancel')" @click="ui.linkOpen = ''" />
-          <OuiHint :label="t('link.button')"><span class="sp-hint-p">{{ linkHelp }}</span><span v-if="form.type !== 'bambu'" class="sp-hint-p">{{ t('printer.netNote') }}</span></OuiHint>
+          <OuiHint :label="t('link.button')"><span class="sp-hint-p">{{ linkHelp }}</span><span v-if="formNet" class="sp-hint-p">{{ t('printer.netNote') }}</span><span v-if="form.type === 'flashforge'" class="sp-hint-p">{{ t('link.ffNote') }}</span></OuiHint>
           <span class="oui-spacer" />
           <Button v-if="p.ip" severity="danger" outlined :label="t('link.remove')" @click="linkSave(true)" /></div>
       </form>

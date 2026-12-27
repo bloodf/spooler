@@ -9,6 +9,7 @@ import { traySpools } from '../logic/traySpool';
 import { computeDupes, spoolWord, type Spool } from '../logic/spools';
 import { computeInUse, liveSig, type LivePrinter, type ManualPrinter, type SlicePick, type Words } from '../logic/printers';
 import type { RfidOffer } from '../logic/rfid';
+import { onRefreshMessage } from './refresh';
 
 export interface UsageRow { slot: number; grams: number; colour?: string; material?: string; label?: string; spool?: number | null;
   how?: string; state?: string; error?: string; op?: string; can_match?: boolean }
@@ -284,6 +285,7 @@ export function setUsage(u: Usage, done: boolean): void {
 
 function onMessage(d: any): void {
   if (d.view === 'settings' || d.type === 'show_view') return;   // the Settings view's own messages
+  if (onRefreshMessage(d)) return;   // Refresh project from Spoolman (state/refresh.ts)
   switch (d.type) {
     case 'spools': render(d); break;
     case 'plate': m.plate = Array.isArray(d.rows) && d.rows.length ? { rows: d.rows, time: d.time } : null; listeners.plate.forEach(h => h()); break;

@@ -86,4 +86,12 @@ TEXT_ROWS = {
         "Nie wysłano do {names}: nie udało się ich odczytać ani zmienić w Spoolmanie; zajrzyj do logu.",
         "Не отправлено в {names}: не удалось прочитать или изменить их в Spoolman; см. журнал.",
     ),
+    "Spooler: some filament settings in this project differ from Spoolman. Open the Spooler tab and choose Review changes to see them; nothing changes until you apply.": (
+        "Spooler: algumas configurações de filamento deste projeto diferem do Spoolman. Abra a aba Spooler e escolha Revisar mudanças para vê-las; nada muda até você aplicar.",
+        "Spooler: algunos ajustes de filamento de este proyecto difieren de Spoolman. Abre la pestaña Spooler y elige Revisar cambios para verlos; nada cambia hasta que apliques.",
+        "Spooler: Einige Filamenteinstellungen dieses Projekts weichen von Spoolman ab. Öffnen Sie den Spooler-Tab und wählen Sie „Änderungen prüfen“, um sie zu sehen; nichts ändert sich, bevor Sie übernehmen.",
+        "Spooler：此项目的部分耗材丝设置与 Spoolman 不同。打开 Spooler 标签页并选择“查看更改”即可查看；在你应用之前不会有任何更改。",
+        "Spooler: niektóre ustawienia filamentu w tym projekcie różnią się od Spoolmana. Otwórz kartę Spooler i wybierz Przejrzyj zmiany, aby je zobaczyć; nic się nie zmieni, dopóki ich nie zastosujesz.",
+        "Spooler: некоторые настройки филамента в этом проекте отличаются от Spoolman. Откройте вкладку Spooler и выберите «Просмотреть изменения»; ничего не изменится, пока вы не примените их.",
+    ),
 }

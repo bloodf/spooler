@@ -1,0 +1,426 @@
+{
+ "prepare": {
+  "code": 0,
+  "message": "Success",
+  "detail": {
+   "status": "printing",
+   "printProgress": 0.0,
+   "printLayer": 0,
+   "targetPrintLayer": 10,
+   "estimatedTime": 2508,
+   "printDuration": 0,
+   "printFileName": "flowrate_0_R3D PLA Pro Red @C5PRO 0.4_41m48s__(21,04g)_0,37.gcode.3mf",
+   "nozzleCnt": 4,
+   "leftFilamentType": "PLA",
+   "rightFilamentType": "PLA",
+   "matlStationInfo": {
+    "currentLoadSlot": 0,
+    "currentSlot": 0,
+    "slotCnt": 4,
+    "slotInfos": [
+     {
+      "hasFilament": true,
+      "materialColor": "#4CAAF8",
+      "materialName": "PETG",
+      "slotId": 1
+     },
+     {
+      "hasFilament": true,
+      "materialColor": "#FFFFFF",
+      "materialName": "PLA",
+      "slotId": 2
+     },
+     {
+      "hasFilament": true,
+      "materialColor": "#F82D29",
+      "materialName": "PLA",
+      "slotId": 3
+     },
+     {
+      "hasFilament": true,
+      "materialColor": "#2E54DD",
+      "materialName": "PLA",
+      "slotId": 4
+     }
+    ],
+    "stateAction": 5,
+    "stateStep": 0
+   },
+   "model": "Creator 5 Pro",
+   "name": "Creator 5 Pro",
+   "firmwareVersion": "2.0.0",
+   "errorCode": ""
+  }
+ },
+ "completed": {
+  "code": 0,
+  "message": "Success",
+  "detail": {
+   "status": "completed",
+   "printProgress": 0.0,
+   "printLayer": 1,
+   "targetPrintLayer": 1,
+   "estimatedTime": 356,
+   "printDuration": 367,
+   "printFileName": "pressure_advance_test_R3D PLA Pro Red @C5PRO 0.4_5m56s__(2,17g)_0,04.gcode.3mf",
+   "nozzleCnt": 4,
+   "leftFilamentType": "PLA",
+   "rightFilamentType": "PLA",
+   "matlStationInfo": {
+    "currentLoadSlot": 0,
+    "currentSlot": 0,
+    "slotCnt": 4,
+    "slotInfos": [
+     {
+      "hasFilament": true,
+      "materialColor": "#4CAAF8",
+      "materialName": "PETG",
+      "slotId": 1
+     },
+     {
+      "hasFilament": true,
+      "materialColor": "#FFFFFF",
+      "materialName": "PLA",
+      "slotId": 2
+     },
+     {
+      "hasFilament": true,
+      "materialColor": "#F82D29",
+      "materialName": "PLA",
+      "slotId": 3
+     },
+     {
+      "hasFilament": true,
+      "materialColor": "#2E54DD",
+      "materialName": "PLA",
+      "slotId": 4
+     }
+    ],
+    "stateAction": 5,
+    "stateStep": 0
+   },
+   "model": "Creator 5 Pro",
+   "name": "Creator 5 Pro",
+   "firmwareVersion": "2.0.0",
+   "errorCode": ""
+  }
+ },
+ "printing_slot3": {
+  "code": 0,
+  "message": "Success",
+  "detail": {
+   "status": "printing",
+   "printProgress": 0.0511384978890419,
+   "printLayer": 2,
+   "targetPrintLayer": 101,
+   "estimatedTime": 2054,
+   "printDuration": 173,
+   "printFileName": "SpeedTestStructure_R3D PLA Pro Red @C5PRO 0.4_35m45s__(28,62g)_0,51.gcode.3mf",
+   "nozzleCnt": 4,
+   "leftFilamentType": "PLA",
+   "rightFilamentType": "PLA",
+   "matlStationInfo": {
+    "currentLoadSlot": 0,
+    "currentSlot": 3,
+    "slotCnt": 4,
+    "slotInfos": [
+     {
+      "hasFilament": true,
+      "materialColor": "#4CAAF8",
+      "materialName": "PETG",
+      "slotId": 1
+     },
+     {
+      "hasFilament": true,
+      "materialColor": "#FFFFFF",
+      "materialName": "PLA",
+      "slotId": 2
+     },
+     {
+      "hasFilament": true,
+      "materialColor": "#F82D29",
+      "materialName": "PLA",
+      "slotId": 3
+     },
+     {
+      "hasFilament": true,
+      "materialColor": "#2E54DD",
+      "materialName": "PLA",
+      "slotId": 4
+     }
+    ],
+    "stateAction": 4,
+    "stateStep": 0
+   },
+   "model": "Creator 5 Pro",
+   "name": "Creator 5 Pro",
+   "firmwareVersion": "2.0.0",
+   "errorCode": ""
+  }
+ },
+ "toolhead4": {
+  "code": 0,
+  "message": "Success",
+  "detail": {
+   "status": "printing",
+   "printProgress": 0.03402538225054741,
+   "printLayer": 1,
+   "targetPrintLayer": 92,
+   "estimatedTime": 922,
+   "printDuration": 28,
+   "printFileName": "BBL-TopFrame-V02_ELEGOO PLA Matte Schwarz @C5PRO 0,4_15m52s__(4,26g)_0,04.gcode.3mf",
+   "nozzleCnt": 4,
+   "leftFilamentType": "PLA;PLA+;PLA+;PLA",
+   "rightFilamentType": "PLA;PLA+;PLA+;PLA",
+   "matlStationInfo": {
+    "currentLoadSlot": 0,
+    "currentSlot": 4,
+    "slotCnt": 4,
+    "slotInfos": [
+     {
+      "hasFilament": true,
+      "materialColor": "#2E54DD",
+      "materialName": "PLA",
+      "slotId": 1
+     },
+     {
+      "hasFilament": true,
+      "materialColor": "#F82D29",
+      "materialName": "PLA",
+      "slotId": 2
+     },
+     {
+      "hasFilament": true,
+      "materialColor": "#FFFFFF",
+      "materialName": "PLA",
+      "slotId": 3
+     },
+     {
+      "hasFilament": true,
+      "materialColor": "#1B1B1B",
+      "materialName": "PLA",
+      "slotId": 4
+     }
+    ],
+    "stateAction": 4,
+    "stateStep": 0
+   },
+   "model": "Creator 5 Pro",
+   "name": "Creator 5 Pro",
+   "firmwareVersion": "2.0.0",
+   "errorCode": ""
+  }
+ },
+ "toolhead3": {
+  "code": 0,
+  "message": "Success",
+  "detail": {
+   "status": "printing",
+   "printProgress": 0.15190252661705017,
+   "printLayer": 12,
+   "targetPrintLayer": 92,
+   "estimatedTime": 832,
+   "printDuration": 206,
+   "printFileName": "BBL-TopFrame-V02_ELEGOO PLA Matte Schwarz @C5PRO 0,4_15m52s__(4,26g)_0,04.gcode.3mf",
+   "nozzleCnt": 4,
+   "leftFilamentType": "PLA;PLA+;PLA+;PLA",
+   "rightFilamentType": "PLA;PLA+;PLA+;PLA",
+   "matlStationInfo": {
+    "currentLoadSlot": 0,
+    "currentSlot": 3,
+    "slotCnt": 4,
+    "slotInfos": [
+     {
+      "hasFilament": true,
+      "materialColor": "#2E54DD",
+      "materialName": "PLA",
+      "slotId": 1
+     },
+     {
+      "hasFilament": true,
+      "materialColor": "#F82D29",
+      "materialName": "PLA",
+      "slotId": 2
+     },
+     {
+      "hasFilament": true,
+      "materialColor": "#FFFFFF",
+      "materialName": "PLA",
+      "slotId": 3
+     },
+     {
+      "hasFilament": true,
+      "materialColor": "#1B1B1B",
+      "materialName": "PLA",
+      "slotId": 4
+     }
+    ],
+    "stateAction": 4,
+    "stateStep": 0
+   },
+   "model": "Creator 5 Pro",
+   "name": "Creator 5 Pro",
+   "firmwareVersion": "2.0.0",
+   "errorCode": ""
+  }
+ },
+ "toolhead1": {
+  "code": 0,
+  "message": "Success",
+  "detail": {
+   "status": "printing",
+   "printProgress": 0.2038370966911316,
+   "printLayer": 27,
+   "targetPrintLayer": 92,
+   "estimatedTime": 772,
+   "printDuration": 366,
+   "printFileName": "BBL-TopFrame-V02_ELEGOO PLA Matte Schwarz @C5PRO 0,4_15m52s__(4,26g)_0,04.gcode.3mf",
+   "nozzleCnt": 4,
+   "leftFilamentType": "PLA;PLA+;PLA+;PLA",
+   "rightFilamentType": "PLA;PLA+;PLA+;PLA",
+   "matlStationInfo": {
+    "currentLoadSlot": 0,
+    "currentSlot": 1,
+    "slotCnt": 4,
+    "slotInfos": [
+     {
+      "hasFilament": true,
+      "materialColor": "#2E54DD",
+      "materialName": "PLA",
+      "slotId": 1
+     },
+     {
+      "hasFilament": true,
+      "materialColor": "#F82D29",
+      "materialName": "PLA",
+      "slotId": 2
+     },
+     {
+      "hasFilament": true,
+      "materialColor": "#FFFFFF",
+      "materialName": "PLA",
+      "slotId": 3
+     },
+     {
+      "hasFilament": true,
+      "materialColor": "#1B1B1B",
+      "materialName": "PLA",
+      "slotId": 4
+     }
+    ],
+    "stateAction": 4,
+    "stateStep": 0
+   },
+   "model": "Creator 5 Pro",
+   "name": "Creator 5 Pro",
+   "firmwareVersion": "2.0.0",
+   "errorCode": ""
+  }
+ },
+ "toolhead2": {
+  "code": 0,
+  "message": "Success",
+  "detail": {
+   "status": "printing",
+   "printProgress": 0.383771151304245,
+   "printLayer": 62,
+   "targetPrintLayer": 92,
+   "estimatedTime": 589,
+   "printDuration": 730,
+   "printFileName": "BBL-TopFrame-V02_ELEGOO PLA Matte Schwarz @C5PRO 0,4_15m52s__(4,26g)_0,04.gcode.3mf",
+   "nozzleCnt": 4,
+   "leftFilamentType": "PLA;PLA+;PLA+;PLA",
+   "rightFilamentType": "PLA;PLA+;PLA+;PLA",
+   "matlStationInfo": {
+    "currentLoadSlot": 0,
+    "currentSlot": 2,
+    "slotCnt": 4,
+    "slotInfos": [
+     {
+      "hasFilament": true,
+      "materialColor": "#2E54DD",
+      "materialName": "PLA",
+      "slotId": 1
+     },
+     {
+      "hasFilament": true,
+      "materialColor": "#F82D29",
+      "materialName": "PLA",
+      "slotId": 2
+     },
+     {
+      "hasFilament": true,
+      "materialColor": "#FFFFFF",
+      "materialName": "PLA",
+      "slotId": 3
+     },
+     {
+      "hasFilament": true,
+      "materialColor": "#1B1B1B",
+      "materialName": "PLA",
+      "slotId": 4
+     }
+    ],
+    "stateAction": 4,
+    "stateStep": 0
+   },
+   "model": "Creator 5 Pro",
+   "name": "Creator 5 Pro",
+   "firmwareVersion": "2.0.0",
+   "errorCode": ""
+  }
+ },
+ "cancel": {
+  "code": 0,
+  "message": "Success",
+  "detail": {
+   "status": "cancel",
+   "printProgress": 0.40356117486953735,
+   "printLayer": 65,
+   "targetPrintLayer": 92,
+   "estimatedTime": 589,
+   "printDuration": 749,
+   "printFileName": "BBL-TopFrame-V02_ELEGOO PLA Matte Schwarz @C5PRO 0,4_15m52s__(4,26g)_0,04.gcode.3mf",
+   "nozzleCnt": 4,
+   "leftFilamentType": "PLA;PLA+;PLA+;PLA",
+   "rightFilamentType": "PLA;PLA+;PLA+;PLA",
+   "matlStationInfo": {
+    "currentLoadSlot": 0,
+    "currentSlot": 0,
+    "slotCnt": 4,
+    "slotInfos": [
+     {
+      "hasFilament": true,
+      "materialColor": "#2E54DD",
+      "materialName": "PLA",
+      "slotId": 1
+     },
+     {
+      "hasFilament": true,
+      "materialColor": "#F82D29",
+      "materialName": "PLA",
+      "slotId": 2
+     },
+     {
+      "hasFilament": true,
+      "materialColor": "#FFFFFF",
+      "materialName": "PLA",
+      "slotId": 3
+     },
+     {
+      "hasFilament": true,
+      "materialColor": "#1B1B1B",
+      "materialName": "PLA",
+      "slotId": 4
+     }
+    ],
+    "stateAction": 5,
+    "stateStep": 0
+   },
+   "model": "Creator 5 Pro",
+   "name": "Creator 5 Pro",
+   "firmwareVersion": "2.0.0",
+   "errorCode": ""
+  }
+ }
+}

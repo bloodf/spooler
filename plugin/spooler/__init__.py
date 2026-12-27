@@ -6,7 +6,7 @@
 # name = "Spooler"
 # description = "Spoolman inventory for OrcaSlicer: auto-synced filament profiles and live printer slots"
 # author = "bloodf (fork of Spoolio by Dan J Moore)"
-# version = "0.47.2"
+# version = "0.48.0"
 # ///
 
 # Spooler - Spoolman inventory for OrcaSlicer, a fork of Spoolio
@@ -30,6 +30,7 @@ from . import (  # noqa: F401
     elegoo,
     filament_profiles,
     filmatch,
+    flashforge,
     guide,
     i18n,
     live_updates,
@@ -39,6 +40,7 @@ from . import (  # noqa: F401
     peers,
     plate_check,
     printers,
+    project_refresh,
     rfid,
     sources,
     spoolman_sync,

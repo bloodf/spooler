@@ -3,6 +3,14 @@
 Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); entries before
 0.9.0 are Spoolio's.
 
+## [0.48.0] - 2026-12-27
+
+### Added
+
+- **Refresh project from Spoolman** (#235). An older project keeps the filament price, density and softening temperature (`filament_cost`, `filament_density`, `temperature_vitrification`) it was saved with. The new action on the Spools tab compares each filament slot with what Spoolman gives its Spooler preset now, matched by the preset's `SPL...` filament id or by a preset name only one Spooler preset has, and lists every slot it skips with the reason. A fixed mix takes its filaments' ratio-weighted price and density and the lowest softening temperature; a gradient mix keeps its price and density; a mix with an unmatched filament is skipped whole. Values changed by hand in the project are marked. **Save refreshed copy** writes a new `.3mf` in `<OrcaSlicer data folder>/spooler/refreshed/` with only the chosen settings changed; the open project is never written. OrcaSlicer 2.5.3 can't open a project for a plugin, so the copy is opened with **File > Open Project**.
+- **Settings > Check opened projects against Spoolman** (off by default): when an opened project's filament settings differ from Spoolman, a banner with **Review changes** opens the same preview. Nothing changes until you apply it.
+- Flashforge printers on the local network (#236, thanks @TMTYD for the printer dumps): Creator 5 Pro, AD5X, Adventurer 5M and 5M Pro. Add one on the Printer tab with **Live Link**, printer type **Flashforge**, its IP address, serial number and check code. The card shows each toolhead or material station slot with its material and colour, the slot printing now and the print's progress; spools are assigned to the slots by hand. Prints are always asked before booking, from the last slice for that printer. The serial number and check code go only to the printer.
+
 ## [0.47.2] - 2026-12-25
 
 ### Fixed

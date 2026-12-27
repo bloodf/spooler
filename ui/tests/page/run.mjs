@@ -1262,7 +1262,7 @@ test('printer names and addresses: another printer\'s name or address, and an ad
   eq(lastOf('printers').printers[2].name, 'Bench', 'renamed');
   const panelOf = () => qa('.pp').find(x => text(x.querySelector('.pp-name')) === 'Bench');
   await click(q('[data-act="link"]', panelOf()));
-  for (const el of [byTest('link-ip'), q('.pp-link input[placeholder]:not([data-test])')])
+  for (const el of [byTest('link-ip'), byTest('link-serial')])
     eq([el.getAttribute('autocorrect'), el.getAttribute('autocapitalize'), el.getAttribute('spellcheck')], ['off', 'off', 'false'], 'no autocorrect on address fields');
   eq(q('.pp-link input[type="password"]').getAttribute('autocomplete'), 'off', 'the access code field itself has the hint (SPL-127)');
   await type(byTest('link-ip'), '10.0.0.5:80');

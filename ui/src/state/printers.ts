@@ -73,7 +73,7 @@ export function saveLink(id: string, f: LinkForm, remove: boolean): void {
   // A code saved for another kind of printer is not this one's: it is cleared unless a new one is typed.
   const changedType = (before?.type || 'bambu') !== f.type;
   const clear = remove || (changedType && !f.code);
-  update(id, p => ({ ...p, type: f.type, ip: remove ? '' : f.ip.trim(), serial: remove || f.type !== 'bambu' ? '' : f.serial.trim(),
+  update(id, p => ({ ...p, type: f.type, ip: remove ? '' : f.ip.trim(), serial: remove || !['bambu', 'flashforge'].includes(f.type) ? '' : f.serial.trim(),
     user: f.type === 'prusalink' && !remove ? f.user.trim() : '', slice_fill: f.slice_fill,
     has_code: clear ? false : p.has_code || !!f.code }));
   if (f.code || clear) bridge.postMain({ type: 'printer_code', id, code: clear ? '' : f.code });

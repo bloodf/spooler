@@ -13,7 +13,7 @@ export interface LivePrinter { id?: string; link?: string; name: string; heads?:
 export interface Job { state: string; name?: string; pct?: number; stage?: string; layer?: number; layers?: number; left?: number | null;
   took?: number; end?: number; tray?: { unit: number | string; slot: number } | null }
 export type UnitKind = 'ams' | 'ht' | 'ext' | 'tool' | 'gate';
-export type PrinterType = 'bambu' | 'prusalink' | 'octoprint';
+export type PrinterType = 'bambu' | 'prusalink' | 'octoprint' | 'flashforge';
 export interface ManualUnit { kind: UnitKind; slots: (string | number | null)[] }
 export interface ManualPrinter { id: string; name: string; auto?: boolean; kind?: string; ip?: string; serial?: string; has_code?: boolean; units: ManualUnit[];
   type?: PrinterType; user?: string; slice_fill?: boolean; managed?: boolean;

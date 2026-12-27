@@ -44,7 +44,7 @@ Por arquivo:
 |---|---|
 | OrcaSlicer | 2.5.0 ou mais novo, pelas APIs de perfis para plugins |
 | Uma origem de bobinas | Um servidor [Spoolman](https://github.com/Donkie/Spoolman) acessível, ou uma conta Bambu Cloud (só leitura, experimental) |
-| Impressoras | Opcional. São lidas Klipper/Moonraker, Snapmaker U1, Anycubic em modo LAN, Elegoo Centauri Carbon e Centauri Carbon 2, Bambu Lab em modo LAN, PrusaLink e OctoPrint |
+| Impressoras | Opcional. São lidas Klipper/Moonraker, Snapmaker U1, Anycubic em modo LAN, Elegoo Centauri Carbon e Centauri Carbon 2, Bambu Lab em modo LAN, Flashforge, PrusaLink e OctoPrint |
 | Sistema | Windows, macOS ou Linux |
 
 [docs/install.md](docs/install.md) mostra cada passo com uma figura (em inglês).
@@ -87,7 +87,8 @@ O Spooler é um fork do [Spoolio](https://github.com/danm1989/spoolio-orcaslicer
 | | Estoque baixo | Um aviso quando a bobina cruza o seu limite (100 g por padrão) e o selo **Usar primeiro** na bobina aberta mais antiga de um filamento. |
 | | Lembrete de secagem | Há quantos dias a bobina foi secada, em âmbar depois dos dias definidos por material: PETG 30, TPU 14, PA 7, PVA 7, PC 14. |
 | | Slots na mesa | **Plugins > Run > Spooler: Load Printer Filaments** coloca o perfil de cada slot na mesa. **Keep Slots Synced** repete isso quando uma bobina muda. |
-| | Lançamento de uso | Com o Spoolman, os gramas que a impressão usou em um Live Link Bambu, PrusaLink, OctoPrint ou em uma impressora Klipper são lançados na bobina de cada slot: **Perguntar antes de lançar**, **Lançar automaticamente** ou **Não acompanhar**. |
+| | Lançamento de uso | Com o Spoolman, os gramas que a impressão usou em um Live Link Bambu, Flashforge, PrusaLink, OctoPrint ou em uma impressora Klipper são lançados na bobina de cada slot: **Perguntar antes de lançar**, **Lançar automaticamente** ou **Não acompanhar**. |
+| | Atualizar projeto pelo Spoolman | Um projeto antigo guarda o preço, a densidade e a temperatura de amolecimento dos filamentos de quando foi salvo. **Atualizar projeto pelo Spoolman**, na aba Bobinas, mostra o valor de cada slot ao lado do valor do Spoolman (uma mistura fixa recebe o preço e a densidade ponderados pela proporção de cada filamento e a menor temperatura de amolecimento; uma mistura em gradiente mantém preço e densidade), e **Salvar cópia atualizada** grava um novo `.3mf` alterando só os ajustes escolhidos. O projeto aberto nunca é gravado. **Comparar projetos abertos com o Spoolman**, nos Ajustes, mostra um aviso quando um projeto aberto difere. |
 | | Estatísticas | Uso, custo e histórico de impressões, filamento perdido em suportes, purga e falhas, o valor na prateleira e **Exportar para CSV**. |
 | | Funciona com o U1 Control | Os dois plugins escolhem o mesmo perfil para uma cabeça, e o U1 Control lança o filamento usado na U1. |
 
@@ -124,6 +125,7 @@ Como cada impressora é lida:
 | Elegoo Centauri Carbon 2 | Slots do CANVAS, relacionados por marca, material e cor ou atribuídos com **Atribuir bobina**; progresso da impressão | Endereço IP no campo de host do perfil da impressora e depois o código de acesso no card dela |
 | Elegoo Centauri Carbon com o firmware da Elegoo (ainda não testada numa impressora real) | O mesmo | Endereço IP no campo de host do perfil da impressora |
 | Bambu Lab | Slots do AMS e a bobina externa como a impressora informa; uma bobina sem etiqueta RFID pode ser atribuída a um slot à mão | **Live Link** com endereço IP e código de acesso, modo LAN ligado |
+| Flashforge Creator 5 Pro, AD5X, Adventurer 5M e 5M Pro | Cabeças ou slots da estação de material com material e cor, o slot imprimindo agora e o progresso da impressão; a bobina de cada slot é atribuída à mão | **Live Link** com endereço IP, número de série e código de verificação (modo só LAN ligado) |
 | PrusaLink, OctoPrint | Progresso da impressão; cabeças atribuídas à mão | **Live Link** com a senha da impressora ou uma chave de aplicativo |
 
 ## 🔒 Privacidade e segurança
@@ -133,11 +135,11 @@ O Spooler não tem telemetria nem conta. Ele fala com os servidores que você in
 | Onde | O que o Spooler lê | O que o Spooler grava |
 |---|---|---|
 | Seu servidor Spoolman | Bobinas, filamentos, locais e a versão do servidor | Os campos extras de que precisa (`orca_settings`, `dried`, os três campos de calibração e `tag`, `use_with` e `orca_filament_preset` quando você usa bobinas RFID ou vínculos de perfil; nunca apaga um campo), as edições de perfil que você envia, as ações que você faz nas bobinas e o que salva em Adicionar bobina e Editar bobina (atribuir uma bobina a um slot define o local dela) e os gramas lançados |
-| Suas impressoras, na rede local | Relatórios de estado pelo Moonraker (com chave de API, se ele exigir login), PrusaLink, OctoPrint, pelo modo LAN da Anycubic, pelos protocolos da Elegoo Centauri Carbon e pelo Live Link Bambu | Só a bobina ativa do Moonraker, quando você usa **Trocar bobina** ou **Limpar** |
+| Suas impressoras, na rede local | Relatórios de estado pelo Moonraker (com chave de API, se ele exigir login), PrusaLink, OctoPrint, pela API LAN da Flashforge (porta 8898; o número de série e o código de verificação só vão para a impressora), pelo modo LAN da Anycubic, pelos protocolos da Elegoo Centauri Carbon e pelo Live Link Bambu | Só a bobina ativa do Moonraker, quando você usa **Trocar bobina** ou **Limpar** |
 | Open Filament Database, se você permitir | Uma lista comunitária e gratuita de perfis de filamento em `api.openfilamentdatabase.org`, só depois de você clicar em **Buscar um perfil da comunidade** em Adicionar bobina. Nada sobre suas bobinas ou impressoras é enviado | Nada. Revogue em Ajustes > Perfis |
 | Bambu Cloud, se você escolher | Sua biblioteca de filamentos | Nada. O token de acesso fica no seu computador, a senha nunca |
 | GitHub | O número da última versão, ao verificar atualizações | Nada |
-| Seu computador | Os perfis do OrcaSlicer e o uso de filamento da mesa fatiada | Os perfis dele na pasta de usuário do OrcaSlicer, e ajustes, log, histórico e exportações CSV em `<pasta de dados do OrcaSlicer>/spooler/` |
+| Seu computador | Os perfis do OrcaSlicer e o uso de filamento da mesa fatiada | Os perfis dele na pasta de usuário do OrcaSlicer, e ajustes, log, histórico, exportações CSV e cópias atualizadas de projetos em `<pasta de dados do OrcaSlicer>/spooler/` |
 
 Os códigos e chaves de acesso das impressoras ficam nessa pasta e só vão para a própria impressora. As conexões com impressoras Bambu e Anycubic usam certificados autoassinados: o Spooler confia no certificado de uma impressora na primeira conexão e recusa um certificado diferente depois, até você escolher **Impressora substituída – confiar no novo certificado** no cartão dela. As conexões com impressoras Elegoo não são criptografadas, então o código de acesso da Centauri Carbon 2 trafega em texto puro na sua rede. O carrinho de recompra abre uma busca do filamento no seu navegador, só quando você clica. O Spooler não baixa código nem inicia programas. [SECURITY.md](SECURITY.md) (em inglês) tem a lista completa e como relatar um problema.
 
@@ -182,7 +184,7 @@ As atualizações ao vivo usam o WebSocket do Spoolman em <code>/api/v1/spool</c
 <details>
 <summary>Quais impressões o Spooler lança no Spoolman?</summary>
 
-As impressões Bambu pelo Live Link. As de Klipper, PrusaLink e OctoPrint sempre pedem confirmação, e as de Klipper só quando a integração do próprio Moonraker com o Spoolman não está configurada, para nada contar duas vezes. A Snapmaker U1 é lançada pelo U1 Control. As impressões da Anycubic Kobra são lançadas pelo Kobra Control, não pelo Spooler; o Spooler as mostra no histórico. As impressões das duas Elegoo Centauri Carbon com o firmware da Elegoo não são lançadas.
+As impressões Bambu pelo Live Link. As de Klipper, Flashforge, PrusaLink e OctoPrint sempre pedem confirmação, e as de Klipper só quando a integração do próprio Moonraker com o Spoolman não está configurada, para nada contar duas vezes. A Snapmaker U1 é lançada pelo U1 Control. As impressões da Anycubic Kobra são lançadas pelo Kobra Control, não pelo Spooler; o Spooler as mostra no histórico. As impressões das duas Elegoo Centauri Carbon com o firmware da Elegoo não são lançadas.
 </details>
 
 <details>

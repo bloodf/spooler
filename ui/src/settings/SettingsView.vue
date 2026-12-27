@@ -200,6 +200,7 @@ onMounted(follow);
             <RadioButton v-model="form.progress.idle" :input-id="`idle-${v}`" name="progress-idle" :value="v" :disabled="!form.progress.on" /><label :for="`idle-${v}`">{{ t(`set.idle.${v}`) }}</label></span></div>
         </OuiFormRow>
         <OuiFormRow v-if="form.source === 'spoolman'" :label="t('set.autoKeep')" for="auto-keep" :hint="t('set.autoKeepHelp')"><Checkbox v-model="form.auto_keep_slots" input-id="auto-keep" binary aria-describedby="auto-keep-help" /><span id="auto-keep-help" class="oui-sr">{{ t('set.autoKeepHelp') }}</span></OuiFormRow>
+        <OuiFormRow v-if="form.source === 'spoolman'" :label="t('set.projectCheck')" for="project-check" :hint="t('set.projectCheckHelp')"><Checkbox v-model="form.project_check" input-id="project-check" binary aria-describedby="project-check-help" data-test="project-check" /><span id="project-check-help" class="oui-sr">{{ t('set.projectCheckHelp') }}</span></OuiFormRow>
         <OuiFormRow :label="t('rfid.skippedLabel')" :hint="t('rfid.skippedHelp')">
           <div class="oui-row"><span class="oui-meta" data-test="rfid-skipped">{{ rfidSkipped ? tn('rfid.skipped', rfidSkipped) : t('rfid.skippedNone') }}</span>
             <Button v-if="rfidSkipped" severity="secondary" size="small" :label="t('rfid.unskip')" data-test="rfid-unskip" @click="unskipRfid" /></div></OuiFormRow>

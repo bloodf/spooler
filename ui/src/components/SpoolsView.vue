@@ -15,6 +15,7 @@ import PlatePanel from './PlatePanel.vue';
 import PeerNote from './PeerNote.vue';
 import * as bridge from '../core/bridge';
 import { m, inUse, sourceOff, pending, refresh, syncPresets, openSettings, setListView } from '../state/main';
+import { openPreview, rf } from '../state/refresh';
 import { menu, closeDetail, shownSpool, openEditor } from '../state/menu';
 import { t, tn, fmt, locale } from '../core/i18n';
 import { COLOR_FAMILIES, colorFamily, closestSpools, compareSpools, textOrder, formatWeight, groupSpools, lowLevel, spoolMatches, stackEntries, stackLead, shown, totals, type SortKey, type Spool } from '../logic/spools';
@@ -200,6 +201,8 @@ const setArchived = (on: boolean) => bridge.postMain({ type: 'spool_action', act
         <OuiHint v-if="m.peers.u1control" end :label="t('peer.whyTitle')"><PeerNote where="spools" /></OuiHint>
         <Button severity="secondary" :label="t('list.sync')" :disabled="!!sourceOff || pending('send')" :title="syncTitle" aria-describedby="sv-why" data-test="sync" @click="syncPresets">
           <template #icon><OuiIcon :icon="download" :size="14" /></template></Button>
+        <Button v-if="m.source === 'spoolman'" severity="secondary" :label="t('refresh.action')" :title="t('refresh.actionHelp')" :disabled="!!sourceOff || rf.open" data-test="refresh-project" @click="openPreview">
+          <template #icon><OuiIcon :icon="refreshIcon" :size="14" /></template></Button>
         <Button v-if="m.source === 'spoolman'" :label="t('editor.add')" :disabled="!!sourceOff" data-test="add-spool" @click="openEditor(null)"><template #icon><OuiIcon :icon="plus" :size="14" /></template></Button>
       </template>
     </OuiPageHeader>

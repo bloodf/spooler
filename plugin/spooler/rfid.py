@@ -908,7 +908,7 @@ def fetch_job(link: dict, job: dict, pid: str) -> list[dict] | None:
 
 
 def _link_kind(dev_id: str) -> str:
-    """'bambu', 'moonraker', 'prusalink' or 'octoprint' for a live printer id."""
+    """'bambu', 'moonraker', 'prusalink', 'octoprint' or 'flashforge' for a live printer id."""
     link = (_live_updates._local.get(dev_id) or {}).get("link") or {}
     return link.get("kind") or ("moonraker" if str(dev_id).startswith("auto-") else "bambu")
 
@@ -917,6 +917,8 @@ def _try_fetch(dev_id: str, job: dict) -> list[dict] | None:
     link = (_live_updates._local.get(dev_id) or {}).get("link")
     if not link:
         return None
+    if link.get("kind") == "flashforge":
+        return None   # /detail names the file but offers no way to read it: the last slice gives the grams
     try:
         if link.get("kind") in _printers.NET_KINDS:
             return _netprinters.net_fetch_job(link, job, dev_id)
@@ -1148,7 +1150,8 @@ def usage_finish(run: dict, dev_id: str = "", fetch: bool = True) -> bool | None
         # What Klipper extruded against the file's total, not the position in the file (owner, SPL-061).
         share = min(1.0, run["used_mm"] / total_mm)
     rows = []
-    bambu = any(p["id"] == run.get("printer_id") and not p.get("auto") and (p.get("type") or "bambu") == "bambu"
+    # Printers whose slots take a spool by hand on the Printer tab ("<printer> A<n>"): Bambu on Live Link, Flashforge.
+    bambu = any(p["id"] == run.get("printer_id") and not p.get("auto") and (p.get("type") or "bambu") in ("bambu", "flashforge")
                 for p in _printers.printers_cfg())
     tied = False
     if not items:
