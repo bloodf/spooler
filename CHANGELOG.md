@@ -3,6 +3,12 @@
 Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); entries before
 0.9.0 are Spoolio's.
 
+## [0.48.2] - 2026-12-27
+
+### Fixed
+
+- A printer slot matched by material and colour could show a spool that is linked by hand to another printer's slot (#236, thanks @TMTYD). An AD5X with Z-Mod, which reports only each IFS slot's material and colour, showed the spool assigned to a Creator 5 Pro toolhead (Spoolman location `Drucker 2 A2`) in its first slot, and a print on the AD5X could have been booked to it. A spool whose location links it to a slot of a printer Spooler knows (`<printer> T<n>`, `S<n>`, `C<n>` or `A<n>`) is now never guessed for another slot, on Klipper lanes and MMU gates, Snapmaker U1 toolheads, Anycubic ACE slots and Elegoo CANVAS slots. The slot then shows the printer's own material and colour, and booking asks which spool. A spool the printer names itself (for example one set on a Z-Mod IFS slot through its AFC panel and Spoolman) still shows as before.
+
 ## [0.48.1] - 2026-12-27
 
 ### Fixed

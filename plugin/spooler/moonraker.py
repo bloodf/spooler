@@ -322,6 +322,30 @@ def spool_at_location(spools: list[dict], printer: str | tuple, number: int, oth
     return found[0] if found else None
 
 
+def _slot_owner_names() -> set:
+    """Location keys of every printer Spooler knows: saved and found printers, live cards, and the names
+    U1 Control and Kobra Control publish."""
+    names = [p.get("name") for p in _printers.printers_cfg()] + [p.get("name") for p in list(_auto_printers)]
+    names += [s.get("name") for s in list(_live_updates._live["printers"].values())]
+    names += [n for _, n in _peers._published()] + [(_peers._peer.get("kobra") or {}).get("name")]
+    return {_location_key(n) for n in names if isinstance(n, str) and n.strip()}
+
+
+def unbound(spools: list[dict]) -> list[dict]:
+    """The spools a material-and-colour guess may name: never one linked by hand to a printer's slot (Spoolman
+    location "<printer> T<n>", "S<n>", "C<n>" or "A<n>"), which is in that slot, not in the one guessed (#236)."""
+    names: set | None = None
+
+    def bound(spool: dict) -> bool:
+        nonlocal names
+        found = re.fullmatch(r"(.+) ([tsca])\d{1,3}", _location_key(spool.get("location")))
+        if not found:
+            return False
+        names = _slot_owner_names() if names is None else names
+        return found[1] in names or (found[2] == "t" and bool(re.fullmatch(r"(?:.*\s)?u1", found[1])))
+    return [s for s in spools if not bound(s)]
+
+
 def slot_tray(slot: int, spool_id: object, uid: str, vendor: str, kind: str, rgba: str, label: str,
               spools: list[dict], target: str, location: tuple | None = None, sub: str = "") -> dict:
     """A Bambu-shaped tray for one printer slot, matched to a Spoolman spool: by the spool id the
@@ -337,7 +361,7 @@ def slot_tray(slot: int, spool_id: object, uid: str, vendor: str, kind: str, rgb
         spool = _netprinters.match_spool({"tag_uid": uid}, spools)
     if spool is None and kind and rgba:
         found = _plate_check.match_spools({"preset": "", "vendor": vendor, "material": kind, "colour": rgba[:6],
-                              "sub_type": sub}, spools)
+                              "sub_type": sub}, unbound(spools))
         if found:
             return dict(matched_tray(slot, found, target), tag_uid=uid, tray_color=rgba)
     if spool is not None:
