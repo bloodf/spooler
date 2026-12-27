@@ -18,7 +18,7 @@ def stored(data):
 
 class ConfirmSend(unittest.TestCase):
     def setUp(self):
-        patch = mock.patch.dict(sp._auto, {"busy": False, "sent": None, "seen": None, "kept": {}})
+        patch = mock.patch.dict(sp._auto, {"busy": False, "sent": None, "seen": None, "kept": {}, "loaded": {}, "hold": 0.0})
         patch.start()
         self.addCleanup(patch.stop)
         self.settings = {"auto_send": True, "save_calibration": "ask"}

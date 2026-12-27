@@ -155,6 +155,14 @@ A setting changed in Spoolman meanwhile keeps Spoolman's value and stays unsaved
 you to send again or discard. Colour, vendor, material and name are changed in Spoolman. To send
 only by hand, turn off **Send preset edits to Spoolman by themselves** in Settings > Source.
 
+Opening a project doesn't count as an edit. OrcaSlicer shows a project's own filament settings as
+unsaved changes of the Spooler preset when they differ from it (an older softening temperature or bed
+temperature, say); Spooler doesn't send those, and doesn't ask about them with **Confirm before saving
+preset changes to Spoolman** on either. A setting you change after opening the project is sent as
+usual, and so is one of the project's values that you change. **Send to Spoolman** in a spool's detail
+still sends everything the preset holds unsaved, the project's values included: discard them in
+OrcaSlicer first if Spoolman should keep its own.
+
 OrcaSlicer's Save on a Spooler preset makes a separate copy that no longer follows Spoolman. Spooler
 shows that copy's changed calibration settings at the top of the Spooler tab, with Spoolman's value
 and the new one. Save to Spoolman writes them, so the Spooler preset has them after its next rebuild;

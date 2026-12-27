@@ -70,6 +70,11 @@ OrcaSlicer won't save over a plugin's preset, so edits reach Spoolman in two way
 - **Unsaved edits** of a Spooler preset are read every 10 seconds while the tab is open
   (`auto_send()`), and sent once they have stayed the same for one tick. The calibration keys
   (`CALIBRATION_KEYS`) are held back and offered on the page unless `save_calibration` is `auto`.
+  Opening a project is not an edit: OrcaSlicer selects the installed preset of the project's first
+  filament and puts the project's values over it as unsaved changes. `project_opened()` (on
+  `ProjectOpened` and `NewProject`) notes those values, and `auto_send()` leaves each one alone until it
+  changes or is discarded; from `ProjectClosed` to `ProjectOpened` (`project_closing()`) nothing is sent by
+  itself. Spooler loaded after the project counts what is unsaved at its first read as the project's.
 - **A saved copy** of a Spooler preset (`PresetSaved`) has its changed settings offered on the
   page for Save to Spoolman or Skip (`send_saved_copy()`, `answer_calibration()`). The
   `save_calibration` setting can send them at once (`auto`) or never (`never`) instead.

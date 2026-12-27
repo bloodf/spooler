@@ -95,7 +95,7 @@ class Native(unittest.TestCase):
 class SendEntry(unittest.TestCase):
     def setUp(self):
         self.posted = []
-        patch = mock.patch.dict(sp._auto, {"busy": False, "sent": None, "seen": None, "kept": {}})
+        patch = mock.patch.dict(sp._auto, {"busy": False, "sent": None, "seen": None, "kept": {}, "loaded": {}, "hold": 0.0})
         patch.start()
         self.addCleanup(patch.stop)
 
@@ -133,7 +133,7 @@ class SendEntry(unittest.TestCase):
 
 class AutoSend(unittest.TestCase):
     def setUp(self):
-        patch = mock.patch.dict(sp._auto, {"busy": False, "sent": None, "seen": None, "kept": {}})
+        patch = mock.patch.dict(sp._auto, {"busy": False, "sent": None, "seen": None, "kept": {}, "loaded": {}, "hold": 0.0})
         patch.start()
         self.addCleanup(patch.stop)
         for p in (mock.patch.object(sp, "source", return_value="spoolman"), mock.patch.object(sp, "source_failing", return_value=False),

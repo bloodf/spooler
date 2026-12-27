@@ -118,8 +118,11 @@ class SpoolerLoadFilaments(orca.script.ScriptPluginCapabilityBase):
         try:
             if event == getattr(events, "PresetSelected", None) and getattr(ctx, "msg", "") == "filament":
                 _spoolman_sync.note_filament_selected(str(getattr(ctx, "name", "") or ""))
+            if event == getattr(events, "ProjectClosed", None):
+                _spoolman_sync.project_closing()   # its replacement's settings aren't edits to send
             if any(event == getattr(events, name, None) for name in ("ProjectOpened", "NewProject")):
                 _filament_profiles._project["n"] += 1
+                _spoolman_sync.project_opened()
             if event == getattr(events, "ProjectOpened", None):
                 _project_refresh.on_project_opened()   # opt-in: a banner when Spoolman has other values
             if any(event == getattr(events, name, None) for name in SNAPSHOT_EVENTS):

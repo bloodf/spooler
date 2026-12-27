@@ -3,6 +3,12 @@
 Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); entries before
 0.9.0 are Spoolio's.
 
+## [0.48.1] - 2026-12-27
+
+### Fixed
+
+- Opening a project could write its filament settings to Spoolman (#235, thanks @AliTavsan). When a project's settings differ from the Spooler preset of its first filament (an older softening temperature or textured plate temperature, for example), OrcaSlicer shows them as unsaved changes of that preset, and with **Send preset edits to Spoolman by themselves** on, Spooler sent them about 10 to 20 seconds after the project opened, as if they were edits: into the filament's `orca_settings` section for that printer, which **Refresh project from Spoolman** then also offered for the mixes made with that filament. Spooler now notes the values a project brings when it opens and doesn't send them, or ask about them with **Confirm before saving preset changes to Spoolman** on. A setting changed after opening is sent as before, and so is a project value you change. **Send to Spoolman** in a spool's detail still sends everything the preset holds unsaved, the project's values included.
+
 ## [0.48.0] - 2026-12-27
 
 ### Added

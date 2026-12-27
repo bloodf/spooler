@@ -196,7 +196,7 @@ class UnsavedEditsTest(unittest.TestCase):
             mock.patch.object(sp, "save_settings", lambda s: self.settings.update(s) or True),
             mock.patch.object(sp, "push_notice", lambda kind, text: self.notices.append(text)),
             mock.patch.object(sp, "send_plate_message", self.page.append),
-            mock.patch.dict(sp._auto, {"seen": None, "sent": None, "busy": False, "kept": {}}),
+            mock.patch.dict(sp._auto, {"seen": None, "sent": None, "busy": False, "kept": {}, "loaded": {}, "hold": 0.0}),
         ]
         for patch in self.patches:
             patch.start()
@@ -291,7 +291,7 @@ class UnknownVersionTest(unittest.TestCase):
                     mock.patch.object(sp, "refresh_snapshot", return_value={}), \
                     mock.patch.object(sp, "spawn", lambda work, **_: work()), \
                     mock.patch.object(sp, "send_changes", send), mock.patch.object(sp.log, "exception"), \
-                    mock.patch.dict(sp._auto, {"seen": None, "sent": None, "busy": False, "kept": {}}):
+                    mock.patch.dict(sp._auto, {"seen": None, "sent": None, "busy": False, "kept": {}, "loaded": {}, "hold": 0.0}):
                 for _ in range(6):
                     sp.auto_send(posted.append)
         finally:

@@ -8,6 +8,7 @@
 import json
 import re
 import threading
+import time
 
 import orca
 
@@ -31,6 +32,10 @@ from . import filament_profiles as _filament_profiles
 
 class NotSent(RuntimeError):
     """Raised before a request left Spooler: Spoolman has certainly not applied it."""
+
+
+class NoEdits(RuntimeError):
+    """The filament settings hold no unsaved changes of a Spooler preset (none open, or none changed)."""
 
 
 class VersionUnknown(RuntimeError):
@@ -143,11 +148,11 @@ def edited_changes() -> tuple[str, dict]:
     filaments = orca.host.preset_bundle().filaments
     edited = filaments.get_edited_preset()
     if not edited.name.startswith(_filament_profiles.PROFILE_PREFIX) or _saved_of(filaments, edited.name) is None:
-        raise RuntimeError(_i18n.tr("Open a Spooler preset in OrcaSlicer's filament settings and change it first."))
+        raise NoEdits(_i18n.tr("Open a Spooler preset in OrcaSlicer's filament settings and change it first."))
     name = edited.name[len(_filament_profiles.PROFILE_PREFIX):]
     changes = unsaved_changes(filaments, edited.name)
     if not changes:
-        raise RuntimeError(_i18n.tr("{name} has no unsaved changes to send.", name=name))
+        raise NoEdits(_i18n.tr("{name} has no unsaved changes to send.", name=name))
     return name, changes
 
 
@@ -574,7 +579,33 @@ def native_value(key: str, text: str, filament: dict) -> float | None:
 # being typed isn't sent half done) they are sent. The same changes are never sent twice, so a
 # setting Spoolman kept its own value for doesn't loop. "auto_send": false in the settings file
 # turns it off; Send to Spoolman still works.
-_auto: dict = {"seen": None, "sent": None, "busy": False, "kept": {}}
+# Opening a project is not an edit: OrcaSlicer selects the installed preset of the project's first filament and puts
+# the project's values over it as unsaved changes (PresetCollection::load_external_preset). "loaded" holds those
+# values, {setting: text}, and each is left alone until it changes, when it is an edit like any other; None: take what
+# is unsaved at the next read (Spooler was loaded after the project, or the project's presets couldn't be read).
+# "hold": until when nothing is sent by itself, from ProjectClosed (a project being replaced) to ProjectOpened.
+_auto: dict = {"seen": None, "sent": None, "busy": False, "kept": {}, "loaded": None, "hold": 0.0}
+PROJECT_HOLD_SECONDS = 60.0   # a load that never reports ProjectOpened (failed, or a published 3MF) ends the hold
+
+
+def project_closing() -> None:
+    """ProjectClosed (UI thread): another project may be loading; send nothing by itself until it is open."""
+    _auto.update(hold=time.monotonic() + PROJECT_HOLD_SECONDS, seen=None)
+
+
+def project_opened() -> None:
+    """ProjectOpened and NewProject (UI thread): the open preset's unsaved values now are the project's, not edits."""
+    _auto.update(hold=0.0, seen=None, loaded=None)
+    try:
+        filaments = orca.host.preset_bundle().filaments
+        changes = unsaved_changes(filaments, filaments.get_edited_preset().name)
+    except Exception:
+        _core.log.warning("Could not read the opened project's filament settings; the next read counts as the project's")
+        return
+    _auto["loaded"] = {key: new for key, (new, _old) in changes.items()}
+    if changes:
+        _core.log.info("The opened project changes %d settings of %s; they are not sent to Spoolman by themselves",
+                       len(changes), filaments.get_edited_preset().name)
 
 
 def auto_send(post) -> None:
@@ -583,14 +614,26 @@ def auto_send(post) -> None:
         return
     if _sources.source_failing():  # unreachable: wait for the next good read rather than report every tick
         return
+    if _auto["hold"]:
+        if time.monotonic() < _auto["hold"]:
+            _auto["seen"] = None
+            return
+        _auto.update(hold=0.0, loaded=None)   # no ProjectOpened came: what is unsaved now is the project's
     try:
         name, changes = edited_changes()
-    except Exception:
-        _auto["seen"] = None
+    except NoEdits:
+        _auto.update(seen=None, loaded={})   # nothing unsaved: whatever changes next is an edit
         return
+    except Exception:
+        _auto["seen"] = None   # unreadable: "loaded" stays as it is
+        return
+    loaded = {key: value[0] for key, value in changes.items()} if _auto["loaded"] is None else _auto["loaded"]
+    # A project's value counts as long as it stays unsaved as it was; changed or discarded, it is gone for good.
+    _auto["loaded"] = {key: text for key, text in loaded.items() if key in changes and changes[key][0] == text}
     # A setting Spoolman kept its own value for is only sent again by hand.
     kept = _auto["kept"].get(name, set())
-    changes = {key: value for key, value in changes.items() if key in _filament_profiles.ORCA_SETTINGS_KEYS and key not in kept}
+    changes = {key: value for key, value in changes.items() if key in _filament_profiles.ORCA_SETTINGS_KEYS
+               and key not in kept and _auto["loaded"].get(key) != value[0]}
     mark = (name, tuple(sorted((key, value[0]) for key, value in changes.items())))
     if not changes or mark == _auto["sent"] or mark != _auto["seen"]:
         _auto["seen"] = mark
