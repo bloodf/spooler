@@ -219,9 +219,20 @@ skipped), and compares addresses by host name and port, as it does for `"printer
 two printers behind one host on different ports (two Moonraker instances on one Pi) stay apart. An
 address with no port matches the same host on any port, because each plugin may reach a device on its
 own port (Kobra Control's MQTT, Spooler's 18910). A plugin that publishes `"locations"` for several
-printers on one host should therefore give each address its port. A card then reads the name published for its own address
-first, keeps the label and model, and drops any name another printer publishes (an address with no
-name published yet keeps its label and model even then). A slice plan books the printer it was sliced
+printers on one host should therefore give each address its port.
+
+Spooler checks both the publisher and the address when reading, writing or clearing slot links
+(`slot_locations()`). A Kobra card uses the companion supplying its ACE or holder report, or Kobra
+Control for a direct LAN connection. A U1 uses U1 Control. A CANVAS card uses its own name. Multiple
+names from the same companion for the same printer remain valid. For example, while a Creality and
+a Kobra share an address in the published lists, replacing `Workshop S1` on the Kobra leaves
+`K2 Oficina S1` untouched, even before the next presence check. A card can still use its preset label
+or model when its companion has yet to list it. Names claimed by a different companion are excluded.
+If no distinct name remains, give the printers different names and refresh before assigning a spool.
+
+A spool can appear again as a material and colour suggestion once its location is no longer known
+to belong to a printer. This does not link it to the slot or book any filament. Kobra Control handles
+Kobra print usage. A slice plan books the printer it was sliced
 for when that printer is linked; it stays for a reprint until the next slice. A location whose
 name is exactly another known printer's never binds that card, not even through the "ends in U1"
 rule (`location_others()`). Without `"locations"` (older plugins) links work as before. Names count only

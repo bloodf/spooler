@@ -134,10 +134,12 @@ def slot_bind(sid: int, pid: object, slot: object, on: bool) -> dict:
         # A CANVAS slot is Spooler's own: it links under the card's name. U1 and Kobra slots under the name the peer
         # publishes for this address, else as before (the peer's name for the printer it shows, else the model).
         target, own = _peers.target_for_host(printer["ip"]), printer["name"] if letter == "C" else ""
-        names = _peers.location_names(target, printer["ip"], own) or (printer["name"],)
-        others = _peers.location_others(printer["ip"], own)
+        plugin = {"T": _peers.U1CONTROL, "S": state.get("slot_plugin", _peers.KOBRACONTROL)}.get(letter, "")
+        names, others, write = _peers.slot_locations(target, printer["ip"], own, plugin=plugin, fallback=printer["name"])
+        if not write:
+            return no(_i18n.tr("Another printer uses this slot name. Give the printers distinct names and refresh."))
         exact = _peers.location_known(printer["ip"], own)
-        location = _moonraker.location_for(_peers.location_write(target, printer["ip"], own) or names[-1], letter, number)
+        location = _moonraker.location_for(write, letter, number)
     spools = _core._spool_cache["spools"] or []
     spool = _moonraker._spool_by_id(sid, spools)
     current = _slot_spool(sid) if spool is not None else None

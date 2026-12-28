@@ -313,8 +313,11 @@ def _u1_bindings(dest: tuple, slots: list[dict], spools: list[dict]) -> dict:
     same_destination = bool(dest) and _u1_destination(host, "") == dest
     linked, heads = _u1_heads(host, pid) if same_destination else (set(), {})
     names = _u1_names(host, target) if heads else ()
-    aliases = _peers.location_names(target, host) if dest else tuple(n for _, n in _peers._published())
-    others = _peers.location_others(host) if same_destination else ()
+    aliases, others, _ = _peers.slot_locations(target, host, plugin=_peers.U1CONTROL)
+    if not dest:
+        aliases = tuple(n for _, n in _peers._published())
+    if not same_destination:
+        others = ()
     matches = {}
     for slot in slots:
         n = slot["n"]

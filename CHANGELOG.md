@@ -3,6 +3,13 @@
 Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); entries before
 0.9.0 are Spoolio's.
 
+## [0.48.6] - 2026-12-28
+
+### Fixed
+
+- When Kobra Control and Creality Control both reported the same address, the Kobra card could show a Creality spool as linked. **Unassign** or **Change spool** could then clear its location in Spoolman. Spooler now uses the names from the companion that supplies the slot, even while both reports are present. A printer can still have several names. If every available name belongs to another printer too, Spooler leaves the links alone and asks for distinct names.
+- U1 toolheads and CANVAS slots also keep their own names when another companion reports the same address. A match by material and colour remains a suggestion and does not create a link.
+
 ## [0.48.5] - 2026-12-28
 
 ### Fixed

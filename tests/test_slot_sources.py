@@ -1,0 +1,126 @@
+"""A shared or reused address does not make another companion's slot names aliases."""
+
+import unittest
+from unittest import mock
+
+from test_multi_printer import KOBRA, U1, MultiBase, sp, spool
+
+HOST = "http://kxa.example"
+SLOT = {"type": "PLA", "color": [255, 0, 0]}
+
+
+class SlotSources(MultiBase):
+    def setUp(self):
+        super().setUp()
+        self.enterContext(mock.patch.dict(sp._live["links"]))
+        self.docs = {
+            "crealitycontrol": {"locations": [{"host": "kxa.example:9999", "name": "K2 Oficina"}]},
+            "kobracontrol": {"locations": [{"host": "kxa.example", "name": "Kobra X Sala"},
+                                           {"host": HOST, "name": "Workshop"}]},
+        }
+        self.enterContext(mock.patch.object(sp._peers, "companion_ids", return_value=self.docs.keys()))
+        self.enterContext(mock.patch.object(sp._peers, "_read_peer", side_effect=self.docs.get))
+        sp.watch_peer_links()
+        self.spools[0]["filament"]["material"] = "ABS"
+        self.spools.append(spool(21, "K2 Oficina S1", used="2026-12-28"))
+
+    def tray(self):
+        return sp.kx_tray(0, SLOT, self.spools, KOBRA, 1, HOST)
+
+    def test_overlap_cannot_link_or_unlink_the_other_printers_spool(self):
+        self.assertIsNone(self.tray().get("spool_id"))
+
+    def test_unbind_on_a_stale_card_never_clears_the_other_location(self):
+        self.assertFalse(sp.slot_bind(21, "auto-kxa", 0, False)["ok"])
+        self.assertEqual(self.calls, [])
+
+    def test_before_the_next_beat_only_the_selected_spool_and_own_alias_change(self):
+        del self.docs["crealitycontrol"]
+        self.spools.append(spool(22, "  WORKSHOP  S1"))
+        self.assertTrue(sp.slot_bind(1, "auto-kxa", 0, True)["ok"])
+        self.assertEqual(self.calls, [("PATCH", "spool/1", {"location": "Kobra X Sala S1"}),
+                                      ("PATCH", "spool/22", {"location": None})])
+
+    def test_a_new_hold_before_its_first_beat_never_inherits_the_old_source(self):
+        del self.docs["kobracontrol"]
+        sp.watch_peer_links()
+        self.assertIsNone(self.tray().get("linked"))
+        self.assertTrue(sp.slot_bind(1, "auto-kxa", 0, True)["ok"])
+        self.assertEqual(self.calls, [("PATCH", "spool/1", {"location": "Anycubic Kobra X S1"})])
+
+    def test_own_alias_beats_a_more_recent_foreign_spool_in_either_order(self):
+        self.spools.append(spool(22, "Workshop S1"))
+        for order in (list(self.docs), list(reversed(self.docs))):
+            with mock.patch.object(sp._peers, "companion_ids", return_value=order):
+                sp.watch_peer_links()
+                self.assertEqual(self.tray()["spool_id"], 22)
+        self.assertTrue(sp.slot_bind(22, "auto-kxa", 0, False)["ok"])
+        self.assertEqual(self.calls, [("PATCH", "spool/22", {"location": None})])
+
+    def test_move_then_unload_keeps_a_colour_suggestion_separate_from_a_link_and_use(self):
+        self.docs["crealitycontrol"]["locations"][0]["host"] = "kxb.example"
+        sp.watch_peer_links()
+        self.assertIsNone(self.tray().get("spool_id"))
+        del self.docs["crealitycontrol"]
+        sp.watch_peer_links()
+        tray = self.tray()
+        self.assertEqual(tray["spool_id"], 21)
+        self.assertFalse(tray.get("linked"))
+        self.assertFalse(sp.slot_bind(21, "auto-kxa", 0, False)["ok"])
+        self.assertEqual(self.calls, [])
+
+    def test_live_overlap_does_not_book_a_print_or_use_stock(self):
+        held = {"connected": True, "boxes": [{"id": 0, "slots": [SLOT]}]}
+        with mock.patch.object(sp, "current_spools", return_value=self.spools), \
+                mock.patch.object(sp, "usage_track") as track, mock.patch.object(sp, "spoolman_use") as use:
+            sp._kx_from_kobra("auto-kxa", {"ip": HOST, "name": "Kobra"}, held)
+            track.assert_not_called()
+            use.assert_not_called()
+        tray = sp._live["printers"]["auto-kxa"]["units"][0][0]
+        self.assertFalse(tray.get("linked"))
+        self.assertEqual(self.calls, [])
+
+    def test_u1_loose_suffix_and_legacy_kobra_name_do_not_cross_sources(self):
+        self.docs["kobracontrol"] = {"printer": {"host": "u1a.example", "name": "Workshop U1"},
+                                     "locations": [{"host": "u1a.example", "name": "Bench U1"}]}
+        self.docs["u1control"] = {"locations": [{"host": "u1a.example", "name": "Garage U1"}]}
+        sp.watch_peer_links()
+        self.spools += [spool(7, "Bench U1 T1"), spool(8, "Workshop U1 T1")]
+        config = {"filament_exist": [True], "filament_type": ["PLA"], "filament_color_rgba": ["FF0000FF"]}
+        tray = sp.head_tray(0, config, {}, self.spools, U1, "http://u1a.example")
+        self.assertFalse(tray.get("linked"))
+        self.assertFalse(sp.slot_bind(7, "auto-u1a", 0, False)["ok"])
+        self.assertTrue(sp.slot_bind(1, "auto-u1a", 0, True)["ok"])
+        self.assertEqual(self.calls, [("PATCH", "spool/1", {"location": "Garage U1 T1"})])
+
+    def test_no_fallback_to_a_model_or_card_name_claimed_by_the_other_source(self):
+        self.docs.pop("kobracontrol")
+        self.docs["crealitycontrol"]["locations"][0]["name"] = "ANYCUBIC  Kobra X"
+        sp.watch_peer_links()
+        self.spools.append(spool(9, "Anycubic Kobra X S1"))
+        self.assertFalse(self.tray().get("linked"))
+        self.assertFalse(sp.slot_bind(1, "auto-kxa", 0, True)["ok"])
+        self.assertEqual(self.calls, [])
+
+    def test_another_kobra_lan_provider_keeps_its_own_name(self):
+        self.docs["lan"] = {"locations": [{"host": HOST, "name": "LAN Printer"}],
+                            "printers": [{"host": HOST, "connected": True, "boxes": [{"id": 0, "slots": [SLOT]}]}]}
+        sp.watch_peer_links()
+        self.spools.append(spool(10, "LAN Printer S1"))
+        with mock.patch.object(sp, "current_spools", return_value=self.spools):
+            sp._kx_from_kobra("auto-kxa", {"ip": HOST, "name": "Kobra"}, sp.kobra_holds(HOST))
+        self.assertEqual(sp._live["printers"]["auto-kxa"]["units"][0][0]["spool_id"], 10)
+        self.assertTrue(sp.slot_bind(1, "auto-kxa", 0, True)["ok"])
+        self.assertEqual(self.calls, [("PATCH", "spool/1", {"location": "LAN Printer S1"}),
+                                      ("PATCH", "spool/10", {"location": None})])
+
+    def test_canvas_keeps_its_own_card_name(self):
+        self.docs["flashforgecontrol"] = {"locations": [{"host": "cca.example", "name": "AD5X"}]}
+        sp.watch_peer_links()
+        self.spools.append(spool(7, "AD5X C1"))
+        self.assertTrue(sp.slot_bind(1, "auto-cca", 0, True)["ok"])
+        self.assertEqual(self.calls, [("PATCH", "spool/1", {"location": "CC Left C1"})])
+
+
+if __name__ == "__main__":
+    unittest.main()

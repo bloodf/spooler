@@ -1039,6 +1039,14 @@ TEXT_ROWS: dict[str, tuple[str, str, str, str, str, str]] = {
         "Spooler łączy szpulę tylko z głowicą Snapmaker U1, slotem ACE lub uchwytu na szpule Anycubic Kobra, slotem CANVAS firmy Elegoo albo slotem drukarki Bambu lub Flashforge z Live Link.",
         "Spooler может привязать катушку только к головке Snapmaker U1, слоту ACE или держателя катушки Anycubic Kobra, слоту Elegoo CANVAS или слоту принтера Bambu или Flashforge с Live Link.",
     ),
+    "Another printer uses this slot name. Give the printers distinct names and refresh.": (
+        "Outra impressora usa esse nome de slot. Dê nomes diferentes às impressoras e atualize.",
+        "Otra impresora usa este nombre de ranura. Asigna nombres distintos a las impresoras y actualiza.",
+        "Ein anderer Drucker verwendet diesen Slotnamen. Geben Sie den Druckern unterschiedliche Namen und aktualisieren Sie die Ansicht.",
+        "另一台打印机正在使用此槽位名称。请为打印机设置不同的名称并刷新。",
+        "Inna drukarka używa tej nazwy slotu. Nadaj drukarkom różne nazwy i odśwież widok.",
+        "Другой принтер использует это имя слота. Задайте принтерам разные имена и обновите страницу.",
+    ),
     "That slot isn't on the printer's card now. Refresh and check the slot before trying again.": (
         "Esse slot não está no cartão da impressora agora. Atualize e confira o slot antes de tentar de novo.",
         "Esa ranura no está ahora en la tarjeta de la impresora. Actualiza y comprueba la ranura antes de volver a intentarlo.",

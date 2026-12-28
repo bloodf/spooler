@@ -482,7 +482,7 @@ def _merge_holds(held: list, listed: list) -> list[dict]:
 def kobra_holds(address: str) -> dict | None:
     """{"connected", "device", "boxes", optional "boxes_reported" and "holder"} while a companion holds its MQTT
     client (Kobra Control: an older one's presence "printers", or a "kobra-lan" printer on the mesh), connected or
-    still connecting; None when none does. Never raises."""
+    still connecting; None when none does. A connected third-party provider also supplies "plugin". Never raises."""
     host = _hostname(address)
     if not host:
         return None
@@ -492,6 +492,8 @@ def kobra_holds(address: str) -> dict | None:
             continue
         found = _held(doc["printers"], host)
         if found is not None:
+            if found["connected"] and plugin != KOBRACONTROL:
+                found["plugin"] = plugin
             return found
     return None
 
@@ -815,60 +817,73 @@ def _published() -> list[tuple[str, str]]:
     return [pair for pairs in _peer["locations"].values() for pair in pairs]
 
 
-def location_others(host: str, own: str = "") -> tuple:
-    """The link names of the other printers: the names U1 Control and Kobra Control publish for other hosts and,
-    for a card that links under its own name (own, an Elegoo), the other cards' names. A location naming one of
-    them never binds here, not even by the loose "ends in U1" rule."""
+def slot_locations(target: str, host: str, own: str = "", *, plugin: str | None = None,
+                   fallback: str = "") -> tuple[tuple, tuple, str]:
+    """Read aliases, other printers' names and the write name from one set of publications.
+    A card knows who supplies its slots. An address alone only identifies a single publisher."""
     here, key = _hostname(host), _moonraker._location_key
-    mine = {key(n) for h, n in _published() if same_host(h, here)} | {key(own)}
-    others = [n for h, n in _published() if not same_host(h, here)]
+    locations = _peer["locations"]
+    kobra = _peer["kobra"]
+    if own:
+        plugin = ""
+    elif plugin is None:
+        sources = [pid for pid, pairs in locations.items() if any(same_host(h, here) for h, _ in pairs)]
+        if sources:
+            plugin = sources[0] if len(sources) == 1 else ""
+        elif kobra:
+            plugin = KOBRACONTROL
+
+    mine, others, foreign = [], [], set()
+    for pid, pairs in locations.items():
+        for h, name in pairs:
+            if pid == plugin and same_host(h, here):
+                mine.append(name)
+            else:
+                others.append(name)
+                if plugin is not None and pid != plugin:
+                    foreign.add(key(name))
+
+    legacy = None
+    if kobra and plugin == KOBRACONTROL:
+        if same_host(_hostname(kobra["host"]), here) or (not here and target and target_for_host(kobra["host"]) == target):
+            legacy = kobra["name"]
+    elif kobra and here:
+        others.append(kobra["name"])
+        foreign.add(key(kobra["name"]))
     if own:
         others += [p["name"] for p in _moonraker._auto_printers if not same_host(_hostname(p["ip"]), here)]
-    return tuple(n for n in dict.fromkeys(others) if n and key(n) not in mine)
-
-
-def location_names(target: str, host: str = "", own: str = "") -> tuple:
-    """The printer names a slot location may start with for the printer at host: the name a peer publishes for
-    that host (its "locations"), own (the card's own name, for an Elegoo), Spooler's label, the printer model
-    (the label without the nozzle Spooler adds when two presets share a model), and the name of the printer
-    Kobra Control shows. A name another known printer uses exactly is left out (location_others); the label and
-    model also when they are an own-name card's and another card shares its preset."""
+    # Preserve intentional names shared within one companion. A CANVAS card owns its C slots.
+    local = {key(n) for n in mine} - foreign
+    others = tuple(n for n in dict.fromkeys(others) if key(n) not in local and key(n) != key(own))
+    taken = {key(n) for n in others}
     printer = next((p for p in _filament_profiles._ui_snap.get("printers") or [] if p["target"] == target), {})
-    here = _hostname(host)
-    mine = [n for h, n in _published() if same_host(h, here)]
-    kobra = _peer["kobra"]
-    if kobra and here:
-        legacy = kobra["name"] if same_host(_hostname(kobra["host"]), here) else None
-    else:
-        legacy = kobra["name"] if kobra and target and target_for_host(kobra["host"]) == target else None
     shared = own and any(not same_host(_hostname(p["ip"]), here) and target_for_host(p["ip"]) == target for p in _moonraker._auto_printers)
     model = () if shared else (printer.get("label"), printer.get("model"))
-    others = {_moonraker._location_key(n) for n in location_others(host, own)}
     if not mine:
-        # Nothing published for this host (an older peer, or not yet): its label and model still read, even when
-        # another host publishes exactly that name. Only other printers' custom names are dropped.
-        others -= {_moonraker._location_key(n) for n in model if n}
-    # Last: the name Kobra Control uses for this printer, which Spooler then also writes (slot_bind).
-    return tuple(name for name in dict.fromkeys((*mine, own, *model, legacy))
-                 if name and _moonraker._location_key(name) not in others)
+        # An older peer may only list another host of this model. Never borrow a different source's name.
+        taken -= {key(n) for n in model if n} - foreign
+    names = tuple(n for n in dict.fromkeys((*mine, own, *model, legacy)) if n and key(n) not in taken)
+    if not names and fallback and key(fallback) not in taken:
+        names = (fallback,)
+    write = next((n for n in (*mine, own) if n in names), names[-1] if names else "")
+    return names, others, write
+
+
+def location_names(target: str, host: str = "", own: str = "", *, plugin: str | None = None) -> tuple:
+    return slot_locations(target, host, own, plugin=plugin)[0]
+
+
+def location_others(host: str, own: str = "", *, plugin: str | None = None) -> tuple:
+    return slot_locations("", host, own, plugin=plugin)[1]
 
 
 def location_known(host: str, own: str = "") -> bool:
-    """Whether the other printers' link names are known here (a peer publishes this host or others, or the card
-    links under its own name): only then may linking clear exact links alone (slot_bind)."""
-    here = _hostname(host)
-    return bool(location_others(host, own)) or any(same_host(h, here) for h, _ in _published())
+    """Clear only exact U1 links when any companion publishes printer names."""
+    return bool(_published() or location_others(host, own))
 
 
-def location_write(target: str, host: str = "", own: str = "") -> str:
-    """The printer name Spooler writes a slot link with: the name a peer publishes for this host, else own, else
-    the last of location_names (Kobra Control's name, else the model) as before."""
-    here = _hostname(host)
-    mine = [n for h, n in _published() if same_host(h, here)]
-    if mine or own:
-        return mine[0] if mine else own
-    names = location_names(target, host, own)
-    return names[-1] if names else ""
+def location_write(target: str, host: str = "", own: str = "", *, plugin: str | None = None) -> str:
+    return slot_locations(target, host, own, plugin=plugin)[2]
 
 
 def profile_sync(spools: list[dict], snapshot: dict | None, force: bool = False) -> dict:

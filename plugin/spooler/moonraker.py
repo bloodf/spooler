@@ -381,9 +381,10 @@ def head_tray(index: int, config: dict, detect: dict, spools: list[dict], target
     rgba = str(_list_at(config.get("filament_color_rgba"), index) or "").lstrip("#").upper()
     uid = _card_uid(_list_at((detect or {}).get("info"), index))
     label = " ".join(part for part in (vendor, kind, "" if sub.upper() in ("", "NONE", "BASIC") else sub) if part)
+    names, others, _ = _peers.slot_locations(target, host, plugin=_peers.U1CONTROL)
     tray = slot_tray(index, _list_at(config.get("filament_spool_id"), index), uid, vendor, kind, rgba,
                      label, spools, target, sub=sub,
-                     location=(_peers.location_names(target, host), index + 1, _peers.location_others(host)))
+                     location=(names, index + 1, others))
     # Keep only the printer's description so a location or tag cannot restore a duplicate.
     if tray.get("spool_id") is not None and _duplicate_spool_id(tray["spool_id"], spools):
         return slot_tray(index, None, "", vendor, kind, rgba, label, [], target)

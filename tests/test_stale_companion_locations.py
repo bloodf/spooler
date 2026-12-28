@@ -45,6 +45,19 @@ class StaleCompanionLocations(unittest.TestCase):
         sp._mesh._registry().entries = {pid: entry(pid, listed) for pid, listed in printers.items()}
         sp.watch_peer_links()
 
+    def test_same_address_never_merges_two_companions_slot_names(self):
+        host = KB[0]["host"]
+        self.publish(kobracontrol=KB, crealitycontrol=[dict(CR[0], host=host + ":9999", link_name="K2 Oficina")])
+        self.assertEqual(sp.location_write("", host), "")
+        self.assertEqual(sp.location_names("", host), ())
+        stock = [dict(CR_S5, location="K2 Oficina S5"), dict(CR_S5, id=22, location="Kobra S1 S5")]
+        for plugin, name, sid in (("crealitycontrol", "K2 Oficina", 21), ("kobracontrol", "Kobra S1", 22)):
+            with self.subTest(plugin=plugin):
+                names = sp.location_names("", host, plugin=plugin)
+                self.assertEqual(names, (name,))
+                self.assertEqual(sp.location_write("", host, plugin=plugin), name)
+                self.assertEqual(mr.spool_at_slot(stock, names, "S", 5)["id"], sid)
+
     def test_names_go_when_the_companion_leaves(self):
         self.publish(crealitycontrol=CR, kobracontrol=KB)
         self.assertEqual(sorted(sp._published()), [("10.0.0.6", "K1 Max"), ("10.0.0.8", "Kobra S1")])
