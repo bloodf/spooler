@@ -367,6 +367,23 @@ class WheelTest(unittest.TestCase):
             for name in ("LICENSE", "NOTICE.md"):
                 self.assertEqual(wheel.read(f"{self.info}/licenses/{name}"), (ROOT / name).read_bytes(), name)
 
+    def test_the_foundation_mit_and_the_page_licences_ship_in_the_wheel(self):
+        """The ui-foundation's MIT licence (filmatch.py, mesh.py, wizard.py and the page's shared code) and every
+        third-party licence of the page, from the pinned foundation, are listed in RECORD."""
+        foundation = ROOT / "ui" / "node_modules" / "@orca-plugins" / "ui-foundation"
+        notices = sorted(p.name for p in (foundation / "licenses").glob("*.txt"))
+        self.assertEqual(len(notices), 12)
+        with zipfile.ZipFile(self.path) as wheel:
+            record = {line.split(",")[0] for line in wheel.read(f"{self.info}/RECORD").decode().splitlines()}
+            mit = wheel.read(f"{self.info}/licenses/Orca-UI-Foundation.txt")
+            self.assertEqual(mit, (foundation / "LICENSE").read_bytes().replace(b"\r\n", b"\n"))
+            self.assertTrue(mit.startswith(b"MIT License\n") and b"Copyright (c) 2026 bloodf" in mit)
+            for name in ["Orca-UI-Foundation.txt", "LICENSE", "NOTICE.md"] + notices:
+                self.assertIn(f"{self.info}/licenses/{name}", record, name)
+            for name in notices:
+                self.assertEqual(wheel.read(f"{self.info}/licenses/{name}"),
+                                 (foundation / "licenses" / name).read_bytes().replace(b"\r\n", b"\n"), name)
+
     def test_files_are_readable_when_unpacked(self):
         with zipfile.ZipFile(self.path) as wheel:
             for info in wheel.infolist():
@@ -398,6 +415,43 @@ class WheelTest(unittest.TestCase):
             sys.path.remove(str(self.path))
             for name in [n for n in sys.modules if n == "spooler" or n.startswith("spooler.")]:
                 del sys.modules[name]
+
+
+class WheelLicenceGateTest(unittest.TestCase):
+    """The build stops, naming what is missing, rather than ship a wheel without the foundation's licences."""
+
+    @classmethod
+    def setUpClass(cls):
+        sys.path.insert(0, str(ROOT / "scripts"))   # build.py imports check_version from there
+        spec = importlib.util.spec_from_file_location("spooler_build", ROOT / "scripts" / "build.py")
+        cls.build = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.build)
+
+    def copy(self, drop=None, change=None):
+        """A copy of the installed foundation's licences and modules, with one file left out or changed."""
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        real = self.build.FOUNDATION
+        for rel in ["LICENSE"] + [f"licenses/{n}.txt" for n in self.build.UI_NOTICES] + [f"python/{n}" for n in self.build.VENDORED]:
+            if rel != drop:
+                (root / rel).parent.mkdir(parents=True, exist_ok=True)
+                (root / rel).write_bytes((real / rel).read_bytes() + (b"# changed\n" if rel == change else b""))
+        return mock.patch.object(self.build, "FOUNDATION", root)
+
+    def test_complete(self):
+        with self.copy():
+            texts = self.build.foundation_licenses()
+        self.assertEqual(sorted(texts), sorted(["Orca-UI-Foundation.txt"] + [f"{n}.txt" for n in self.build.UI_NOTICES]))
+
+    def test_stops_without_the_mit_licence_or_a_page_licence(self):
+        for drop in ("LICENSE", "licenses/Vue.txt"):
+            with self.subTest(drop=drop), self.copy(drop=drop), self.assertRaises(SystemExit) as stop:
+                self.build.foundation_licenses()
+            self.assertIn(drop.split("/")[-1], str(stop.exception.code))
+
+    def test_stops_when_a_shipped_module_is_not_the_foundations(self):
+        with self.copy(change="python/mesh.py"), self.assertRaises(SystemExit) as stop:
+            self.build.foundation_licenses()
+        self.assertIn("plugin/spooler/mesh.py differs", str(stop.exception.code))
 
 
 if __name__ == "__main__":
