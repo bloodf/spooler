@@ -3,6 +3,12 @@
 Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); entries before
 0.9.0 are Spoolio's.
 
+## [0.48.3] - 2026-12-28
+
+### Fixed
+
+- **Sync Presets** didn't say when a filament got no preset (#237, thanks @rando-calrissian). A filament whose Spoolman material none of a printer's OrcaSlicer presets has, such as `HT-PLA` (OrcaSlicer's Polymaker HT-PLA presets have the material `PLA`), was left out on that printer with no message: 120 presets were made instead of 124, and the result only gave the count. Sync Presets now names those filaments after the count, up to five, with the rest in the log, and points to Settings > **Presets** > **Advanced tuning**, where a row for the material with a base preset (for example `HT-PLA` inheriting from `Polymaker HT-PLA`) makes them on the next sync.
+
 ## [0.48.2] - 2026-12-27
 
 ### Fixed

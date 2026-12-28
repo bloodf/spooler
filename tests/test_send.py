@@ -264,6 +264,20 @@ class PresetSyncTest(unittest.TestCase):
         self.assertEqual(calls, [({"snapshot": True}, True)])
         self.assertEqual(posted, [{"type": "sent", "ok": True, "text": "Synced 24 filament presets from Spoolman."}])
 
+    def test_names_the_filaments_left_without_a_preset(self):
+        # #237: a filament no OrcaSlicer preset fits got no preset and Sync Presets still only said how many it made.
+        _, posted = self.run_sync({"ok": True, "spools": [], "profiles": {
+            "count": 120, "error": "", "unmatched": ["Polymaker HT-PLA Black", "Polymaker HT-PLA Pro Black"]}})
+        self.assertEqual(posted, [{"type": "sent", "ok": True, "text": (
+            "Synced 120 filament presets from Spoolman. No preset was made on one or more printers for these filaments, "
+            "as OrcaSlicer has no preset of their material there: Polymaker HT-PLA Black and Polymaker HT-PLA Pro Black. "
+            "Pick a base preset for their material in Settings > Presets > Advanced tuning.")}])
+        names = [f"Acme X{n}" for n in range(1, 8)]
+        with self.assertLogs(sp.log, "INFO") as logs:
+            _, posted = self.run_sync({"ok": True, "spools": [], "profiles": {"count": 3, "error": "", "unmatched": names}})
+        self.assertIn("Acme X1, Acme X2, Acme X3, Acme X4, Acme X5 (+2 more, see the log). Pick", posted[0]["text"])
+        self.assertIn("Acme X7", "\n".join(logs.output))
+
     def test_reports_why_it_failed(self):
         _, posted = self.run_sync({"ok": True, "spools": [], "profiles": {"count": 0, "error": "refused"}})
         self.assertEqual(posted[0]["ok"], False)

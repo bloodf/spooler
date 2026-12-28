@@ -895,6 +895,14 @@ TEXT_ROWS: dict[str, tuple[str, str, str, str, str, str]] = {
         "Nie udało się zaktualizować profili filamentu: {error}",
         "Не удалось обновить профили филамента: {error}",
     ),
+    "No preset was made on one or more printers for these filaments, as OrcaSlicer has no preset of their material there: {names}. Pick a base preset for their material in Settings > Presets > Advanced tuning.": (
+        "Nenhum perfil foi criado em uma ou mais impressoras para estes filamentos, porque o OrcaSlicer não tem perfil do material deles ali: {names}. Escolha um perfil base para o material em Ajustes > Perfis > Ajuste avançado.",
+        "No se creó ningún perfil en una o más impresoras para estos filamentos, porque OrcaSlicer no tiene un perfil de su material allí: {names}. Elige un perfil base para su material en Ajustes > Perfiles > Ajuste avanzado.",
+        "Für diese Filamente wurde auf einem oder mehreren Druckern kein Profil erstellt, weil OrcaSlicer dort kein Profil ihres Materials hat: {names}. Wählen Sie ein Basisprofil für ihr Material unter Einstellungen > Profile > Erweiterte Abstimmung.",
+        "以下耗材丝在一台或多台打印机上未创建预设，因为 OrcaSlicer 在那里没有其材料的预设：{names}。请在 设置 > 预设 > 高级调校 中为其材料选择基础预设。",
+        "Dla tych filamentów nie utworzono profilu na co najmniej jednej drukarce, bo OrcaSlicer nie ma tam profilu ich materiału: {names}. Wybierz profil bazowy dla ich materiału w Ustawienia > Profile > Zaawansowane dostrajanie.",
+        "Для этих филаментов не создан профиль на одном или нескольких принтерах: в OrcaSlicer там нет профиля их материала: {names}. Выберите базовый профиль для их материала в Настройки > Профили > Расширенная настройка.",
+    ),
     "Synced {count} filament presets from Spoolman.": (
         "{count} perfis de filamento sincronizados do Spoolman.",
         "Se sincronizaron {count} perfiles de filamento desde Spoolman.",

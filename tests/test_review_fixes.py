@@ -166,7 +166,7 @@ class OriginTest(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp, \
                 mock.patch.object(sp, "_orca_data_dir", lambda: Path(tmp)), \
-                mock.patch.object(sp, "profile_files", lambda spools, snap: ({"a.json": {}}, {(1, U1): "A"})), \
+                mock.patch.object(sp, "profile_files", lambda spools, snap, **kw: ({"a.json": {}}, {(1, U1): "A"})), \
                 mock.patch.object(sp, "_install_profiles", install), \
                 mock.patch.object(sp, "publish_profiles") as publish:
             sp._profiles.update(names={}, failed=("", 0.0))
@@ -772,7 +772,7 @@ class BundleTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as data, \
                 mock.patch.object(sp, "_orca_data_dir", lambda: self.root), \
                 mock.patch.object(sp, "bridge_dir", lambda: Path(data)), \
-                mock.patch.object(sp, "profile_files", lambda spools, snap: ({"n.json": {}}, {(1, U1): "N"})), \
+                mock.patch.object(sp, "profile_files", lambda spools, snap, **kw: ({"n.json": {}}, {(1, U1): "N"})), \
                 mock.patch.object(orca.host.preset.bundles, "reload_local", side_effect=RuntimeError("refused")):
             sp._profiles.update(names={}, failed=("", 0.0))
             sp.profile_sync([], {"folder": "default", "printers": []}, force=True)

@@ -877,7 +877,8 @@ def profile_sync(spools: list[dict], snapshot: dict | None, force: bool = False)
     with _filament_profiles._profile_lock:
         root = _filament_profiles._orca_data_dir()
         try:   # Never raises: a filament Spooler can't make presets of must not stop the spool list
-            files, by_key = _filament_profiles.profile_files(spools, snapshot)
+            unmatched: dict = {}
+            files, by_key = _filament_profiles.profile_files(spools, snapshot, unmatched=unmatched)
             digest = _filament_profiles.profile_digest(files)
         except Exception as exc:
             _filament_profiles._profiles.update(error=str(exc))
@@ -896,7 +897,7 @@ def profile_sync(spools: list[dict], snapshot: dict | None, force: bool = False)
                 # nor reach profiles.json. The next refresh builds them from the new source.
                 raise _spoolman_sync.OriginChanged()
             _filament_profiles._profiles.update(names=by_key, count=len(files), error="", failed=("", 0.0),
-                             gen=pinned[1] if pinned else None)
+                             gen=pinned[1] if pinned else None, unmatched=list(unmatched.values()))
             publish_profiles(by_key, snapshot.get("printers") or [], files)
             _core._report("Profile sync", None)
         except Exception as exc:
@@ -932,7 +933,7 @@ def load_spools_synced(snapshot: dict | None, force: bool = False) -> dict:
             else:
                 state = profile_sync(live, snapshot, force)
                 _synced["sig"] = None if state["error"] else sig
-            result["profiles"] = {"count": state["count"], "error": state["error"]}
+            result["profiles"] = {"count": state["count"], "error": state["error"], "unmatched": state.get("unmatched", [])}
     return result
 
 
@@ -982,10 +983,29 @@ def start_preset_sync(post) -> None:
         elif state.get("error"):
             ok, text = False, _i18n.tr("The filament presets were not rebuilt: {error}", error=state["error"])
         else:
-            ok, text = True, _i18n.tr("Synced {count} filament presets from Spoolman.", count=state.get("count", 0))
+            ok, text = True, synced_text(state.get("count", 0), state.get("unmatched") or [])
         post({"type": "sent", "ok": ok, "text": text})
 
     _filament_profiles.spawn(worker)
+
+
+UNMATCHED_SHOWN = 5   # filaments Sync Presets names when some got no preset; the log has them all
+
+
+def synced_text(count: int, unmatched: list[str]) -> str:
+    """Sync Presets' result: the presets made, then the filaments left out of a printer for having no OrcaSlicer
+    preset of their material there (#237: HT-PLA got none and nothing said so)."""
+    text = _i18n.tr("Synced {count} filament presets from Spoolman.", count=count)
+    if not unmatched:
+        return text
+    _core.log.info("No usable parent preset on one or more printers for: %s", ", ".join(unmatched))
+    names = _plate_check._join(unmatched) if len(unmatched) <= UNMATCHED_SHOWN else \
+        _i18n.tr(", ").join(unmatched[:UNMATCHED_SHOWN]) + \
+        _i18n.tr(" (+{count} more, see the log)", count=len(unmatched) - UNMATCHED_SHOWN)
+    return _i18n._sentences([text, _i18n.tr(
+        "No preset was made on one or more printers for these filaments, as OrcaSlicer has no preset of their "
+        "material there: {names}. Pick a base preset for their material in Settings > Presets > Advanced tuning.",
+        names=names)])
 
 
 def target_for_host(host: str) -> str:
@@ -1021,6 +1041,7 @@ from . import i18n as _i18n  # noqa: E402
 from . import live_updates as _live_updates  # noqa: E402
 from . import moonraker as _moonraker  # noqa: E402
 from . import netprinters as _netprinters  # noqa: E402
+from . import plate_check as _plate_check  # noqa: E402
 from . import rfid as _rfid  # noqa: E402
 from . import sources as _sources  # noqa: E402
 from . import spoolman_sync as _spoolman_sync  # noqa: E402

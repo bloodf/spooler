@@ -142,7 +142,7 @@ CALIBRATION_FIELDS = {
 # that field, so a later edit in Spoolman still reaches the preset.
 NATIVE_KEYS = {"filament_density": "density", "filament_diameter": "diameter", "filament_cost": "price"}
 PROFILE_RETRY = 300  # seconds before a refused set of presets is offered again
-_profiles: dict = {"names": {}, "error": "", "count": 0, "failed": ("", 0.0), "gen": None}
+_profiles: dict = {"names": {}, "error": "", "count": 0, "failed": ("", 0.0), "gen": None, "unmatched": []}
 _profile_lock = threading.Lock()
 _ui_snap: dict = {}
 _parent_cache: dict = {"key": None, "parents": [], "configs": {}}
@@ -1171,10 +1171,11 @@ def build_preset(filament: dict, name: str, key: tuple, snapshot: dict, opts: di
 
 
 def profile_files(spools: list[dict], snapshot: dict, opts: dict | None = None,
-                  loaded: dict | None = None) -> tuple[dict, dict]:
+                  loaded: dict | None = None, unmatched: dict | None = None) -> tuple[dict, dict]:
     """({file name: preset dict}, {(filament id, printer preset[, spool id]): preset name}): one preset
     per filament and printer, or per spool when opts (Settings > Presets) says so. A filament with no
-    usable parent on a printer is left out for that printer, and so is a preset that fails the check."""
+    usable parent on a printer is left out for that printer, and so is a preset that fails the check.
+    unmatched: gets {filament id: profile_name} of each filament left out of a printer for having no usable parent."""
     opts = presets_settings() if opts is None else opts
     files: dict = {}
     by_key: dict = {}
@@ -1197,6 +1198,8 @@ def profile_files(spools: list[dict], snapshot: dict, opts: dict | None = None,
             _core._report(f"Preset {name}", f"could not be built: {exc!r}")
             continue
         if preset is None:
+            if unmatched is not None:
+                unmatched.setdefault(key[0], profile_name(filaments[key[0]]))
             continue
         problem = preset_problem(preset)
         _core._report(f"Preset {name}", problem or None)  # logged once, not on every sync

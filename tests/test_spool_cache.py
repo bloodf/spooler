@@ -216,7 +216,7 @@ class PresetsOnlyWhenTheyCanChangeTest(Case):
         self.read = [spool(1, "Snapmaker U1 T1", used=50), spool(2)]
         result = self.sync()
         self.assertEqual(self.syncs, [False])
-        self.assertEqual(result["profiles"], {"count": 2, "error": ""})
+        self.assertEqual(result["profiles"], {"count": 2, "error": "", "unmatched": []})
 
     def test_a_filament_a_new_spool_force_or_an_error_does(self):
         self.sync()

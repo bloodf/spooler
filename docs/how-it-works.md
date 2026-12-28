@@ -32,7 +32,9 @@ and asks OrcaSlicer to reload it:
    values on top, `"inherits": ""` and a `filament_id` of its own (`spooler_filament_id()`, `SPL` plus a
    hash of the preset's key). OrcaSlicer's "sync from AMS" only loads standalone presets
    (`PresetCollection::get_preset_base()`), matched by `filament_id`. A parent whose config wasn't read
-   is still inherited.
+   is still inherited. A filament no preset of the printer fits (`best_parent()` gives `""`) is left out
+   on that printer; `profile_files(unmatched=...)` collects their names, and Sync Presets lists them
+   after the count (`synced_text()`, five at most, all of them in the log).
 3. `profile_sync()` writes them to `user/<account>/_local/spooler/` and calls
    `orca.host.preset.bundles.reload_local("spooler")`. A bundle OrcaSlicer refuses is retried
    only after `PROFILE_RETRY` seconds. The files of the last accepted bundle are read first and
