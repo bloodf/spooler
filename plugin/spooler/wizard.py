@@ -61,7 +61,7 @@ HEADS_MAX = 32
 ART_FILES = {"dark": "toolhead-dark-256.webp", "light": "toolhead-light-256.webp", "mask": "toolhead-filament-mask-256.webp"}
 
 # The guide's own words, in the plugins' languages (the steps come worded from the plugin).
-LANGUAGES = {"en": "en", "pt": "pt-BR", "es": "es", "de": "de", "zh": "zh-CN", "pl": "pl", "cs": "cs", "ru": "ru"}
+LANGUAGES = {"en": "en", "pt": "pt-BR", "es": "es", "de": "de", "zh": "zh-CN", "pl": "pl", "cs": "cs", "ru": "ru", "it": "it"}
 TEXT = {
     "en": {"close": "Close", "back": "Back", "next": "Next", "skip": "Skip setup", "finish": "Finish", "step": "Step {n} of {m}",
            "again": "Check again", "rescan": "Search again", "anyway": "Continue without checking", "allow": "Allow", "allowed": "Allowed",
@@ -129,6 +129,15 @@ TEXT = {
            "newer": "Новее", "absent": "Здесь не запущен",
            "on": "Вкл.", "incompatible": "Нет обмена данными", "stopped": "Выключен", "retry": "Повторить",
            "timeout": "Это занимает слишком много времени. Повторите попытку.", "passed": "Пройдено", "failed": "Ошибка", "nocompanions": "Сопутствующие плагины не найдены.", "unsent": "{name}: не удалось отправить запрос на открытие."},
+    "it": {"close": "Chiudi", "back": "Indietro", "next": "Avanti", "skip": "Salta la configurazione", "finish": "Fine",
+           "step": "Passo {n} di {m}", "again": "Controlla di nuovo", "rescan": "Cerca di nuovo", "anyway": "Continua senza controllare",
+           "allow": "Consenti", "allowed": "Consentito", "open": "Apri", "get": "Ottieni",
+           "sent": "Chiesto a {name} di aprirsi.", "unopened": "Impossibile aprire il browser. L'indirizzo: {url}", "tab": "Apri la scheda {name}.", "working": "In corso…",
+           "none": "Nessun risultato. Inseriscilo a mano.", "required": "Compila questo campo.", "running": "In esecuzione",
+           "stale": "Non risponde", "other_process": "In un'altra finestra", "update": "Aggiornamento necessario",
+           "newer": "Più recente", "absent": "Non in esecuzione qui",
+           "on": "Attivo", "incompatible": "Non condivide dati", "stopped": "Disattivato", "retry": "Riprova",
+           "timeout": "Ci sta mettendo troppo. Riprova.", "passed": "Superato", "failed": "Non riuscito", "nocompanions": "Nessun plugin complementare trovato.", "unsent": "Impossibile chiedere a {name} di aprirsi."},
 }
 
 
@@ -636,7 +645,9 @@ function field(s,f){var v=vals[s.id],w;
   w.appendChild(c)}
  if(f.help)w.appendChild(el("div","hint",f.help));return w}
 function rows(list,mk,group){var l=el("div","list");if(group){l.setAttribute("role","radiogroup");l.setAttribute("aria-label",group)}list.forEach(function(r){l.appendChild(mk(r))});m.appendChild(l)}
-function show(){var s=step(),o=ok[s.id]||{};m.textContent="";note="";$("t").textContent=s.title||B.spec.title;
+var keep=false;
+// Focus that was in the step goes back into it after a redraw, also one that first waits on an answer.
+function show(){var s=step(),o=ok[s.id]||{},at=document.activeElement;keep=m.contains(at)||keep&&(!at||at===document.body);m.textContent="";note="";$("t").textContent=s.title||B.spec.title;
  $("n").textContent=B.spec.panel?"":fmt(T.step,{n:i+1,m:S.length});body(s);
  if(s.kind==="form"){if(!vals[s.id]){vals[s.id]={};s.fields.forEach(function(f){vals[s.id][f.key]=f.value==null?(f.kind==="switch"?false:f.kind==="select"?f.options[0].value:""):f.value});
    delete lnk[s.id];
@@ -669,6 +680,7 @@ function show(){var s=step(),o=ok[s.id]||{};m.textContent="";note="";$("t").text
   var c=cmp[s.id];if(!c.rows)m.appendChild(el("p","mu",T.working));else if(c.rows.length)rows(c.rows,companion);
   else m.appendChild(el("p","mu",T.nocompanions));if(c.note)msg("ok",c.note);msg("er",c.fail);
   if(c.rows){var a=el("button","again",T.again);a.onclick=function(){cmp[s.id]=null;show()};m.appendChild(a)}}
+ if(keep){keep=false;var f=m.querySelector("button:not(:disabled),input:not(:disabled)");if(!f){m.tabIndex=-1;f=m}f.focus()}
  paint()}
 function hs(u){try{var x=new URL(u);return u.indexOf("https://")===0&&u.length<=2e3&&/^[!-~]+$/.test(u)&&!!x.hostname&&!x.username&&!x.password}catch(e){return false}}
 function lset(s,o){var K=["url","open","copy","copied","manual"],L={};delete lnk[s.id];

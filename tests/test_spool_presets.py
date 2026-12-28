@@ -388,19 +388,33 @@ class TuningTest(unittest.TestCase):
         self.assertEqual(preset["pressure_advance"], ["0.035"])
 
     def test_a_material_no_preset_fits_is_reported_until_tuning_names_a_base(self):
-        # #237: OrcaSlicer's HT-PLA presets have the filament_type PLA, so nothing fits "HT-PLA" and it got no preset,
-        # silently. It is now named in unmatched (Sync Presets says so) until Advanced tuning gives its material a base.
-        spools = [spool(1, filament(1, "Black", "HT-PLA", vendor="Polymaker")), spool(2, filament(2, "Preto", "PLA"))]
+        # #237: a filament no preset fits got no preset, silently. It is now named in unmatched (Sync Presets says so)
+        # until Advanced tuning gives its material a base.
+        spools = [spool(1, filament(1, "Black", "PEEK", vendor="Polymaker")), spool(2, filament(2, "Preto", "PLA"))]
         unmatched = {}
         files, by_key = sp.profile_files(spools, snapshot(), OFF, unmatched=unmatched)
-        self.assertEqual(unmatched, {1: "Polymaker HT-PLA Black"})
+        self.assertEqual(unmatched, {1: "Polymaker PEEK Black"})
         self.assertNotIn((1, U1), by_key)
         self.assertIn((2, U1), by_key)
-        opts = sp.parse_presets({"tuning": True, "materials": {"HT-PLA": {"parent": "Generic PLA"}}})
+        opts = sp.parse_presets({"tuning": True, "materials": {"PEEK": {"parent": "Generic PLA"}}})
         unmatched = {}
         files, by_key = sp.profile_files(spools, snapshot(), opts, unmatched=unmatched)
         self.assertEqual(unmatched, {})
         self.assertEqual(files[by_key[(1, U1)] + ".json"]["inherits"], "Generic PLA @U1 0.4 nozzle")
+
+    def test_ht_pla_and_high_speed_materials_get_their_presets(self):
+        # #237: OrcaSlicer's HT-PLA presets have the filament_type PLA, so "HT-PLA" (and "High Speed PETG") fitted none.
+        # ui-foundation 6.1.1's filmatch reads them as PLA and PETG.
+        spools = [spool(1, filament(1, "HT-PLA Black", "HT-PLA", vendor="Polymaker")),
+                  spool(2, filament(2, "HT-PLA Pro Black", "HT-PLA", vendor="Polymaker")),
+                  spool(3, filament(3, "Grey", "High Speed PETG", vendor="Elegoo"))]
+        unmatched = {}
+        files, by_key = sp.profile_files(spools, snapshot(), OFF, unmatched=unmatched)
+        self.assertEqual(unmatched, {})
+        for fid in (1, 2):
+            self.assertEqual(files[by_key[(fid, U1)] + ".json"]["inherits"], "Polymaker HT-PLA @Snapmaker U1")
+            self.assertEqual(files[by_key[(fid, SV06)] + ".json"]["inherits"], "Polymaker HT-PLA @System")
+        self.assertEqual(files[by_key[(3, U1)] + ".json"]["inherits"], "Elegoo PETG @System")
 
     def test_a_base_the_printer_lacks_falls_back_to_the_closest(self):
         opts = sp.parse_presets({"tuning": True, "materials": {"PLA": {"parent": "No Such Preset"}}})

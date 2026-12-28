@@ -145,6 +145,8 @@ MATERIAL_ALIASES = {
     "PLA+": "PLA", "PLAPLUS": "PLA", "PLAPRO": "PLA", "HSPLA": "PLA", "PLAHS": "PLA",
     "SILKPLA": "PLA", "PLASILK": "PLA", "MATTEPLA": "PLA", "PLAMATTE": "PLA", "PETG+": "PETG",
     "HSPETG": "PETG", "PETGHS": "PETG", "PETGHF": "PETG", "ABS+": "ABS", "NYLON": "PA",
+    # Words before the polymer: OrcaSlicer's HT-PLA presets have the filament_type PLA (spooler#237).
+    "HTPLA": "PLA", "HIGHSPEEDPLA": "PLA", "HIGHSPEEDPETG": "PETG",
 }
 
 # Material -> OrcaFilamentLibrary family (MRA map_filament_type_to_generic_id).
@@ -535,7 +537,7 @@ def load_matches(path, strict=False):
         with open(path, encoding="utf-8") as f:
             data = json.load(f)
     except FileNotFoundError:
-        data = None
+        return {"version": MATCHES_VERSION, "entries": {}}
     except OSError:
         if strict:
             raise
@@ -546,6 +548,8 @@ def load_matches(path, strict=False):
         data = None
     if strict and isinstance(data, dict) and data.get("version") != MATCHES_VERSION:
         raise OSError("%s is of another version" % os.path.basename(path))
+    if strict and not (isinstance(data, dict) and isinstance(data.get("entries"), dict)):
+        raise ValueError("%s is damaged" % os.path.basename(path))   # JSON, but not a store ([], null, "entries": [])
     if not isinstance(data, dict) or data.get("version") != MATCHES_VERSION or not isinstance(data.get("entries"), dict):
         return {"version": MATCHES_VERSION, "entries": {}}
     return data

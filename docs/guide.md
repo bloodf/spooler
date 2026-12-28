@@ -67,11 +67,12 @@ disappear, and changes are picked up on each refresh (every 30 seconds while the
 visible; Settings > **Source** > **Refresh Spoolman every** sets 10 to 300 seconds, or off). **Sync Presets** at the top of the Spools tab does it at once and rebuilds every preset, even when
 nothing changed.
 
-A filament whose material none of a printer's presets has (OrcaSlicer's Polymaker HT-PLA presets have
-the material `PLA`, so a Spoolman material of `HT-PLA` fits none of them) gets no preset on that
-printer. Sync Presets then names those filaments after the count, up to five, with the rest in the
-log. Give their material a base preset in Settings > **Presets** > **Advanced tuning** (material
-`HT-PLA`, inherit from `Polymaker HT-PLA`) and the next sync makes them.
+Spoolman spellings such as `PLA+`, `Silk PLA`, `HT-PLA`, `High Speed PLA` and `High Speed PETG` count
+as the material OrcaSlicer's presets use (`PLA` or `PETG`). A filament whose material none of a
+printer's presets has (`PEEK`, for example) gets no preset on that printer. Sync Presets then names
+those filaments after the count, up to five, with the rest in the log. Give their material a base
+preset in Settings > **Presets** > **Advanced tuning** (a row for the material with an Inherit from
+preset) and the next sync makes them.
 
 ### Calibrated settings
 
