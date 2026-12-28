@@ -3,6 +3,16 @@
 Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); entries before
 0.9.0 are Spoolio's.
 
+## [0.48.4] - 2026-12-28
+
+### Fixed
+
+- Filaments with the Spoolman material `HT-PLA`, `High Speed PLA` or `High Speed PETG` got no preset (#237, thanks @rando-calrissian). OrcaSlicer's Polymaker HT-PLA presets have the material `PLA`, and the material names didn't count as PLA or PETG, so no preset fitted them and 0.48.3 listed them after **Sync Presets**. They now build on their own presets: Polymaker HT-PLA and HT-PLA Pro on `Polymaker HT-PLA @Snapmaker U1` (or `Polymaker HT-PLA @System` on other printers), High Speed PETG on a PETG preset and High Speed PLA on `Generic PLA High Speed`. Other materials keep the presets they had. A row in Settings > **Presets** > **Advanced tuning** that names a base still wins.
+
+### Changed
+
+- `@orca-plugins/ui-foundation` updated to 6.1.1: the material fix above, the setup guide in Italian and keeping keyboard focus inside a step when it redraws, and accessibility fixes in the shared controls.
+
 ## [0.48.3] - 2026-12-28
 
 ### Fixed
