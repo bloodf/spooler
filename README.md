@@ -213,8 +213,10 @@ English, Brazilian Portuguese, Spanish, German, Simplified Chinese, Polish and R
 | <img src="assets/orca-cloud/spooler-tile.png" alt="Spooler icon" width="40"> | 🧵 **Spooler** · you are here | Your Spoolman stock inside OrcaSlicer, with what is left on each spool. | |
 | <img src="https://raw.githubusercontent.com/bloodf/kobracontrol/main/assets/orca-cloud/kobracontrol-tile.png" alt="Kobra Control icon" width="40"> | 🟣 [Kobra Control](https://github.com/bloodf/kobracontrol) | Run the Anycubic Kobra X from OrcaSlicer over your LAN. | [Install](https://cloud.orcaslicer.com/p/59c786285255) |
 | <img src="https://raw.githubusercontent.com/bloodf/u1control/main/assets/orca-cloud/u1control-tile.png" alt="U1 Control icon" width="40"> | 🔵 [U1 Control](https://github.com/bloodf/u1control) | Run the Snapmaker U1 from OrcaSlicer: toolheads, camera, files. | [Install](https://cloud.orcaslicer.com/p/55b8c347d443) |
+| <img src="https://raw.githubusercontent.com/bloodf/flashforgecontrol/main/assets/orca-cloud/flashforgecontrol-tile.png" alt="Flashforge Control icon" width="40"> | 🟠 [Flashforge Control](https://github.com/bloodf/flashforgecontrol) | Monitor Flashforge prints, temperatures and filament slots over LAN. | [Source](https://github.com/bloodf/flashforgecontrol/tree/main) |
+| <img src="https://raw.githubusercontent.com/bloodf/crealitycontrol/main/assets/orca-cloud/crealitycontrol-tile.png" alt="Creality Control icon" width="40"> | 🟢 [Creality Control](https://github.com/bloodf/crealitycontrol) | Follow Creality prints and check CFS slots on supported firmware. | [Source](https://github.com/bloodf/crealitycontrol/tree/main) |
 
-Each plugin works on its own; installed together they share data where it helps.
+Each plugin works independently. Flashforge Control and Creality Control are available as source code.
 
 ## 🤝 Contributing
 
@@ -223,5 +225,7 @@ Bug reports, printer data and pull requests are welcome: [report a bug](https://
 ## 📄 License
 
 GPL-3.0-only. See [LICENSE](LICENSE).
+
+When distributing code, preserve the required notices. Mark and date changes and provide corresponding source when required. This also applies to AI-assisted adaptations. For independent work inspired by the project, I appreciate the optional credit “Inspired by [Spooler](https://github.com/bloodf/spooler) by bloodf”. See [AGENTS.md](AGENTS.md).
 
 <p align="center"><sub>by bloodf</sub></p>
