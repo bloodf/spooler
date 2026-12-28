@@ -110,18 +110,23 @@ def slot_bind(sid: int, pid: object, slot: object, on: bool) -> dict:
     whoever shows the slot: "<printer name> T<n>" for a Snapmaker U1 toolhead (U1 Control), "<printer name> S<n>"
     for an Anycubic Kobra ACE or spool holder slot (Kobra Control) and "<printer name> C<n>" for an Elegoo CANVAS
     slot (Spooler itself); n = unit id * 4 + slot + 1. "<printer name> A<n>" for a Bambu printer on Live Link
-    (Spooler itself), n = the printer's tray number + 1 (254 the external spool). Linking clears that location from any other spool that
+    (Spooler itself), n = the printer's tray number + 1 (254 the external spool), and for a Flashforge printer on
+    Live Link, n = 1 to 16 and only a slot its card offers (flashforge.ff_offers). Linking clears that location from any other spool that
     holds it, so one spool is in each slot. Nothing is sent to the printer. Refused for every other printer:
     their slots are the printer's own (Bambu, Happy Hare, AFC) or set on the printer's card."""
     no = lambda text: {"ok": False, "text": text}  # noqa: E731
     with _live_updates._live_lock:
-        letter = (_live_updates._live["printers"].get(str(pid)) or {}).get("bind") or ""
+        state = copy.deepcopy(_live_updates._live["printers"].get(str(pid)) or {})
+    letter = state.get("bind") or ""
     bambu = letter == _live_updates.BAMBU_LINK   # slot: the printer's tray number, 254 the external spool
     top = 255 if bambu else _moonraker.LANE_MAX
     number = slot + 1 if isinstance(slot, int) and not isinstance(slot, bool) and 0 <= slot < top else 0
     printer = next((p for p in (_printers.printers_cfg() if bambu else _moonraker._auto_printers) if p["id"] == str(pid)), None)
     if printer is None or letter not in ("T", "S", "C", "A") or not number or (letter == "T" and number > _printers.MOON_TOOLS):
-        return no(_i18n.tr("Spooler can only link a spool to a Snapmaker U1 toolhead, an Anycubic Kobra ACE or spool holder slot, an Elegoo CANVAS slot, or a slot of a Bambu printer on Live Link."))
+        return no(_i18n.tr("Spooler can only link a spool to a Snapmaker U1 toolhead, an Anycubic Kobra ACE or spool holder slot, an Elegoo CANVAS slot, or a slot of a Bambu or Flashforge printer on Live Link."))
+    # A Flashforge card offers A1 to A16, only the slots the printer reports: anything else is refused before Spoolman is read.
+    if printer.get("type") == "flashforge" and not _flashforge.ff_offers(state, slot, on):
+        return no(_i18n.tr("That slot isn't on the printer's card now. Refresh and check the slot before trying again."))
     if bambu:   # Spooler's own link, under the card's name: no other plugin reads it
         names, others, exact = (printer["name"],), (), True
         location = _moonraker.location_for(printer["name"], letter, number)
@@ -1048,6 +1053,7 @@ def _undoable(entry: dict | None) -> bool:
 
 # Modules used only when a function runs, imported last: they may import this one in turn.
 from . import elegoo as _elegoo  # noqa: E402
+from . import flashforge as _flashforge  # noqa: E402
 from . import i18n as _i18n  # noqa: E402
 from . import live_updates as _live_updates  # noqa: E402
 from . import moonraker as _moonraker  # noqa: E402

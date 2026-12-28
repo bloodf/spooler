@@ -432,7 +432,11 @@ About. Spooler reads the printer's LAN API on port 8898 (`POST /detail`) and sen
 and check code to the printer only; they never reach the page or the log. The card shows each
 toolhead (Creator 5 Pro) or material station slot (AD5X) with the material and colour the printer
 reports and the slot printing now, or the nozzle's material on a single-nozzle printer; assign a spool
-to each slot by hand. A refused serial number or check code shows on the card and stops polling until
+to each slot by hand. With Spoolman as the source, **Assign spool** on a loaded slot sets the spool's
+Spoolman location to `<card name> A<slot>` (A1 to A16: the toolheads, or the material station slots
+in order), and any other spool with that location loses it; **Unassign** clears it. Spooler links only
+a slot the printer reported on its last poll, so a slot it doesn't have or reports empty is refused
+and nothing changes in Spoolman. A refused serial number or check code shows on the card and stops polling until
 you save new ones. Flashforge prints are always asked before booking: the printer doesn't report how
 much filament each slot used, so the grams come from the last slice for that printer, and a cancelled
 print books the share it reached.

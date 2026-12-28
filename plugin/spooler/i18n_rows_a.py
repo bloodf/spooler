@@ -1031,13 +1031,21 @@ TEXT_ROWS: dict[str, tuple[str, str, str, str, str, str]] = {
         "Przeniesiono szpulę {spool} do: {location}.",
         "Катушка {spool} перемещена: {location}.",
     ),
-    "Spooler can only link a spool to a Snapmaker U1 toolhead, an Anycubic Kobra ACE or spool holder slot, an Elegoo CANVAS slot, or a slot of a Bambu printer on Live Link.": (
-        "O Spooler só vincula uma bobina a uma cabeça da Snapmaker U1, a um slot do ACE ou do suporte de carretel da Anycubic Kobra, a um slot do CANVAS da Elegoo ou a um slot de uma impressora Bambu com Live Link.",
-        "Spooler solo vincula un carrete a un cabezal de la Snapmaker U1, a una ranura del ACE o del portabobinas de Anycubic Kobra, a una ranura del CANVAS de Elegoo o a una ranura de una impresora Bambu con Live Link.",
-        "Spooler verknüpft eine Spule nur mit einem Werkzeugkopf des Snapmaker U1, einem Slot des ACE oder Spulenhalters von Anycubic Kobra, einem CANVAS-Slot von Elegoo oder einem Slot eines Bambu-Druckers mit Live Link.",
-        "Spooler 只能将料盘关联到 Snapmaker U1 的工具头、Anycubic Kobra 的 ACE 或料盘架槽位、Elegoo CANVAS 的槽位，或使用 Live Link 的 Bambu 打印机的槽位。",
-        "Spooler łączy szpulę tylko z głowicą Snapmaker U1, slotem ACE lub uchwytu na szpule Anycubic Kobra, slotem CANVAS firmy Elegoo albo slotem drukarki Bambu z Live Link.",
-        "Spooler может привязать катушку только к головке Snapmaker U1, слоту ACE или держателя катушки Anycubic Kobra, слоту Elegoo CANVAS или слоту принтера Bambu с Live Link.",
+    "Spooler can only link a spool to a Snapmaker U1 toolhead, an Anycubic Kobra ACE or spool holder slot, an Elegoo CANVAS slot, or a slot of a Bambu or Flashforge printer on Live Link.": (
+        "O Spooler só vincula uma bobina a uma cabeça da Snapmaker U1, a um slot do ACE ou do suporte de carretel da Anycubic Kobra, a um slot do CANVAS da Elegoo ou a um slot de uma impressora Bambu ou Flashforge com Live Link.",
+        "Spooler solo vincula un carrete a un cabezal de la Snapmaker U1, a una ranura del ACE o del portabobinas de Anycubic Kobra, a una ranura del CANVAS de Elegoo o a una ranura de una impresora Bambu o Flashforge con Live Link.",
+        "Spooler verknüpft eine Spule nur mit einem Werkzeugkopf des Snapmaker U1, einem Slot des ACE oder Spulenhalters von Anycubic Kobra, einem CANVAS-Slot von Elegoo oder einem Slot eines Bambu- oder Flashforge-Druckers mit Live Link.",
+        "Spooler 只能将料盘关联到 Snapmaker U1 的工具头、Anycubic Kobra 的 ACE 或料盘架槽位、Elegoo CANVAS 的槽位，或使用 Live Link 的 Bambu 或 Flashforge 打印机的槽位。",
+        "Spooler łączy szpulę tylko z głowicą Snapmaker U1, slotem ACE lub uchwytu na szpule Anycubic Kobra, slotem CANVAS firmy Elegoo albo slotem drukarki Bambu lub Flashforge z Live Link.",
+        "Spooler может привязать катушку только к головке Snapmaker U1, слоту ACE или держателя катушки Anycubic Kobra, слоту Elegoo CANVAS или слоту принтера Bambu или Flashforge с Live Link.",
+    ),
+    "That slot isn't on the printer's card now. Refresh and check the slot before trying again.": (
+        "Esse slot não está no cartão da impressora agora. Atualize e confira o slot antes de tentar de novo.",
+        "Esa ranura no está ahora en la tarjeta de la impresora. Actualiza y comprueba la ranura antes de volver a intentarlo.",
+        "Dieser Slot ist gerade nicht auf der Karte des Druckers. Aktualisieren und prüfen Sie den Slot, bevor Sie es erneut versuchen.",
+        "该槽位目前不在打印机卡片上。请刷新并检查槽位后再试。",
+        "Tego slotu nie ma teraz na karcie drukarki. Odśwież i sprawdź slot, zanim spróbujesz ponownie.",
+        "Этого слота сейчас нет на карточке принтера. Обновите данные и проверьте слот, прежде чем повторить попытку.",
     ),
     "The booked weight changed. Refresh and check the total before undoing.": (
         "O peso registrado mudou. Atualize e confira o total antes de desfazer.",

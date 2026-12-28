@@ -205,7 +205,10 @@ printer Kobra Control shows: there Kobra Control's presence names the printer (`
 "name"}`), and Spooler writes and reads that name, so a printer renamed in Kobra Control still links
 both ways (`location_names()`). A CANVAS slot links under the card's own name (the name given on the
 Printer tab, else its preset's); it also reads links under the model name while no other card shares
-that preset. It writes nothing to the printer and is refused for other printers.
+that preset. On a Bambu or Flashforge printer on Live Link it writes `<card name> A<n>`, read by Spooler itself.
+For a Flashforge card n is 1 to 16, and the slot must be one the printer reported on its last poll, loaded to
+link (`ff_offers()`): anything else is refused before Spoolman is read. It writes nothing to the printer and is
+refused for other printers.
 
 **Several printers of one model.** U1 Control and Kobra Control publish in their presence every
 printer they know and the name its slot links use:

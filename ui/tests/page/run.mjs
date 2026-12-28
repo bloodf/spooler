@@ -910,8 +910,21 @@ test('toasts: one stack bottom-right, each with a Close button', `
   eq(items.length, 2, 'stacked: ' + toasts());
   // The older toast slides up to make room (the host's move transition): measured once it has.
   await until(() => items[0].getBoundingClientRect().bottom <= items[1].getBoundingClientRect().top + 1, 'newest at the bottom');
-  const r = items[1].getBoundingClientRect();
-  assert(innerWidth - r.right <= 24 && innerHeight - r.bottom <= 24, 'bottom-right, where the page has no primary actions: ' + (innerWidth - r.right) + ',' + (innerHeight - r.bottom));
+  // Measured against the area the page shows: innerWidth and innerHeight also count the scrollbars, which headless Chrome
+  // draws on the Windows and macOS runners (15 px) and not on Linux or with overlay scrollbars.
+  const placed = () => {
+    const r = items[1].getBoundingClientRect(), w = document.documentElement.clientWidth, h = document.documentElement.clientHeight;
+    assert(r.left >= 0 && r.top >= 0 && r.right <= w && r.bottom <= h, 'the whole toast in view: ' + [r.left, r.top, r.right, r.bottom, w, h].map(Math.round));
+    assert(w - r.right <= 24 && h - r.bottom <= 24, 'bottom-right, where the page has no primary actions: ' + (w - r.right) + ',' + (h - r.bottom));
+  };
+  placed();
+  // The same with a classic scrollbar on every runner.
+  const bar = document.head.appendChild(Object.assign(document.createElement('style'), {textContent: '::-webkit-scrollbar{width:15px;height:15px}'}));
+  await settle();
+  assert(innerWidth - document.documentElement.clientWidth >= 15, 'the scrollbar takes room: ' + (innerWidth - document.documentElement.clientWidth));
+  placed();
+  bar.remove();
+  await settle();
   assert(items.every(x => btn('Close', x)), 'every toast has Close');
   await click(btn('Close', items[0]));
   await until(() => liveToasts().length === 1 && !toasts().includes('First failure'), 'closed one leaves');
@@ -1417,6 +1430,32 @@ test('a Bambu slot on Live Link takes a spool by hand; an RFID spool keeps its s
   await yes();
   await yes();   // and, while printing, that the rest of the print books to the spool linked when it ends
   eq([lastOf('spool_action').action, lastOf('spool_action').slot], ['unbind', 5], 'and it can be taken off');
+`);
+test('a Flashforge card on Live Link explains its own Assign spool, not the Bambu one', `
+  const ff = {id: 'f1', name: 'My AD5X', type: 'flashforge', ip: '192.0.2.30', has_code: true, units: []};
+  const a1 = {id: 'b1', name: 'My A1', type: 'bambu', ip: '192.0.2.20', has_code: true, units: []};
+  const loose = {...TRAY, spool: null, linked: '', rfid: false};
+  // An AD5X IFS with slots 2 and 4 empty: only the loaded ones are offered.
+  const ffLive = {id: ff.id, link: ff.id, name: ff.name, age: 0, bind: 'A', unit_label: 'IFS', ext: null,
+    units: [{id: 0, kind: 'ams', trays: [loose, {slot: 1, empty: true}, {...loose, slot: 2}, {slot: 3, empty: true}]}]};
+  const how = () => text(byTest('how-booking'));
+  await spools(SPOOLS, {printers: [ff], live_ok: true});
+  await tab('printer');
+  await post({type: 'live', live: {links: {[ff.id]: 'live'}, printers: [ffLive]}});
+  assert(how().includes('On a Flashforge printer with Live Link, Assign spool') && how().includes('(A1 to A16)'), 'the Flashforge note: ' + how());
+  assert(!how().includes('Bambu'), 'no Bambu note for a Flashforge card: ' + how());
+  eq(qa('[data-act="bind"]').length, 2, 'only the loaded slots are offered');
+  await click(qa('[data-act="bind"]')[1]);
+  await pickId(1);
+  await settle();
+  eq([lastOf('spool_action').action, lastOf('spool_action').printer, lastOf('spool_action').slot], ['bind', ff.id, 2], 'IFS slot 3 is slot 2 (A3)');
+  await answered('bind');
+  await spools(SPOOLS, {printers: [ff, a1], live_ok: true});
+  await post({type: 'live', live: {links: {[ff.id]: 'live', [a1.id]: 'live'}, printers: [ffLive,
+    {id: a1.id, link: a1.id, name: a1.name, age: 0, bind: 'A', ext: null, units: [{id: 0, kind: 'ams', trays: [loose]}]}]}});
+  const both = how();
+  assert(both.includes('On a Flashforge printer with Live Link') && both.includes('On a Bambu printer with Live Link'), 'each printer type its own note: ' + both);
+  eq(both.split('On a Flashforge printer').length, 2, 'the Flashforge note once');
 `);
 test('Klipper printer: hand-set gates, toolheads, slice fill switch and presets per printer', `
   const voron = {id: 'auto-v', name: 'Voron', auto: true, kind: 'moonraker', ip: 'http://10.0.0.9', units: [], has_code: true};
