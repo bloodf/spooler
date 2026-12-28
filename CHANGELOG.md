@@ -3,6 +3,12 @@
 Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); entries before
 0.9.0 are Spoolio's.
 
+## [0.48.5] - 2026-12-28
+
+### Fixed
+
+- A printer name published by a companion plugin outside U1 Control and Kobra Control (Flashforge Control or Creality Control, for example) stayed in Spooler after that plugin was turned off or removed its last printer, until OrcaSlicer restarted. A printer that later took over the same address then read the gone printer's slot links (`<name> A2`) as its own and wrote new links under that name, and the other printers' cards ignored links under it. Spooler now keeps only the names of the companions running and listing printers on each beat. Names from U1 Control, Kobra Control and other running companions stay. A spool linked under a gone printer's name counts as a free location again, as after a restart, unless the name is still a printer Spooler knows itself (a saved, found or live printer), which keeps it out of material-and-colour guesses (#236).
+
 ## [0.48.4] - 2026-12-28
 
 ### Fixed

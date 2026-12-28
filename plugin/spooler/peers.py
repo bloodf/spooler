@@ -526,17 +526,19 @@ def _held(printers: list, host: str) -> dict | None:
 
 def watch_peer_links() -> None:
     """Re-read Spoolman when a companion says it changed a link (its "links" moved since the last beat), and keep
-    the printer names each publishes for its slot links."""
-    moved = False
+    the printer names each publishes for its slot links. Only the companions read now keep names: one that left or
+    lists no printer drops out, so a printer that takes over its address never links under the gone printer's name."""
+    moved, locations = False, {}
     for plugin in companion_ids():
         doc = _read_peer(plugin)
         if plugin == KOBRACONTROL:
             _peer["kobra"] = kobra_printer(doc)
-        _peer["locations"] = {**_peer["locations"], plugin: peer_locations(doc, plugin)}
+        locations[plugin] = peer_locations(doc, plugin)
         links = doc.get("links") if isinstance(doc, dict) else None
         if isinstance(links, (int, float)) and not isinstance(links, bool):
             moved = moved or (plugin in _peer["seen"] and _peer["seen"][plugin] != links)
             _peer["seen"][plugin] = links
+    _peer["locations"] = locations
     if moved:
         _core._spool_cache["time"] = float("-inf")
         _live_updates._ws_notify()

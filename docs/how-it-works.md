@@ -221,7 +221,10 @@ first, keeps the label and model, and drops any name another printer publishes (
 name published yet keeps its label and model even then). A slice plan books the printer it was sliced
 for when that printer is linked; it stays for a reprint until the next slice. A location whose
 name is exactly another known printer's never binds that card, not even through the "ends in U1"
-rule (`location_others()`). Without `"locations"` (older plugins) links work as before.
+rule (`location_others()`). Without `"locations"` (older plugins) links work as before. Names count only
+while their plugin runs and lists printers: Spooler rebuilds them from the running companions on every beat
+(`watch_peer_links()`), so a plugin that is turned off or removes its last printer takes its names with it, as
+after a restart, and a printer that later uses that address never links under the gone printer's name.
 
 **One rule for both sides:** the spool's Spoolman location is the only record of which spool is on a
 slot. No plugin keeps links of its own, so a slot linked from two sides holds whichever location was
