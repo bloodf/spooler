@@ -155,3 +155,140 @@ class DirectKobraHandover(Handover, MultiBase):
     def handover(self):
         printer = {"host": "kxb.example", "family": "creality", "name": "K2", "link_name": "Anycubic Kobra X"}
         self.registry.entries["crealitycontrol"] = entry("crealitycontrol", [printer])
+
+
+class SplitPublication:
+    """The presence file can move a name before the same session updates its mesh entry."""
+
+    def setUp(self):
+        super().setUp()
+        self.entries = {}
+        self.enterContext(mock.patch.object(sp._mesh._registry(), "entries", self.entries))
+        self.enterContext(mock.patch.dict(sp._live["links"]))
+        self.enterContext(mock.patch.object(sp, "current_spools", return_value=self.spools))
+        self.enterContext(mock.patch.object(sp, "get_settings", return_value={
+            "spool_source": "spoolman", "spoolman_url": "https://stock.invalid"}))
+        self.enterContext(mock.patch.dict(sp._spoolman_sync._origin, key=None, gen=0))
+        self.spools.append(spool(7, self.location))
+        self.link = ("PATCH", "spool/1", {"location": self.location})
+        self.clear = ("PATCH", "spool/7", {"location": None})
+        self.publish(self.a, mesh=True)
+
+    def publish(self, host, *, mesh=False, device="", aliases=()):
+        item = {"host": host, "name": self.location.rsplit(" ", 1)[0]}
+        kobra = self.plugin == "kobracontrol"
+        boxes = [{"id": 0, "slots": [{"index": 0, "type": "PLA", "color": [255, 0, 0], "status": 5}]}]
+        hold = {"host": host, "connected": True, "boxes_reported": True, "boxes": boxes}
+        if mesh:
+            printer = dict(hold, name=item["name"], family="kobra-lan") if kobra else dict(item, family="moonraker")
+            self.entries[self.plugin] = entry(self.plugin, [printer])
+        self.write(self.plugin, presence(self.plugin, [item, *aliases], session=self.entries[self.plugin]["session"],
+                                         printer=item if kobra else {}, printers=[dict(hold, device=device)] if kobra else []))
+
+    def transfer(self, *, synced=False):
+        self.publish(self.b, mesh=synced, device="second-device")
+
+    def card(self):
+        sp.watch_peer_links()
+        state = sp._live["printers"][self.pid]
+        if self.plugin == "u1control":
+            config = {"filament_exist": [True], "filament_type": ["PLA"], "filament_color_rgba": ["FF0000FF"]}
+            tray = sp.head_tray(0, config, {}, self.spools, U1, "http://" + self.a)
+            state.update(units={0: {0: tray}})
+            return tray
+        held = sp.kobra_holds(self.a)
+        self.assertTrue(held["connected"])
+        self.assertEqual(held["device"], "")
+        sp._kx_from_kobra(self.pid, {"ip": "http://" + self.a, "name": "Anycubic Kobra X"}, held)
+        return state["units"][0][0]
+
+    def check_action(self, action, *, during=None, expected=(), ok=False):
+        read = sp._editor._slot_spool
+
+        def get(sid):
+            result = read(sid)
+            if sid == during:
+                self.transfer()
+            return result
+
+        with mock.patch.object(sp._editor, "_slot_spool", side_effect=get) as reads:
+            result = sp.spool_action({"type": "spool_action", "action": action, "id": 1 if action == "bind" else 7,
+                                      "printer": self.pid, "slot": 0, "origin": sp.current_origin()[1]})
+        if during:
+            reads.assert_any_call(during)
+        self.assertEqual(self.calls, list(expected))
+        self.assertIs(result["ok"], ok)
+        self.assertEqual(bool(result.get("patched")), bool(expected))
+
+    def test_stable_bind_without_device_id(self):
+        self.assertEqual(self.card()["spool_id"], 7)
+        self.check_action("bind", ok=True, expected=[self.link, self.clear])
+
+    def test_stable_unbind_without_device_id(self):
+        self.assertEqual(self.card()["spool_id"], 7)
+        self.check_action("unbind", ok=True, expected=[self.clear])
+
+    def test_file_ahead_before_card(self):
+        self.publish(self.a, device="first-device")
+        self.transfer()
+        self.assertFalse(self.card().get("linked"))
+        for action in ("bind", "unbind"):
+            with self.subTest(action=action):
+                self.check_action(action)
+
+    def test_file_ahead_before_action(self):
+        self.assertEqual(self.card()["spool_id"], 7)
+        self.transfer()
+        for action in ("bind", "unbind"):
+            with self.subTest(action=action):
+                self.check_action(action)
+
+    def test_synchronized_before_action(self):
+        self.assertEqual(self.card()["spool_id"], 7)
+        self.transfer(synced=True)
+        for action in ("bind", "unbind"):
+            with self.subTest(action=action):
+                self.check_action(action)
+
+    def test_file_ahead_during_bind_get(self):
+        self.assertEqual(self.card()["spool_id"], 7)
+        self.check_action("bind", during=1)
+
+    def test_file_ahead_during_unbind_get(self):
+        self.assertEqual(self.card()["spool_id"], 7)
+        self.check_action("unbind", during=7)
+
+    def test_file_ahead_during_cleanup(self):
+        self.assertEqual(self.card()["spool_id"], 7)
+        self.check_action("bind", during=7, expected=[self.link])
+        self.assertEqual(self.spools[1]["location"], self.location)
+
+    def test_normalized_model_handover_blocks_fallback_until_the_name_returns(self):
+        model = next(p["name"] for p in sp._auto_printers if p["id"] == self.pid)
+        self.location = model + " " + self.location.split()[-1]
+        self.spools[1]["location"] = self.location
+        self.publish(self.a, mesh=True)
+        self.entries[self.plugin]["printers"][0]["name"] = model.upper().replace(" ", "  ")
+        self.transfer()
+        self.assertFalse(self.card().get("linked"))
+        self.check_action("bind")
+        self.publish(self.a)
+        self.assertEqual(self.card()["spool_id"], 7)
+        self.check_action("unbind", ok=True, expected=[self.clear])
+
+    def test_explicitly_shared_name_stays_valid(self):
+        self.publish(self.b, aliases=[{"host": self.a, "name": self.location.rsplit(" ", 1)[0]}])
+        self.assertEqual(self.card()["spool_id"], 7)
+        self.check_action("unbind", ok=True, expected=[self.clear])
+
+
+class SplitU1(SplitPublication, MultiBase):
+    plugin, pid = "u1control", "auto-u1a"
+    a, b = "u1a.example", "u1b.example"
+    location = "Garage U1 T1"
+
+
+class SplitKobra(SplitPublication, MultiBase):
+    plugin, pid = "kobracontrol", "auto-kxa"
+    a, b = "kxa.example", "kxb.example"
+    location = "Kobra X Sala S1"
