@@ -7,8 +7,8 @@
 
 
 # --- BEGIN GENERATED UI: scripts/embed_ui.py from ui/ (npm run build); do not edit ---
-UI_PAGE_SHA256 = "130559fd633751f64b709f32c7a3ad9771b4b096e94b48586db54250b8b64176"
-UI_PAGE_BYTES = 760922
+UI_PAGE_SHA256 = "ec3d79a577bc046378d85a8f1518b381661598833413605378d17cdb9a68d351"
+UI_PAGE_BYTES = 760926
 UI_FOUNDATION = "6.1.1"
 # Third-party licences of the embedded page (AriaHidden, Clsx, FloatingUI, Lucide, Manrope, Ohash, RekaUI, TailwindCSS, TailwindMerge, TanStackVirtual, Vue, VueUse).
 UI_LICENSES = (
