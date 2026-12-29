@@ -1,4 +1,4 @@
-"""Texts worded in Python (notices, dialogs, action results, plate rows) in all six languages: every
+"""Texts worded in Python (notices, dialogs, action results, plate rows) in all eight languages: every
 tr() text has an entry with the same placeholders, the language follows the page's choice, then
 OrcaSlicer's, and numbers, money and sentences are written the way each language writes them."""
 
@@ -13,7 +13,7 @@ from plugin_loader import load, sources
 
 sp, orca = load()
 
-LANGS = ("pt-BR", "es", "de", "zh-CN", "pl", "ru")
+LANGS = ("pt-BR", "es", "de", "zh-CN", "pl", "ru", "fr")
 HAN = re.compile(r"[一-鿿]")
 
 
@@ -79,10 +79,24 @@ class TableTest(unittest.TestCase):
 
     def test_same_placeholders_and_nothing_empty(self):
         for english, row in sp._TEXT_ROWS.items():
-            self.assertEqual(len(row), len(LANGS), english)
-            for lang, text in zip(LANGS, row):
+            self.assertEqual(len(row), len(sp._TEXT_LANGS), english)
+        self.assertEqual(sorted(set(sp._TEXTS["fr"]) ^ set(sp._TEXT_ROWS)), [], "French has exactly the other languages' texts")
+        for lang in LANGS:
+            for english in sp._TEXT_ROWS:
+                text = sp._TEXTS[lang][english]
                 self.assertEqual(names(text), names(english), f"{lang}: {english!r} -> {text!r}")
                 self.assertTrue(text.strip() or english.strip() == "", f"{lang}: {english!r} is empty")
+
+    def test_french_spacing_fits_the_page_font(self):
+        """French puts a no-break space (U+00A0) before : ; ? ! and inside « »; Manrope has no U+202F and no Ÿ."""
+        for english, text in sp._TEXTS["fr"].items():
+            plain = text.replace("Spooler: Keep Slots Synced", "")   # OrcaSlicer's menu entry, as it is named
+            self.assertNotRegex(text, "[\u202fŸ]", english)
+            self.assertNotRegex(plain, " [:;?!]", english)
+            self.assertNotRegex(plain, r"[\w)}»][;?!]|[\w)}»]:\s", english)
+            self.assertNotRegex(text, "«(?!\u00a0)|(?<!\u00a0)»", english)
+            # A text joined to another keeps its leading or trailing space.
+            self.assertEqual((text[:1] == " ", text[-1:] == " "), (english[:1] == " ", english[-1:] == " "), english)
 
     def test_chinese_is_chinese_with_chinese_punctuation(self):
         for english, text in sp._TEXTS["zh-CN"].items():
@@ -112,8 +126,8 @@ class ChoiceTest(unittest.TestCase):
 
     def test_orca_codes_map_to_the_page_languages(self):
         cases = {"pt_BR": "pt-BR", "es": "es", "es_ES": "es", "de": "de", "de_DE": "de", "zh_CN": "zh-CN",
-                 "zh_TW": "zh-CN", "pl": "pl", "pl_PL": "pl", "pl-PL": "pl", "PL": "pl", "ru": "ru", "ru_RU": "ru", "ru-RU": "ru", "en": "en", "en_US": "en",
-                 "fr_FR": None, "": None, None: None, 5: None}
+                 "zh_TW": "zh-CN", "pl": "pl", "pl_PL": "pl", "pl-PL": "pl", "PL": "pl", "ru": "ru", "ru_RU": "ru", "ru-RU": "ru", "fr": "fr", "fr_FR": "fr", "fr-CA": "fr", "fr_BE": "fr", "FR": "fr",
+                 "en": "en", "en_US": "en", "nl_NL": None, "ja": None, "": None, None: None, 5: None}
         for code, lang in cases.items():
             self.assertEqual(sp.normalize_language(code), lang, code)
 
@@ -128,7 +142,11 @@ class ChoiceTest(unittest.TestCase):
         self.assertEqual(sp.tr("No spool chosen."), "未选择料盘。")
         sp.save_ui_language("auto")
         self.assertEqual(sp.text_language(), "es")
-        sp.save_ui_language("fr")   # not offered: ignored
+        sp.save_ui_language("fr")
+        self.assertEqual(sp.text_language(), "fr")
+        self.assertEqual(sp.tr("No spool chosen."), "Aucune bobine choisie.")
+        sp.save_ui_language("auto")
+        sp.save_ui_language("ja")   # not offered: ignored
         self.assertEqual(sp.ui_language(), "auto")
 
     def test_released_orcaslicer_gives_its_language_in_app_info(self):
@@ -144,6 +162,13 @@ class ChoiceTest(unittest.TestCase):
         orca.host.app_info = worker_thread
         self.assertEqual(sp.host_language(), "ru_RU", "the last language read on the UI thread")
 
+    def test_french_orcaslicer_gives_french_texts(self):
+        self.addCleanup(lambda: vars(orca.host).pop("app_info", None))
+        for code in ("fr", "fr_FR", "fr-CA"):
+            orca.host.app_info = lambda code=code: {"version": "2.5.3", "language": code}
+            self.assertEqual(sp.text_language(fresh=True), "fr", code)
+        self.assertEqual(sp.tr("Unknown spool action."), "Action sur la bobine inconnue.")
+
     def test_app_info_without_a_language_falls_back_to_app_language(self):
         self.addCleanup(lambda: vars(orca.host).pop("app_info", None))
         orca.host.app_info = lambda: {"version": "2.5.0"}
@@ -158,7 +183,7 @@ class ChoiceTest(unittest.TestCase):
 class FormatTest(unittest.TestCase):
     def test_numbers(self):
         expect = {"en": "12,345.5", "pt-BR": "12.345,5", "es": "12.345,5", "de": "12.345,5", "zh-CN": "12,345.5",
-                  "pl": "12\u00a0345,5", "ru": "12\u00a0345,5"}
+                  "pl": "12\u00a0345,5", "ru": "12\u00a0345,5", "fr": "12\u00a0345,5"}
         for lang, text in expect.items():
             with Language(lang):
                 self.assertEqual(sp.fmt_num(12345.5, 1, group=True), text, lang)
@@ -172,13 +197,19 @@ class FormatTest(unittest.TestCase):
             self.assertEqual(sp.fmt_num(1234567.891, 2, group=True), "1\u00a0234\u00a0567,89")
         with Language("ru"):   # Russian groups from 1,000 up, with a no-break space, as Intl.NumberFormat("ru") does
             self.assertEqual(sp.fmt_num(5000, group=True), "5\u00a0000")
+        with Language("fr"):   # French groups from 1,000 up like Intl.NumberFormat("fr"), with U+00A0 instead of its U+202F
+            self.assertEqual(sp.fmt_num(5000, group=True), "5\u00a0000")
+            self.assertEqual(sp.fmt_num(1234567.891, 2, group=True), "1\u00a0234\u00a0567,89")
+            self.assertEqual(sp.fmt_num(-0.5, 1), "-0,5")
 
     def test_money(self):
         expect = {"en": "€1.25", "pt-BR": "€1,25", "es": "1,25 €", "de": "1,25 €", "zh-CN": "€1.25",
-                  "pl": "1,25 €", "ru": "1,25 €"}
+                  "pl": "1,25 €", "ru": "1,25 €", "fr": "1,25\u00a0€"}
         for lang, text in expect.items():
             with Language(lang):
                 self.assertEqual(sp.fmt_money(1.25, "EUR"), text, lang)
+        with Language("fr"):
+            self.assertEqual(sp.fmt_money(12.5, "CHF"), "12,50\u00a0CHF")
 
     def test_lists_and_sentences(self):
         with Language("de"):
@@ -209,6 +240,7 @@ class MessageTest(unittest.TestCase):
             "zh-CN": "Spooler：AMS 中装入的耗材丝不足。槽位 2（Black）需要 100.0 g 耗材丝，但料盘有 20.0 g。",
             "pl": "Spooler: za mało filamentu załadowanego w AMS. Slot 2 (Black) potrzebuje 100,0 g filamentu, ale szpula ma 20,0 g.",
             "ru": "Spooler: в AMS загружено недостаточно филамента. Слот 2 (Black) требует 100,0 g филамента, но на катушке 20,0 g.",
+            "fr": "Spooler\u00a0: pas assez de filament chargé dans l’AMS. Emplacement 2 (Black) nécessite 100,0 g de filament, mais la bobine en a 20,0 g.",
         }
         for lang, text in expect.items():
             with Language(lang):
@@ -253,6 +285,18 @@ class MessageTest(unittest.TestCase):
         self.assertEqual((row["slots"], row["headline"]), ("Слот 2", "Недостаточно"))
         self.assertEqual(row["detail"], "Нужно 100,0 g · осталось 20,0 g")
 
+    def test_french_rows(self):
+        unknown = sp.check_group({"slot": self.SLOT, "pool": 0, "used": [self.SLOT]}, [], 10)
+        with Language("fr"):
+            row = sp.plate_rows([self.short()])[0]
+            self.assertEqual(sp.stage_text(26), "En pause\u00a0: AMS perdu")
+            self.assertEqual(sp._join(["#1", "#2", "#3"]), "#1, #2 et #3")
+            self.assertEqual(sp.plate_notice([unknown]),
+                             ("info", "Spooler\u00a0: emplacement 2 (Acme PLA 111111)\u00a0: aucune bobine trouvée, il n’a donc pas été vérifié."))
+            self.assertEqual(sp.account_text({"user": "a@b.c", "region": "china"}), "Connecté en tant que a@b.c (Chine)")
+        self.assertEqual((row["slots"], row["headline"]), ("Emplacement 2", "Insuffisant"))
+        self.assertEqual(row["detail"], "100,0 g nécessaires · 20,0 g restants")
+
     def test_plate_rows_and_spool_data_stay_as_spoolman_has_them(self):
         with Language("de"):
             row = sp.plate_rows([self.short()])[0]
@@ -262,9 +306,9 @@ class MessageTest(unittest.TestCase):
     def test_auto_language_matches_the_page(self):
         # The same cases as ui/tests/unit/i18n.test.ts (AUTO_CASES): an unsupported OrcaSlicer language is English in both.
         cases = [("pt_BR", "pt-BR"), ("es_ES", "es"), ("de", "de"), ("zh_CN", "zh-CN"), ("zh_TW", "zh-CN"), ("pl_PL", "pl"),
-                 ("ru_RU", "ru"),
+                 ("ru_RU", "ru"), ("fr_FR", "fr"), ("fr-CA", "fr"),
                  ("en_GB", "en"),
-                 ("fr_FR", "en"), ("ko", "en"), ("", "en"), (None, "en")]
+                 ("ja_JP", "en"), ("ko", "en"), ("", "en"), (None, "en")]
         with Language("en"), mock.patch.object(sp, "ui_language", return_value="auto"):
             for host, want in cases:
                 with mock.patch.object(sp, "host_language", return_value=host):

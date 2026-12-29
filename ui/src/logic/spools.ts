@@ -1,6 +1,7 @@
 // Pure rules of the spool list, ported from the previous page script (the plugin's MAIN_PAGE, before the Vue page). No DOM, no Vue:
 // the unit tests import this file directly. Formatting takes the locale explicitly.
 import { traySpoolId, traySpools } from './traySpool.ts';
+import { formatNumber } from '../core/i18n-core.ts';
 import type { OuiPickSpool } from '@orca-plugins/ui-foundation/src/components/spoolPick';
 
 export interface Vendor { name?: string }
@@ -24,9 +25,9 @@ export function swatchHex(v: unknown): string {
 export const swatchCols = (f: Filament): string[] => String(f.multi_color_hexes || '').split(',').map(swatchHex).filter(Boolean);
 export function formatWeight(grams: unknown, exact: boolean, locale: string): string {
   if (typeof grams !== 'number') return '?';
-  if (exact) return `${new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format(Math.round(grams))} g`;
+  if (exact) return `${formatNumber(locale, Math.round(grams), { maximumFractionDigits: 0 })} g`;
   return Math.abs(grams) >= 1000
-    ? `${new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(grams / 1000)} kg`
+    ? `${formatNumber(locale, grams / 1000, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kg`
     : `${Math.round(grams)} g`;
 }
 

@@ -61,7 +61,7 @@ HEADS_MAX = 32
 ART_FILES = {"dark": "toolhead-dark-256.webp", "light": "toolhead-light-256.webp", "mask": "toolhead-filament-mask-256.webp"}
 
 # The guide's own words, in the plugins' languages (the steps come worded from the plugin).
-LANGUAGES = {"en": "en", "pt": "pt-BR", "es": "es", "de": "de", "zh": "zh-CN", "pl": "pl", "cs": "cs", "ru": "ru", "it": "it"}
+LANGUAGES = {"en": "en", "pt": "pt-BR", "es": "es", "de": "de", "zh": "zh-CN", "pl": "pl", "cs": "cs", "ru": "ru", "it": "it", "fr": "fr"}
 TEXT = {
     "en": {"close": "Close", "back": "Back", "next": "Next", "skip": "Skip setup", "finish": "Finish", "step": "Step {n} of {m}",
            "again": "Check again", "rescan": "Search again", "anyway": "Continue without checking", "allow": "Allow", "allowed": "Allowed",
@@ -138,6 +138,15 @@ TEXT = {
            "newer": "Più recente", "absent": "Non in esecuzione qui",
            "on": "Attivo", "incompatible": "Non condivide dati", "stopped": "Disattivato", "retry": "Riprova",
            "timeout": "Ci sta mettendo troppo. Riprova.", "passed": "Superato", "failed": "Non riuscito", "nocompanions": "Nessun plugin complementare trovato.", "unsent": "Impossibile chiedere a {name} di aprirsi."},
+    "fr": {"close": "Fermer", "back": "Retour", "next": "Suivant", "skip": "Passer la configuration", "finish": "Terminer",
+           "step": "Étape {n} sur {m}", "again": "Vérifier à nouveau", "rescan": "Rechercher à nouveau", "anyway": "Continuer sans vérifier",
+           "allow": "Autoriser", "allowed": "Autorisé", "open": "Ouvrir", "get": "Obtenir",
+           "sent": "Ouverture de {name} demandée.", "unopened": "Impossible d'ouvrir le navigateur. L'adresse\u00a0: {url}", "tab": "Ouvrez l'onglet {name}.", "working": "En cours…",
+           "none": "Rien trouvé. Saisissez-le à la main.", "required": "Remplissez ce champ.", "running": "En cours d'exécution",
+           "stale": "Ne répond pas", "other_process": "Dans une autre fenêtre", "update": "Mise à jour nécessaire",
+           "newer": "Plus récent", "absent": "Pas lancé ici",
+           "on": "Activé", "incompatible": "Ne partage pas de données", "stopped": "Désactivé", "retry": "Réessayer",
+           "timeout": "Cela prend trop de temps. Réessayez.", "passed": "Réussi", "failed": "Échec", "nocompanions": "Aucun plugin compagnon trouvé.", "unsent": "Impossible de demander à {name} de s'ouvrir."},
 }
 
 

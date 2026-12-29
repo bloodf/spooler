@@ -97,6 +97,7 @@ const FAIL_TEXT = {
   zh: ['Spooler 无法打开页面。', '复制诊断信息', '日志位于'],
   pl: ['Spooler nie mógł otworzyć swojej strony.', 'Kopiuj diagnostykę', 'Dziennik jest w'],
   ru: ['Spooler не смог открыть свою страницу.', 'Копировать диагностику', 'Журнал находится в'],
+  fr: ['Spooler n’a pas pu ouvrir sa page.', 'Copier le diagnostic', 'Le journal se trouve dans'],
 };
 
 function showFailure() {

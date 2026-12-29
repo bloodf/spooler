@@ -590,7 +590,7 @@ Settings > **Show filament costs in** takes the currency from Spoolman's own set
 (**From Spoolman**). Picking another one only changes the symbol; Spooler does not convert prices.
 
 Settings > **Language** sets the language of Spooler's pages: English, Portuguese (Brazil), Spanish,
-German, Simplified Chinese, Polish or Russian. **Automatic** follows OrcaSlicer's language, or English
+German, Simplified Chinese, Polish, Russian or French. **Automatic** follows OrcaSlicer's language, or English
 when Spooler doesn't have it. The choice is saved with Spooler's settings.
 
 ## Settings in the plugin manager

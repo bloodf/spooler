@@ -3,6 +3,16 @@
 Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); entries before
 0.9.0 are Spoolio's.
 
+## [0.49.0] - 2026-12-29
+
+### Added
+
+- French (`fr`) for the page and the texts worded in Python: language detection (`fr`, `fr_FR`, `fr-CA` and other French variants), the language picker (**Français**), number and money formatting (no-break space groups from 1,000, comma decimals, the sign after the amount: `1 234,50 €`) and French plural forms, where 0 takes the singular. The setup guide and the shared components get French through Orca UI Foundation 6.2.0. French punctuation uses a no-break space (U+00A0) before `:` `;` `?` `!` and inside « », and numbers are grouped with U+00A0 instead of the narrow no-break space (U+202F) that `Intl.NumberFormat` writes, which the page's Manrope font doesn't have. Choose it under Settings > **Language** > **Page language**, or leave **Automatic** to follow OrcaSlicer.
+
+### Changed
+
+- Orca UI Foundation 6.2.0 (from 6.1.1): French texts for the setup guide and the shared components, and the foundation's `filmatch.py`, `mesh.py` and `wizard.py` refreshed from that version.
+
 ## [0.48.6] - 2026-12-28
 
 ### Changed

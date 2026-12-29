@@ -1243,7 +1243,7 @@ test('a printer found from the presets can be removed, stays removed, and comes 
   assert(!q('.oui-menu'), 'nothing removed: Add printer adds at once');
   eq(lastOf('printers').printers.filter(p => !p.auto).length, 1, 'a new hand-added printer');
 `);
-for (const [lang, width] of [['de_DE', 320], ['pt_BR', 380], ['ru_RU', 380]]) {
+for (const [lang, width] of [['de_DE', 320], ['pt_BR', 380], ['ru_RU', 380], ['fr_FR', 380]]) {
   test('empty printer panel keeps Add printer in view in ' + lang, `
     await spools(SPOOLS);
     await tab('printer');
@@ -2334,7 +2334,9 @@ for (const [host, lang, nav, weights, empty] of [
   ['zh_TW', 'zh-CN', '料盘', '1,380 g / 2,000 g', 'Spoolman 尚未设置'],
   ['pl_PL', 'pl', 'Szpule', '1380 g z 2000 g', 'Spoolman nie jest jeszcze skonfigurowany'],
   ['ru_RU', 'ru', 'Катушки', '1 380 g из 2 000 g', 'Spoolman ещё не настроен'],
-  ['fr_FR', 'en', 'Spools', '1,380 g of 2,000 g', 'Spoolman isn’t set up yet']]) {
+  ['fr_FR', 'fr', 'Bobines', '1 380 g sur 2 000 g', 'Spoolman n’est pas encore configuré'],
+  ['fr-CA', 'fr', 'Bobines', '1 380 g sur 2 000 g', 'Spoolman n’est pas encore configuré'],
+  ['ja_JP', 'en', 'Spools', '1,380 g of 2,000 g', 'Spoolman isn’t set up yet']]) {
   test(`X04: ${host} from the host: page in ${lang}`, `
   await spools(SPOOLS);
   eq(document.documentElement.lang, ${JSON.stringify(lang)}, 'lang');
@@ -2344,7 +2346,7 @@ for (const [host, lang, nav, weights, empty] of [
   assert(text(byTest('empty-no-url')).includes(${JSON.stringify(empty)}), 'empty state: ' + text(byTest('empty-no-url')));
 `, { lang: host });
 }
-test('X04: Español, Deutsch, 简体中文, Polski and Русский can be chosen over the host', `
+test('X04: Español, Deutsch, 简体中文, Polski, Русский and Français can be chosen over the host', `
   await until(() => q('[data-tab="spools"]'));
   await click(byTest('settings-btn'));
   await post({type: 'show_view', view: 'settings', url: '', source: 'spoolman', low_stock: 100, display: DEFAULTS, drying: {}, progress: {}, stats: {}});
@@ -2360,15 +2362,22 @@ test('X04: Español, Deutsch, 简体中文, Polski and Русский can be cho
   await pick(byTest('lang'), 'Русский');
   assert(text(q('#s-lang .oui-panel-title')) === 'Язык', 'switched to Russian');
   eq(document.documentElement.lang, 'ru', 'lang');
+  await pick(byTest('lang'), 'Français');
+  assert(text(q('#s-lang .oui-panel-title')) === 'Langue', 'switched to French');
+  eq(document.documentElement.lang, 'fr', 'lang');
+  eq(lastOf('ui_language'), {type: 'ui_language', value: 'fr', view: 'settings'}, 'French saved through the plugin');
+  assert(text(byTest('lang')).includes('Français'), 'Français shown as the choice: ' + text(byTest('lang')));
+  assert(!/[\u202f\u0178]/.test(document.body.innerText), 'French settings: no U+202F or Ÿ on the page');
   await pick(byTest('lang'), 'Español');
   assert(text(q('#s-lang .oui-panel-title')) === 'Idioma', 'switched to Spanish');
   eq(lastOf('ui_language'), {type: 'ui_language', value: 'es', view: 'settings'}, 'last choice saved');
 `, { lang: 'en' });
-// Russian runs 20–30% longer than English: the narrow dock and the cards must still hold it.
-test('X04: Russian in a 380 px dock: every tab and view stays inside the window', `
+// Russian and French run 20–30% longer than English: the narrow dock and the cards must still hold them.
+for (const [host, lang, name] of [['ru_RU', 'ru', 'Russian'], ['fr_FR', 'fr', 'French']]) {
+test(`X04: ${name} in a 380 px dock: every tab and view stays inside the window`, `
   await spools(SPOOLS, {usage: {enabled: true, mode: 'ask', prints: []}, stats: {on: true, cur: 'spoolman'},
     printers: [{id: 'p1', name: 'X1C', ip: '192.168.1.50', has_code: true, units: []}]});
-  eq(document.documentElement.lang, 'ru', 'lang');
+  eq(document.documentElement.lang, ${JSON.stringify(lang)}, 'lang');
   for (const b of qa('[role=tab]')) {
     const r = b.getBoundingClientRect();
     assert(r.left >= 0 && r.right <= innerWidth, 'inside the bar: ' + b.dataset.tab + ' ' + r.left + '..' + r.right);
@@ -2381,13 +2390,28 @@ test('X04: Russian in a 380 px dock: every tab and view stays inside the window'
   await post({type: 'show_view', view: 'settings', url: '', source: 'spoolman', low_stock: 100, display: DEFAULTS, drying: {}, progress: {}, stats: {}});
   await settle();
   assert(document.documentElement.scrollWidth <= innerWidth, 'settings: no sideways scroll (' + document.documentElement.scrollWidth + ' px)');
-`, { lang: 'ru_RU', width: 380, mode: 'main' });
-test('X04: Russian cards: no state chip is cut off', `
+`, { lang: host, width: 380, mode: 'main' });
+test(`X04: ${name} cards: no state chip is cut off`, `
   ${CARD_SPOOLS}
   await spools(MIX, {spool_view: 'cards'});
   const cut = qa('.sc-card .oui-chip, .sc-card .oui-status, .sc-card .oui-chip .oui-truncate').filter(e => e.scrollWidth > e.clientWidth + 1).map(text);
   eq(cut, [], 'no chip cut off');
-`, { lang: 'ru_RU' });
+`, { lang: host });
+}
+// Manrope has no U+202F (French's narrow no-break space in Intl.NumberFormat): the page writes U+00A0 instead.
+test('X04: French page: no-break spaces from the font, French words and numbers', `
+  await spools(SPOOLS, {usage: {enabled: true, mode: 'ask', prints: []}, stats: {on: true, cur: 'spoolman'},
+    printers: [{id: 'p1', name: 'X1C', ip: '192.168.1.50', has_code: true, units: []}]});
+  eq(document.documentElement.lang, 'fr', 'lang');
+  assert(qa('[role=tab]').map(b => b.dataset.tab).join() === 'spools,printer,stats', 'tabs: ' + qa('[role=tab]').map(b => b.dataset.tab).join());
+  assert(text(q('[data-tab="printer"]')).startsWith('Imprimante'), 'printer tab: ' + text(q('[data-tab="printer"]')));
+  // text() folds every space; the raw text keeps the no-break space the page wrote.
+  assert(q('[data-stack]').textContent.includes('1\u00a0380 g sur 2\u00a0000 g'), 'grouped with U+00A0: ' + JSON.stringify(q('[data-stack]').textContent));
+  for (const name of ['spools', 'printer', 'stats']) {
+    await tab(name); await settle();
+    assert(!/[\u202f\u0178]/.test(document.body.innerText), name + ': no U+202F or Ÿ on the page');
+  }
+`, { lang: 'fr_FR', mode: 'main' });
 test('X04: the saved explicit language wins over the host', `
   await until(() => q('[data-tab="spools"]'));
   assert(text(q('[data-tab="spools"]')).startsWith('Spools'), 'English kept');

@@ -5,11 +5,12 @@ import { de } from './messages-de';
 import { zhCN } from './messages-zh';
 import { pl, plPlurals } from './messages-pl';
 import { ru, ruPlurals } from './messages-ru';
-import { formatMoney, interpolate, isLocale, pluralKey, resolveLocale, type LangPref, type Locale } from './i18n-core';
+import { fr } from './messages-fr';
+import { formatMoney, formatNumber, interpolate, isLocale, pluralKey, resolveLocale, type LangPref, type Locale } from './i18n-core';
 import { boot } from './boot';
 
 const PREF_KEY = 'spooler.lang';
-const dicts: Record<Locale, Record<MessageKey, string>> = { en, 'pt-BR': ptBR, es, de, 'zh-CN': zhCN, pl, ru };
+const dicts: Record<Locale, Record<MessageKey, string>> = { en, 'pt-BR': ptBR, es, de, 'zh-CN': zhCN, pl, ru, fr };
 // Plural forms beyond _one/_other, for languages that count in more than two forms.
 const morePlurals: Partial<Record<Locale, Record<string, string>>> = { pl: plPlurals, ru: ruPlurals };
 
@@ -52,8 +53,8 @@ export function tMaybe(key: string, fallback: string, params?: Record<string, un
 }
 
 export const fmt = {
-  number: (v: number, digits = 0) => new Intl.NumberFormat(locale.value, { maximumFractionDigits: digits, minimumFractionDigits: digits }).format(v),
-  grams: (v: number | null | undefined) => (v == null ? '? g' : `${new Intl.NumberFormat(locale.value, { maximumFractionDigits: 0 }).format(Math.round(v))} g`),
+  number: (v: number, digits = 0) => formatNumber(locale.value, v, { maximumFractionDigits: digits, minimumFractionDigits: digits }),
+  grams: (v: number | null | undefined) => (v == null ? '? g' : `${formatNumber(locale.value, Math.round(v), { maximumFractionDigits: 0 })} g`),
   /** A currency amount with the plugin's sign ("€", "CHF "), placed as the language does. */
   money: (sign: string, v: number) => formatMoney(sign, fmt.number(v, 2), locale.value),
   dateTime: (unix: number) => new Intl.DateTimeFormat(locale.value, { dateStyle: 'short', timeStyle: 'short' }).format(new Date(unix * 1000)),

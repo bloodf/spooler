@@ -1,5 +1,5 @@
 // Every visible string of the Spooler pages, in English and Brazilian Portuguese; Spanish, German, Simplified Chinese,
-// Polish and Russian are in messages-es.ts, messages-de.ts, messages-zh.ts, messages-pl.ts and messages-ru.ts. Texts produced in Python (Spoolman errors, plate check rows,
+// Polish, Russian and French are in messages-es.ts, messages-de.ts, messages-zh.ts, messages-pl.ts, messages-ru.ts and messages-fr.ts. Texts produced in Python (Spoolman errors, plate check rows,
 // action results) are worded there in the same language (tr() in plugin/spooler/i18n.py) and shown as they come, inside these.
 export const en = {
   'common.cancel': 'Cancel', 'common.close': 'Close', 'common.dismiss': 'Dismiss', 'common.goBack': 'Go back', 'common.loading': 'Loading…', 'common.noAnswer': 'No answer from Spooler.',
@@ -343,7 +343,7 @@ export const en = {
   'req.connected': 'Connected', 'req.unreachable': 'Not reachable', 'req.checking': 'Checking…', 'req.untested': 'Not tested', 'req.signedOut': 'Not signed in', 'req.check': 'Check again', 'req.spoolmanInstall': 'Spoolman runs as its own server on your network. Start it, or install it:',
   'set.about': 'About', 'set.hasError': 'has a value to fix',
   'lang.title': 'Language', 'lang.label': 'Page language', 'lang.auto': 'Automatic ({current})', 'lang.en': 'English', 'lang.pt-BR': 'Português (Brasil)',
-  'lang.es': 'Español', 'lang.de': 'Deutsch', 'lang.zh-CN': '简体中文', 'lang.pl': 'Polski', 'lang.ru': 'Русский',
+  'lang.es': 'Español', 'lang.de': 'Deutsch', 'lang.zh-CN': '简体中文', 'lang.pl': 'Polski', 'lang.ru': 'Русский', 'lang.fr': 'Français',
   'lang.help': 'Automatic follows OrcaSlicer’s language, or English when Spooler doesn’t have it. Your choice is saved with Spooler’s settings.',
 
   'presets.title': 'Presets',
@@ -753,7 +753,7 @@ export const ptBR: Record<MessageKey, string> = {
   'req.connected': 'Conectado', 'req.unreachable': 'Sem resposta', 'req.checking': 'Verificando…', 'req.untested': 'Não testado', 'req.signedOut': 'Sem login', 'req.check': 'Verificar de novo', 'req.spoolmanInstall': 'O Spoolman roda como um servidor próprio na sua rede. Inicie-o, ou instale:',
   'set.about': 'Sobre', 'set.hasError': 'tem um valor a corrigir',
   'lang.title': 'Idioma', 'lang.label': 'Idioma da página', 'lang.auto': 'Automático ({current})', 'lang.en': 'English', 'lang.pt-BR': 'Português (Brasil)',
-  'lang.es': 'Español', 'lang.de': 'Deutsch', 'lang.zh-CN': '简体中文', 'lang.pl': 'Polski', 'lang.ru': 'Русский',
+  'lang.es': 'Español', 'lang.de': 'Deutsch', 'lang.zh-CN': '简体中文', 'lang.pl': 'Polski', 'lang.ru': 'Русский', 'lang.fr': 'Français',
   'lang.help': 'Automático segue o idioma do OrcaSlicer ou, se o Spooler não o tiver, o inglês. A escolha é salva com os ajustes do Spooler.',
 
   'presets.title': 'Perfis',

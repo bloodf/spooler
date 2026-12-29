@@ -12,6 +12,7 @@ import { t, tn, fmt, locale } from '../core/i18n';
 import { formatWeight, shown, textOrder } from '../logic/spools';
 import { rememberOpener, restoreFocus } from '../core/dialog';
 import { decimalKeys } from '../core/decimal';
+import { formatNumber } from '../core/i18n-core';
 
 // Filament usage booking: what each print used, booked to the spool in each slot (ask / auto / off).
 // A row whose result is unknown is never sent again by itself: the user checks Spoolman and says what happened.
@@ -24,7 +25,7 @@ const list = computed(() => m.usage.prints.filter((p, i) => i < 5 || p.state ===
 const todo = computed(() => list.value.filter(p => p.state === 'pending').length);
 const modes = computed(() => (['ask', 'auto', 'off'] as const).map(v => ({ value: v, label: t(`usage.mode.${v}`) })));
 const busy = computed(() => !!usageState.booking || usageState.undoing);
-const g = (v: number) => `${new Intl.NumberFormat(locale.value, { maximumFractionDigits: 1 }).format(Math.round(v * 10) / 10)} g`;
+const g = (v: number) => `${formatNumber(locale.value, Math.round(v * 10) / 10, { maximumFractionDigits: 1 })} g`;
 const hex = (c?: string) => (c ? '#' + String(c).replace(/^#/, '') : null);
 const total = (p: UsagePrint, booked = false) => p.rows.filter(r => !booked || r.state === 'booked').reduce((a, r) => a + r.grams, 0);
 function when(unix: number) {
