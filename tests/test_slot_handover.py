@@ -62,6 +62,34 @@ class Handover:
         self.assertFalse(sp.slot_bind(1, self.pid, 0, True)["ok"])
         self.assertEqual(self.calls, [])
 
+    def test_model_handover_survives_repeated_cache_refreshes(self):
+        printer = next(p for p in sp._auto_printers if p["id"] == self.pid)
+        name = printer["name"]
+        self.spools[1]["location"] = name + " " + self.location.split()[-1]
+
+        def publish(host, mesh):
+            row = {"host": host, "name": name}
+            if mesh:
+                printers = [dict(row, family="moonraker")] if self.plugin == "u1control" else []
+                self.registry.entries[self.plugin] = entry(self.plugin, printers)
+            self.write(self.plugin, presence(self.plugin, [row], printer={}, session=self.registry.entries[self.plugin]["session"]))
+
+        for scenario in ("model_sync_beat", "model_seen", "model_three"):
+            publish(printer["ip"], True)
+            sp.watch_peer_links()
+            if scenario == "model_seen":
+                publish("other.example", False)
+                sp.watch_peer_links()
+            publish("other.example", True)
+            if scenario == "model_three":
+                publish("third.example", False)
+            sp.watch_peer_links()
+            sp.watch_peer_links()
+            for on in (True, False):
+                with self.subTest(scenario=scenario, on=on):
+                    self.assertFalse(sp.slot_bind(1 if on else 7, self.pid, 0, on)["ok"])
+                    self.assertEqual(self.calls, [])
+
     def test_bind_rechecks_after_reading_selected_spool(self):
         self.assertFalse(self.during("spool/1", self.refresh)["ok"])
         self.assertEqual(self.calls, [])
@@ -99,6 +127,11 @@ class U1Handover(Handover, MultiBase):
     def handover(self):
         self.write("u1control", presence("u1control", [{"host": "u1a.example:7125", "name": "Bench U1"},
                                                       {"host": "u1b.example", "name": "Garage U1"}]))
+
+    def test_published_alias_beats_a_more_recent_model_link(self):
+        self.spools[0].update(location="Snapmaker U1 T1", last_used="2026-12-28")
+        tray = sp.head_tray(0, {"filament_exist": [True]}, {}, self.spools, U1, "http://u1a.example")
+        self.assertEqual(tray["spool_id"], 7)
 
     def test_after_beat_only_the_new_name_is_edited(self):
         self.refresh()
@@ -220,6 +253,17 @@ class SplitPublication:
         self.assertIs(result["ok"], ok)
         self.assertEqual(bool(result.get("patched")), bool(expected))
 
+    def test_session_swap_cannot_make_an_exclusive_name_shared(self):
+        self.assertEqual(self.card()["spool_id"], 7)
+        peer = self.entries[self.plugin]
+        peer["session"] = "replacement"
+        row = peer["printers"][0]
+        peer["printers"] = [dict(row, name="Bench"), dict(row, host=self.b)]
+        for action in ("bind", "unbind"):
+            self.check_action(action)
+        sp.watch_peer_links()
+        self.assertEqual(sp._peer["locations"][self.plugin][0], (self.a, "Bench"))
+
     def test_stable_bind_without_device_id(self):
         self.assertEqual(self.card()["spool_id"], 7)
         self.check_action("bind", ok=True, expected=[self.link, self.clear])
@@ -292,3 +336,44 @@ class SplitKobra(SplitPublication, MultiBase):
     plugin, pid = "kobracontrol", "auto-kxa"
     a, b = "kxa.example", "kxb.example"
     location = "Kobra X Sala S1"
+
+    def prepare_report(self, explicit):
+        row = self.entries[self.plugin]["printers"][0]
+        if explicit:
+            row["link_name"] = row["name"]
+        else:
+            row["name"] = ""
+            self.location = "Anycubic Kobra X S1"
+            self.link = ("PATCH", "spool/1", {"location": self.location})
+            self.spools[1]["location"] = self.location
+            self.write(self.plugin, presence(self.plugin, [], printer={}, session=self.entries[self.plugin]["session"]))
+        self.assertEqual(self.card()["spool_id"], 7)
+
+    def transfer(self, *, synced=False):
+        if self.entries[self.plugin]["printers"][0].get("link_name"):
+            self.publish(self.b, aliases=[{"host": self.a, "name": "Bench"}])
+        else:
+            super().transfer(synced=synced)
+        if not synced:
+            held = sp.kobra_holds(self.a)
+            self.assertTrue(held["connected"] and held["boxes_reported"] and held["boxes"])
+
+    def test_unnamed_get(self):
+        self.prepare_report(False)
+        self.check_action("bind", during=1)
+        self.prepare_report(False)
+        self.check_action("unbind", during=7)
+
+    def test_explicit_rename(self):
+        self.prepare_report(True)
+        self.transfer()
+        for action in ("bind", "unbind"):
+            self.check_action(action)
+
+    def test_unnamed_cleanup(self):
+        self.prepare_report(False)
+        self.check_action("bind", during=7, expected=[self.link])
+
+    def test_explicit_cleanup(self):
+        self.prepare_report(True)
+        self.check_action("bind", during=7, expected=[self.link])

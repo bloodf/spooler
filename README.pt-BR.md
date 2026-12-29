@@ -12,7 +12,7 @@
   <a href="https://cloud.orcaslicer.com/p/50c35dcbd6f3"><img alt="Instalar pelo Orca Cloud" src="https://img.shields.io/badge/Orca_Cloud-Instalar-a3247a?style=for-the-badge"></a>
   <a href="https://github.com/bloodf/spooler/releases/latest"><img alt="Última versão" src="https://img.shields.io/github/v/release/bloodf/spooler?style=for-the-badge&color=a3247a"></a>
   <img alt="OrcaSlicer 2.5+" src="https://img.shields.io/badge/OrcaSlicer-2.5%2B-555?style=for-the-badge">
-  <a href="LICENSE"><img alt="Licença" src="https://img.shields.io/github/license/bloodf/spooler?style=for-the-badge&color=555"></a>
+  <a href="LICENSE"><img alt="Licença GPL-3.0-only" src="https://img.shields.io/badge/license-GPL--3.0--only-555?style=for-the-badge"></a>
 </p>
 
 <p align="center">
@@ -213,10 +213,10 @@ Inglês, português do Brasil, espanhol, alemão, chinês simplificado, polonês
 | <img src="assets/orca-cloud/spooler-tile.png" alt="Ícone do Spooler" width="40"> | 🧵 **Spooler** · você está aqui | Seu estoque do Spoolman dentro do OrcaSlicer, com o que resta em cada bobina. | |
 | <img src="https://raw.githubusercontent.com/bloodf/kobracontrol/main/assets/orca-cloud/kobracontrol-tile.png" alt="Ícone do Kobra Control" width="40"> | 🟣 [Kobra Control](https://github.com/bloodf/kobracontrol) | Controle a Anycubic Kobra X pelo OrcaSlicer na sua rede. | [Instalar](https://cloud.orcaslicer.com/p/59c786285255) |
 | <img src="https://raw.githubusercontent.com/bloodf/u1control/main/assets/orca-cloud/u1control-tile.png" alt="Ícone do U1 Control" width="40"> | 🔵 [U1 Control](https://github.com/bloodf/u1control) | Controle a Snapmaker U1 pelo OrcaSlicer: cabeças, câmera, arquivos. | [Instalar](https://cloud.orcaslicer.com/p/55b8c347d443) |
-| <img src="https://raw.githubusercontent.com/bloodf/flashforgecontrol/main/assets/orca-cloud/flashforgecontrol-tile.png" alt="Ícone do Flashforge Control" width="40"> | 🟠 [Flashforge Control](https://github.com/bloodf/flashforgecontrol) | Acompanhe impressões, temperaturas e filamentos de uma Flashforge pela rede local. | [Código](https://github.com/bloodf/flashforgecontrol/tree/main) |
-| <img src="https://raw.githubusercontent.com/bloodf/crealitycontrol/main/assets/orca-cloud/crealitycontrol-tile.png" alt="Ícone do Creality Control" width="40"> | 🟢 [Creality Control](https://github.com/bloodf/crealitycontrol) | Acompanhe impressões na Creality e confira o CFS em firmwares compatíveis. | [Código](https://github.com/bloodf/crealitycontrol/tree/main) |
+| <img src="https://raw.githubusercontent.com/bloodf/flashforgecontrol/main/assets/orca-cloud/flashforgecontrol-tile.png" alt="Ícone do Flashforge Control" width="40"> | 🟠 [Flashforge Control](https://github.com/bloodf/flashforgecontrol) | Acompanhe impressões, temperaturas e filamentos de uma Flashforge pela rede local. | [Instalar](https://cloud.orcaslicer.com/p/56f58e9e5a45) |
+| <img src="https://raw.githubusercontent.com/bloodf/crealitycontrol/main/assets/orca-cloud/crealitycontrol-tile.png" alt="Ícone do Creality Control" width="40"> | 🟢 [Creality Control](https://github.com/bloodf/crealitycontrol) | Acompanhe impressões na Creality e confira o CFS em firmwares compatíveis. | [Instalar](https://cloud.orcaslicer.com/p/5074c5e93708) |
 
-Cada plugin funciona sozinho. Flashforge Control e Creality Control estão disponíveis como código-fonte.
+Cada plugin funciona sozinho.
 
 ## 🤝 Contribuir
 

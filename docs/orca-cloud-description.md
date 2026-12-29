@@ -43,7 +43,7 @@ Spoolman writes include setup fields, stock changes, preset edits you send and b
 
 [Organizer](https://cloud.orcaslicer.com/p/5bf381fd42d4) · [Embedder](https://cloud.orcaslicer.com/p/58222d4f9e52) · [Print Calculator](https://cloud.orcaslicer.com/p/521c07cf6de2) · [U1 Control](https://cloud.orcaslicer.com/p/55b8c347d443) · [Kobra Control](https://cloud.orcaslicer.com/p/59c786285255)
 
-Source only · [Flashforge Control](https://github.com/bloodf/flashforgecontrol) · [Creality Control](https://github.com/bloodf/crealitycontrol)
+[Flashforge Control](https://cloud.orcaslicer.com/p/56f58e9e5a45) · [Creality Control](https://cloud.orcaslicer.com/p/5074c5e93708)
 
 [Source code](https://github.com/bloodf/spooler) · GPL-3.0-only. Based on Spoolio by Dan J Moore. Not affiliated with Spoolman, OrcaSlicer or any printer maker.
 ```

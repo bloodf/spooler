@@ -306,8 +306,8 @@ def spool_at_slot(spools: list[dict], names: tuple, letter: str, number: int) ->
 def spool_at_location(spools: list[dict], printer: str | tuple, number: int, others: tuple = ()) -> dict | None:
     """The spool u1control bound to toolhead T<number> on stock U1 firmware, where the binding is
     the spool's Spoolman location "<printer name> T<n>". Spooler never writes locations on its
-    own; only the card's Move action does, after a second click when it unlinks a toolhead. A location naming this printer exactly beats one that only ends in "U1"; two
-    spools equally sure: the last used wins. A location named after another printer (others, from the names
+    own; only the card's Move action does, after a second click when it unlinks a toolhead. A location naming this printer exactly beats one that only ends in "U1"; the first
+    name takes priority among exact matches, then the last use breaks ties. A location named after another printer (others, from the names
     U1 Control publishes per address) never matches. Limit: without those, two U1s on one system preset share
     their names here, so a spool left at the other U1's location can still match."""
     names = (printer,) if isinstance(printer, str) else tuple(printer)
@@ -315,8 +315,10 @@ def spool_at_location(spools: list[dict], printer: str | tuple, number: int, oth
     best = max((score for score, _ in scored), default=0)
     found = [s for score, s in scored if score and score == best]
     if len(found) > 1:
-        found.sort(key=lambda s: str(s.get("last_used") or ""), reverse=True)
-        _core.log.warning("Spools %s all have the location of %s T%d; using %s, the last used",
+        # slot_locations puts the published name before the generic preset or model.
+        preferred = _location_key(location_for(names[0], "T", number)) if names else ""
+        found.sort(key=lambda s: (_location_key(s.get("location")) == preferred, str(s.get("last_used") or "")), reverse=True)
+        _core.log.warning("Spools %s match %s T%d; showing %s on the card",
                     ", ".join(str(s.get("id")) for s in found), (names or ("U1",))[0], number,
                     found[0].get("id"))
     return found[0] if found else None

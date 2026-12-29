@@ -136,7 +136,7 @@ KOBRA_FAMILY = "kobra-lan"   # a printer whose one MQTT client its plugin holds 
 # scheme or port). A card reads the name published for its own host first, and never binds a location named after
 # another published printer (location_names, location_others).
 PEER_LOCATIONS = 32     # printers read from one peer's "locations"
-_peer: dict = {"session": "", "started": 0.0, "users": 0, "stop": None, "thread": None, "locations": {}, "transfers": {},
+_peer: dict = {"session": "", "started": 0.0, "users": 0, "stop": None, "thread": None, "locations": {}, "transfers": {}, "listed": {},
                "seq": 0, "stock_at": 0.0, "served": None, "links": 0, "seen": {}, "kobra": None, "prints": None, "kobra_empty": set(),
                "mesh": None, "leader": False, "caps": {}}
 _peer_lock = threading.Lock()
@@ -191,8 +191,6 @@ def _entry_doc(peer: "_mesh.Peer") -> dict:
     for p in printers:
         if p.get("family") == KOBRA_FAMILY:
             item = {k: p[k] for k in ("host", "device", "connected", "boxes", "boxes_reported", "holder") if p.get(k) is not None}
-            if isinstance(p.get("boxes"), list):
-                item["link_name"] = p.get("link_name")
             held.append(item)
     links = peer.cap("slot_links", 1) or {}
     return {"printers": held, "locations": [{"host": p.get("host"), "name": p.get("link_name") or p.get("name")}
@@ -234,12 +232,17 @@ def _merged(doc: dict, peer: "_mesh.Peer", file: dict) -> dict:
     out = {key: file[key] for key in ("wants", "printer") if key in file}
     out["links"] = doc["links"] if peer.cap("slot_links", 1) else file.get("links")
     held, listed = doc["printers"], file.get("printers")
-    out["printers"] = _merge_holds(held, listed if isinstance(listed, list) else [])
+    listed = listed if isinstance(listed, list) else []
+    if file.get("session") != peer.session:
+        # A previous session can still reserve MQTT, but cannot supply names or trays to its successor.
+        reservations = [{"host": p.get("host"), "connected": False} for p in listed if isinstance(p, dict)]
+        return {**doc, "printers": _merge_holds(held, reservations)}
+    out["printers"] = _merge_holds(held, listed)
     locations = file.get("locations") if isinstance(file.get("locations"), list) else []
     hosts = {_hostname(item.get("host")) for item in locations if isinstance(item, dict)}
     # A peer writes the file before updating the mesh. A missing host whose name moved must not
     # reclaim it from the old display name, or start writing under its model during the handover.
-    saved = peer_locations(file, peer.id) if file.get("session") == peer.session else []
+    saved = peer_locations(file, peer.id)
     claims = {_moonraker._location_key(n) for _, n in saved}
     out["locations"] = locations.copy()
     for item in doc["locations"]:
@@ -537,12 +540,9 @@ def _held(doc: dict, host: str, plugin: str) -> dict | None:
     report = {"connected": live, "device": str(held.get("device") or "")[:64],
               "boxes": boxes[:KOBRA_BOXES] if live and isinstance(boxes, list) else []}
     if live:
-        # Kobra writes locations before updating the mesh display name. Only an explicit link_name overrides them.
+        # The mesh link_name is already in _entry_doc. Same-session file names take priority.
         address = _hostname(held["host"])
         names = tuple(n for h, n in peer_locations(doc, plugin) if same_host(h, host) and same_host(h, address))
-        label = _link_name(held.get("link_name"))
-        if label and label not in names:
-            names = (label,)
         legacy = kobra_printer(doc) if plugin == KOBRACONTROL and not names else None
         if legacy and same_host(_hostname(legacy["host"]), host) and same_host(_hostname(legacy["host"]), address):
             names = (legacy["name"],)
@@ -583,7 +583,14 @@ def watch_peer_links() -> None:
         if isinstance(links, (int, float)) and not isinstance(links, bool):
             moved = moved or (plugin in _peer["seen"] and _peer["seen"][plugin] != links)
             _peer["seen"][plugin] = links
-    _peer["locations"], _peer["kobra"], _peer["transfers"] = _slot_publications(docs)
+    locations, kobra, transfers = _slot_publications(docs)
+    # Only a card never listed by its companion may borrow a model another host publishes.
+    active = {_hostname(p["ip"]) for p in _moonraker._auto_printers}
+    listed = {}
+    for pid in (U1CONTROL, KOBRACONTROL):
+        hosts = {h for h, _ in locations.get(pid, ())} | set(transfers.get(pid, ()))
+        listed[pid] = {h for h in active if h in _peer["listed"].get(pid, ()) or any(same_host(h, x) for x in hosts)}
+    _peer.update(locations=locations, kobra=kobra, transfers=transfers, listed=listed)
     if moved:
         _core._spool_cache["time"] = float("-inf")
         _live_updates._ws_notify()
@@ -866,9 +873,9 @@ def _slot_publications(docs: dict) -> tuple[dict, dict | None, dict]:
     return locations, kobra_printer(docs.get(KOBRACONTROL)), transfers
 
 
-def slot_publications(exclude: str = "") -> tuple[dict, dict | None, dict]:
+def slot_publications() -> tuple[dict, dict | None, dict]:
     """Read current names without advancing the heartbeat or consuming link-change signals."""
-    return _slot_publications({pid: _read_peer(pid) for pid in companion_ids() if pid != exclude})
+    return _slot_publications({pid: _read_peer(pid) for pid in companion_ids()})
 
 
 def slot_locations(target: str, host: str, own: str = "", *, plugin: str | None = None,
@@ -880,9 +887,14 @@ def slot_locations(target: str, host: str, own: str = "", *, plugin: str | None 
         plugin, _, reported = source
         if reported is None:
             return (), (), ""
-        # A different publisher may have claimed the same name since the beat.
-        locations, kobra, transfers = slot_publications(exclude=plugin)
-        locations[plugin] = [(here, n) for n in reported]
+        # Keep competing hosts from the tray publisher. Only current aliases can be shared.
+        locations, kobra, transfers = slot_publications()
+        pairs = locations.get(plugin, ())
+        published = {key(n) for h, n in pairs if same_host(h, here)}
+        locations[plugin] = [(h, n) for h, n in pairs if not same_host(h, here)]
+        locations[plugin].extend((here, n) for n in reported)
+        if plugin == KOBRACONTROL:
+            kobra = None  # The tray report already includes its legacy name.
     else:
         locations, kobra, transfers = publications or (_peer["locations"], _peer["kobra"], _peer["transfers"])
     if own:
@@ -915,6 +927,8 @@ def slot_locations(target: str, host: str, own: str = "", *, plugin: str | None 
         others += [p["name"] for p in _moonraker._auto_printers if not same_host(_hostname(p["ip"]), here)]
     # Preserve intentional names shared within one companion. A CANVAS card owns its C slots.
     local = {key(n) for n in mine} - foreign
+    if source is not None:
+        local &= published
     others = tuple(n for n in dict.fromkeys(others) if key(n) not in local and key(n) != key(own))
     if any(same_host(h, here) for h in transfers.get(plugin, ())):
         return (), others, ""
@@ -924,7 +938,7 @@ def slot_locations(target: str, host: str, own: str = "", *, plugin: str | None 
     # For named ACE slots only explicit aliases identify the printer. A model can belong to a departed peer.
     named_ace = bool(mine) and (source is not None or plugin == KOBRACONTROL)
     model = () if shared or named_ace else (printer.get("label"), printer.get("model"))
-    if not mine:
+    if not mine and source is None and here not in _peer["listed"].get(plugin, ()):
         # An older peer may only list another host of this model. Never borrow a different source's name.
         taken -= {key(n) for n in model if n} - foreign
     names = tuple(n for n in dict.fromkeys((*mine, own, *model, legacy)) if n and key(n) not in taken)

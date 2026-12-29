@@ -239,19 +239,26 @@ Spooler rechecks the card, address and current publications after reading from S
 assigning or unassigning a spool and before clearing each previous occupant. This also protects
 older links such as `Shed U1 T1` when another printer starts publishing that name.
 
-If a name changes hands before the first write, refresh the card and check the slot before trying
+If Spooler detects a handover before the first write, refresh the card and check the slot before trying
 again. If Spoolman already accepted the link, Spooler stops the cleanup and asks you to check the
-slot in Spoolman. The writes are separate and the first link stays saved. If two companions claim
+slot in Spoolman. Each write is a separate PATCH. Completed writes stay saved. A change after the
+last check for a PATCH can still race that request. If two companions claim
 every available name, give the printers different names and refresh before assigning a spool.
 
 Kobra Control writes its presence file before it updates the mesh. The file's slot names take priority
-over a mesh display name. A companion can also supply an explicit `link_name` with its mesh report.
+over a mesh display name or explicit `link_name` for the same host and session. A file from a different
+session can keep an MQTT connection reserved, but its names and trays do not override the new mesh.
 When the addresses match unambiguously, Spooler reads a missing device ID from the presence file
 without replacing the mesh report's slots or holder. Conflicting IDs keep the connection reserved and
 block edits until the reports agree. Older companions that omit the ID still work. If a known ID changes
 or disappears during an edit, refresh the card before trying again.
 
-A card can still use its preset label or model when its companion has yet to list it. Once the companion
+Spooler remembers which active addresses each companion has listed across presence checks. A U1 or
+direct LAN Kobra that was never listed can still use its model even if the same companion lists
+another printer under that model. Once listed, it loses that fallback while another host alone claims
+the name. A companion can explicitly publish the same name for both hosts. A Kobra tray report
+without names cannot claim another host’s model. A named U1 prefers its first published name over
+the generic model when both have a spool at the same toolhead. Once the companion
 names an ACE or holder, only its published names identify those slots. The model counts if explicitly
 listed. This keeps a different printer's old model name from becoming a link when its companion leaves.
 Upgrading Spooler does not rewrite existing locations. U1 Control and Kobra Control handle their own
@@ -260,12 +267,10 @@ renames. If an old location uses an unlisted model name, check the spool before 
 A spool can appear again as a material and colour suggestion once its location is no longer known
 to belong to a printer. This does not link it to the slot or book any filament. Kobra Control handles
 Kobra print usage. A slice plan books the printer it was sliced
-for when that printer is linked; it stays for a reprint until the next slice. A location whose
-name is exactly another known printer's never binds that card, not even through the "ends in U1"
-rule (`location_others()`). Without `"locations"` (older plugins) links work as before. Names count only
-while their plugin runs and lists printers: Spooler rebuilds them from the running companions on every beat
-(`watch_peer_links()`), so a plugin that is turned off or removes its last printer takes its names with it, as
-after a restart, and a printer that later uses that address never links under the gone printer's name.
+for when that printer is linked; it stays for a reprint until the next slice. A loose U1 suffix cannot override another printer’s published name.
+Spooler refreshes the names from running companions on each beat (`watch_peer_links()`).
+When a companion stops, its aliases disappear. The history of listed addresses stays in memory
+until the card leaves the active printer list or Spooler restarts.
 
 **One rule for both sides:** the spool's Spoolman location is the only record of which spool is on a
 slot. No plugin keeps links of its own, so a slot linked from two sides holds whichever location was

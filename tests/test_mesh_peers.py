@@ -59,7 +59,7 @@ class MeshCase(unittest.TestCase):
 
     def legacy(self, plugin, pid=None, ts=None, wants=True, **more):
         now = time.time()
-        doc = {"schema": "orca-plugin-presence", "version": 1, "plugin": plugin, "session": plugin + "-file",
+        doc = {"schema": "orca-plugin-presence", "version": 1, "plugin": plugin, "session": plugin + "-s",
                "pid": os.getpid() if pid is None else pid, "ts": now if ts is None else ts, "state": "active", **more}
         if wants:
             doc["wants"] = {"stock_until": now + 30, "stock_request": 3}
@@ -221,6 +221,8 @@ class MeshCompanionsWithPresenceFiles(MeshCase):
                     printers=[{"host": "10.0.0.5", "connected": True, "boxes": self.BOX}])
         self.assertEqual(sp.kobra_holds("10.0.0.5")["names"], ("Workshop",))
         registry().entries["kobracontrol"]["printers"][0].update(boxes=self.BOX, link_name="Second Kobra")
+        self.assertEqual(sp.kobra_holds("10.0.0.5")["names"], ("Workshop",))
+        self.legacy("kobracontrol", session="previous", locations=[{"host": "10.0.0.5", "name": "Workshop"}])
         self.assertEqual(sp.kobra_holds("10.0.0.5")["names"], ("Second Kobra",))
 
     def test_port_of_the_report_excludes_names_at_a_different_port(self):
