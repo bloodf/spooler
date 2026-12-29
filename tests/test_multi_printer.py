@@ -103,6 +103,50 @@ class LocationsTest(MultiBase):
         self.assertTrue(sp.slot_bind(1, "auto-kxb", 0, True)["ok"])
         self.assertEqual(self.calls, [("PATCH", "spool/1", {"location": "Anycubic Kobra X S1"})])
 
+    def test_legacy_kobra_handover_protects_the_new_owner(self):
+        a, b, model = "kxa.example", "kxb.example", "Anycubic Kobra X"
+        slot = dict(index=0, type="PLA", color=[255, 0, 0], status=5)
+        hold = dict(host=a, device="dev-A", connected=True, boxes_reported=True, boxes=[dict(id=0, slots=[slot])])
+        self.enterContext(mock.patch.object(sp._mesh._registry(), "entries", {}))
+
+        def publish(host, listed, holds):
+            doc = kobra_presence(model, host=host, printers=holds)
+            if listed:
+                doc["locations"] = [doc["printer"]]
+            self.write("kobracontrol", doc)
+            sp.watch_peer_links()
+
+        def owner():
+            return sp.kx_tray(0, slot, self.spools, KOBRA, 1, "http://" + b).get("spool_id")
+
+        for kind in ("tray", "direct", "legacy-history", "legacy-only", "tray-only"):
+            for bind in (True, False):
+                with self.subTest(kind=kind, bind=bind):
+                    self.spools[:] = [spool(1), spool(7, model + " S1")]
+                    self.calls.clear()
+                    sp.spoolman_call.side_effect = location_api(self.spools, self.calls)
+                    sp._peer.update(listed={})
+                    holds = [hold] if kind in ("tray", "tray-only") else []
+                    publish(a, kind in ("tray", "direct"), holds)
+                    publish(b, kind == "legacy-history", holds)
+                    sp.watch_peer_links()
+                    state = sp._live["printers"]["auto-kxa"]
+                    held = sp.kobra_holds(a)
+                    if holds:
+                        self.assertEqual(held["device"], "dev-A")
+                        self.assertTrue(held["connected"] and held["boxes_reported"])
+                        self.assertNotIn("names", held)
+                        sp._kx_from_kobra("auto-kxa", dict(ip="http://" + a, name=model), held)
+                    else:
+                        self.assertIsNone(held)
+                        tray = sp.kx_tray(0, slot, self.spools, KOBRA, 1, "http://" + a)
+                        state.update(units={0: {0: tray}}, slot_source=None, via="")
+                    self.assertEqual(owner(), 7)
+                    result = sp.slot_bind(1 if bind else 7, "auto-kxa", 0, bind)
+                    self.assertFalse(result["ok"])
+                    self.assertEqual(self.calls, [])
+                    self.assertEqual(owner(), 7)
+
     def test_two_kobras_one_unnamed(self):
         self.write("kobracontrol", presence("kobracontrol", [{"host": "kxa.example", "name": "Anycubic Kobra X"},
                                                              {"host": "kxb.example", "name": "Shop"}]))

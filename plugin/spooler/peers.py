@@ -589,6 +589,8 @@ def watch_peer_links() -> None:
     listed = {}
     for pid in (U1CONTROL, KOBRACONTROL):
         hosts = {h for h, _ in locations.get(pid, ())} | set(transfers.get(pid, ()))
+        if pid == KOBRACONTROL and kobra:
+            hosts.add(_hostname(kobra["host"]))
         listed[pid] = {h for h in active if h in _peer["listed"].get(pid, ()) or any(same_host(h, x) for x in hosts)}
     _peer.update(locations=locations, kobra=kobra, transfers=transfers, listed=listed)
     if moved:
@@ -893,7 +895,7 @@ def slot_locations(target: str, host: str, own: str = "", *, plugin: str | None 
         published = {key(n) for h, n in pairs if same_host(h, here)}
         locations[plugin] = [(h, n) for h, n in pairs if not same_host(h, here)]
         locations[plugin].extend((here, n) for n in reported)
-        if plugin == KOBRACONTROL:
+        if plugin == KOBRACONTROL and kobra and same_host(_hostname(kobra["host"]), here):
             kobra = None  # The tray report already includes its legacy name.
     else:
         locations, kobra, transfers = publications or (_peer["locations"], _peer["kobra"], _peer["transfers"])
@@ -918,8 +920,12 @@ def slot_locations(target: str, host: str, own: str = "", *, plugin: str | None 
 
     legacy = None
     if kobra and plugin == KOBRACONTROL:
-        if same_host(_hostname(kobra["host"]), here) or (not here and target and target_for_host(kobra["host"]) == target):
-            legacy = kobra["name"]
+        address = _hostname(kobra["host"])
+        if same_host(address, here) or (not here and target and target_for_host(kobra["host"]) == target):
+            if not mine:
+                legacy = kobra["name"]
+        elif here and address:
+            others.append(kobra["name"])
     elif kobra and here:
         others.append(kobra["name"])
         foreign.add(key(kobra["name"]))
