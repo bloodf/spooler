@@ -103,6 +103,42 @@ class LocationsTest(MultiBase):
         self.assertTrue(sp.slot_bind(1, "auto-kxb", 0, True)["ok"])
         self.assertEqual(self.calls, [("PATCH", "spool/1", {"location": "Anycubic Kobra X S1"})])
 
+    def test_kobra_printer_moves_before_the_mesh(self):
+        from test_slot_handover import SplitKobra
+
+        def run(case, listed, stage, action):
+            case.setUp()
+            sp._peer.update(listed={})
+            self.assertEqual(case.card()["spool_id"], 7)
+            entry = case.entries[case.plugin]
+            printer = dict(host=case.b, name="Kobra   X Sala")
+            hold = dict(entry["printers"][0], host=case.b, device="B")
+
+            def move():
+                case.write(case.plugin, presence(case.plugin, [printer] if listed else [], printer=printer,
+                                                 printers=[hold], session=entry["session"]))
+
+            if stage in ("before", "beat"):
+                move()
+            if stage == "beat":
+                sp.watch_peer_links()
+            during = (1 if action == "bind" else 7) if stage == "get" else None
+            if stage == "cleanup":
+                during = 7
+            with mock.patch.object(case, "transfer", move):
+                case.check_action(action, during=during, expected=[case.link] if stage == "cleanup" else [])
+            self.assertEqual(sp.spoolman_call("GET", "spool/7")["location"], case.location)
+
+        for listed in (False, True):
+            for stage in ("before", "beat", "get", "cleanup"):
+                for action in (("bind",) if stage == "cleanup" else ("bind", "unbind")):
+                    with self.subTest(listed=listed, stage=stage, action=action):
+                        case = SplitKobra()
+                        try:
+                            run(case, listed, stage, action)
+                        finally:
+                            case.doCleanups()
+
     def test_legacy_kobra_handover_protects_the_new_owner(self):
         a, b, model = "kxa.example", "kxb.example", "Anycubic Kobra X"
         slot = dict(index=0, type="PLA", color=[255, 0, 0], status=5)

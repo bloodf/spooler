@@ -244,12 +244,18 @@ def _merged(doc: dict, peer: "_mesh.Peer", file: dict) -> dict:
     # reclaim it from the old display name, or start writing under its model during the handover.
     saved = peer_locations(file, peer.id)
     claims = {_moonraker._location_key(n) for _, n in saved}
+    legacy = kobra_printer(file) if peer.id == KOBRACONTROL else None
+    address = _hostname(legacy["host"]) if legacy else ""
+    legacy_key = None
+    if legacy and address and not any(same_host(address, h) for h, _ in saved):
+        legacy_key = _moonraker._location_key(legacy["name"])
     out["locations"] = locations.copy()
     for item in doc["locations"]:
         host = _hostname(item.get("host"))
         if any(same_host(host, h) for h in hosts):
             continue
-        if host and _moonraker._location_key(_link_name(item.get("name"))) in claims:
+        key = _moonraker._location_key(_link_name(item.get("name")))
+        if host and (key in claims or (key == legacy_key and not same_host(host, address))):
             out.setdefault("_transfers", []).append(host)
         else:
             out["locations"].append(item)
