@@ -127,6 +127,7 @@ def slot_bind(sid: int, pid: object, slot: object, on: bool) -> dict:
     # A Flashforge card offers A1 to A16, only the slots the printer reports: anything else is refused before Spoolman is read.
     if printer.get("type") == "flashforge" and not _flashforge.ff_offers(state, slot, on):
         return no(_i18n.tr("That slot isn't on the printer's card now. Refresh and check the slot before trying again."))
+    source = state.get("slot_source") if letter == "S" else None
     if bambu:   # Spooler's own link, under the card's name: no other plugin reads it
         names, others, exact = (printer["name"],), (), True
         location = _moonraker.location_for(printer["name"], letter, number)
@@ -134,12 +135,29 @@ def slot_bind(sid: int, pid: object, slot: object, on: bool) -> dict:
         # A CANVAS slot is Spooler's own: it links under the card's name. U1 and Kobra slots under the name the peer
         # publishes for this address, else as before (the peer's name for the printer it shows, else the model).
         target, own = _peers.target_for_host(printer["ip"]), printer["name"] if letter == "C" else ""
-        plugin = {"T": _peers.U1CONTROL, "S": state.get("slot_plugin", _peers.KOBRACONTROL)}.get(letter, "")
-        names, others, write = _peers.slot_locations(target, printer["ip"], own, plugin=plugin, fallback=printer["name"])
+        plugin = {"T": _peers.U1CONTROL, "S": _peers.KOBRACONTROL}.get(letter, "")
+        names, others, write = _peers.slot_locations(target, printer["ip"], own, plugin=plugin, fallback=printer["name"], source=source)
         if not write:
             return no(_i18n.tr("Another printer uses this slot name. Give the printers distinct names and refresh."))
         exact = _peers.location_known(printer["ip"], own)
         location = _moonraker.location_for(write, letter, number)
+
+    def still_current():
+        if letter != "S":
+            return True
+        # Spoolman reads can outlive a handover. Never hold the live lock across I/O.
+        held = _peers.kobra_holds(printer["ip"])
+        if held is not None and not held["connected"]:
+            return False
+        if (_peers.kobra_source(held) if held else None) != source:
+            return False
+        current_names, _, current_write = _peers.slot_locations(target, printer["ip"], plugin=plugin,
+                                                               fallback=printer["name"], source=source)
+        with _live_updates._live_lock:
+            now = _live_updates._live["printers"].get(str(pid)) or {}
+            return (now.get("bind") == letter and now.get("slot_source") == source
+                    and (current_names, current_write) == (names, write))
+
     spools = _core._spool_cache["spools"] or []
     spool = _moonraker._spool_by_id(sid, spools)
     current = _slot_spool(sid) if spool is not None else None
@@ -150,6 +168,8 @@ def slot_bind(sid: int, pid: object, slot: object, on: bool) -> dict:
         return no(_i18n.tr("Spooler could not finish that. Check the spool in Spoolman."))
     if _moonraker._location_key(spool.get("location")) != _moonraker._location_key(current.get("location")):
         return no(_i18n.tr("The spool's location changed. Refresh and check the slot before trying again."))
+    if not still_current():
+        return no(_i18n.tr("That slot isn't on the printer's card now. Refresh and check the slot before trying again."))
     if not on:
         if not _binds(current.get("location"), letter, names, number, others):
             return no(_i18n.tr("Spool {spool} isn't linked to {slot}.", spool=_rfid.spool_word(sid), slot=location))
@@ -182,6 +202,8 @@ def slot_bind(sid: int, pid: object, slot: object, on: bool) -> dict:
             if _moonraker._location_key(fresh.get("location")) != _moonraker._location_key(other.get("location")):
                 moves[oid] = fresh.get("location")
                 continue
+            if not still_current():
+                raise ValueError("Slot publisher changed")
             _spoolman_sync.spoolman_call("PATCH", f"spool/{oid}", {"location": None})
             moves[oid] = None
     except Exception as exc:  # the link was saved, even when cleanup failed

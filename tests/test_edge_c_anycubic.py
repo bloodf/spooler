@@ -354,11 +354,12 @@ class MoonRunTest(unittest.TestCase):
 
     def test_kobra_report(self):
         held = {"connected": True, "boxes": [{"id": 0, "slots": []}]}
-        self.live["printers"][self.PID] = {}
         with mock.patch.object(sp._peers, "kobra_holds", return_value=held), \
              mock.patch.object(sp._peers, "target_for_host", return_value=""):
             self.run_loop()
-        self.assertEqual(self.live["printers"][self.PID], {"bind": "S", "via": "kobracontrol"})
+        self.assertEqual(sp._live_updates.live_apply.call_args.kwargs["card"],
+                         {"bind": "S", "via": "kobracontrol", "slot_source": ("kobracontrol", "", ()),
+                          "boxes_reported": False, "manual_holder": False})
         stop = threading.Event()
         stop.set()
         with mock.patch.object(sp._peers, "target_for_host", return_value=""):

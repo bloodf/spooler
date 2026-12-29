@@ -122,5 +122,131 @@ class SlotSources(MultiBase):
         self.assertEqual(self.calls, [("PATCH", "spool/1", {"location": "CC Left C1"})])
 
 
+class KobraReports(MultiBase):
+    def setUp(self):
+        super().setUp()
+        self.enterContext(mock.patch.dict(sp._live["links"]))
+        self.enterContext(mock.patch.object(sp, "current_spools", return_value=self.spools))
+        self.docs = {}
+        self.enterContext(mock.patch.object(sp._peers, "companion_ids", side_effect=self.docs.keys))
+        self.enterContext(mock.patch.object(sp._peers, "_read_peer", side_effect=self.docs.get))
+        self.spools[0]["filament"]["material"] = "ABS"
+        self.spools.extend([spool(21, "Old Kobra S1"), spool(22, "New Kobra S1")])
+        self.publish("Old Kobra")
+
+    def publish(self, name, plugin="kobracontrol", host=HOST, device=""):
+        self.docs[plugin] = {"locations": [{"host": host, "name": name}],
+                             "printers": [{"host": host, "device": device, "connected": True,
+                                           "boxes": [{"id": 0, "slots": [SLOT]}]}]}
+
+    def refresh(self):
+        sp._kx_from_kobra("auto-kxa", {"ip": HOST, "name": "Kobra"}, sp.kobra_holds(HOST))
+        return sp._live["printers"]["auto-kxa"]["units"][0][0]
+
+    def replace(self):
+        sp.watch_peer_links()
+        self.assertEqual(self.refresh()["spool_id"], 21)
+        self.publish("New Kobra")
+        self.docs["kobracontrol"]["locations"].append({"host": "kxb.example", "name": "Old Kobra"})
+
+    def assert_replaced(self):
+        self.assertEqual(self.calls, [("PATCH", "spool/1", {"location": "New Kobra S1"}),
+                                      ("PATCH", "spool/22", {"location": None})])
+
+    def test_report_replaces_aliases_before_the_next_beat(self):
+        self.replace()
+        self.assertEqual(self.refresh()["spool_id"], 22)
+        self.assertFalse(sp.slot_bind(21, "auto-kxa", 0, False)["ok"])
+        self.assertTrue(sp.slot_bind(1, "auto-kxa", 0, True)["ok"])
+        self.assert_replaced()
+
+    def test_unbind_uses_the_new_report_before_the_next_beat(self):
+        self.replace()
+        self.refresh()
+        self.assertTrue(sp.slot_bind(22, "auto-kxa", 0, False)["ok"])
+        self.assertEqual(self.calls, [("PATCH", "spool/22", {"location": None})])
+
+    def test_stale_report_cannot_write_after_an_address_change(self):
+        self.replace()
+        self.assertFalse(sp.slot_bind(21, "auto-kxa", 0, False)["ok"])
+        self.assertFalse(sp.slot_bind(1, "auto-kxa", 0, True)["ok"])
+        self.assertEqual(self.calls, [])
+
+    def test_provider_and_trays_change_together(self):
+        self.publish("New Kobra", "lan")
+        sp.watch_peer_links()
+        self.assertEqual(self.refresh()["spool_id"], 21)
+        self.publish("Old Kobra", host="kxb.example")
+        sp.watch_peer_links()
+        apply = sp._live_updates.live_apply
+
+        def edit_after_apply(*args, **kwargs):
+            apply(*args, **kwargs)
+            self.assertTrue(sp.slot_bind(1, "auto-kxa", 0, True)["ok"])
+
+        with mock.patch.object(sp._live_updates, "live_apply", side_effect=edit_after_apply):
+            self.assertEqual(self.refresh()["spool_id"], 22)
+        self.assert_replaced()
+
+    def test_new_foreign_claim_protects_the_slot_before_the_next_beat(self):
+        sp.watch_peer_links()
+        self.assertEqual(self.refresh()["spool_id"], 21)
+        self.docs["crealitycontrol"] = {"locations": [{"host": HOST, "name": " OLD  KOBRA "}]}
+        self.assertFalse(sp.slot_bind(21, "auto-kxa", 0, False)["ok"])
+        self.assertFalse(self.refresh().get("linked"))
+        self.assertFalse(sp.slot_bind(1, "auto-kxa", 0, True)["ok"])
+        self.assertEqual(self.calls, [])
+
+    def test_device_change_during_stock_read_stops_patch(self):
+        sp.watch_peer_links()
+        self.refresh()
+        read = sp._editor._slot_spool
+
+        def replace(sid):
+            self.publish("Old Kobra", device="another")
+            return read(sid)
+
+        with mock.patch.object(sp._editor, "_slot_spool", side_effect=replace):
+            self.assertFalse(sp.slot_bind(21, "auto-kxa", 0, False)["ok"])
+        self.assertEqual(self.calls, [])
+
+    def test_change_after_link_stops_cleanup_of_the_previous_occupant(self):
+        sp.watch_peer_links()
+        self.refresh()
+        read = sp._editor._slot_spool
+
+        def replace(sid):
+            if sid == 21:
+                self.publish("New Kobra")
+            return read(sid)
+
+        with mock.patch.object(sp._editor, "_slot_spool", side_effect=replace):
+            result = sp.slot_bind(1, "auto-kxa", 0, True)
+        self.assertFalse(result["ok"])
+        self.assertTrue(result["patched"])
+        self.assertEqual(self.calls, [("PATCH", "spool/1", {"location": "Old Kobra S1"})])
+
+    def test_foreign_model_does_not_become_an_alias_after_unload(self):
+        self.spools[1]["location"] = "Anycubic Kobra X S1"
+        self.docs["crealitycontrol"] = {"locations": [{"host": "kxb.example", "name": "Anycubic Kobra X"}]}
+        sp.watch_peer_links()
+        self.assertFalse(self.refresh().get("linked"))
+        del self.docs["crealitycontrol"]
+        sp.watch_peer_links()
+        self.assertFalse(self.refresh().get("linked"))
+        self.assertFalse(sp.slot_bind(21, "auto-kxa", 0, False)["ok"])
+        self.assertTrue(sp.slot_bind(1, "auto-kxa", 0, True)["ok"])
+        self.assertEqual(self.calls, [("PATCH", "spool/1", {"location": "Old Kobra S1"})])
+
+    def test_report_keeps_intentional_aliases_including_the_model(self):
+        self.spools[1]["location"] = "Anycubic Kobra X S1"
+        self.docs["kobracontrol"]["locations"].append({"host": HOST, "name": "Anycubic Kobra X"})
+        sp.watch_peer_links()
+        self.assertEqual(self.refresh()["spool_id"], 21)
+        self.assertTrue(sp.slot_bind(1, "auto-kxa", 0, True)["ok"])
+        self.assertEqual(self.calls, [("PATCH", "spool/1", {"location": "Old Kobra S1"}),
+                                      ("PATCH", "spool/21", {"location": None})])
+
+
 if __name__ == "__main__":
     unittest.main()

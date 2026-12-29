@@ -264,6 +264,14 @@ class U1PlateTest(unittest.TestCase):
         self.state["units"][0][1]["spool_id"] = 101
         self.assertEqual(self.slice("100"), [([], "unknown")])
 
+    def test_cached_head_cannot_confirm_a_name_now_claimed_by_another_publisher(self):
+        self.assertEqual(self.slice("25"), [([101], "ok")])
+        sp._peer["locations"] = {"crealitycontrol": [("press.invalid:7125", "SNAPMAKER   U1")]}
+        self.assertEqual(self.recheck(), [([], "unknown")])
+        self.report()
+        self.assertFalse(self.state["units"][0][0].get("linked"))
+        self.assertEqual(self.recheck(), [([], "unknown")])
+
     def test_two_exact_location_aliases_cannot_choose_by_last_use(self):
         sp._peer["locations"] = {"u1control": [("press.invalid:7125", "Bench One")]}
         self.stock[0].update(location="Bench One T1", last_used="2026-02-01")

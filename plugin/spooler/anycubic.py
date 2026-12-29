@@ -257,7 +257,7 @@ def spool_at_kx_slot(spools: list[dict], names: tuple, number: int) -> dict | No
 
 
 def kx_tray(slot: int, item: object, spools: list[dict], target: str, number: int = 0, host: str = "",
-            plugin: str = "kobracontrol") -> dict:
+            names: tuple | None = None) -> dict:
     """A Bambu-shaped tray for one Anycubic slot, matched to a Spoolman spool: the one Kobra Control bound to
     slot S<number> (number > 0), else by material and colour. The ACE's consumables_percent is a printer
     percentage only for a slot with no Spoolman spool (Kobra Control draws a linked slot from Spoolman too) and
@@ -269,7 +269,9 @@ def kx_tray(slot: int, item: object, spools: list[dict], target: str, number: in
         return {"id": str(slot)}
     percent = item.get("consumables_percent")
     remain = percent if isinstance(percent, (int, float)) and not isinstance(percent, bool) and 0 <= percent < 100 else None
-    bound = spool_at_kx_slot(spools, _peers.location_names(target, host, plugin=plugin), number) if number > 0 else None
+    if names is None and number > 0:
+        names = _peers.location_names(target, host, plugin=_peers.KOBRACONTROL)
+    bound = spool_at_kx_slot(spools, names, number) if number > 0 else None
     if bound is not None:  # the bound spool's own colour: its name, id and swatch agree, whatever the ACE read
         return _moonraker._spool_tray(slot, bound, target, linked="kobracontrol")
     found = _plate_check.match_spools({"preset": "", "vendor": "", "material": kind, "colour": colour}, _moonraker.unbound(spools)) if colour else []
@@ -321,7 +323,7 @@ def kx_merge_boxes(old: object, new: object) -> list:
 
 
 def kx_report(boxes: object, external: object, spools: list[dict], target: str = "", host: str = "",
-              plugin: str = "kobracontrol") -> dict:
+              source: tuple | None = None) -> dict:
     """A Bambu-shaped report from multiColorBox and extfilbox replies, numbered as kobracontrol's ace.py does:
     an ACE (box id >= 0) is the unit of its id with 4 slots; the spool holder (box id -1) is the unit after the
     last ACE (0 alone), cut to 3 slots when an ACE is there. Each unit says its "source" ("ace" or "holder"),
@@ -330,6 +332,7 @@ def kx_report(boxes: object, external: object, spools: list[dict], target: str =
     # books it; tests/test_kobra.py NoKobraBookingTest). If Spooler ever books Anycubic prints, publish
     # "books": ["anycubic"] under "provides" in presence.json in the same change: Kobra Control then stops
     # booking in that Spoolman.
+    names, _, _ = _peers.slot_locations(target, host, plugin=_peers.KOBRACONTROL, source=source)
     aces: dict[int, list] = {}
     holder = None
     for box in boxes if isinstance(boxes, list) else []:
@@ -342,14 +345,14 @@ def kx_report(boxes: object, external: object, spools: list[dict], target: str =
         else:
             aces[_kx_box_id(box)] = _kx_place(slots, 4)
     units = [{"id": str(n), "source": "ace", "box": n, "size": 4,
-              "tray": [kx_tray(i, s, spools, target, n * 4 + i + 1, host, plugin) for i, s in enumerate(aces[n])]}
+              "tray": [kx_tray(i, s, spools, target, n * 4 + i + 1, host, names) for i, s in enumerate(aces[n])]}
              for n in sorted(aces)]
     if holder is not None:
         pos, cap = max(aces, default=-1) + 1, 3 if aces else 4
         held = _kx_place(holder, cap)
         # With an ACE the holder is always its 3 positions; alone it is as many as the printer reported.
         units.append({"id": str(pos), "source": "holder", "box": -1, "size": 3 if aces else max(1, len(held)),
-                      "tray": [kx_tray(i, s, spools, target, pos * 4 + i + 1, host, plugin) for i, s in enumerate(held)]})
+                      "tray": [kx_tray(i, s, spools, target, pos * 4 + i + 1, host, names) for i, s in enumerate(held)]})
     report: dict = {"ams": {"ams": units}}
     if isinstance(external, dict):
         report["vt_tray"] = dict(kx_tray(_moonraker.MOON_EXT, external, spools, target), id=str(_moonraker.MOON_EXT))
@@ -466,12 +469,8 @@ def _kx_session(pid: str, link: dict, stop: threading.Event) -> None:
                                _peers.target_for_host(base), base)
             if stop.is_set():
                 return  # removed while this report was on its way
-            _live_updates.live_apply(pid, link["name"], report, link=pid, full=True)
-            with _live_updates._live_lock:
-                if pid in _live_updates._live["printers"]:
-                    card = _live_updates._live["printers"][pid]
-                    card.update(bind="S", via="")
-                    card.pop("slot_plugin", None)
+            _live_updates.live_apply(pid, link["name"], report, link=pid, full=True,
+                                     card={"bind": "S", "via": "", "slot_source": None})
             _live_updates._live["links"][pid] = "live"
         try:   # stopped or the tab closed: free the printer's one MQTT client at once
             sock.sendall(b"\xe0\x00")  # MQTT DISCONNECT
@@ -485,30 +484,16 @@ def _kx_from_kobra(pid: str, link: dict, held: dict, stop: threading.Event | Non
     if not held["connected"]:
         _live_updates._live["links"][pid] = "kobra_wait"
         return
-    plugin = held.get("plugin", _peers.KOBRACONTROL)
-    report = kx_report(held["boxes"], None, _core.current_spools(), _peers.target_for_host(link["ip"]), link["ip"], plugin)
+    source = _peers.kobra_source(held)
+    report = kx_report(held["boxes"], None, _core.current_spools(), _peers.target_for_host(link["ip"]), link["ip"], source)
     if held.get("holder"):
         # This is a user-entered material, not a measured or detected spool. Never infer an inventory link.
         report["print"]["vt_tray"] = kx_tray(_moonraker.MOON_EXT, held["holder"], [], "")
     if stop is not None and stop.is_set():
         return  # removed while Kobra Control's report was read
-    _live_updates.live_apply(pid, link["name"], report, link=pid, full=True)
-    with _live_updates._live_lock:
-        if pid in _live_updates._live["printers"]:
-            state = _live_updates._live["printers"][pid]
-            state.update(bind="S", via="kobracontrol")
-            if plugin == _peers.KOBRACONTROL:
-                state.pop("slot_plugin", None)
-            else:
-                state["slot_plugin"] = plugin
-            if held.get("boxes_reported") is True:
-                state["boxes_reported"] = True
-            else:
-                state.pop("boxes_reported", None)
-            if held.get("holder"):
-                state["manual_holder"] = True
-            else:
-                state.pop("manual_holder", None)
+    card = {"bind": "S", "via": "kobracontrol", "slot_source": source,
+            "boxes_reported": held.get("boxes_reported") is True, "manual_holder": bool(held.get("holder"))}
+    _live_updates.live_apply(pid, link["name"], report, link=pid, full=True, card=card)
     _live_updates._live["links"][pid] = "live"
 
 

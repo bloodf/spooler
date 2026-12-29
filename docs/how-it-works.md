@@ -226,9 +226,20 @@ Spooler checks both the publisher and the address when reading, writing or clear
 Control for a direct LAN connection. A U1 uses U1 Control. A CANVAS card uses its own name. Multiple
 names from the same companion for the same printer remain valid. For example, while a Creality and
 a Kobra share an address in the published lists, replacing `Workshop S1` on the Kobra leaves
-`K2 Oficina S1` untouched, even before the next presence check. A card can still use its preset label
-or model when its companion has yet to list it. Names claimed by a different companion are excluded.
-If no distinct name remains, give the printers different names and refresh before assigning a spool.
+`K2 Oficina S1` untouched, even before the next presence check. The U1 plate check also filters the
+names of cached toolhead links against the current card aliases. A conflict leaves the head unconfirmed.
+
+For an ACE or holder supplied by a companion, Spooler updates the trays, publisher, device ID (when
+available) and names together. It checks the publication and the card again before writing a link or
+clearing each previous occupant. If the printer changes after Spoolman accepts a link, Spooler leaves
+the remaining locations alone and asks you to check the slot. If two companions claim every available
+name, give the printers different names and refresh before assigning a spool.
+
+A card can still use its preset label or model when its companion has yet to list it. Once the companion
+names an ACE or holder, only its published names identify those slots. The model counts if explicitly
+listed. This keeps a different printer's old model name from becoming a link when its companion leaves.
+Upgrading Spooler does not rewrite existing locations. U1 Control and Kobra Control handle their own
+renames. If an old location uses an unlisted model name, check the spool before assigning it again.
 
 A spool can appear again as a material and colour suggestion once its location is no longer known
 to belong to a printer. This does not link it to the slot or book any filament. Kobra Control handles

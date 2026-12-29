@@ -132,7 +132,8 @@ class ReadsCompanionsFromTheMesh(MeshCase):
 
     def test_u1_runs_and_kobra_holds_its_printer(self):
         self.assertEqual(sp.peer_context(), {"peers": {"u1control": True}})
-        self.assertEqual(sp.kobra_holds("http://10.0.0.5:18910"), {"connected": True, "device": "dev1", "boxes": [{"id": 0}]})
+        self.assertEqual(sp.kobra_holds("http://10.0.0.5:18910"), {"connected": True, "device": "dev1", "boxes": [{"id": 0}],
+                                                               "names": ("Kobra S1",)})
         self.assertIsNone(sp.kobra_holds("10.0.0.7"), "a U1 is not a printer whose MQTT client a plugin holds")
 
     def test_link_names_and_moves_come_from_the_entries(self):
@@ -209,20 +210,34 @@ class MeshCompanionsWithPresenceFiles(MeshCase):
 
     def test_kobra_slots_shown_printer_and_saved_link_names_come_from_the_file(self):
         sp.watch_peer_links()
-        self.assertEqual(sp.kobra_holds("10.0.0.5"), {"connected": True, "device": "dev1", "boxes": self.BOX})
+        self.assertEqual(sp.kobra_holds("10.0.0.5"), {"connected": True, "device": "dev1", "boxes": self.BOX,
+                                                  "names": ("My Kobra",)})
         self.assertEqual(sp._peer["kobra"], {"host": "10.0.0.5", "name": "My Kobra"})
         self.assertEqual(sp._peer["locations"]["kobracontrol"], [("10.0.0.5", "My Kobra"), ("10.0.0.6", "Garage Kobra")])
         self.assertEqual(sp._peer["locations"]["u1control"], [("10.0.0.7", "Workshop U1")])
 
+    def test_slot_names_follow_the_report_even_when_the_file_and_mesh_differ(self):
+        self.legacy("kobracontrol", locations=[{"host": "10.0.0.5", "name": "Workshop"}],
+                    printers=[{"host": "10.0.0.5", "connected": True, "boxes": self.BOX}])
+        self.assertEqual(sp.kobra_holds("10.0.0.5")["names"], ("Workshop",))
+        registry().entries["kobracontrol"]["printers"][0].update(boxes=self.BOX, link_name="Second Kobra")
+        self.assertEqual(sp.kobra_holds("10.0.0.5")["names"], ("Second Kobra",))
+
+    def test_port_of_the_report_excludes_names_at_a_different_port(self):
+        self.legacy("kobracontrol", locations=[{"host": "lab.example:7125", "name": "Left"},
+                                             {"host": "lab.example:7126", "name": "Right"}],
+                    printers=[{"host": "lab.example:7126", "connected": True, "boxes": self.BOX}])
+        self.assertEqual(sp.kobra_holds("lab.example")["names"], ("Right",))
+
     def test_a_file_of_another_process_is_not_read(self):
         self.legacy("kobracontrol", pid=os.getpid() + 1, wants=False,
                     printers=[{"host": "10.0.0.5", "device": "dev1", "connected": True, "boxes": self.BOX}])
-        self.assertEqual(sp.kobra_holds("10.0.0.5"), {"connected": True, "device": "", "boxes": []})
+        self.assertEqual(sp.kobra_holds("10.0.0.5"), {"connected": True, "device": "", "boxes": [], "names": ("My Kobra",)})
 
     def test_a_partial_file_never_releases_a_reservation_in_memory(self):
         for listed in ([], [{"host": "workshop.example", "connected": True, "boxes": self.BOX}]):
             self.legacy("kobracontrol", printers=listed)
-            self.assertEqual(sp.kobra_holds("10.0.0.5"), {"connected": True, "device": "", "boxes": []})
+            self.assertEqual(sp.kobra_holds("10.0.0.5"), {"connected": True, "device": "", "boxes": [], "names": ("My Kobra",)})
             if listed:
                 self.assertEqual(sp.kobra_holds("workshop.example")["boxes"], self.BOX)
 

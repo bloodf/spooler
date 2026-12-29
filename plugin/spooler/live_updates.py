@@ -375,7 +375,8 @@ def _linked_tray(tray: dict, spool: dict) -> dict:
                 tray_sub_brands=str(filament.get("name") or _rfid._spool_label(spool) or tray.get("tray_sub_brands") or ""))
 
 
-def live_apply(dev_id: str, name: str, doc: object, link: str = "", full: bool = False, track: bool = True) -> None:
+def live_apply(dev_id: str, name: str, doc: object, link: str = "", full: bool = False, track: bool = True,
+               *, card: dict | None = None) -> None:
     """Merge a printer report into the live state. A Bambu report is a delta: units, slots and the
     external spool it doesn't mention stay. full (Moonraker, Anycubic and Elegoo, which report everything
     each time) replaces them, so a unit or lane that is gone, or a switch between the external
@@ -386,6 +387,9 @@ def live_apply(dev_id: str, name: str, doc: object, link: str = "", full: bool =
         return
     with _live_lock:
         state = _live["printers"].setdefault(dev_id, {"name": name, "units": {}, "ext": {}, "time": 0.0, "link": link})
+        # Readers must see the slot publisher and its trays in the same snapshot.
+        if card:
+            state.update(card)
         state["time"] = time.time()
         if full:
             state["units"], state["ext"], state["meta"] = {}, {}, {}

@@ -187,8 +187,13 @@ def _entry_doc(peer: "_mesh.Peer") -> dict:
     """A companion on the mesh, in the shape an older one's presence file has: "printers" (the ones whose MQTT
     client it holds), "locations" (the name each printer's slot links use) and "links" (its last link change)."""
     printers = [p for p in peer.printers if isinstance(p, dict)]
-    held = [{key: p[key] for key in ("host", "device", "connected", "boxes", "boxes_reported", "holder") if p.get(key) is not None}
-            for p in printers if p.get("family") == KOBRA_FAMILY]
+    held = []
+    for p in printers:
+        if p.get("family") == KOBRA_FAMILY:
+            item = {k: p[k] for k in ("host", "device", "connected", "boxes", "boxes_reported", "holder") if p.get(k) is not None}
+            if isinstance(p.get("boxes"), list):
+                item["link_name"] = p.get("link_name") or p.get("name")
+            held.append(item)
     links = peer.cap("slot_links", 1) or {}
     return {"printers": held, "locations": [{"host": p.get("host"), "name": p.get("link_name") or p.get("name")}
                                             for p in printers], "links": links.get("links")}
@@ -482,7 +487,8 @@ def _merge_holds(held: list, listed: list) -> list[dict]:
 def kobra_holds(address: str) -> dict | None:
     """{"connected", "device", "boxes", optional "boxes_reported" and "holder"} while a companion holds its MQTT
     client (Kobra Control: an older one's presence "printers", or a "kobra-lan" printer on the mesh), connected or
-    still connecting; None when none does. A connected third-party provider also supplies "plugin". Never raises."""
+    still connecting; None when none does. A connected provider includes its slot names when known and a
+    third-party provider also supplies "plugin". Never raises."""
     host = _hostname(address)
     if not host:
         return None
@@ -490,7 +496,7 @@ def kobra_holds(address: str) -> dict | None:
         doc = _read_peer(plugin)
         if not isinstance(doc, dict) or not isinstance(doc.get("printers"), list):
             continue
-        found = _held(doc["printers"], host)
+        found = _held(doc, host, plugin)
         if found is not None:
             if found["connected"] and plugin != KOBRACONTROL:
                 found["plugin"] = plugin
@@ -498,8 +504,8 @@ def kobra_holds(address: str) -> dict | None:
     return None
 
 
-def _held(printers: list, host: str) -> dict | None:
-    matches = _matching_holds(printers, host)
+def _held(doc: dict, host: str, plugin: str) -> dict | None:
+    matches = _matching_holds(doc["printers"], host)
     if not matches:
         return None
     if len(matches) != 1:
@@ -509,6 +515,19 @@ def _held(printers: list, host: str) -> dict | None:
     boxes = held.get("boxes")
     report = {"connected": live, "device": str(held.get("device") or "")[:64],
               "boxes": boxes[:KOBRA_BOXES] if live and isinstance(boxes, list) else []}
+    if live:
+        # A mesh report can be newer than both the presence file and our last beat.
+        address = _hostname(held["host"])
+        names = tuple(n for h, n in peer_locations(doc, plugin) if same_host(h, host) and same_host(h, address))
+        label = held.get("link_name")
+        label = " ".join(label.split())[:56] if isinstance(label, str) else ""
+        if label and label not in names:
+            names = (label,)
+        legacy = kobra_printer(doc) if plugin == KOBRACONTROL and not names else None
+        if legacy and same_host(_hostname(legacy["host"]), host) and same_host(_hostname(legacy["host"]), address):
+            names = (legacy["name"],)
+        if names:
+            report["names"] = names
     if "boxes_reported" in held:
         reported = live and held["boxes_reported"] is True and isinstance(boxes, list)
         report["boxes_reported"] = reported
@@ -524,6 +543,11 @@ def _held(printers: list, host: str) -> dict | None:
                 if isinstance(color, list) and len(color) == 3 and all(type(v) is int and 0 <= v <= 255 for v in color):
                     report["holder"]["color"] = color[:]
     return report
+
+
+def kobra_source(held: dict) -> tuple:
+    """Identity from the same publication as the trays, independent of changing slot contents."""
+    return held.get("plugin", KOBRACONTROL), held.get("device", ""), held.get("names", ())
 
 
 def watch_peer_links() -> None:
@@ -818,12 +842,23 @@ def _published() -> list[tuple[str, str]]:
 
 
 def slot_locations(target: str, host: str, own: str = "", *, plugin: str | None = None,
-                   fallback: str = "") -> tuple[tuple, tuple, str]:
+                   fallback: str = "", source: tuple | None = None) -> tuple[tuple, tuple, str]:
     """Read aliases, other printers' names and the write name from one set of publications.
     A card knows who supplies its slots. An address alone only identifies a single publisher."""
     here, key = _hostname(host), _moonraker._location_key
     locations = _peer["locations"]
     kobra = _peer["kobra"]
+    if source is not None:
+        plugin, _, reported = source
+        # A different publisher may have claimed the same name since the beat.
+        locations = {plugin: [(here, n) for n in reported]}
+        kobra = None
+        for pid in companion_ids():
+            if pid != plugin:
+                doc = _read_peer(pid)
+                locations[pid] = peer_locations(doc, pid)
+                if pid == KOBRACONTROL:
+                    kobra = kobra_printer(doc)
     if own:
         plugin = ""
     elif plugin is None:
@@ -858,12 +893,14 @@ def slot_locations(target: str, host: str, own: str = "", *, plugin: str | None 
     taken = {key(n) for n in others}
     printer = next((p for p in _filament_profiles._ui_snap.get("printers") or [] if p["target"] == target), {})
     shared = own and any(not same_host(_hostname(p["ip"]), here) and target_for_host(p["ip"]) == target for p in _moonraker._auto_printers)
-    model = () if shared else (printer.get("label"), printer.get("model"))
+    # For named ACE slots only explicit aliases identify the printer. A model can belong to a departed peer.
+    named_ace = bool(mine) and (source is not None or plugin == KOBRACONTROL)
+    model = () if shared or named_ace else (printer.get("label"), printer.get("model"))
     if not mine:
         # An older peer may only list another host of this model. Never borrow a different source's name.
         taken -= {key(n) for n in model if n} - foreign
     names = tuple(n for n in dict.fromkeys((*mine, own, *model, legacy)) if n and key(n) not in taken)
-    if not names and fallback and key(fallback) not in taken:
+    if not names and not named_ace and fallback and key(fallback) not in taken:
         names = (fallback,)
     write = next((n for n in (*mine, own) if n in names), names[-1] if names else "")
     return names, others, write
