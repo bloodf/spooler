@@ -4,6 +4,8 @@ import unittest
 from unittest import mock
 
 from test_multi_printer import KOBRA, U1, MultiBase, sp, spool
+from test_spool_sync import kobra_presence
+from test_stale_companion_locations import entry
 
 HOST = "http://kxa.example"
 SLOT = {"type": "PLA", "color": [255, 0, 0]}
@@ -246,6 +248,77 @@ class KobraReports(MultiBase):
         self.assertTrue(sp.slot_bind(1, "auto-kxa", 0, True)["ok"])
         self.assertEqual(self.calls, [("PATCH", "spool/1", {"location": "Old Kobra S1"}),
                                       ("PATCH", "spool/21", {"location": None})])
+
+
+class KobraHandover(MultiBase):
+    def setUp(self):
+        super().setUp()
+        self.enterContext(mock.patch.dict(sp._live["links"]))
+        self.enterContext(mock.patch.object(sp, "current_spools", return_value=self.spools))
+        self.printer = {"host": HOST, "family": "kobra-lan", "name": "Old Kobra", "connected": True,
+                        "boxes_reported": True, "boxes": [{"id": 0, "slots": [SLOT]}]}
+        peer = entry("kobracontrol", [self.printer])
+        self.enterContext(mock.patch.object(sp._mesh._registry(), "entries", {"kobracontrol": peer}))
+        self.spools.extend([spool(21, "Old Kobra S1"), spool(22, "New Kobra S1")])
+        self.doc = kobra_presence("New Kobra", HOST, session=peer["session"],
+                                  locations=[{"host": HOST, "name": "New Kobra"}],
+                                  printers=[{"host": HOST, "connected": True, "boxes": [], "boxes_reported": True,
+                                             "holder": {"type": "ABS"}}])
+        self.publish("first-device")
+
+    def publish(self, device):
+        self.doc["printers"][0]["device"] = device
+        self.write("kobracontrol", self.doc)
+
+    def refresh(self):
+        sp._kx_from_kobra("auto-kxa", {"ip": HOST, "name": "Kobra"}, sp.kobra_holds(HOST))
+        return sp._live["printers"]["auto-kxa"]["units"][0][0]
+
+    def test_presence_renames_the_slot_before_the_mesh_updates_its_display_name(self):
+        sp.watch_peer_links()
+        self.assertEqual(self.refresh()["spool_id"], 22)
+        self.assertFalse(sp.slot_bind(21, "auto-kxa", 0, False)["ok"])
+        self.assertTrue(sp.slot_bind(1, "auto-kxa", 0, True)["ok"])
+        self.assertEqual(self.calls, [("PATCH", "spool/1", {"location": "New Kobra S1"}),
+                                      ("PATCH", "spool/22", {"location": None})])
+
+    def change_during_read(self, device, on):
+        self.printer["name"] = self.doc["locations"][0]["name"] = "Anycubic Kobra X"
+        self.spools[1]["location"] = "Anycubic Kobra X S1"
+        self.publish("first-device")
+        self.assertEqual(self.refresh()["spool_id"], 21)
+        read = sp._editor._slot_spool
+
+        def swap(sid):
+            self.publish(device)
+            return read(sid)
+
+        with mock.patch.object(sp._editor, "_slot_spool", side_effect=swap):
+            self.assertFalse(sp.slot_bind(1 if on else 21, "auto-kxa", 0, on)["ok"])
+        self.assertEqual(self.calls, [])
+
+    def test_device_change_during_a_read_stops_unbind_even_with_the_same_model_name(self):
+        self.change_during_read("second-device", False)
+
+    def test_device_loss_during_a_read_stops_bind(self):
+        self.change_during_read("", True)
+
+    def test_disagreeing_device_ids_reserve_the_printer_but_never_authorize_a_write(self):
+        self.printer["name"] = "New Kobra"
+        self.refresh()
+        self.printer["device"] = "second-device"
+        self.assertFalse(sp.kobra_holds(HOST)["connected"])
+        self.assertFalse(sp.slot_bind(22, "auto-kxa", 0, False)["ok"])
+        self.assertEqual(self.calls, [])
+
+    def test_complete_mesh_keeps_its_slots_when_the_file_has_no_device(self):
+        self.printer["name"] = "New Kobra"
+        del self.doc["printers"][0]["device"]
+        self.write("kobracontrol", self.doc)
+        self.assertNotIn("holder", sp.kobra_holds(HOST))
+        self.assertEqual(self.refresh()["spool_id"], 22)
+        self.assertTrue(sp.slot_bind(22, "auto-kxa", 0, False)["ok"])
+        self.assertEqual(self.calls, [("PATCH", "spool/22", {"location": None})])
 
 
 if __name__ == "__main__":

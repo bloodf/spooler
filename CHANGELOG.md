@@ -8,8 +8,8 @@ Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); 
 ### Fixed
 
 - When Kobra Control and Creality Control both reported the same address, the Kobra card could show a Creality spool as linked. **Unassign** or **Change spool** could then clear its location in Spoolman. Spooler now uses the names from the companion that supplies the slot, even while both reports are present. A printer can still have several names. If every available name belongs to another printer too, Spooler leaves the links alone and asks for distinct names.
-- During a change of printer or companion at the same address, Kobra slots could use names from the previous report. Spooler now updates slots and names together and checks the report source again before each change in Spoolman. A named ACE or holder accepts the model as a link only if the companion lists it as a name. Removing a companion no longer turns its old model name into a link on that card.
-- U1 toolheads and CANVAS slots also keep their own names when another companion reports the same address. The plate check stops confirming a cached U1 link as soon as Spooler sees a conflicting name. A match by material and colour remains a suggestion and does not create a link.
+- During a change of printer or companion at the same address, Kobra slots could use names from the previous report. Spooler now uses Kobra Control's published slot names even while the mesh still displays the old name. It updates slots and names together and checks the publisher, names and available device ID before each change in Spoolman. A named ACE or holder accepts the model as a link only if the companion lists it as a name. Removing a companion no longer turns its old model name into a link on that card.
+- U1 toolheads and CANVAS slots also keep their own names when another companion reports the same address. The plate check now reads current names even between heartbeats. A disputed U1 location leaves that head unconfirmed, even when a spare spool matches. A match by material and colour remains a suggestion and does not create a link.
 
 ## [0.48.5] - 2026-12-28
 

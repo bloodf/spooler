@@ -192,7 +192,7 @@ def _entry_doc(peer: "_mesh.Peer") -> dict:
         if p.get("family") == KOBRA_FAMILY:
             item = {k: p[k] for k in ("host", "device", "connected", "boxes", "boxes_reported", "holder") if p.get(k) is not None}
             if isinstance(p.get("boxes"), list):
-                item["link_name"] = p.get("link_name") or p.get("name")
+                item["link_name"] = p.get("link_name")
             held.append(item)
     links = peer.cap("slot_links", 1) or {}
     return {"printers": held, "locations": [{"host": p.get("host"), "name": p.get("link_name") or p.get("name")}
@@ -475,10 +475,15 @@ def _merge_holds(held: list, listed: list) -> list[dict]:
         matches = _matching_holds(listed, _hostname(p.get("host")))
         if len(matches) == 1 and _matching_holds(held, _hostname(matches[0]["host"])) == [p]:
             other = matches[0]
-            # Newer Kobra Control publishes one complete snapshot. Do not revive an old holder or
-            # slots from the file while it is connecting, or after it reported an empty list.
-            if "boxes_reported" not in p and not isinstance(p.get("boxes"), list):
-                p = {**other, **p}
+            # Kobra Control publishes the device ID only in the file. Conflicting IDs mean a handover.
+            if p.get("device") and other.get("device") and p["device"] != other["device"]:
+                p = {"host": p["host"], "connected": False}
+            else:
+                # Never revive old slots or a holder alongside a complete mesh report.
+                if "boxes_reported" not in p and not isinstance(p.get("boxes"), list):
+                    p = {**other, **p}
+                if not p.get("device") and other.get("device"):
+                    p = {**p, "device": other["device"]}
         merged.append(p)
     merged.extend(p for p in listed if isinstance(p, dict) and not _matching_holds(held, _hostname(p.get("host"))))
     return merged
@@ -516,7 +521,7 @@ def _held(doc: dict, host: str, plugin: str) -> dict | None:
     report = {"connected": live, "device": str(held.get("device") or "")[:64],
               "boxes": boxes[:KOBRA_BOXES] if live and isinstance(boxes, list) else []}
     if live:
-        # A mesh report can be newer than both the presence file and our last beat.
+        # Kobra writes locations before updating the mesh display name. Only an explicit link_name overrides them.
         address = _hostname(held["host"])
         names = tuple(n for h, n in peer_locations(doc, plugin) if same_host(h, host) and same_host(h, address))
         label = held.get("link_name")
@@ -841,24 +846,30 @@ def _published() -> list[tuple[str, str]]:
     return [pair for pairs in _peer["locations"].values() for pair in pairs]
 
 
+def slot_publications(exclude: str = "") -> tuple[dict, dict | None]:
+    """Read current names without advancing the heartbeat or consuming link-change signals."""
+    locations, kobra = {}, None
+    for pid in companion_ids():
+        if pid != exclude:
+            doc = _read_peer(pid)
+            locations[pid] = peer_locations(doc, pid)
+            if pid == KOBRACONTROL:
+                kobra = kobra_printer(doc)
+    return locations, kobra
+
+
 def slot_locations(target: str, host: str, own: str = "", *, plugin: str | None = None,
-                   fallback: str = "", source: tuple | None = None) -> tuple[tuple, tuple, str]:
+                   fallback: str = "", source: tuple | None = None, publications: tuple | None = None) -> tuple[tuple, tuple, str]:
     """Read aliases, other printers' names and the write name from one set of publications.
     A card knows who supplies its slots. An address alone only identifies a single publisher."""
     here, key = _hostname(host), _moonraker._location_key
-    locations = _peer["locations"]
-    kobra = _peer["kobra"]
     if source is not None:
         plugin, _, reported = source
         # A different publisher may have claimed the same name since the beat.
-        locations = {plugin: [(here, n) for n in reported]}
-        kobra = None
-        for pid in companion_ids():
-            if pid != plugin:
-                doc = _read_peer(pid)
-                locations[pid] = peer_locations(doc, pid)
-                if pid == KOBRACONTROL:
-                    kobra = kobra_printer(doc)
+        locations, kobra = slot_publications(exclude=plugin)
+        locations[plugin] = [(here, n) for n in reported]
+    else:
+        locations, kobra = publications or (_peer["locations"], _peer["kobra"])
     if own:
         plugin = ""
     elif plugin is None:

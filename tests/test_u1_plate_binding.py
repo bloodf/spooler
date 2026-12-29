@@ -7,6 +7,7 @@ from unittest import mock
 
 from fake_bundle import U1, Collection, Preset
 from plugin_loader import load
+from test_stale_companion_locations import entry
 
 sp, orca = load()
 HOST = "http://press.invalid:7125"
@@ -264,16 +265,48 @@ class U1PlateTest(unittest.TestCase):
         self.state["units"][0][1]["spool_id"] = 101
         self.assertEqual(self.slice("100"), [([], "unknown")])
 
+    def publish(self, plugin, names):
+        printers = [{"host": host, "name": name} for host, name in names]
+        self.enterContext(mock.patch.object(sp._mesh._registry(), "entries", {plugin: entry(plugin, printers)}))
+        sp.watch_peer_links()
+
+    def test_new_name_conflict_blocks_a_cached_head_before_the_beat_and_a_spare_after_it(self):
+        self.add_spare()
+        self.stock[1].update(location="Shelf")
+        self.stock[1]["filament"]["vendor"] = {"name": "Snapmaker"}
+        self.report()
+        self.assertEqual(self.slice("25,25"), [([101], "ok"), ([102], "ok")])
+        conflict = entry("crealitycontrol", [{"host": HOST, "name": "SNAPMAKER   U1"}])
+        with mock.patch.object(sp._mesh._registry(), "entries", {"crealitycontrol": conflict}):
+            self.assertEqual(self.recheck(), [([], "unknown"), ([102], "ok")])
+            sp.watch_peer_links()
+            self.report()
+            self.assertFalse(self.state["units"][0][0].get("linked"))
+            self.assertEqual(self.recheck(), [([], "unknown"), ([102], "ok")])
+        sp.watch_peer_links()
+        self.report()
+        self.assertEqual(self.recheck(), [([101], "ok"), ([102], "ok")])
+
+    def test_a_disputed_explicit_name_cannot_release_the_head_to_a_spare(self):
+        self.add_spare()
+        self.stock[0]["location"] = "Bench One T1"
+        peers = {pid: entry(pid, [{"host": HOST, "name": "Bench One"}]) for pid in ("u1control", "flashforgecontrol")}
+        with mock.patch.object(sp._mesh._registry(), "entries", peers):
+            sp.watch_peer_links()
+            self.report()
+            self.assertFalse(self.state["units"][0][0].get("linked"))
+            self.assertEqual(self.slice("25"), [([], "unknown")])
+
     def test_cached_head_cannot_confirm_a_name_now_claimed_by_another_publisher(self):
         self.assertEqual(self.slice("25"), [([101], "ok")])
-        sp._peer["locations"] = {"crealitycontrol": [("press.invalid:7125", "SNAPMAKER   U1")]}
+        self.publish("crealitycontrol", [("press.invalid:7125", "SNAPMAKER   U1")])
         self.assertEqual(self.recheck(), [([], "unknown")])
         self.report()
         self.assertFalse(self.state["units"][0][0].get("linked"))
         self.assertEqual(self.recheck(), [([], "unknown")])
 
     def test_two_exact_location_aliases_cannot_choose_by_last_use(self):
-        sp._peer["locations"] = {"u1control": [("press.invalid:7125", "Bench One")]}
+        self.publish("u1control", [("press.invalid:7125", "Bench One")])
         self.stock[0].update(location="Bench One T1", last_used="2026-02-01")
         self.stock.append(dict(spool(1, 700), id=717, last_used="2026-01-01"))
         with self.assertLogs("spooler", "WARNING"):
@@ -312,12 +345,12 @@ class U1PlateTest(unittest.TestCase):
         self.assertEqual(self.slice("100"), [([], "unknown")])
         self.stock[0]["location"] = "  bench   one t1 "
         names = [("press.invalid:7125", "Bench One"), ("press.invalid:7126", "Bench Two")]
-        sp._peer["locations"] = {"u1control": names}
+        self.publish("u1control", names)
         self.assertEqual(self.recheck(), [([101], "short")])
         for other in ([names[0], ("press.invalid:7126", "Bench One")], [names[0], names[0]],
                       [("press.invalid", "Bench One")], [names[1]]):
             with self.subTest(names=other):
-                sp._peer["locations"]["u1control"] = other
+                self.publish("u1control", other)
                 self.assertEqual(self.recheck(), [([], "unknown")])
 
     def test_change_before_the_delayed_worker_must_not_read_the_new_source(self):

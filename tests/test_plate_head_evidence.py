@@ -27,6 +27,12 @@ class PlateHeadEvidence(unittest.TestCase):
         self.enterContext(mock.patch.object(sp, "plate_spools", return_value=self.stock))
         self.enterContext(mock.patch.dict(sp._spoolman_sync._origin, key=None, gen=0))
         self.enterContext(mock.patch.dict(sp._peer, locations={"u1control": self.names}))
+
+        def publication(plugin):
+            if plugin == "u1control":
+                return {"locations": [{"host": host, "name": name} for host, name in self.names]}
+
+        self.enterContext(mock.patch.object(sp._peers, "_read_peer", side_effect=publication))
         self.enterContext(mock.patch.dict(sp._live, printers={}, links={}))
         printer = {"target": U1, "model": MODEL, "label": MODEL, "hosts": [HOST]}
         compat = {PRESET: {"now": True, "printers": [U1], "cond": ""}}

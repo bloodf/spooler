@@ -226,14 +226,25 @@ Spooler checks both the publisher and the address when reading, writing or clear
 Control for a direct LAN connection. A U1 uses U1 Control. A CANVAS card uses its own name. Multiple
 names from the same companion for the same printer remain valid. For example, while a Creality and
 a Kobra share an address in the published lists, replacing `Workshop S1` on the Kobra leaves
-`K2 Oficina S1` untouched, even before the next presence check. The U1 plate check also filters the
-names of cached toolhead links against the current card aliases. A conflict leaves the head unconfirmed.
+`K2 Oficina S1` untouched, even before the next presence check.
+
+The U1 plate check reads the current publications each time it verifies a toolhead. When two companions
+claim the same name, a spool at that location still reserves the head but cannot confirm it. The plate
+shows the quantity as unknown even if a matching spare sits on the shelf. Other heads without a link
+or a matching toolhead location still use ordinary stock matching.
 
 For an ACE or holder supplied by a companion, Spooler updates the trays, publisher, device ID (when
 available) and names together. It checks the publication and the card again before writing a link or
 clearing each previous occupant. If the printer changes after Spoolman accepts a link, Spooler leaves
 the remaining locations alone and asks you to check the slot. If two companions claim every available
 name, give the printers different names and refresh before assigning a spool.
+
+Kobra Control writes its presence file before it updates the mesh. The file's slot names take priority
+over a mesh display name. A companion can also supply an explicit `link_name` with its mesh report.
+When the addresses match unambiguously, Spooler reads a missing device ID from the presence file
+without replacing the mesh report's slots or holder. Conflicting IDs keep the connection reserved and
+block edits until the reports agree. Older companions that omit the ID still work. If a known ID changes
+or disappears during an edit, refresh the card before trying again.
 
 A card can still use its preset label or model when its companion has yet to list it. Once the companion
 names an ACE or holder, only its published names identify those slots. The model counts if explicitly

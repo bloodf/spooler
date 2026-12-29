@@ -211,25 +211,24 @@ def _u1_destination(host: str, preset: str) -> tuple:
     return host, pid, target
 
 
-def _u1_names(host: str, target: str) -> tuple:
-    """Allow a model label only where it uniquely identifies this U1."""
+def _u1_names(host: str, target: str, locations: dict) -> tuple[tuple, tuple]:
+    """Return the names that can confirm this U1 and those that still reserve a head during a conflict."""
     same, key = _peers.same_host, _moonraker._location_key
-    published = _peers._peer["locations"].get(_peers.U1CONTROL, ())
-    own = [(h, name) for h, name in published if same(h, host)]
-    others = {key(name) for h, name in _peers._published() if not same(h, host)}
+    own = [(h, name) for h, name in locations.get(_peers.U1CONTROL, ()) if same(h, host)]
+    others = {key(name) for pairs in locations.values() for h, name in pairs if not same(h, host)}
     printers = _filament_profiles._ui_snap.get("printers") or []
     other_hosts = [(_printers._host_key(h), p) for p in printers for h in p["hosts"]
                    if _printers._host_key(h) != host]
     if own:
+        names = tuple(name for _, name in own)
         # A portless peer address could refer to several Moonraker instances.
         if len(own) != 1 or any(same(own[0][0], h) for h, _ in other_hosts):
-            return ()
-        names = (own[0][1],)
+            return (), names
     else:
         printer = next((p for p in printers if p["target"] == target), {})
-        names = (printer.get("label"), printer.get("model"))
+        names = tuple(printer[k] for k in ("label", "model") if printer.get(k))
         others.update(key(p.get(k)) for _, p in other_hosts for k in ("label", "model"))
-    return tuple(name for name in names if name and key(name) not in others)
+    return tuple(name for name in names if key(name) not in others), names
 
 
 def _u1_heads(host: str, pid: str) -> tuple[set[int], dict]:
@@ -312,10 +311,12 @@ def _u1_bindings(dest: tuple, slots: list[dict], spools: list[dict]) -> dict:
     host, pid, target = dest or ("", "", "")
     same_destination = bool(dest) and _u1_destination(host, "") == dest
     linked, heads = _u1_heads(host, pid) if same_destination else (set(), {})
-    aliases, others, _ = _peers.slot_locations(target, host, plugin=_peers.U1CONTROL)
-    names = tuple(n for n in _u1_names(host, target) if n in aliases) if heads else ()
+    publications = _peers.slot_publications()
+    aliases, others, _ = _peers.slot_locations(target, host, plugin=_peers.U1CONTROL, publications=publications)
+    names, reserved = _u1_names(host, target, publications[0])
+    names = tuple(n for n in names if n in aliases) if heads else ()
     if not dest:
-        aliases = tuple(n for _, n in _peers._published())
+        aliases = tuple(n for pairs in publications[0].values() for _, n in pairs)
     if not same_destination:
         others = ()
     matches = {}
@@ -325,7 +326,7 @@ def _u1_bindings(dest: tuple, slots: list[dict], spools: list[dict]) -> dict:
             continue
         # Ordinary stock matching still applies to a tool with no U1 location or binding.
         # A conflicting or stale binding must not select an unrelated spare from the shelf.
-        if n in linked or any(_moonraker._bound_here(s.get("location"), aliases, n, others)
+        if n in linked or any(_moonraker._bound_here(s.get("location"), aliases + reserved, n, others)
                               for s in spools if not s.get("archived")):
             matches[n] = _u1_matches(slot, spools, heads, target, names, aliases) if names else []
         else:
