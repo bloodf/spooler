@@ -109,7 +109,7 @@ def slot_bind(sid: int, pid: object, slot: object, on: bool) -> dict:
     """Link spool sid to a live printer's slot, or unlink it, as the spool's Spoolman location, read back by
     whoever shows the slot: "<printer name> T<n>" for a Snapmaker U1 toolhead (U1 Control), "<printer name> S<n>"
     for an Anycubic Kobra ACE or spool holder slot (Kobra Control) and "<printer name> C<n>" for an Elegoo CANVAS
-    slot (Spooler itself); n = unit id * 4 + slot + 1. "<printer name> A<n>" for a Bambu printer on Live Link
+    slot (Spooler itself; C1 is also the spool holder of a Centauri Carbon with no CANVAS); n = unit id * 4 + slot + 1. "<printer name> A<n>" for a Bambu printer on Live Link
     (Spooler itself), n = the printer's tray number + 1 (254 the external spool), and for a Flashforge printer on
     Live Link, n = 1 to 16 and only a slot its card offers (flashforge.ff_offers). Linking clears that location from any other spool that
     holds it, so one spool is in each slot. Nothing is sent to the printer. Refused for every other printer:

@@ -390,6 +390,12 @@ on the second, and so on), replacing the location it had, and any other spool wi
 loses it. An assigned spool wins over what the printer reports until you change it or use
 **Unassign**, which clears the location, so assign again after loading a different filament.
 
+A printer with no CANVAS connected shows one slot, **Spool holder**, which takes a spool with
+**Assign spool** even though the printer doesn't say what it holds. Its link is `<printer model> C1`,
+the same as the first slot of a CANVAS, so a CANVAS connected later starts with that spool in slot 1.
+A Centauri Carbon that was printing when Spooler connected shows the spool holder until the print
+ends, since Spooler asks it about a CANVAS only while it is idle.
+
 A Centauri Carbon 2 serves only a few clients at a time. Spooler first listens to the replies the
 printer sends to OrcaSlicer or another app, and takes a connection of its own only for what nobody
 else asks. If the card says the printer has no free connection, close another app connected to it.

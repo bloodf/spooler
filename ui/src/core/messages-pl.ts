@@ -255,7 +255,7 @@ export const pl: Record<MessageKey, string> = {
 
   'linked.count_one': '1 szpula przypisana z Bambu Cloud', 'linked.count_other': '{n} szpul przypisanych z Bambu Cloud', 'linked.noSpool': 'Brak przypisanej szpuli',
   'linked.note': 'To tylko widok poglądowy, zbudowany z Bambu Cloud. Może się różnić od tego, co jest faktycznie załadowane.',
-  'tray.fromPrinter': 'na drukarce', 'tray.empty': 'Pusty', 'tray.nothing': 'Nic nie załadowano', 'tray.rfid': 'Szpula RFID',
+  'tray.fromPrinter': 'na drukarce', 'tray.empty': 'Pusty', 'tray.nothing': 'Nic nie załadowano', 'tray.unassigned': 'Nie przypisano szpuli', 'tray.rfid': 'Szpula RFID',
   'tray.preset': 'Profil OrcaSlicer: {p}', 'tray.linkedU1': 'przypisana przez U1 Control', 'tray.linkedU1Tip': 'Szpula przypisana przez U1 Control',
 
   'moon.active': 'Aktywna szpula', 'moon.change': 'Zmień szpulę', 'moon.clear': 'Wyczyść', 'moon.clearTitle': 'Wyczyścić aktywną szpulę?',

@@ -1,7 +1,8 @@
 // Printer-panel rules ported from the previous page: slot names, where each spool is loaded, manual units.
 export interface Tray { slot?: number; empty?: boolean; type?: string; name?: string; colour?: string; remain?: number | null; rfid?: boolean;
   spool?: number | string | null; profile?: string; linked?: string }
-/** source: what feeds an Anycubic unit ('ace' unit of firmware box id `box`, 'holder' the spool holder, box -1); none for other printers. */
+/** source: what feeds an Anycubic unit ('ace' unit of firmware box id `box`, 'holder' the spool holder, box -1), or 'holder' the one slot of an
+ *  Elegoo Centauri Carbon with no CANVAS; none for other printers. */
 export interface LiveUnit { id: number | string; kind: string; trays: Tray[]; source?: 'ace' | 'holder' | ''; box?: number }
 export interface LivePrinter { id?: string; link?: string; name: string; heads?: boolean; unit_label?: string; units: LiveUnit[]; ext?: Tray | null;
   age?: number; spool_set?: boolean; hh?: boolean; job?: Job | null;
@@ -9,7 +10,9 @@ export interface LivePrinter { id?: string; link?: string; name: string; heads?:
    *  'C' Elegoo CANVAS slots, 'A' a Bambu printer's trays on Live Link (both Spooler's own). */
   bind?: '' | 'T' | 'S' | 'C' | 'A';
   /** 'kobracontrol': the slots come from Kobra Control, which holds the printer (Spooler doesn't connect to it). */
-  via?: '' | 'kobracontrol'; boxes_reported?: boolean; manual_holder?: boolean }
+  via?: '' | 'kobracontrol'; boxes_reported?: boolean; manual_holder?: boolean;
+  /** The printer has one slot (a Centauri Carbon with no CANVAS, a single-nozzle Flashforge): it takes a spool also while it reads empty. */
+  single?: boolean }
 export interface Job { state: string; name?: string; pct?: number; stage?: string; layer?: number; layers?: number; left?: number | null;
   took?: number; end?: number; tray?: { unit: number | string; slot: number } | null }
 export type UnitKind = 'ams' | 'ht' | 'ext' | 'tool' | 'gate';

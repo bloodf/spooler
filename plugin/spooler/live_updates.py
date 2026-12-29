@@ -347,24 +347,26 @@ def bambu_linked(spools: list[dict], name: str, key: int) -> dict | None:
     return _moonraker.spool_at_slot(spools, (name,), BAMBU_LINK, key + 1) if 0 <= key <= 254 else None
 
 
-def _bambu_tray(tray: dict, key: int, name: str, spools: list[dict] | None) -> dict:
+def _bambu_tray(tray: dict, key: int, name: str, spools: list[dict] | None, single: bool = False) -> dict:
     """A Bambu tray with the spool it holds: the one its RFID tag names (linked "rfid"), else the one linked
-    to it by hand (linked "spooler"). spools None: not a Bambu printer, the tray as reported."""
-    if spools is None or not tray:
+    to it by hand (linked "spooler"). spools None: not a Bambu printer, the tray as reported. single: the
+    printer's one slot (a Flashforge with one nozzle), which shows its linked spool also while it reads empty."""
+    if spools is None or not (tray or single):
         return tray
-    found = _netprinters.match_spool(tray, spools)
+    found = _netprinters.match_spool(tray, spools) if tray else None
     if found is not None:
         return dict(tray, spool_id=found["id"], linked="rfid")
     found = bambu_linked(spools, name, key)
-    return _linked_tray(tray, found) if found is not None else tray
+    return _linked_tray(tray, found, single) if found is not None else tray
 
 
-def _linked_tray(tray: dict, spool: dict) -> dict:
+def _linked_tray(tray: dict, spool: dict, single: bool = False) -> dict:
     """A Bambu tray linked by hand: the spool's own colour, material and name over what the printer's tray reads
     (it still reports the spool loaded before), as Kobra Control's and Elegoo's linked slots show (#226). What the
     spool's filament doesn't say stays the printer's: no colour is never drawn white. A copy: the report is kept.
-    An empty tray stays empty (as booking reads it): a link left over from an unloaded spool paints nothing."""
-    if not (tray.get("tray_type") or tray.get("tray_color")):
+    An empty tray stays empty (as booking reads it): a link left over from an unloaded spool paints nothing. Not
+    on a printer's single slot, whose filament type may just not be set on the printer (#240)."""
+    if not (single or tray.get("tray_type") or tray.get("tray_color")):
         return dict(tray, spool_id=spool["id"], linked="spooler")
     filament = spool.get("filament") or {}
     multi = (_sources._hex6(c.strip()) for c in str(filament.get("multi_color_hexes") or "").split(","))
@@ -561,6 +563,7 @@ def live_snapshot() -> dict:
             units = []
             # ponytail: matches every tray against every spool per snapshot; index tags and locations if stock gets large.
             spools = here if state.get("bind") == BAMBU_LINK else None
+            single = bool(state.get("single"))
             for unit_id in sorted(state["units"]):
                 slots = state["units"][unit_id]
                 # Toolheads (U1, network printers) are one unit with as many slots as the printer has.
@@ -570,12 +573,12 @@ def live_snapshot() -> dict:
                 size = meta.get("size", size)
                 units.append({"id": unit_id, "kind": "ht" if unit_id >= 128 else "ams", **meta,
                               "trays": [_live_tray(i, _bambu_tray(slots.get(i, {}), unit_id if unit_id >= 128 else unit_id * 4 + i,
-                                                                   state["name"], spools)) for i in range(size)]})
+                                                                   state["name"], spools, single)) for i in range(size)]})
             ext = _live_tray(0, _bambu_tray(state["ext"], 254, state["name"], spools)) if state["ext"] else None
             printers.append({"id": dev_id, "link": state.get("link", ""), "name": state["name"], "age": round(time.time() - state["time"]),
                              "units": units, "ext": ext, "job": _live_prog(state),
                              "heads": bool(state.get("heads")), "unit_label": state.get("unit_label", ""),
-                             "spool_set": bool(state.get("spool_set")), "hh": bool(state.get("hh")),
+                             "spool_set": bool(state.get("spool_set")), "hh": bool(state.get("hh")), "single": single,
                              "bind": state.get("bind") or "", "via": state.get("via") or "",
                              **{k: True for k in ("boxes_reported", "manual_holder") if state.get("via") == "kobracontrol" and state.get(k)}})
         return {"links": {**_live["links"], **{pid: "cert" for pid in list(_cert_refused)}}, "printers": printers}

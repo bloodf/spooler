@@ -44,8 +44,9 @@ const mounted = ref(true);
 const bindable = computed(() => !!props.lv.bind && m.source === 'spoolman');
 const slotOf = (u: LiveUnit, i: number) => linkSlot(props.lv, u, i);
 // A slot whose spool the printer names, or (Bambu) its RFID tag matches, keeps that spool: nothing to link by hand.
-// A Bambu RFID spool not in Spoolman yet is added from its tag (New RFID spools), not linked by hand.
-const canBind = (tr: Tray) => bindable.value && !tr.empty && tr.linked !== 'printer' && tr.linked !== 'rfid' && !(props.lv.bind === 'A' && tr.rfid);
+// A Bambu RFID spool not in Spoolman yet is added from its tag (New RFID spools), not linked by hand. An empty slot
+// takes none, except a printer's single slot: it may not report what it holds at all (#240).
+const canBind = (tr: Tray) => bindable.value && (!tr.empty || !!props.lv.single) && tr.linked !== 'printer' && tr.linked !== 'rfid' && !(props.lv.bind === 'A' && tr.rfid);
 const bound = (tr: Tray) => tr.spool != null && ['u1control', 'kobracontrol', 'spooler'].includes(tr.linked || '');
 const unconfirmed = (slot: number, tr: Tray) => m.unconfirmedSlots.has(props.link + ':' + slot)
   || (canBind(tr) && bound(tr) && !spoolFor.value(tr.spool));
@@ -113,7 +114,8 @@ const warnLate = computed(() => late.value && (kobra.value || props.lv.bind === 
       <template v-for="(x, k) in units" :key="String(x.u.id) + ':' + k">
         <h3 class="oui-label">{{ x.label }}</h3>
         <div class="oui-cards">
-          <TrayCard v-for="(tr, i) in x.u.trays" :key="i" :tray="tr" :spool="spoolFor(tr.spool)" :label="lv.heads ? 'T' + (i + 1) : String(i + 1)" :tool="tool(i)" :active="!!act && act.unit === x.u.id && act.slot === i">
+          <TrayCard v-for="(tr, i) in x.u.trays" :key="i" :tray="tr" :spool="spoolFor(tr.spool)" :label="lv.heads ? 'T' + (i + 1) : String(i + 1)" :tool="tool(i)" :active="!!act && act.unit === x.u.id && act.slot === i"
+                    :empty-hint="canBind(tr) ? t('tray.unassigned') : undefined">
             <div v-if="unconfirmed(slotOf(x.u, i), tr)" role="status" data-test="bind-unconfirmed" class="oui-stack">
               <span class="oui-meta">{{ t('bind.unconfirmed') }}</span>
               <Button size="small" severity="secondary" :label="t('list.refresh')" @click="refresh" />

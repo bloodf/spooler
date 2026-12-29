@@ -3,6 +3,13 @@
 Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); entries before
 0.9.0 are Spoolio's.
 
+## [0.50.0] - 2026-12-29
+
+### Added
+
+- A Centauri Carbon or Centauri Carbon 2 without a CANVAS shows one slot, **Spool holder**, instead of waiting forever for slots. **Assign spool** works before any spool is linked, as on a CANVAS slot, and sets the spool's Spoolman location to `<printer name> C1`. **Change spool** and **Unassign** work the same way. The empty slot says **No spool assigned**. A CANVAS connected later replaces the slot with its trays, and `C1` is the first tray of CANVAS 1. A Centauri Carbon that started printing before Spooler could ask about a CANVAS shows the spool holder until the print ends. A printer that answered with a CANVAS before shows no slot until it answers again, so its card does not switch back and forth (#240).
+- A single-nozzle Flashforge (Adventurer 5M, 5M Pro) on Live Link now offers **Assign spool** on its one slot even when the printer reports no filament type. The linked spool (`<card name> A1`) shows in its own colours and name. Material station slots that report empty still take no spool (#240).
+
 ## [0.49.0] - 2026-12-29
 
 ### Added

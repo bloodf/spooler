@@ -220,12 +220,14 @@ def _tray_id(value: object) -> int | None:
         return None
 
 
-def report(canvas: dict, task: dict, spools: list[dict], target: str = "", names: tuple = ()) -> dict:
+def report(canvas: dict | None, task: dict, spools: list[dict], target: str = "", names: tuple = ()) -> dict:
     """A Bambu-shaped report from a CANVAS reply and the job fields: one unit of four trays for each
-    connected CANVAS, the tray feeding the printer marked active, and the running print."""
+    connected CANVAS, the tray feeding the printer marked active, and the running print. With no CANVAS
+    connected the printer's own spool is one slot, the spool holder, linked as C1 like a CANVAS's first
+    tray (#240). canvas None: not known yet, so no slot is shown."""
     units: dict = {}
     active = 255  # none
-    listed = canvas.get("canvas_list")
+    listed = (canvas or {}).get("canvas_list")
     for unit in listed if isinstance(listed, list) else []:
         number = unit.get("canvas_id") if isinstance(unit, dict) else None
         if not isinstance(number, int) or not 0 <= number < CC2_UNITS or not unit.get("connected", 1):
@@ -238,6 +240,13 @@ def report(canvas: dict, task: dict, spools: list[dict], target: str = "", names
         for i in range(CC2_TRAYS):
             if by_id.get(i, {}).get("status") == 2:
                 active = number * CC2_TRAYS + i
+    if canvas is not None and not units:
+        # The printer reports nothing about this spool: the card shows the one assigned to C1, else an empty slot
+        # that still takes one (the card's "single" flag).
+        bound = _moonraker.spool_at_slot(spools, names, "C", 1)
+        tray = _moonraker._spool_tray(0, bound, target, linked="spooler") if bound is not None else {"id": "0"}
+        units[0] = {"id": "0", "source": "holder", "box": -1, "size": 1, "tray": [tray]}
+        active = 0
     return {"print": {"ams": {"ams": [units[n] for n in sorted(units)], "tray_now": str(active)}, **task}}
 
 
@@ -254,7 +263,7 @@ def redraw_all() -> None:
         redraw(pid)
 
 
-def _apply(pid: str, link: dict, canvas: dict, task: dict, stop: threading.Event | None = None) -> None:
+def _apply(pid: str, link: dict, canvas: dict | None, task: dict, stop: threading.Event | None = None) -> None:
     if stop is not None and stop.is_set():
         return  # the printer was removed (or its link restarted) while this report was on its way
     _shown[pid] = (link, canvas, task, stop)
@@ -264,10 +273,10 @@ def _apply(pid: str, link: dict, canvas: dict, task: dict, stop: threading.Event
     names = _peers.location_names(target, link["ip"], link["name"]) or (link["name"],)
     doc = report(canvas, task, _core.current_spools(), target, names)
     # Not tracked: the printer reports no filament used per tray, so there is nothing to book.
-    _live_updates.live_apply(pid, link["name"], doc, link=pid, full=True, track=False)
-    with _live_updates._live_lock:
-        if pid in _live_updates._live["printers"]:
-            _live_updates._live["printers"][pid].update(unit_label="CANVAS", bind="C")
+    # single: the spool holder slot takes a spool while it reads empty (the printer never says what it holds).
+    single = any(unit.get("source") == "holder" for unit in doc["print"]["ams"]["ams"])
+    _live_updates.live_apply(pid, link["name"], doc, link=pid, full=True, track=False,
+                             card={"unit_label": "CANVAS", "bind": "C", "single": single})
     _live_updates._live["links"][pid] = "live"
     _core._report(f"Printer {link['name']}", None)
 
@@ -390,10 +399,11 @@ def _cc_session(pid: str, link: dict, board: str, stop: threading.Event) -> None
     """One WebSocket session with a Centauri Carbon, until stopped or the link drops."""
     host = _anycubic._host(link["ip"])
     status: dict = {}
-    canvas: dict = {}
+    canvas: dict | None = None   # this session's CANVAS answer
     changed = False
     asked = dict.fromkeys(CC_EVERY, float("-inf"))
     canvas_request = ""
+    canvas_asked = None   # when this session first asked for the CANVAS
     applied = float("-inf")
     parts: list[bytes] = []
     with socket.create_connection((host, CC_PORT), timeout=8) as sock:
@@ -420,13 +430,20 @@ def _cc_session(pid: str, link: dict, board: str, stop: threading.Event) -> None
                 request = os.urandom(8).hex()
                 if cmd == CC_GET_CANVAS:
                     canvas_request = request
+                    canvas_asked = now if canvas_asked is None else canvas_asked
                     _cc_canvas.setdefault(pid, False)
                 asked[cmd] = now
                 text = cc_command(board, cmd, request, int(time.time() * 1000))
                 sock.sendall(_live_updates._ws_frame(1, text.encode("utf-8")))
-            if changed and status and now - applied >= UPDATE_GAP:
+            # The first CANVAS answer of a session is waited for (it comes at once when it comes), so a printer with
+            # one never shows its spool holder slot in between.
+            waiting = canvas is None and canvas_asked is not None and now - canvas_asked < CC_EVERY[CC_GET_CANVAS]
+            if changed and status and now - applied >= UPDATE_GAP and not waiting:
                 changed, applied = False, now
-                _apply(pid, link, canvas, cc_job(status), stop)
+                # Without an answer: no CANVAS on a printer never asked (it was printing) or that never answered, so
+                # its spool holder slot shows; one that answered before shows no slot until it answers again.
+                known = canvas if canvas is not None else None if _cc_canvas.get(pid) else {}
+                _apply(pid, link, known, cc_job(status), stop)
             frame = _live_updates._ws_read(sock, "The printer")
             if frame is None:
                 continue

@@ -288,7 +288,10 @@ again first and refuses the U1 and lane printers.
 CANVAS slot is the spool at the location `<printer> C<n>` (n = unit × 4 + slot + 1), else it goes
 through `slot_tray()` with the reported brand, or, when no spool of that brand fits, with the one
 filament of that material in exactly that colour (`_any_brand()`). Their prints are shown but not
-tracked (`live_apply(..., track=False)`): the printers report no filament used per slot.
+tracked (`live_apply(..., track=False)`): the printers report no filament used per slot. With no
+CANVAS connected, `report()` gives one unit with `"source": "holder"` and one slot: the spool at
+`<printer> C1`, else an empty slot. The card is marked `single`, so the page offers **Assign spool**
+on that slot while it reads empty (#240). A single-nozzle Flashforge is marked `single` the same way.
 
 The Centauri Carbon 2 serves few registered clients, but any connection to its broker may subscribe
 to every client's replies. Spooler subscribes to `elegoo/<serial>/+/api_response` and `api_status`,
@@ -297,6 +300,10 @@ listening for `CC2_LISTEN`. Only the status (1002) and CANVAS (2005) reads are s
 
 The first Centauri Carbon is polled for its status (command 0). The CANVAS command (324) is repeated
 only on a printer that answered it, since its firmware can crash on repeated unknown commands.
+Until that command is answered in a session, a printer never asked (it was printing) or one that
+never answered shows the spool holder slot. A printer that answered before shows no slot until it
+answers again, and the first answer of a session is waited for, so the card does not switch between
+the spool holder and the CANVAS.
 
 ### Anycubic debug capture
 

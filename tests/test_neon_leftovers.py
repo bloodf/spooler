@@ -318,7 +318,7 @@ class RedrawTest(unittest.TestCase):
     def test_removed_printer(self):
         stop = threading.Event()
         link = {"ip": "http://printer.invalid", "name": "CC"}
-        with mock.patch.dict(sp._elegoo._shown), mock.patch.object(sp._elegoo, "report", return_value={}), \
+        with mock.patch.dict(sp._elegoo._shown), mock.patch.object(sp._elegoo, "report", return_value={"print": {"ams": {"ams": []}}}), \
                 mock.patch.object(sp._live_updates, "live_apply") as drawn:
             sp._elegoo._apply("cc-gone", link, {}, {}, stop)
             drawn.reset_mock()

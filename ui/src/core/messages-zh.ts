@@ -233,7 +233,7 @@ export const zhCN: Record<MessageKey, string> = {
   'link.help': 'IP 地址和访问码在打印机的网络设置中，需开启局域网模式。Spooler 把访问码保存在这台电脑上，并且只从打印机读取。',
   'linked.count_one': '已从 Bambu Cloud 关联 1 卷料盘', 'linked.count_other': '已从 Bambu Cloud 关联 {n} 卷料盘', 'linked.noSpool': '未关联料盘',
   'linked.note': '仅为示意视图，根据 Bambu Cloud 生成，可能与实际装入的情况不同。',
-  'tray.fromPrinter': '来自打印机', 'tray.empty': '空', 'tray.nothing': '未装料', 'tray.rfid': 'RFID 料盘', 'tray.preset': 'OrcaSlicer 预设：{p}',
+  'tray.fromPrinter': '来自打印机', 'tray.empty': '空', 'tray.nothing': '未装料', 'tray.unassigned': '未分配料盘', 'tray.rfid': 'RFID 料盘', 'tray.preset': 'OrcaSlicer 预设：{p}',
   'tray.linkedU1': '由 U1 Control 关联', 'tray.linkedU1Tip': '由 U1 Control 关联的料盘',
   'moon.active': '当前料盘', 'moon.change': '更换料盘', 'moon.clear': '清除', 'moon.clearTitle': '要清除当前料盘吗？',
   'moon.clearText': '在您重新选择之前，{printer} 上的 Moonraker 不再把耗材丝用量登记到任何料盘。',

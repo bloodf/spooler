@@ -122,7 +122,7 @@ How each printer is read:
 | Klipper with AFC, Happy Hare or another tool that writes `lane_data` | Every lane, matched by spool id, else vendor, material and colour | Host address in the printer preset |
 | Single-extruder Klipper, for example Sovol SV06 | Moonraker's active spool, with **Change spool** and **Clear** | Host address in the printer preset |
 | Anycubic Kobra X and other Anycubic printers | ACE slots and the external spool, matched by material and colour | LAN mode on, IP address in the printer preset's host field |
-| Elegoo Centauri Carbon 2 | CANVAS slots, matched by brand, material and colour or assigned with **Assign spool**; print progress | IP address in the printer preset's host field, then the printer's access code on its card |
+| Elegoo Centauri Carbon 2 | CANVAS slots, matched by brand, material and colour or assigned with **Assign spool**; without a CANVAS, one spool holder slot assigned with **Assign spool**; print progress | IP address in the printer preset's host field, then the printer's access code on its card |
 | Elegoo Centauri Carbon on Elegoo's firmware (not yet tried on a real printer) | The same | IP address in the printer preset's host field |
 | Bambu Lab | AMS slots and the external spool as the printer reports them; a spool without an RFID tag can be assigned to a slot by hand | **Live Link** with IP address and access code, LAN mode on |
 | Flashforge Creator 5 Pro, AD5X, Adventurer 5M and 5M Pro | Toolheads or material station slots with their material and colour, the slot printing now, and print progress; a spool is assigned to each slot by hand | **Live Link** with IP address, serial number and check code (LAN-only mode on) |

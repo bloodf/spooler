@@ -176,12 +176,13 @@ def ff_doc(detail: dict) -> tuple[dict, bool, int, str]:
 def ff_offers(state: dict, slot: object, on: bool) -> bool:
     """Whether a live Flashforge card offers slot (0-based, "<printer> A<slot + 1>", A1 to A16): one of the slots the
     printer reported on its last poll, in a unit it reported. To link, the slot must also hold filament, as the card
-    offers Assign spool only there; a slot left out or reported empty is a gap. Unlinking takes any reported slot."""
+    offers Assign spool only there; a slot left out or reported empty is a gap. Unlinking takes any reported slot.
+    A single-nozzle printer's one slot takes a spool also while it reports no filament type ("single", #240)."""
     if not isinstance(slot, int) or isinstance(slot, bool) or not 0 <= slot < min(_ff_whole(state.get("slot_count")), FF_SLOTS):
         return False
     unit, index = (0, slot) if state.get("heads") else divmod(slot, 4)
     slots = (state.get("units") or {}).get(unit)
-    return isinstance(slots, dict) and (not on or index in slots)
+    return isinstance(slots, dict) and (not on or index in slots or bool(state.get("single")))
 
 
 def _ff_run(pid: str, link: dict, stop: threading.Event) -> None:
@@ -209,7 +210,7 @@ def _ff_run(pid: str, link: dict, stop: threading.Event) -> None:
                 elif pid in live._live["printers"]:
                     # Its slots take a spool by hand, as a Bambu printer's trays do ("<printer> A<n>", slot_bind).
                     live._live["printers"][pid].update(heads=heads, head_count=count if heads else 0, unit_label=label,
-                                                       bind=live.BAMBU_LINK, slot_count=count)
+                                                       bind=live.BAMBU_LINK, slot_count=count, single=count == 1)
             live._live["links"][pid] = "live"
             fails = 0
             _core._report(who, None)

@@ -1411,6 +1411,50 @@ test('a CANVAS slot takes a spool picked by hand, even while printing', `
   await yes();
   eq([lastOf('spool_action').action, lastOf('spool_action').slot], ['unbind', 4], 'and it can be taken off');
 `);
+test('a Centauri Carbon without a CANVAS shows its spool holder as one slot that takes a spool (#240)', `
+  const cc = {id: 'auto-cc', name: 'Centauri Carbon', auto: true, kind: 'moonraker', managed: true, ip: 'http://192.0.2.10', units: []};
+  await spools(SPOOLS, {printers: [cc], live_ok: true});
+  await tab('printer');
+  const show = (units, single) => post({type: 'live', live: {links: {[cc.id]: 'live'}, printers: [{id: cc.id, link: cc.id, name: cc.name, age: 0, unit_label: 'CANVAS', bind: 'C', single,
+    job: {state: 'IDLE'}, units}]}});
+  const holder = tray => [{id: 0, kind: 'ams', source: 'holder', box: -1, size: 1, trays: [tray]}];
+  await show(holder({slot: 0, empty: true, spool: null, linked: ''}), true);
+  eq(qa('.tc').length, 1, 'one slot');
+  assert(text(q('.lu')).includes('Spool holder') && !text(q('.lu')).includes('CANVAS 1'), 'headed as the spool holder: ' + text(q('.lu')));
+  assert(text(q('.tc')).includes('No spool assigned'), 'the empty slot says no spool is assigned: ' + text(q('.tc')));
+  assert(!byTest('waiting'), 'no waiting for slots');
+  eq(qa('[data-act="bind"]').map(text), ['Assign spool'], 'an empty single slot still takes a spool');
+  eq(q('[data-act="bind"]').getAttribute('aria-label'), 'Assign a spool to Spool holder 1 of Centauri Carbon', 'its button names the slot');
+  await click(q('[data-act="bind"]'));
+  await pickId(2);
+  eq(lastOf('spool_action'), {type: 'spool_action', action: 'bind', id: 2, printer: cc.id, slot: 0, origin: lastOf('spool_action').origin, request: 1}, 'slot 0, written as C1');
+  await answered('bind');
+  await show(holder({...TRAY, slot: 0, spool: 2, linked: 'spooler', rfid: false}), true);
+  assert(text(q('.tc')).includes('assigned by you'), 'the assigned spool shows: ' + text(q('.tc')));
+  eq(qa('[data-act="bind"]').map(text), ['Change spool'], 'then it can be changed');
+  await click(q('[data-act="unbind"]'));
+  await yes();
+  eq([lastOf('spool_action').action, lastOf('spool_action').slot], ['unbind', 0], 'and unassigned');
+  await answered('unbind');
+  // With a CANVAS connected the slots are its trays again: an empty one takes no spool.
+  await show([{id: 0, kind: 'ams', trays: [{...TRAY, spool: 2, linked: 'spooler', rfid: false}, {slot: 1, empty: true}, {slot: 2, empty: true}, {slot: 3, empty: true}]}], false);
+  assert(text(q('.lu')).includes('CANVAS') && !text(q('.lu')).includes('Spool holder'), 'the CANVAS heading: ' + text(q('.lu')));
+  eq(qa('.tc').length, 4, 'four trays');
+  eq(qa('[data-act="bind"]').map(text), ['Change spool'], 'empty CANVAS trays are not offered');
+  assert(!text(q('.lu')).includes('No spool assigned'), 'empty CANVAS trays say nothing is loaded');
+`);
+test('a single-nozzle Flashforge takes a spool also while it reports no filament type (#240)', `
+  const ff = {id: 'f5', name: 'My 5M', type: 'flashforge', ip: '192.0.2.31', has_code: true, units: []};
+  await spools(SPOOLS, {printers: [ff], live_ok: true});
+  await tab('printer');
+  await post({type: 'live', live: {links: {[ff.id]: 'live'}, printers: [{id: ff.id, link: ff.id, name: ff.name, age: 0, bind: 'A', heads: true, single: true, ext: null,
+    units: [{id: 0, kind: 'ams', trays: [{slot: 0, empty: true}]}]}]}});
+  eq(qa('[data-act="bind"]').map(text), ['Assign spool'], 'the one nozzle is offered');
+  await click(q('[data-act="bind"]'));
+  await pickId(1);
+  await settle();
+  eq([lastOf('spool_action').action, lastOf('spool_action').printer, lastOf('spool_action').slot], ['bind', ff.id, 0], 'T1 is A1');
+`);
 test('a Bambu slot on Live Link takes a spool by hand; an RFID spool keeps its slot', `
   const a1 = {id: 'b1', name: 'My A1', type: 'bambu', ip: '192.0.2.20', has_code: true, units: []};
   await spools(SPOOLS, {printers: [a1], live_ok: true});

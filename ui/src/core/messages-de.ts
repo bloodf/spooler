@@ -233,7 +233,7 @@ export const de: Record<MessageKey, string> = {
   'link.help': 'IP-Adresse und Zugangscode stehen in den Netzwerkeinstellungen des Druckers, bei eingeschaltetem LAN-Modus. Spooler speichert den Zugangscode auf diesem Computer und liest nur vom Drucker.',
   'linked.count_one': '1 Spule aus Bambu Cloud verknüpft', 'linked.count_other': '{n} Spulen aus Bambu Cloud verknüpft', 'linked.noSpool': 'Keine Spule verknüpft',
   'linked.note': 'Nur eine beispielhafte Ansicht, aus Bambu Cloud erstellt. Sie kann von dem abweichen, was tatsächlich geladen ist.',
-  'tray.fromPrinter': 'am Drucker', 'tray.empty': 'Leer', 'tray.nothing': 'Nichts geladen', 'tray.rfid': 'RFID-Spule', 'tray.preset': 'OrcaSlicer-Profil: {p}',
+  'tray.fromPrinter': 'am Drucker', 'tray.empty': 'Leer', 'tray.nothing': 'Nichts geladen', 'tray.unassigned': 'Keine Spule zugewiesen', 'tray.rfid': 'RFID-Spule', 'tray.preset': 'OrcaSlicer-Profil: {p}',
   'tray.linkedU1': 'von U1 Control verknüpft', 'tray.linkedU1Tip': 'Von U1 Control verknüpfte Spule',
   'moon.active': 'Aktive Spule', 'moon.change': 'Spule wechseln', 'moon.clear': 'Abwählen', 'moon.clearTitle': 'Aktive Spule abwählen?',
   'moon.clearText': 'Moonraker auf {printer} bucht den Filamentverbrauch auf keine Spule mehr, bis Sie wieder eine auswählen.',

@@ -234,7 +234,7 @@ export const fr: Record<MessageKey, string> = {
   'link.help': 'L’adresse IP et le code d’accès se trouvent dans les paramètres réseau de l’imprimante, avec le mode LAN activé. Spooler garde le code d’accès sur cet ordinateur et ne fait que lire l’imprimante.',
   'linked.count_one': '{n} bobine liée depuis Bambu Cloud', 'linked.count_other': '{n} bobines liées depuis Bambu Cloud', 'linked.noSpool': 'Aucune bobine liée',
   'linked.note': 'Une vue indicative seulement, construite à partir de Bambu Cloud. Elle peut différer de ce qui est réellement chargé.',
-  'tray.fromPrinter': 'sur l’imprimante', 'tray.empty': 'Vide', 'tray.nothing': 'Rien de chargé', 'tray.rfid': 'Bobine RFID', 'tray.preset': 'Profil OrcaSlicer\u00a0: {p}',
+  'tray.fromPrinter': 'sur l’imprimante', 'tray.empty': 'Vide', 'tray.nothing': 'Rien de chargé', 'tray.unassigned': 'Aucune bobine attribuée', 'tray.rfid': 'Bobine RFID', 'tray.preset': 'Profil OrcaSlicer\u00a0: {p}',
   'tray.linkedU1': 'liée par U1 Control', 'tray.linkedU1Tip': 'Bobine liée par U1 Control',
   'moon.active': 'Bobine active', 'moon.change': 'Changer de bobine', 'moon.clear': 'Effacer', 'moon.clearTitle': 'Effacer la bobine active\u00a0?',
   'moon.clearText': 'Moonraker sur {printer} cesse d’imputer la consommation de filament à une bobine jusqu’à ce que vous en choisissiez une à nouveau.',

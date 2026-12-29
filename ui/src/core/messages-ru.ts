@@ -235,7 +235,7 @@ export const ru: Record<MessageKey, string> = {
   'link.help': 'IP-адрес и код доступа находятся в сетевых настройках принтера при включённом режиме LAN. Spooler хранит код доступа на этом компьютере и только читает данные с принтера.',
   'linked.count_one': '{n} катушка привязана из Bambu Cloud', 'linked.count_other': '{n} катушки привязаны из Bambu Cloud', 'linked.noSpool': 'Катушка не привязана',
   'linked.note': 'Только примерный вид, построенный по данным Bambu Cloud. Он может отличаться от того, что загружено физически.',
-  'tray.fromPrinter': 'на принтере', 'tray.empty': 'Пусто', 'tray.nothing': 'Ничего не загружено', 'tray.rfid': 'Катушка с RFID', 'tray.preset': 'Профиль OrcaSlicer: {p}',
+  'tray.fromPrinter': 'на принтере', 'tray.empty': 'Пусто', 'tray.nothing': 'Ничего не загружено', 'tray.unassigned': 'Катушка не назначена', 'tray.rfid': 'Катушка с RFID', 'tray.preset': 'Профиль OrcaSlicer: {p}',
   'tray.linkedU1': 'привязано U1 Control', 'tray.linkedU1Tip': 'Катушка привязана через U1 Control',
   'moon.active': 'Активная катушка', 'moon.change': 'Сменить катушку', 'moon.clear': 'Сбросить', 'moon.clearTitle': 'Сбросить активную катушку?',
   'moon.clearText': 'Moonraker на {printer} перестанет списывать расход филамента на катушку, пока вы не выберете её снова.',

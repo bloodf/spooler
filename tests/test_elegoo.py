@@ -107,11 +107,27 @@ class ReportTest(unittest.TestCase):
         ams = sp.report(second, {}, [])["print"]["ams"]
         self.assertEqual((ams["tray_now"], [u["id"] for u in ams["ams"]]), ("6", ["0", "1"]))
 
-    def test_disconnected_or_unusable_canvas_shows_no_unit(self):
-        for canvas in ({}, {"canvas_list": None}, {"canvas_list": [{"canvas_id": 0, "connected": 0}]},
+    def test_without_a_connected_canvas_the_spool_holder_is_one_slot(self):
+        holder = {"ams": [{"id": "0", "source": "holder", "box": -1, "size": 1, "tray": [{"id": "0"}]}], "tray_now": "0"}
+        for canvas in ({}, {"canvas_list": None}, {"canvas_list": []}, {"canvas_list": [{"canvas_id": 0, "connected": 0}]},
                        {"canvas_list": [{"canvas_id": 9, "connected": 1}, {"canvas_id": "0", "connected": 1}, 3]}):
             with self.subTest(canvas=canvas):
-                self.assertEqual(sp.report(canvas, {}, [])["print"]["ams"], {"ams": [], "tray_now": "255"})
+                self.assertEqual(sp.report(canvas, {}, SPOOLS)["print"]["ams"], holder)
+
+    def test_a_canvas_not_known_yet_shows_no_slot(self):
+        self.assertEqual(sp.report(None, sp.job(STATUS), SPOOLS)["print"]["ams"], {"ams": [], "tray_now": "255"})
+
+    def test_the_spool_holder_shows_the_spool_assigned_to_c1(self):
+        def at(sid, location, used=""):
+            return dict(spool(sid, "Teal", "008080", "Acme"), location=location, last_used=used)
+
+        spools = SPOOLS + [at(20, "Other C1"), at(21, "printer  c1", "2026-01-01"), at(22, "Printer C1"), at(23, "Printer C2")]
+        found = trays(sp.report({}, {}, spools, names=("Printer",)))
+        self.assertEqual(len(found), 1)
+        self.assertEqual((found[0]["spool_id"], found[0]["linked"], found[0]["tray_type"], found[0]["tray_color"]),
+                         (21, "spooler", "PLA", "008080FF"))
+        # Nothing at C1: the slot is empty, never matched by colour against the stock.
+        self.assertEqual(trays(sp.report({}, {}, SPOOLS + [at(23, "Printer C2")], names=("Printer",))), [{"id": "0"}])
 
     def test_job(self):
         self.assertEqual(sp.job(STATUS), {
@@ -554,19 +570,48 @@ class CcSessionTest(unittest.TestCase):
         self.assertEqual((printer["job"]["state"], printer["job"]["pct"], printer["job"]["layers"]), ("RUNNING", 9, 438))
         self.assertTrue(set(fake.commands) <= {0, 324}, "only read commands are ever sent")
 
+    def holder(self, printer):
+        return [(u.get("source"), len(u["trays"])) for u in printer["units"]], printer["single"], printer["bind"]
+
     def test_no_canvas_command_while_a_print_runs(self):
         fake = self.serve(canvas=CANVAS)
         printer = self.read(fake, lambda: fake.commands.count(0) >= 5 and sp._live["links"].get(self.PID) == "live")
-        self.assertEqual((printer["units"], printer["job"]["state"]), ([], "RUNNING"))
+        # Not asked yet: the spool holder stands in until the printer is idle and can be asked (#240).
+        self.assertEqual((self.holder(printer), printer["job"]["state"]), (([("holder", 1)], True, "C"), "RUNNING"))
         self.assertNotIn(324, fake.commands)
 
     def test_unanswered_canvas_command_is_sent_once(self):
         fake = self.serve(status=CC_IDLE)
         printer = self.read(fake, lambda: fake.commands.count(0) >= 5 and sp._live["links"].get(self.PID) == "live")
-        self.assertEqual((printer["units"], printer["job"]["state"]), ([], "IDLE"))
+        self.assertEqual((self.holder(printer), printer["job"]["state"]), (([("holder", 1)], True, "C"), "IDLE"))
         fake.closed.clear()
         self.read(fake, lambda: fake.commands.count(0) >= 10)  # a reconnect asks for it no more
         self.assertEqual(fake.commands.count(324), 1)
+
+    def test_a_canvas_answered_once_idle_replaces_the_spool_holder(self):
+        fake = self.serve(canvas=CANVAS)   # printing: the CANVAS command waits
+        seen = []
+
+        def until():
+            printer = next((p for p in sp.live_snapshot()["printers"] if p["id"] == self.PID), None)
+            if printer and printer["units"]:
+                seen.append(self.holder(printer))
+                if printer["single"]:
+                    fake.status = CC_IDLE   # the print ends: now the CANVAS is asked for
+            return bool(seen) and len(seen[-1][0]) == 1 and seen[-1][0][0][1] == 4
+        printer = self.read(fake, until)
+        self.assertEqual(self.holder(printer), ([(None, 4)], False, "C"))
+        self.assertEqual([t["spool"] for t in printer["units"][0]["trays"]], [2, 1, None, None])
+        # Only the holder, then the CANVAS: never back and forth.
+        kinds = [s[1] for s in seen]
+        self.assertEqual(kinds, sorted(kinds, reverse=True))
+        self.assertEqual(fake.commands.count(324), 1)
+
+    def test_a_printer_that_answered_before_shows_no_holder_while_it_answers_again(self):
+        sp._cc_canvas[self.PID] = True
+        fake = self.serve(status=CC_IDLE)   # this time no answer comes
+        printer = self.read(fake, lambda: fake.commands.count(0) >= 5 and sp._live["links"].get(self.PID) == "live")
+        self.assertEqual((printer["units"], printer["single"], printer["job"]["state"]), ([], False, "IDLE"))
 
     def test_a_sixth_client_waits(self):
         self.serve(full=True)
@@ -610,6 +655,34 @@ class AssignTest(unittest.TestCase):
         self.assertEqual(self.slots()[2], (1, "spooler"))
         self.assertTrue(sp.slot_bind(1, self.PID, 2, False)["ok"])
         self.assertEqual(self.slots()[2], (None, ""))
+
+    def test_the_spool_holder_takes_a_spool_as_c1(self):
+        sp._shown[self.PID] = (self.LINK, {"canvas_list": []}, {})
+        sp.redraw(self.PID)
+        printer = next(p for p in sp.live_snapshot()["printers"] if p["id"] == self.PID)
+        self.assertEqual((printer["single"], printer["units"][0]["source"], printer["units"][0]["trays"][0]["empty"]),
+                         (True, "holder", True))
+        self.assertTrue(sp.slot_bind(3, self.PID, 0, True)["ok"])   # an empty slot: no filament reading needed
+        self.assertEqual(self.calls, [("PATCH", "spool/3", {"location": "Printer C1"})])
+        tray = next(p for p in sp.live_snapshot()["printers"] if p["id"] == self.PID)["units"][0]["trays"][0]
+        self.assertEqual((tray["spool"], tray["linked"], tray["empty"], tray["colour"]), (3, "spooler", False, "000000"))
+        self.calls.clear()
+        self.assertTrue(sp.slot_bind(2, self.PID, 0, True)["ok"])   # Change spool
+        self.assertEqual(self.calls, [("PATCH", "spool/2", {"location": "Printer C1"}),
+                                      ("PATCH", "spool/3", {"location": None})])
+        self.assertEqual(self.slots(), [(2, "spooler")])
+        sp.redraw_all()   # a refresh draws the same
+        self.assertEqual(self.slots(), [(2, "spooler")])
+        self.assertIn("2", sp.loaded_spool_ids())
+        # A CANVAS connected later: C1 is its first tray.
+        sp._shown[self.PID] = (self.LINK, CANVAS, {})
+        sp.redraw(self.PID)
+        self.assertEqual(self.slots()[0], (2, "spooler"))
+        self.assertFalse(next(p for p in sp.live_snapshot()["printers"] if p["id"] == self.PID)["single"])
+        sp._shown[self.PID] = (self.LINK, {}, {})
+        sp.redraw(self.PID)
+        self.assertTrue(sp.slot_bind(2, self.PID, 0, False)["ok"])   # Unassign
+        self.assertEqual(self.slots(), [(None, "")])
 
     def test_a_dropped_printer_is_not_redrawn(self):
         sp._shown.pop(self.PID)

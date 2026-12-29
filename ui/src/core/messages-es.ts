@@ -233,7 +233,7 @@ export const es: Record<MessageKey, string> = {
   'link.help': 'La dirección IP y el código de acceso están en los ajustes de red de la impresora, con el modo LAN activado. Spooler guarda el código de acceso en este equipo y solo lee de la impresora.',
   'linked.count_one': '1 carrete vinculado desde Bambu Cloud', 'linked.count_other': '{n} carretes vinculados desde Bambu Cloud', 'linked.noSpool': 'Ningún carrete vinculado',
   'linked.note': 'Solo una vista orientativa, compuesta a partir de Bambu Cloud. Puede no coincidir con lo que está cargado físicamente.',
-  'tray.fromPrinter': 'en la impresora', 'tray.empty': 'Vacía', 'tray.nothing': 'Nada cargado', 'tray.rfid': 'Carrete con RFID', 'tray.preset': 'Perfil de OrcaSlicer: {p}',
+  'tray.fromPrinter': 'en la impresora', 'tray.empty': 'Vacía', 'tray.nothing': 'Nada cargado', 'tray.unassigned': 'Ningún carrete asignado', 'tray.rfid': 'Carrete con RFID', 'tray.preset': 'Perfil de OrcaSlicer: {p}',
   'tray.linkedU1': 'vinculado por U1 Control', 'tray.linkedU1Tip': 'Carrete vinculado por U1 Control',
   'moon.active': 'Carrete activo', 'moon.change': 'Cambiar carrete', 'moon.clear': 'Quitar', 'moon.clearTitle': '¿Quitar el carrete activo?',
   'moon.clearText': 'Moonraker en {printer} deja de registrar el uso de filamento en un carrete hasta que vuelvas a elegir uno.',

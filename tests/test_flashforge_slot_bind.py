@@ -183,6 +183,37 @@ class ToolheadsTest(Base):
         self.reset()
         self.assert_untouched(self.act("bind", 4, 1))
 
+    def card(self):
+        return next(p for p in sp.live_snapshot()["printers"] if p["id"] == PID)
+
+    def test_single_nozzle_without_a_filament_type_still_takes_a_spool(self):
+        self.poll({"status": "ready"})   # an Adventurer 5M with no filament type set on its screen
+        card = self.card()
+        self.assertEqual((card["single"], card["heads"], len(card["units"][0]["trays"])), (True, True, 1))
+        # Spool 2 is already at "AD5X Shop A1": shown with its own colour and name although the nozzle reads empty.
+        tray = card["units"][0]["trays"][0]
+        self.assertEqual((tray["spool"], tray["linked"], tray["empty"], tray["colour"], tray["name"]),
+                         (2, "spooler", False, "FF0000", "F2"))
+        self.assertTrue(self.act("bind", 1, 0)["ok"])   # Change spool: the one there is unlinked
+        self.assertEqual(self.writes, [("PATCH", "spool/1", {"location": f"{CARD} A1"}), ("PATCH", "spool/2", {"location": None})])
+        self.spools[0]["location"], self.spools[1]["location"] = f"{CARD} A1", None   # the cache as place_spools leaves it
+        self.assertEqual(self.card()["units"][0]["trays"][0]["spool"], 1)
+        self.reset()
+        self.assertTrue(self.act("unbind", 1, 0)["ok"])
+        self.assertEqual(self.writes, [("PATCH", "spool/1", {"location": None})])
+        self.spools[0]["location"] = None
+        tray = self.card()["units"][0]["trays"][0]
+        self.assertEqual((tray["spool"], tray["empty"]), (None, True))
+        self.reset()
+        self.assert_untouched(self.act("bind", 4, 1))   # still one slot
+
+    def test_a_station_slot_reported_empty_stays_closed(self):
+        self.poll(station(4, (1, 3, 4)))
+        card = self.card()
+        self.assertFalse(card["single"])
+        self.assertEqual((card["units"][0]["trays"][1]["empty"], card["units"][0]["trays"][1]["spool"]), (True, None))
+        self.assertEqual(self.act("bind", 1, 1)["text"], REFUSED)
+
 
 class NotLiveTest(Base):
     def test_without_live_link_the_refusal_names_flashforge(self):
