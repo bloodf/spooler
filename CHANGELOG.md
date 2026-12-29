@@ -5,6 +5,10 @@ Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); 
 
 ## [0.48.6] - 2026-12-28
 
+### Changed
+
+- The Orca Cloud listing, OrcaSlicer tab and Spooler app bar now share the same pink spool icon.
+
 ### Fixed
 
 - When Kobra Control and Creality Control both reported the same address, the Kobra card could show a Creality spool as linked. **Unassign** or **Change spool** could then clear its location in Spoolman. Spooler now uses the names from the companion that supplies the slot, even while both reports are present. A printer can still have several names. If every available name belongs to another printer too, Spooler leaves the links alone and asks for distinct names.

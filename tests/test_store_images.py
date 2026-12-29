@@ -27,7 +27,10 @@ class EveryScenePage(unittest.TestCase):
         for stem, make in install_guide.SHOTS.items():
             with self.subTest(shot=stem):
                 self.assertIn("<", make())
-        self.assertIn("<html", install_guide.guide_page(sp).lower())
+        guide = install_guide.guide_page(sp)
+        self.assertIn("<html", guide.lower())
+        self.assertNotIn("spoolman_values", guide, "a static illustration cannot load a saved address")
+        self.assertIn("spoolman_values", sp._wizard.html_for(sp._guide.spec()))
 
 
 if __name__ == "__main__":

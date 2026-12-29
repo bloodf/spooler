@@ -1,5 +1,12 @@
 # Brand asset prompt
 
+The prompt below records the original brief. Use the current icon in `assets/spooler-icon.svg` for
+the app bar, the 512 px PNG in `assets/marketing/source/spooler-workshop-tile.png` for the store
+and the 40 px PNG in `assets/spooler-plugin-icon.png` for the tab. Keep the SVG and tab PNG in
+`plugin/spooler/tab.py` in sync with those files. The release workflow copies the store tile.
+
+## Original brief
+
 Paste the prompt below into ChatGPT (a model with image generation). Ask for the assets one at a
 time if it tries to cram everything into a single image; ask for SVG code for the mark, wordmark
 and tab icon so they stay sharp.
@@ -8,7 +15,7 @@ Where each asset goes in this repo:
 
 | Asset | File |
 |---|---|
-| Symbol / app icon | `assets/spooler-icon.svg`, `assets/spooler-icon.png` (also rendered to the 512 px Orca Cloud store image by the release workflow) |
+| Symbol / app icon | `assets/spooler-icon.svg`, `assets/spooler-icon.png` |
 | README banner | `assets/spooler-banner.svg`, `assets/spooler-banner.png` |
 | Tab icon | the store tile at 40x40, `assets/spooler-plugin-icon.png`, embedded as `TAB_ICON_PNG` in `plugin/spooler/tab.py` |
 | GitHub social preview | Repository Settings > Social preview |

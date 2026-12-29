@@ -42,8 +42,13 @@ body { font: 24px/1.4 -apple-system, "Segoe UI", Roboto, sans-serif; position: r
 .box.on { background: var(--orca-accent); border-color: var(--orca-accent); color: #fff; font-size: 20px; }
 """
 
-SPOOL = ('<svg width="{s}" height="{s}" viewBox="0 0 64 64"><circle cx="32" cy="32" r="28" fill="#009688"/>'
+EXAMPLE = ('<svg width="{s}" height="{s}" viewBox="0 0 64 64"><circle cx="32" cy="32" r="28" fill="#009688"/>'
          '<circle cx="32" cy="32" r="18" fill="#2b2c30"/><circle cx="32" cy="32" r="7" fill="#009688"/></svg>')
+
+
+def spool_icon(size: int) -> str:
+    svg = (ROOT / "assets/spooler-icon.svg").read_text(encoding="utf-8")
+    return svg.replace('width="1024" height="1024"', f'width="{size}" height="{size}"')
 
 
 def page(body: str) -> str:
@@ -55,7 +60,7 @@ def hub_card(name: str, sub: str, selected: bool = False) -> str:
     button = ('<span class="btn accent hl">Subscribe<span class="badge" style="left:-30px;top:-30px">1</span></span>'
               if selected else '<span class="btn">Subscribe</span>')
     return (f'<div style="width:420px;padding:22px;border:1px solid {border};border-radius:10px;background:#2f3034">'
-            f'<div style="display:flex;gap:16px;align-items:center">{SPOOL.format(s=64)}<div>'
+            f'<div style="display:flex;gap:16px;align-items:center">{spool_icon(64) if selected else EXAMPLE.format(s=64)}<div>'
             f'<div style="font-size:28px;font-weight:600">{name}</div>'
             f'<div class="muted" style="font-size:20px">{sub}</div></div></div>'
             '<div class="muted" style="font-size:20px;margin:16px 0 22px">Illustrative description text.</div>'
@@ -73,7 +78,7 @@ def plugin_hub() -> str:
 
 def dialog_row(name: str, active: bool = False) -> str:
     bg = "background:color-mix(in srgb,var(--orca-accent) 18%,transparent)" if active else ""
-    icon = SPOOL.format(s=40) if active else ""
+    icon = spool_icon(40) if active else ""
     box = ('<span class="hl" style="padding:2px 12px 2px 4px"><span class="box on">&#10003;</span> Activate'
            '<span class="badge" style="left:-34px;top:-34px">2</span></span>' if active
            else '<span><span class="box"></span> Activate</span>')
@@ -105,7 +110,8 @@ def permission() -> str:
 
 def tab(name: str, active: bool = False) -> str:
     style = "background:var(--orca-accent);color:#fff;border-radius:6px" if active else "color:var(--orca-muted)"
-    return f'<span style="padding:10px 26px;font-size:26px;{style}">{name}</span>'
+    icon = spool_icon(26) if active else ""
+    return f'<span style="display:flex;align-items:center;gap:8px;padding:10px 26px;font-size:26px;{style}">{icon}{name}</span>'
 
 
 WIZARD_PAGE = "setup-guide.html"  # the real setup guide (its own window), rendered by main() beside the shots
@@ -117,11 +123,11 @@ def spooler_tab() -> str:
 <div style="display:flex;gap:22px;align-items:center;justify-content:center;height:100%">
 {tab("Prepare")}{tab("Preview")}{tab("Device")}
 <span class="hl">{tab("Spooler", True)}<span class="badge" style="right:-24px;top:-36px">1</span></span></div></div>
-<div class="muted" style="position:absolute;left:120px;right:120px;top:286px;font-size:26px">On first run the setup guide opens. Enter your Spoolman address and click Test:</div>
+<div class="muted" style="position:absolute;left:120px;right:120px;top:286px;font-size:26px">On first run the setup guide opens. Enter your Spoolman address and click Next:</div>
 <div style="position:absolute;left:420px;top:336px;width:760px;height:470px;border:1px solid #55575e;border-radius:12px;overflow:hidden">
 <iframe src="{WIZARD_PAGE}" style="width:760px;height:470px;border:0;display:block"></iframe>
-<span class="badge" style="left:604px;top:200px">2</span></div>
-<div class="note">The guide is the real Spooler setup guide. Next unlocks once Test succeeds. The top bar is an illustration.</div>""")
+<span class="badge" style="right:8px;bottom:53px">2</span></div>
+<div class="note">The guide is the real Spooler setup guide. The next step checks the connection. The top bar is an illustration.</div>""")
 
 
 def manual_install() -> str:
@@ -173,7 +179,10 @@ def main() -> None:
 
 def guide_page(sp) -> str:
     """The setup guide's own page, as its window shows it on first run (dark, like the mock-ups around it)."""
-    return sp._wizard.html_for(sp._guide.spec(), theme="dark")
+    spec = sp._guide.spec()
+    # The illustration has no OrcaSlicer bridge to load a saved address. Show the empty first-run form.
+    spec["steps"][0].pop("load", None)
+    return sp._wizard.html_for(spec, theme="dark")
 
 if __name__ == "__main__":
     main()

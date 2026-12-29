@@ -1,7 +1,7 @@
 # Installing Spooler, step by step
 
-The pictures are drawn illustrations, simplified, not screenshots. The setup guide in the fourth one
-shows an earlier version of the guide, before it moved to a window of its own. Regenerate them with `python scripts/store_images/install_guide.py`.
+The pictures are drawn illustrations, simplified, not screenshots. The fourth picture shows the
+address step of the setup guide, which opens in its own window. Regenerate them with `python scripts/store_images/install_guide.py`.
 
 ## From Orca Cloud
 
@@ -26,7 +26,7 @@ shows an earlier version of the guide, before it moved to a window of its own. R
    whether Spoolman answered. Continue to **All set** and click **Finish**. To open the guide again,
    use **Plugins > Run > Spooler: Setup guide**.
 
-   <img src="../assets/orca-cloud/install/04-spooler-tab.png" alt="The Spooler tab in the top bar and the setup guide's address step with Test highlighted" width="700">
+   <img src="../assets/orca-cloud/install/04-spooler-tab.png" alt="The Spooler tab in the top bar and the setup guide's address step with Next highlighted" width="700">
 
 ## From a file
 

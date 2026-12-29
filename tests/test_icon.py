@@ -59,6 +59,13 @@ class PluginIconTest(unittest.TestCase):
         self.assertTrue(all(abs(a - b) <= 6 for a, b in zip(top, band)), (top, band))
         self.assertTrue(any(min(c) > 200 for c in opaque), "the white mark is missing")
 
+    def test_store_tile_and_app_bar_match_their_sources(self):
+        source = ROOT / "assets" / "marketing" / "source" / "spooler-workshop-tile.png"
+        self.assertEqual(TILE.read_bytes(), source.read_bytes())
+        prefix, logo = sp.LOGO_DATA_URI.split(",", 1)
+        self.assertEqual(prefix, "data:image/svg+xml;base64")
+        self.assertEqual(base64.b64decode(logo), (ROOT / "assets" / "spooler-icon.svg").read_bytes())
+
     def test_plugin_ships_that_icon(self):
         self.assertEqual(base64.b64decode(sp.TAB_ICON_PNG), ICON.read_bytes())
         path = Path(sp.icon_path())

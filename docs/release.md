@@ -29,7 +29,7 @@ Paste the English block from [orca-cloud-description.md](orca-cloud-description.
 | README hero, dark | `assets/readme/spooler-hero-dark-en.png` | 1600 x 900 |
 | README hero, light | `assets/readme/spooler-hero-light-en.png` | 1600 x 900 |
 
-Only English images are exported now. The older Portuguese gallery, hero and screenshot files stay because README.pt-BR.md uses them.
+The generator exports both English and Brazilian Portuguese images for the two READMEs. It copies the 512 px store tile unchanged so its transparent corners survive.
 
 Every export is under 2 MB. `assets/marketing/asset-manifest.json` records each one with its source, operation, size, bytes and date. The generated originals are in `assets/marketing/source/`; `python scripts/store_images/render.py` rebuilds the exports from them with screenshots of the real page.
 

@@ -1,6 +1,6 @@
 # Related plugin artwork
 
-Resized copies of artwork and interface previews from the linked projects (mock data, not captured inside OrcaSlicer). The source projects retain their copyrights and licenses. Copies of their license texts are included here; the destination repository does not relicense these assets.
+The 96 px icons and resized interface previews use the current marks of the linked projects (mock data, not captured inside OrcaSlicer). The source projects retain their copyrights and licenses. Copies of their license texts are included here; the destination repository does not relicense these assets.
 
 | Local asset | Source |
 | --- | --- |

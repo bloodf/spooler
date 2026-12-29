@@ -1,5 +1,32 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 256 256" role="img" aria-labelledby="title desc">
-<title id="title">Spooler micro symbol</title>
-<desc id="desc">Spooler micro symbol</desc>
-<g transform="scale(10.667)" fill="none" stroke="#FFFFFF" stroke-linecap="round"><circle cx="11" cy="13" r="6.1" stroke-width="4.4"/><circle cx="11" cy="13" r="1.5" fill="#FFFFFF" stroke="none"/><path d="M13.6 7.3C16.6 7.7 20.3 6.6 21.5 3.5" stroke-width="2.2"/></g>
+<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 128 128" role="img" aria-labelledby="title">
+<title id="title">Spooler</title>
+<defs>
+  <linearGradient id="enamel" x1=".22" x2=".78" y2="1">
+    <stop stop-color="#fd65a0"/><stop offset=".5" stop-color="#d32373"/><stop offset="1" stop-color="#870553"/>
+  </linearGradient>
+  <linearGradient id="rim" x2="0" y2="1">
+    <stop stop-color="#fff" stop-opacity=".43"/><stop offset=".4" stop-color="#fff" stop-opacity=".04"/><stop offset="1" stop-color="#51083a" stop-opacity=".36"/>
+  </linearGradient>
+  <linearGradient id="ice" x2=".25" y2="1"><stop stop-color="#ffffff"/><stop offset="1" stop-color="#ffb8dd"/></linearGradient>
+  <linearGradient id="signal" x2=".2" y2="1"><stop stop-color="#ffee97"/><stop offset="1" stop-color="#ffaf53"/></linearGradient>
+  <linearGradient id="well" x2="0" y2="1"><stop stop-color="#51083a"/><stop offset="1" stop-color="#870553"/></linearGradient>
+  <filter id="lift" x="-40%" y="-40%" width="180%" height="200%" color-interpolation-filters="sRGB">
+    <feDropShadow dx="0" dy="4" stdDeviation="3.3" flood-color="#51083a" flood-opacity=".38"/>
+    <feDropShadow dx="0" dy="1.2" stdDeviation=".35" flood-color="#51083a" flood-opacity=".28"/>
+  </filter>
+</defs>
+<rect width="128" height="128" rx="30" fill="url(#enamel)"/>
+<rect x="1" y="1" width="126" height="126" rx="29" fill="none" stroke="url(#rim)" stroke-width="1.5"/>
+<g filter="url(#lift)" fill="#fff" stroke-linecap="round" stroke-linejoin="round">
+<g transform="rotate(-23 64 64)">
+<ellipse cx="80" cy="62" rx="25" ry="41" fill="url(#ice)"/>
+<path d="M47 28H78C106 28 106 96 78 96H47Z" fill="url(#signal)"/>
+<path d="M65 30C86 38 86 86 65 94M74 30C95 38 95 86 74 94" fill="none" stroke="#870553" stroke-width="3" opacity=".43"/>
+<ellipse cx="48" cy="62" rx="27" ry="41" fill="url(#ice)"/>
+<ellipse cx="44" cy="61" rx="24" ry="40"/>
+<ellipse cx="44" cy="61" rx="12" ry="20" fill="url(#well)"/>
+<path d="M41 42C29 47 29 75 41 80C45 74 46 53 41 42" fill="#d32373"/>
+</g>
+<path d="M92 56Q94 63 93 74V86Q93 98 105 98H109" fill="none" stroke="url(#signal)" stroke-width="7"/>
+</g>
 </svg>

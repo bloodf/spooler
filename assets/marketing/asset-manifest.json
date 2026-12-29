@@ -5,134 +5,134 @@
       "file": "assets/marketing/source/spooler-workshop-cover-en.png",
       "width": 1672,
       "height": 941,
-      "bytes": 1754025,
-      "sha256": "28946244985730d9177e4bf26c5e03bc4f8037b390f154f81fac12671d5c6f37"
+      "bytes": 1575363,
+      "sha256": "250ea979d7077a4443dfa570de72ec4e900dfe6b0e10344589fe048895365aca"
     },
     {
       "file": "assets/marketing/source/spooler-workshop-feature-01-stock-en.png",
       "width": 1672,
       "height": 941,
-      "bytes": 1830612,
-      "sha256": "62fa71f2611c11e66bf0536c79c40852a166a0d6c6298c084a17d83feb50b9fd"
+      "bytes": 1628098,
+      "sha256": "1f4b348d3c4d23b81137ae2e3589bd52842f582332fae4097c3d6829742358ef"
     },
     {
       "file": "assets/marketing/source/spooler-workshop-feature-01-stock-pt-BR.png",
       "width": 1672,
       "height": 941,
-      "bytes": 1768838,
-      "sha256": "0ed43dee8634b93bcee4e63ed59c9798d6fede0da3e74124c76efc965b23e5cb"
+      "bytes": 1585210,
+      "sha256": "8ff918b41ce70f4c5e0f22dfe3f57c3e5b19bc737dc1a246150569c5e40d8516"
     },
     {
       "file": "assets/marketing/source/spooler-workshop-feature-02-presets-en.png",
       "width": 1672,
       "height": 941,
-      "bytes": 1822219,
-      "sha256": "174fbf7b40bf115d5176382dcfb3e435e9b0bae9c41f912a10407ffce858752c"
+      "bytes": 1663668,
+      "sha256": "6480d35d5c635a1cd31be72e9cf63d49d205839b26a6145814b0d3bac30c1aa2"
     },
     {
       "file": "assets/marketing/source/spooler-workshop-feature-02-presets-pt-BR.png",
       "width": 1672,
       "height": 941,
-      "bytes": 1802811,
-      "sha256": "703aa37683c04b6b2ca9af3090a00b5e7707cede85456515d491d4931bc17fb6"
+      "bytes": 1642897,
+      "sha256": "796812f2f75a72b3f573248e10ce737f1e6f35ec34140811fed757cac4643871"
     },
     {
       "file": "assets/marketing/source/spooler-workshop-feature-03-slots-en.png",
       "width": 1672,
       "height": 941,
-      "bytes": 1755764,
-      "sha256": "bfd98ff9f84726e48c59b417a9391f781074a3cf849e512942494afff69dc6e4"
+      "bytes": 1568300,
+      "sha256": "79a197bf3aab07f0c5f2509fd4583b6113c69654d33c9b51bc5ff88f2a4fe64a"
     },
     {
       "file": "assets/marketing/source/spooler-workshop-feature-03-slots-pt-BR.png",
       "width": 1672,
       "height": 941,
-      "bytes": 1779292,
-      "sha256": "7880c032ca9e60b0402e73de562ff666c8832b3f0b3fb655edeb7955a88c449b"
+      "bytes": 1593515,
+      "sha256": "468ba1437eacfdf6aaa5393a523d98573d346c19fc735cd5b61ea700b036e051"
     },
     {
       "file": "assets/marketing/source/spooler-workshop-feature-04-check-en.png",
       "width": 1672,
       "height": 941,
-      "bytes": 1748184,
-      "sha256": "0d6900481fb16cb58263c4bfa4113a4ba634d136b2665779f828e88f1db90c86"
+      "bytes": 1573137,
+      "sha256": "698e8acc392df0dcdca1097b7fd0431a0b0a85a4b346d7cf00d4659b6525c7e9"
     },
     {
       "file": "assets/marketing/source/spooler-workshop-feature-04-check-pt-BR.png",
       "width": 1672,
       "height": 941,
-      "bytes": 1732186,
-      "sha256": "343f9a5a5a49d2a3c0d0854d72dd60322b50b43ba785c9107fc2cc2a85d111b3"
+      "bytes": 1545420,
+      "sha256": "18d0eb55b00c53f25bbda3ae707e364e61257c12e8da24f2fb3c0ead1fed9a17"
     },
     {
       "file": "assets/marketing/source/spooler-workshop-hero-dark-en.png",
       "width": 1672,
       "height": 941,
-      "bytes": 1782923,
-      "sha256": "76be7646827d41fb271e67ff1e567e4ff6caf84bfea885636786e748fe7f63c2"
+      "bytes": 1610439,
+      "sha256": "79f6ea73c0112fe67f301d6dc6c87d5e0817ff34890dedbd9a74080add87aea3"
     },
     {
       "file": "assets/marketing/source/spooler-workshop-hero-dark-pt-BR.png",
       "width": 1672,
       "height": 941,
-      "bytes": 1739835,
-      "sha256": "ad356de9333bab5ff56d7ec9d04af2f844cf3c932e8a38a3117cc1184597471f"
+      "bytes": 1565772,
+      "sha256": "7c4b999ab45bead0e1a0b2f960f9795550a294f6816cb75499c71e923f7308bc"
     },
     {
       "file": "assets/marketing/source/spooler-workshop-hero-light-en.png",
       "width": 1672,
       "height": 941,
-      "bytes": 1752585,
-      "sha256": "002ccaf887eeabfbe18a8fff5a0a86336c2ad3091f76d4321d816d22d6de7d40"
+      "bytes": 1553860,
+      "sha256": "585bfeb47ace740b76eea8e1a401d7e6daa9b4b54178164c4c575183d765b04e"
     },
     {
       "file": "assets/marketing/source/spooler-workshop-hero-light-pt-BR.png",
       "width": 1672,
       "height": 941,
-      "bytes": 1728544,
-      "sha256": "0f134377f3000f61dfb0d37c6d8240fb5e3d3a902ff977b071e1392c76402228"
+      "bytes": 1542950,
+      "sha256": "cc23790170c292098b103c37e39a3faddb84eb9b53ee8e853b08495c694eb5f3"
     },
     {
       "file": "assets/marketing/source/spooler-workshop-main-pt-BR.png",
       "width": 1672,
       "height": 941,
-      "bytes": 1756723,
-      "sha256": "5ed679730f5856ce098c31bd9285bc0412146aecd1ce54f59167444788de09b6"
+      "bytes": 1577612,
+      "sha256": "fb47adbc1c3429aded989c3bcdb8429a1f18c8e8d562adc32610857220a0cad5"
     },
     {
       "file": "assets/marketing/source/spooler-workshop-main-square-en.png",
       "width": 1254,
       "height": 1254,
-      "bytes": 1819262,
-      "sha256": "0c55ef042ecd1209d8414465b188597ca45c74b57cda7d50d674594058fb5662"
+      "bytes": 1613946,
+      "sha256": "a96944ca2edf621b06228998e795b1092ad73db30dc65fd99c2f6272820f0edb"
     },
     {
       "file": "assets/marketing/source/spooler-workshop-main-square-pt-BR.png",
       "width": 1254,
       "height": 1254,
-      "bytes": 1837820,
-      "sha256": "459a8e59683b83b30ab8a6507b2f0cf5165e61191b9adb94b425e2c81d1d5f43"
+      "bytes": 1634487,
+      "sha256": "4c61928adbae53056cec572333a4106d1b3b312b4ba9d8b0d713ee6eb56790b6"
     },
     {
       "file": "assets/marketing/source/spooler-workshop-social-preview-en.png",
       "width": 1774,
       "height": 887,
-      "bytes": 1825891,
-      "sha256": "7cb94a1d92b490501b99e99831cb991e3887dee9d9d60138e6c4aa980c3185a4"
+      "bytes": 1655121,
+      "sha256": "75be05a3141d5918c37b6ce87e67309ca933153158a4c7285036c23fa312950c"
     },
     {
       "file": "assets/marketing/source/spooler-workshop-social-preview-pt-BR.png",
       "width": 1774,
       "height": 887,
-      "bytes": 1766109,
-      "sha256": "f486deaaeb9ceee23a516088ef9427579839b4f6c0940d05ff4094bae803f62d"
+      "bytes": 1594096,
+      "sha256": "5efd101cedeba86b98ef92e5b947dcae3bd7371bbb399e67f90913768f796183"
     },
     {
       "file": "assets/marketing/source/spooler-workshop-tile.png",
-      "width": 1254,
-      "height": 1254,
-      "bytes": 1249510,
-      "sha256": "eced9dcdbabbea2b0bac72998bf7c9dc47185074b92723318733d4ff02c45845"
+      "width": 512,
+      "height": 512,
+      "bytes": 206854,
+      "sha256": "2906bbb0ae51baeec0404ce72414b78ab3ca30fe3e704273e4045cb88e9628da"
     }
   ],
   "exports": [
@@ -140,12 +140,12 @@
       "file": "assets/orca-cloud/spooler-tile.png",
       "use": "Orca Cloud store tile",
       "source": "assets/marketing/source/spooler-workshop-tile.png",
-      "operation": "scaled",
+      "operation": "copied unchanged",
       "width": 512,
       "height": 512,
-      "bytes": 203458,
-      "sha256": "119d83e23e4ca9c19153bf99aada0c6797a34b360e76dacceb37b464af55abc3",
-      "date": "2026-12-23"
+      "bytes": 206854,
+      "sha256": "2906bbb0ae51baeec0404ce72414b78ab3ca30fe3e704273e4045cb88e9628da",
+      "date": "2026-12-28"
     },
     {
       "file": "assets/orca-cloud/spooler-main-en.png",
@@ -169,9 +169,9 @@
       "operation": "scaled; page screenshot (left, dark, en, 681x655 at 2x) placed in the empty square, corners rounded 13.4 px",
       "width": 1600,
       "height": 900,
-      "bytes": 1291602,
-      "sha256": "5c4ba33010b4064b8e844dd882fc88d7f345b0ccf3ce11679fc2236e9adecefa",
-      "date": "2026-12-23"
+      "bytes": 1292438,
+      "sha256": "d586c35031dd9043731beb40c5d2179eb603e4cd0ce55fe2d2f0438c445f800b",
+      "date": "2026-12-28"
     },
     {
       "file": "assets/orca-cloud/spooler-main-square-en.png",
@@ -195,9 +195,9 @@
       "operation": "scaled; page screenshot (left, dark, en, 677x668 at 2x) placed in the empty square, corners rounded 10.0 px",
       "width": 900,
       "height": 900,
-      "bytes": 845277,
-      "sha256": "a87c0e94449321db099da1f569ebb86492d5df91702aa155996d5a551db5f2cc",
-      "date": "2026-12-23"
+      "bytes": 845423,
+      "sha256": "9eb7f216352cc3797eb588665c9f3ac33d1f5f52ee0113d0a00e48328a0d0084",
+      "date": "2026-12-28"
     },
     {
       "file": "assets/orca-cloud/spooler-feature-01-stock-en.png",
@@ -221,9 +221,9 @@
       "operation": "scaled; page screenshot (stock, dark, en, 758x731 at 2x) placed in the empty square, corners rounded 9.6 px",
       "width": 1600,
       "height": 900,
-      "bytes": 1336173,
-      "sha256": "81d129d7d3cf1f69fb961d3e15f78aaf048ae3eb3a967f83f11a5feec5d8e0bf",
-      "date": "2026-12-23"
+      "bytes": 1339160,
+      "sha256": "bd1be797880636e62258297784d965781149e96062eec1e60bb949e6374435c8",
+      "date": "2026-12-28"
     },
     {
       "file": "assets/orca-cloud/spooler-feature-02-presets-en.png",
@@ -247,9 +247,9 @@
       "operation": "scaled; page screenshot (presets, dark, en, 682x655 at 2x) placed in the empty square, corners rounded 13.4 px",
       "width": 1600,
       "height": 900,
-      "bytes": 1409321,
-      "sha256": "2a3c36c7056ad9e361a911fd856e32961734c5f9fb122d773758026a07f3eb67",
-      "date": "2026-12-23"
+      "bytes": 1409522,
+      "sha256": "f75de5a741b6ef6ce8193ad50356b9356ffce2aa67c44fbebc4e3eafb840b35a",
+      "date": "2026-12-28"
     },
     {
       "file": "assets/orca-cloud/spooler-feature-03-slots-en.png",
@@ -273,9 +273,9 @@
       "operation": "scaled; page screenshot (slots, dark, en, 681x654 at 2x) placed in the empty square, corners rounded 9.6 px",
       "width": 1600,
       "height": 900,
-      "bytes": 1319875,
-      "sha256": "19336fb73109c2718475abce57b03296f93640b2c090a8020cfbbe9df13c035d",
-      "date": "2026-12-23"
+      "bytes": 1321648,
+      "sha256": "4d9bd377cbfd4aea2a67217a5a264a2c05c0bd56b4c58cfabd0e5a3d8aba457f",
+      "date": "2026-12-28"
     },
     {
       "file": "assets/orca-cloud/spooler-feature-04-check-en.png",
@@ -299,9 +299,9 @@
       "operation": "scaled; page screenshot (check, dark, en, 681x656 at 2x) placed in the empty square, corners rounded 13.4 px",
       "width": 1600,
       "height": 900,
-      "bytes": 1317925,
-      "sha256": "114c314cfe4deafcaef3d3054705fd367b6d0bc3f96d90015affa1fbd2c84e9c",
-      "date": "2026-12-23"
+      "bytes": 1318075,
+      "sha256": "a084f69c2aeef7c65001ec780d4820ac5079e5dece9c9167d1b0dab010ec6843",
+      "date": "2026-12-28"
     },
     {
       "file": "assets/social/spooler-social-preview-en.png",
@@ -325,9 +325,9 @@
       "operation": "scaled; page screenshot (left, dark, en, 755x712 at 2x) placed in the empty square, corners rounded 7.2 px",
       "width": 1280,
       "height": 640,
-      "bytes": 821998,
-      "sha256": "5609697a393291c7b7146d5307517ca4a784bb4345619bf4a6f6b991ee4bd2bf",
-      "date": "2026-12-23"
+      "bytes": 822213,
+      "sha256": "0ddfa40c6e865e0edcb4a2c23a265249c2002c2a5f19d7582c3cce75d03e575b",
+      "date": "2026-12-28"
     },
     {
       "file": "assets/readme/spooler-hero-dark-en.png",
@@ -351,9 +351,9 @@
       "operation": "scaled; page screenshot (left, dark, en, 679x655 at 2x) placed in the empty square, corners rounded 13.4 px",
       "width": 1600,
       "height": 900,
-      "bytes": 1313321,
-      "sha256": "41001e6b18df30ca7c1f35193a23a1801786189429829a5907f01e942b1ef0d1",
-      "date": "2026-12-23"
+      "bytes": 1313650,
+      "sha256": "80d03459b905e81a51f42baa1acb2e3912cc66dfcb2d0c5e3f2546b4b8b06924",
+      "date": "2026-12-28"
     },
     {
       "file": "assets/readme/spooler-hero-light-en.png",
@@ -377,9 +377,9 @@
       "operation": "scaled; page screenshot (left, light, en, 684x656 at 2x) placed in the empty square, corners rounded 13.4 px",
       "width": 1600,
       "height": 900,
-      "bytes": 1313479,
-      "sha256": "f6abcb4ce196b1c6b3cec20b4e7f144a9a22b124ea627bf551053925d9b3590d",
-      "date": "2026-12-23"
+      "bytes": 1314490,
+      "sha256": "c1aeb10f6da2ada12b91c7b7b2f730bf8a5fea37d4360cd21354d637a1b64160",
+      "date": "2026-12-28"
     },
     {
       "file": "assets/orca-cloud/spooler-main-pt-BR.png",
@@ -403,9 +403,9 @@
       "operation": "scaled; page screenshot (left, dark, pt-BR, 681x655 at 2x) placed in the empty square, corners rounded 9.6 px",
       "width": 1600,
       "height": 900,
-      "bytes": 1290538,
-      "sha256": "61c6edd671effc90e9cb09bed1999fbd2017526615632d7827248d1161baa643",
-      "date": "2026-12-23"
+      "bytes": 1291378,
+      "sha256": "8d4abc8cd898968796fddc0f1d6b2ae040e20aaa663b12657d0a2fccec2ceecf",
+      "date": "2026-12-28"
     },
     {
       "file": "assets/orca-cloud/spooler-main-square-pt-BR.png",
@@ -429,9 +429,9 @@
       "operation": "scaled; page screenshot (left, dark, pt-BR, 691x675 at 2x) placed in the empty square, corners rounded 7.2 px",
       "width": 900,
       "height": 900,
-      "bytes": 854219,
-      "sha256": "843b10c20f61d0db63c3107188144d5e672b15d2aaa675a40d7abe2b0f361dbd",
-      "date": "2026-12-23"
+      "bytes": 853996,
+      "sha256": "99ac4c19ec63f0f9f3453d0245504ccdecce195e6d3c091effd2a8ce299c3dcc",
+      "date": "2026-12-28"
     },
     {
       "file": "assets/orca-cloud/spooler-feature-01-stock-pt-BR.png",
@@ -455,9 +455,9 @@
       "operation": "scaled; page screenshot (stock, dark, pt-BR, 758x729 at 2x) placed in the empty square, corners rounded 9.6 px",
       "width": 1600,
       "height": 900,
-      "bytes": 1355664,
-      "sha256": "d91f6054d00c8249fd157384ed234757c2cfe56b43286b765c29f0bd9c794491",
-      "date": "2026-12-23"
+      "bytes": 1365795,
+      "sha256": "864191e3c06e199be3bc3ed4289facd66527970b0e20744e1f042793d719d78b",
+      "date": "2026-12-28"
     },
     {
       "file": "assets/orca-cloud/spooler-feature-02-presets-pt-BR.png",
@@ -481,9 +481,9 @@
       "operation": "scaled; page screenshot (presets, dark, pt-BR, 681x656 at 2x) placed in the empty square, corners rounded 13.4 px",
       "width": 1600,
       "height": 900,
-      "bytes": 1378901,
-      "sha256": "33a89658c70ca17149ebd1f52b08b089b7ffc67943ff30c29686e789474e0d71",
-      "date": "2026-12-23"
+      "bytes": 1379638,
+      "sha256": "17c8cdec4890e68b385ed8660eb59948a4555c99862b1fd97ac6bd4d92db01c0",
+      "date": "2026-12-28"
     },
     {
       "file": "assets/orca-cloud/spooler-feature-03-slots-pt-BR.png",
@@ -507,9 +507,9 @@
       "operation": "scaled; page screenshot (slots, dark, pt-BR, 680x655 at 2x) placed in the empty square, corners rounded 9.6 px",
       "width": 1600,
       "height": 900,
-      "bytes": 1334278,
-      "sha256": "916d8d93c63d742ab781d3814c57e970865fd0d86d021c0db49de1e67647c745",
-      "date": "2026-12-23"
+      "bytes": 1334742,
+      "sha256": "5802250b7bc233976ede5454bf4de587bda51d9678f6ffb5fae252790f43568d",
+      "date": "2026-12-28"
     },
     {
       "file": "assets/orca-cloud/spooler-feature-04-check-pt-BR.png",
@@ -533,9 +533,9 @@
       "operation": "scaled; page screenshot (check, dark, pt-BR, 681x656 at 2x) placed in the empty square, corners rounded 13.4 px",
       "width": 1600,
       "height": 900,
-      "bytes": 1313799,
-      "sha256": "1e130ccf552f23503194ea79681dd42d528e16a321c2dbe83099816a01237f48",
-      "date": "2026-12-23"
+      "bytes": 1314517,
+      "sha256": "c277f04319b65f7e446824163de92ee2f3432f0606e893aa40f43452a673f3c8",
+      "date": "2026-12-28"
     },
     {
       "file": "assets/social/spooler-social-preview-pt-BR.png",
@@ -559,9 +559,9 @@
       "operation": "scaled; page screenshot (left, dark, pt-BR, 750x706 at 2x) placed in the empty square, corners rounded 7.2 px",
       "width": 1280,
       "height": 640,
-      "bytes": 802585,
-      "sha256": "a38ebc38e8decd2475725318d7a174b0584cf8e110a837b1698444fa1774c645",
-      "date": "2026-12-23"
+      "bytes": 802988,
+      "sha256": "5c103d42243898e5461a5c55db9d07dcb6a689d7c3e7570c17d26f6570850719",
+      "date": "2026-12-28"
     },
     {
       "file": "assets/readme/spooler-hero-dark-pt-BR.png",
@@ -585,9 +585,9 @@
       "operation": "scaled; page screenshot (left, dark, pt-BR, 681x656 at 2x) placed in the empty square, corners rounded 13.4 px",
       "width": 1600,
       "height": 900,
-      "bytes": 1282959,
-      "sha256": "55210beb331bb13b45c21f5bb62bde81a038bd6cd98613c737d69b529424c413",
-      "date": "2026-12-23"
+      "bytes": 1283149,
+      "sha256": "bef875e2685dfd2da41377432e4d3fcd14de004f2449ba1c9d8f5ec768759236",
+      "date": "2026-12-28"
     },
     {
       "file": "assets/readme/spooler-hero-light-pt-BR.png",
@@ -611,9 +611,9 @@
       "operation": "scaled; page screenshot (left, light, pt-BR, 684x658 at 2x) placed in the empty square, corners rounded 13.4 px",
       "width": 1600,
       "height": 900,
-      "bytes": 1317959,
-      "sha256": "9b1666e2a2955cd973f7efca255ec20a063ffdccaed9adda9cfbf26ec95c3fc9",
-      "date": "2026-12-23"
+      "bytes": 1317489,
+      "sha256": "421e4590506dd4afa125f44f6107a1e3cf9c0d1963c8905b76d391f343a1fc0a",
+      "date": "2026-12-28"
     },
     {
       "file": "assets/readme/spooler-screen-spools-dark-en.png",
@@ -624,9 +624,9 @@
       "operation": "page screenshot (wide, dark, en, 1280x720 at 2x)",
       "width": 2560,
       "height": 1440,
-      "bytes": 498086,
-      "sha256": "f210b6161bfad2ab4ce5f893df238ae723550a3f10dd92a92aee46999854648c",
-      "date": "2026-12-23"
+      "bytes": 513591,
+      "sha256": "542bdb5c650b5b0d466f14b6463715e246bac75c83bf883f352d8263bae76e98",
+      "date": "2026-12-28"
     },
     {
       "file": "assets/readme/spooler-screen-setup-dark-en.png",
@@ -637,9 +637,9 @@
       "operation": "page screenshot (setup, dark, en, 1280x720 at 2x)",
       "width": 2560,
       "height": 1440,
-      "bytes": 305942,
-      "sha256": "9eac20dc09c4400eda8863ace109c231b4de510a8a26eceb868bad84b95bd5b6",
-      "date": "2026-12-23"
+      "bytes": 312568,
+      "sha256": "9c7745a922010dadaf9d422f3228d0607cfd2e88c8b7470c44a034b5c73c380f",
+      "date": "2026-12-28"
     },
     {
       "file": "assets/readme/spooler-screen-spools-light-en.png",
@@ -650,9 +650,9 @@
       "operation": "page screenshot (wide, light, en, 1280x720 at 2x)",
       "width": 2560,
       "height": 1440,
-      "bytes": 479033,
-      "sha256": "1d5637282733b237e8969c67ee131677eb996da1862be8988555282cfd52b9a6",
-      "date": "2026-12-23"
+      "bytes": 494150,
+      "sha256": "4e3e3a747c944ca0d696c3c08c6f835da5450cbabdd56a32a2d367beaf6ec01f",
+      "date": "2026-12-28"
     },
     {
       "file": "assets/readme/spooler-screen-setup-light-en.png",
@@ -663,9 +663,9 @@
       "operation": "page screenshot (setup, light, en, 1280x720 at 2x)",
       "width": 2560,
       "height": 1440,
-      "bytes": 308780,
-      "sha256": "e3b0482abc5c24d19a7c68c6e53fb914f4ef1707ccdd8edec78f59600a719fbd",
-      "date": "2026-12-23"
+      "bytes": 315068,
+      "sha256": "2cce8ef878e8fae5dc6045366a09c2b31dd92f92fb09c80d9a641c60bc34e0a0",
+      "date": "2026-12-28"
     },
     {
       "file": "assets/readme/spooler-screen-spools-dark-pt-BR.png",
@@ -676,9 +676,9 @@
       "operation": "page screenshot (wide, dark, pt-BR, 1280x720 at 2x)",
       "width": 2560,
       "height": 1440,
-      "bytes": 512296,
-      "sha256": "0004d79b099faac503d190461df5d3557081f9640a31773154c556cedf279e7a",
-      "date": "2026-12-23"
+      "bytes": 527239,
+      "sha256": "baefa7c7b47cfd5abc26d613d1dc0649b6bf734884b788a4c4d6cd2ace9454b5",
+      "date": "2026-12-28"
     },
     {
       "file": "assets/readme/spooler-screen-setup-dark-pt-BR.png",
@@ -689,9 +689,9 @@
       "operation": "page screenshot (setup, dark, pt-BR, 1280x720 at 2x)",
       "width": 2560,
       "height": 1440,
-      "bytes": 324546,
-      "sha256": "775128d40b65fe83f3224ef5f0d204b56416f785daecea894624fa31144ba125",
-      "date": "2026-12-23"
+      "bytes": 330930,
+      "sha256": "9478a732f95723bde87dfeb5524005d96b2ddcd55b5435eccbf0fb1250413a0d",
+      "date": "2026-12-28"
     },
     {
       "file": "assets/readme/spooler-screen-spools-light-pt-BR.png",
@@ -702,9 +702,9 @@
       "operation": "page screenshot (wide, light, pt-BR, 1280x720 at 2x)",
       "width": 2560,
       "height": 1440,
-      "bytes": 493964,
-      "sha256": "70fa83b67ae5fb210ac08c9eb296c5e20962e3ab8a31b672567e4fe2d8afa537",
-      "date": "2026-12-23"
+      "bytes": 508093,
+      "sha256": "e14e086e7910da19faa1dd5657ac4a55422a9ed523789992c67669eb38091390",
+      "date": "2026-12-28"
     },
     {
       "file": "assets/readme/spooler-screen-setup-light-pt-BR.png",
@@ -715,9 +715,9 @@
       "operation": "page screenshot (setup, light, pt-BR, 1280x720 at 2x)",
       "width": 2560,
       "height": 1440,
-      "bytes": 327309,
-      "sha256": "1ecd52cfe16d48e8cdb0c8e4783fdf3ba4f997abdbd526203391f74d5407e093",
-      "date": "2026-12-23"
+      "bytes": 333367,
+      "sha256": "fcafd883f493b68353f8cb0d772fad493f1782a06fc28448c2c631b2b502d707",
+      "date": "2026-12-28"
     }
   ]
 }

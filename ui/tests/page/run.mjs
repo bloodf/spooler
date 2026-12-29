@@ -11,6 +11,7 @@ import { launch, workers as workerCount, MOCK_HOST, HELPERS, preparePage } from 
 
 const here = dirname(fileURLToPath(import.meta.url));
 const PAGE = process.env.PAGE || resolve(here, '../../../plugin/spooler/app.html');
+const logo = 'data:image/svg+xml;base64,' + (await readFile(resolve(here, '../../../assets/spooler-icon.svg'))).toString('base64');
 const DISPLAY_DEFAULTS = { group_same: true, in_use: true, vendor: true, material: true, colour_code: false, diameter: false, rfid: true, bar: true,
   location: true, spool_id: false, comment: true, lot_nr: false, extra_fields: false, exact_weight: true, archived: false, dried: true, use_first: true,
   low_notice: true, head_vendor: true, head_material: true, head_colour_code: false, head_weight: true, head_bar: true, head_spool: true, head_preset: true, head_rfid: true };
@@ -116,6 +117,13 @@ const scenarios = [];
 // shared: the scenario reads or writes localStorage that parallel pages share (file:// is one origin), so all such
 // scenarios run one after another on the first worker.
 const test = (name, body, opts = {}) => scenarios.push({ name, body, ...opts });
+
+test('the app bar displays the embedded Spooler icon under the host CSP', `
+  const image = q('.oui-appbar-mark img');
+  assert(image && image.src === ${JSON.stringify(logo)}, 'the app bar uses the supplied SVG');
+  await image.decode();
+  assert(image.naturalWidth && image.width === image.parentElement.clientWidth, 'the icon fills the mark');
+`);
 
 // ------------------------------------------------------------------ list (test_display.py PageScriptTest)
 test('grouped spools show full totals and the loaded one first', `
@@ -3620,7 +3628,7 @@ try {
       const sc = chosen[k];
       console.log(`START ${sc.name}`);
       const mode = sc.mode || 'tab';
-      const boot = { mode, view: mode === 'settings' ? 'settings' : 'main', version: 'test', lang: sc.lang ?? 'en', pref: sc.pref ?? 'auto',
+      const boot = { logo, mode, view: mode === 'settings' ? 'settings' : 'main', version: 'test', lang: sc.lang ?? 'en', pref: sc.pref ?? 'auto',
         low_stock_default: 100, refresh_ms: 600000, display_defaults: DISPLAY_DEFAULTS, own_fields: ['tag', 'orca_settings', 'dried', 'orca_flow_ratio'],
         settings: { ...SETTINGS, ...(sc.settings || {}) }, ...(sc.page ? { page: sc.page } : {}) };
       // seed: the settings page remembered from an earlier visit (OuiSettings' own key: page path and its page ids)

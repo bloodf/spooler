@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Finish the listing and README artwork from the source images in assets/marketing/source/.
 
-Every source image has an empty rounded square. This script renders the plugin's real page with demo
+Every source image except the store tile has an empty rounded square. This script renders the plugin's real page with demo
 data (demo_spools.json, a Snapmaker U1 and a Sovol SV06) in headless Chrome, puts that screenshot into
 the square, exports the listing sizes and writes assets/marketing/asset-manifest.json:
 
@@ -468,12 +468,18 @@ def main() -> None:
                              f"{row['size'][0]}x{row['size'][1]} at 2x)"]
             else:
                 src = SOURCE / row["source"]
-                native = Image.open(src).convert("RGB")
+                native = Image.open(src)
                 sources[row["source"]] = {"file": f"assets/marketing/source/{row['source']}", "width": native.width,
                                           "height": native.height, "bytes": src.stat().st_size, "sha256": sha256(src)}
                 record["source"] = sources[row["source"]]["file"]
-                art, crop = fit(native, row["size"])
-                operation = ["scaled" if crop == (0, 0, *native.size) else f"cropped to {crop}, scaled"]
+                if "scene" in row:
+                    art, crop = fit(native.convert("RGB"), row["size"])
+                    operation = ["scaled" if crop == (0, 0, *native.size) else f"cropped to {crop}, scaled"]
+                else:
+                    if native.size != row["size"]:
+                        sys.exit(f"{src} must be {row['size']} pixels")
+                    art = native
+                    operation = ["copied unchanged"]
             if "source" in row and "scene" in row:
                 (nx0, ny0, nx1, ny1), nradius = find_square(native)
                 sx, sy = row["size"][0] / (crop[2] - crop[0]), row["size"][1] / (crop[3] - crop[1])
@@ -490,7 +496,10 @@ def main() -> None:
                 record.update({"square_in_source": [nx0, ny0, nx1, ny1], "square": list(rect)})
             out = out_root / row["file"]
             out.parent.mkdir(parents=True, exist_ok=True)
-            art.save(out, optimize=True)
+            if "source" in row and "scene" not in row:
+                shutil.copyfile(src, out)
+            else:
+                art.save(out, optimize=True)
             if out.stat().st_size >= 2_000_000:
                 sys.exit(f"{out} is {out.stat().st_size} bytes; the listing takes images under 2 MB")
             record.update({"operation": "; ".join(operation), "width": art.width, "height": art.height,
