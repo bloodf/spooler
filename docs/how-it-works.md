@@ -234,10 +234,15 @@ shows the quantity as unknown even if a matching spare sits on the shelf. Other 
 or a matching toolhead location still use ordinary stock matching.
 
 For an ACE or holder supplied by a companion, Spooler updates the trays, publisher, device ID (when
-available) and names together. It checks the publication and the card again before writing a link or
-clearing each previous occupant. If the printer changes after Spoolman accepts a link, Spooler leaves
-the remaining locations alone and asks you to check the slot. If two companions claim every available
-name, give the printers different names and refresh before assigning a spool.
+available) and names together. For U1 toolheads and Kobra slots, including direct LAN connections,
+Spooler rechecks the card, address and current publications after reading from Spoolman, before
+assigning or unassigning a spool and before clearing each previous occupant. This also protects
+older links such as `Shed U1 T1` when another printer starts publishing that name.
+
+If a name changes hands before the first write, refresh the card and check the slot before trying
+again. If Spoolman already accepted the link, Spooler stops the cleanup and asks you to check the
+slot in Spoolman. The writes are separate and the first link stays saved. If two companions claim
+every available name, give the printers different names and refresh before assigning a spool.
 
 Kobra Control writes its presence file before it updates the mesh. The file's slot names take priority
 over a mesh display name. A companion can also supply an explicit `link_name` with its mesh report.

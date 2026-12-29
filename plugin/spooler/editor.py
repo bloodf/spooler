@@ -134,29 +134,46 @@ def slot_bind(sid: int, pid: object, slot: object, on: bool) -> dict:
     else:
         # A CANVAS slot is Spooler's own: it links under the card's name. U1 and Kobra slots under the name the peer
         # publishes for this address, else as before (the peer's name for the printer it shows, else the model).
-        target, own = _peers.target_for_host(printer["ip"]), printer["name"] if letter == "C" else ""
+        host, fallback = printer["ip"], printer["name"]
+        target, own = _peers.target_for_host(host), fallback if letter == "C" else ""
         plugin = {"T": _peers.U1CONTROL, "S": _peers.KOBRACONTROL}.get(letter, "")
-        names, others, write = _peers.slot_locations(target, printer["ip"], own, plugin=plugin, fallback=printer["name"], source=source)
+        names, others, write = _peers.slot_locations(target, host, own, plugin=plugin, fallback=fallback, source=source)
         if not write:
             return no(_i18n.tr("Another printer uses this slot name. Give the printers distinct names and refresh."))
-        exact = _peers.location_known(printer["ip"], own)
+        exact = _peers.location_known(host, own)
         location = _moonraker.location_for(write, letter, number)
 
-    def still_current():
-        if letter != "S":
+    def still_current(clearing: dict | None = None) -> bool:
+        if letter not in ("T", "S"):
             return True
         # Spoolman reads can outlive a handover. Never hold the live lock across I/O.
-        held = _peers.kobra_holds(printer["ip"])
-        if held is not None and not held["connected"]:
+        if letter == "S":
+            held = _peers.kobra_holds(host)
+            if held is not None and not held["connected"]:
+                return False
+            if (_peers.kobra_source(held) if held else None) != source:
+                return False
+        publications = _peers.slot_publications() if source is None else None
+        current_names, current_others, current_write = _peers.slot_locations(
+            target, host, plugin=plugin, fallback=fallback, source=source, publications=publications)
+        if (current_names, current_write) != (names, write):
             return False
-        if (_peers.kobra_source(held) if held else None) != source:
+        # An older companion can leave the same model as a fallback when it moves to another address.
+        key = _moonraker._location_key
+        claimed = {key(n) for n in current_others} - {key(n) for n in others}
+        if any(key(n) in claimed for n in names):
             return False
-        current_names, _, current_write = _peers.slot_locations(target, printer["ip"], plugin=plugin,
-                                                               fallback=printer["name"], source=source)
+        # A loose U1 suffix may have acquired an owner even though our own names stayed the same.
+        if letter == "T" and clearing is not None:
+            known = bool(any(publications[0].values()) or current_others)
+            if not _binds(clearing.get("location"), letter, names, number, current_others, exact=on and known):
+                return False
         with _live_updates._live_lock:
             now = _live_updates._live["printers"].get(str(pid)) or {}
+            card = next((p for p in _moonraker._auto_printers if p["id"] == str(pid)), None)
             return (now.get("bind") == letter and now.get("slot_source") == source
-                    and (current_names, current_write) == (names, write))
+                    and card is not None and (card["ip"], card["name"]) == (host, fallback)
+                    and _peers.target_for_host(host) == target)
 
     spools = _core._spool_cache["spools"] or []
     spool = _moonraker._spool_by_id(sid, spools)
@@ -168,11 +185,11 @@ def slot_bind(sid: int, pid: object, slot: object, on: bool) -> dict:
         return no(_i18n.tr("Spooler could not finish that. Check the spool in Spoolman."))
     if _moonraker._location_key(spool.get("location")) != _moonraker._location_key(current.get("location")):
         return no(_i18n.tr("The spool's location changed. Refresh and check the slot before trying again."))
-    if not still_current():
+    if not on and not _binds(current.get("location"), letter, names, number, others):
+        return no(_i18n.tr("Spool {spool} isn't linked to {slot}.", spool=_rfid.spool_word(sid), slot=location))
+    if not still_current(None if on else current):
         return no(_i18n.tr("That slot isn't on the printer's card now. Refresh and check the slot before trying again."))
     if not on:
-        if not _binds(current.get("location"), letter, names, number, others):
-            return no(_i18n.tr("Spool {spool} isn't linked to {slot}.", spool=_rfid.spool_word(sid), slot=location))
         _spoolman_sync.spoolman_call("PATCH", f"spool/{sid}", {"location": None})
         _core.place_spools({sid: None})   # the page's next list is the cached one, already right
         _peers.links_changed()
@@ -188,7 +205,7 @@ def slot_bind(sid: int, pid: object, slot: object, on: bool) -> dict:
         if not isinstance(live, list) or not all(isinstance(s, dict) and _pos_int(s.get("id")) for s in live):
             raise ValueError("Invalid spool list")
         linked = _moonraker._spool_by_id(sid, live)
-        if (not linked or _moonraker._duplicate_spool_id(sid, live)
+        if (not linked or not still_current() or _moonraker._duplicate_spool_id(sid, live)
                 or _moonraker._location_key(linked.get("location")) != _moonraker._location_key(location)):
             raise ValueError("Link no longer current")
         for other in live:
@@ -199,11 +216,11 @@ def slot_bind(sid: int, pid: object, slot: object, on: bool) -> dict:
             fresh = _slot_spool(oid)
             if fresh is None or _moonraker._duplicate_spool_id(oid, live):
                 raise ValueError("Could not verify slot occupant")
+            if not still_current(other):
+                raise ValueError("Slot publisher changed")
             if _moonraker._location_key(fresh.get("location")) != _moonraker._location_key(other.get("location")):
                 moves[oid] = fresh.get("location")
                 continue
-            if not still_current():
-                raise ValueError("Slot publisher changed")
             _spoolman_sync.spoolman_call("PATCH", f"spool/{oid}", {"location": None})
             moves[oid] = None
     except Exception as exc:  # the link was saved, even when cleanup failed
