@@ -493,6 +493,36 @@ def moon_lanes(base: str) -> dict:
             if isinstance(entry, dict) and _live_updates._int(entry.get("lane")) >= 0}
 
 
+def afc_lane_spools(base: str, lanes: dict, afc: object) -> dict:
+    """lane_data with the spool id of each Klipper AFC_lane object of the same name (#236). On an AD5X, Z-Mod's AFC
+    panel sets a slot's spool on its AFC_lane object only, while lane_data is HelixScreen's ("laneN", with lane_name),
+    which keeps its own pick until the spool is chosen on its screen too. The AFC add-on writes its spool ids to
+    lane_data itself, under T<n> keys that name no lane, so nothing more is read for it. A lane AFC reports without a
+    spool keeps what lane_data says."""
+    names = afc.get("lanes") if isinstance(afc, dict) else None
+    if not lanes or not isinstance(names, list):
+        return lanes
+    named = {key: str(entry.get("lane_name") or key) for key, entry in lanes.items()}
+    wanted = [n for n in names if isinstance(n, str) and n in named.values()]
+    if not wanted:
+        return lanes
+    try:
+        status = _moon_get(base, "/printer/objects/query?" + "&".join(
+            urllib.parse.quote("AFC_lane " + n) + "=spool_id" for n in wanted)).get("status")
+    except MoonAuthError:
+        raise
+    except (OSError, ValueError, AttributeError):   # URLError is an OSError; a reply that isn't a dict
+        return lanes   # the lanes as lane_data has them, read again next poll
+    status = status if isinstance(status, dict) else {}
+    out = dict(lanes)
+    for key, name in named.items():
+        obj = status.get("AFC_lane " + name)
+        sid = obj.get("spool_id") if isinstance(obj, dict) else None
+        if type(sid) is int and sid > 0:
+            out[key] = dict(lanes[key], spool_id=sid)
+    return out
+
+
 MOON_STATES = {"standby": "IDLE", "printing": "RUNNING", "paused": "PAUSE", "complete": "FINISH",
                "cancelled": "FAILED", "error": "FAILED"}
 MOON_IDLE = 15.0  # seconds between polls while nothing prints
@@ -623,14 +653,14 @@ def moon_found(base: str, tools: int, managed: bool, u1: bool = False, hh: bool 
 
 def moon_poll(base: str) -> tuple[dict, bool]:
     status = _moon_get(base, "/printer/objects/query?print_task_config&filament_detect&print_stats&virtual_sdcard&display_status=progress&toolhead=extruder&"
-                       + "&".join(f"{name}=temperature" for name in MOON_EXTRUDERS) + "&mmu=" + ",".join(MMU_KEYS)
+                       + "&".join(f"{name}=temperature" for name in MOON_EXTRUDERS) + "&mmu=" + ",".join(MMU_KEYS) + "&AFC=lanes"
                        ).get("status")
     status = status if isinstance(status, dict) else {}
     active = lanes = None
     solo = False
     # Moonraker answers {} for an object the printer doesn't have (only the U1 has this one).
     if not status.get("print_task_config"):
-        lanes = moon_lanes(base)
+        lanes = afc_lane_spools(base, moon_lanes(base), status.get("AFC"))
         if not lanes:
             try:
                 active = _moon_get(base, "/server/spoolman/spool_id").get("spool_id")

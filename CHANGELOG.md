@@ -3,6 +3,12 @@
 Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); entries before
 0.9.0 are Spoolio's.
 
+## [0.50.2] - 2026-12-30
+
+### Fixed
+
+- A spool assigned to a Flashforge AD5X IFS slot in Z-Mod's AFC panel (Fluidd or GuppyScreen, with `AFC=1`) did not show in Spooler until the same spool was also picked in HelixScreen (#236, thanks @TMTYD). On that printer Moonraker's `lane_data` is written by HelixScreen, which keeps its own pick, while Z-Mod stores the AFC panel's choice only on Klipper's `AFC_lane` objects. Spooler now reads the spool id of each `AFC_lane` object named like a `lane_data` record (`lane1`, `lane2` and so on) and shows that spool on the slot. A lane the AFC panel leaves without a spool keeps what `lane_data` says, and the AFC add-on, which writes its own spool ids to `lane_data`, is read as before.
+
 ## [0.50.1] - 2026-12-30
 
 ### Fixed

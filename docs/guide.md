@@ -338,7 +338,7 @@ preset's name.
 | Printer | What is shown | How spools are matched |
 |---|---|---|
 | Snapmaker U1 | All four toolheads | By the spool id the printer reports, else by RFID tag, else by vendor, material and colour |
-| Klipper with a filament changer run by AFC, Happy Hare or another tool that writes Moonraker's `lane_data` (for example Elegoo Centauri Carbon with CANVAS on OpenCentauri) | Every lane | By the spool id the lane reports, else by vendor, material and colour |
+| Klipper with a filament changer run by AFC, Happy Hare or another tool that writes Moonraker's `lane_data` (for example Elegoo Centauri Carbon with CANVAS on OpenCentauri) | Every lane | By the spool id the lane reports, else by vendor, material and colour. When Klipper also has an `AFC_lane` object of the lane's name (Z-Mod's AFC panel on a Flashforge AD5X, with HelixScreen writing `lane_data`), the spool set on that AFC lane wins |
 | Single-extruder Klipper (for example Sovol SV06 with Klipper) | The spool Moonraker's Spoolman integration has marked as active | It is that spool |
 | Anycubic Kobra X, and other Anycubic printers in LAN mode | Reported ACE slots and the spool holder | By assigned spool first, then by material and colour |
 | Elegoo Centauri Carbon 2, and Centauri Carbon on Elegoo's firmware | Each slot of the CANVAS and the running print | By the spool you assigned to the slot, else by brand, material and colour (see [Elegoo Centauri Carbon](#elegoo-centauri-carbon)) |

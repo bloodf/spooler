@@ -165,7 +165,7 @@ the ones added by hand for Bambu Live Link:
 | Printer | How | Code |
 |---|---|---|
 | Snapmaker U1 | Moonraker `print_task_config` | `head_tray()` |
-| Klipper filament changers | Moonraker `lane_data` | `lane_units()` |
+| Klipper filament changers | Moonraker `lane_data`, spool ids from same-named `AFC_lane` objects | `afc_lane_spools()`, `lane_units()` |
 | Other Klipper | Moonraker's Spoolman integration | `moon_report()` |
 | Anycubic Kobra X | LAN mode MQTT/TLS | `kx_report()` |
 | Elegoo Centauri Carbon 2 | UDP probe, then MQTT with the access code | `elegoo.report()` |

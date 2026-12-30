@@ -235,6 +235,55 @@ class LanePollTest(unittest.TestCase):
         self.assertEqual(doc["print"]["vt_tray"]["spool_id"], 6)
         self.assertEqual([t.get("spool_id") for t in sp.printer_trays("http://cc")], [6])
 
+    def test_afc_lane_spool_beats_helixscreens_lane_data(self):
+        # #236: an AD5X on Z-Mod with AFC=1 and HelixScreen. Z-Mod's AFC panel set spool 4 on lane1 and spool 3 on
+        # lane2, which only its AFC_lane objects say; HelixScreen's lane_data still has its own pick (or none).
+        lanes = {"lane1": dict(lane(0, 6, colour="#E2DEDB"), lane_name="lane1"),
+                 "lane2": lane(1, colour="#F4C032"),
+                 "lane3": dict(lane(2, 6, colour="#E2DEDB"), lane_name="lane3")}
+        status = {"print_task_config": {}, "AFC": {"lanes": ["lane1", "lane2", "lane3", "lane4"]}}
+        asked = []
+
+        def get(base, path):
+            asked.append(path)
+            if "lane_data" in path:
+                return {"namespace": "lane_data", "key": None, "value": lanes}
+            if "AFC_lane" in path:
+                return {"status": {"AFC_lane lane1": {"spool_id": 4}, "AFC_lane lane2": {"spool_id": 3},
+                                   "AFC_lane lane3": {"spool_id": None}}}
+            return {"status": status}
+
+        sp._moon_get = get
+        doc, _ = sp.moon_poll("http://ad5x")
+        self.assertEqual([t.get("spool_id") for t in doc["print"]["ams"]["ams"][0]["tray"]], [4, 3, 6, None])
+        self.assertIn("AFC=lanes", asked[0])
+        self.assertEqual(asked[-1], "/printer/objects/query?AFC_lane%20lane1=spool_id&AFC_lane%20lane2=spool_id"
+                                    "&AFC_lane%20lane3=spool_id")
+
+    def test_afc_lanes_named_by_tool_read_no_afc_lane(self):
+        # The AFC add-on writes its own spool ids to lane_data under T<n> keys: nothing more to ask.
+        asked = []
+        self.answer(LANES, {"print_task_config": {}, "AFC": {"lanes": ["lane1", "lane2"]}})
+        get = sp._moon_get
+        sp._moon_get = lambda base, path: asked.append(path) or get(base, path)
+        doc, _ = sp.moon_poll("http://cc")
+        self.assertEqual([t.get("spool_id") for t in doc["print"]["ams"]["ams"][0]["tray"]], [3, 4, None, 6])
+        self.assertFalse([p for p in asked if "AFC_lane" in p])
+
+    def test_failed_afc_lane_read_keeps_lane_data(self):
+        status = {"print_task_config": {}, "AFC": {"lanes": ["lane1"]}}
+
+        def get(base, path):
+            if "lane_data" in path:
+                return {"namespace": "lane_data", "key": None, "value": {"lane1": lane(0, 6, colour="#E2DEDB")}}
+            if "AFC_lane" in path:
+                raise sp.urllib.error.URLError("timed out")
+            return {"status": status}
+
+        sp._moon_get = get
+        doc, _ = sp.moon_poll("http://ad5x")
+        self.assertEqual(doc["print"]["ams"]["ams"][0]["tray"][0]["spool_id"], 6)
+
     def test_printer_trays_in_slot_order_across_units(self):
         self.answer({"a": lane(0, 3, colour="#F4C032"), "b": lane(5, 34, colour="#FFFF00")})
         trays = sp.printer_trays("http://cc")
