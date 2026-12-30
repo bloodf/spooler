@@ -79,7 +79,7 @@ export const de: Record<MessageKey, string> = {
   'set.calibration.ask': 'Vorher fragen',
   'set.calibration.auto': 'Automatisch',
   'set.calibration.never': 'Nie',
-  'set.calibrationMore': 'Für geänderte Kalibrierungswerte: Flussrate, Druckvorschub und max. volumetrische Geschwindigkeit in ungespeicherten Änderungen eines Spooler-Profils (andere Änderungen werden weiterhin von selbst gesendet) und jede geänderte Einstellung einer gespeicherten Kopie eines Spooler-Profils. Spooler kann zuerst fragen, sie sofort speichern oder Spoolman unverändert lassen.',
+  'set.calibrationMore': 'Für geänderte Kalibrierungswerte: Flussrate, Druckvorschub und max. volumetrische Geschwindigkeit in ungespeicherten Änderungen eines Spooler-Profils (andere Änderungen werden weiterhin von selbst gesendet) und jede geänderte Einstellung einer gespeicherten Kopie eines Spooler-Profils. Spooler kann zuerst fragen, sie sofort speichern oder Spoolman unverändert lassen. Dafür müssen Sie das Profil in OrcaSlicer nicht speichern. Um trotzdem eine Kopie zu behalten, geben Sie ihr einen neuen Namen: OrcaSlicer lehnt den Namen des Spooler-Profils selbst ab.',
   'list.actionsOff': 'Synchronisieren und Senden sind aus: {reason}.',
   'list.loading': 'Spulenliste wird geladen…',
   'list.noUrl.title': 'Spoolman ist noch nicht eingerichtet', 'list.noUrl.body': 'Geben Sie in den Einstellungen die Adresse Ihres Spoolman ein und klicken Sie auf Testen. Danach zeigt Spooler Ihre Spulen hier an.',

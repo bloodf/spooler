@@ -79,7 +79,7 @@ export const zhCN: Record<MessageKey, string> = {
   'set.calibration.ask': '先询问',
   'set.calibration.auto': '自动',
   'set.calibration.never': '从不',
-  'set.calibrationMore': '适用于已更改的校准值：Spooler 预设未保存修改中的流量比例、压力提前和最大体积速度（其他修改仍会自动发送），以及 Spooler 预设已保存副本中每项已更改的设置。Spooler 可以先询问、立即保存，或不改动 Spoolman。',
+  'set.calibrationMore': '适用于已更改的校准值：Spooler 预设未保存修改中的流量比例、压力提前和最大体积速度（其他修改仍会自动发送），以及 Spooler 预设已保存副本中每项已更改的设置。Spooler 可以先询问、立即保存，或不改动 Spoolman。为此无需在 OrcaSlicer 中保存预设。如仍要保留副本，请为它起一个新名称：OrcaSlicer 不接受 Spooler 预设本身的名称。',
   'list.actionsOff': '同步和发送已停用：{reason}。',
   'list.loading': '正在加载料盘列表…',
   'list.noUrl.title': 'Spoolman 尚未设置', 'list.noUrl.body': '在设置中输入 Spoolman 地址并点击测试，之后 Spooler 会在这里列出您的料盘。',

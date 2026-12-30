@@ -3,6 +3,14 @@
 Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); entries before
 0.9.0 are Spoolio's.
 
+## [0.50.1] - 2026-12-30
+
+### Fixed
+
+- After an update OrcaSlicer could keep running an older Spooler, and the log named the older version, until its cached `.pyc` files were deleted. Every file in the wheel had the same fixed date in every release, and Python reuses a cached module while the source's date and size match, so a module whose size didn't change (`core.py` and `ui_build.py` from 0.46.0 to 0.50.0) kept the old code. The wheel's files now carry the date of the commit they were built from (`SOURCE_DATE_EPOCH` when set), so each release replaces the cached modules and the same sources still build the same bytes. Updating to this release clears the stale cache (#242).
+- Saving a calibrated Spooler preset in OrcaSlicer looked impossible: OrcaSlicer's Save suggests the Spooler preset's own name and then refuses it with "The name cannot be the same as a preset alias name", for every preset from a profile bundle. A plugin can't change that dialog. The info next to Settings > **Save calibrated values to Spoolman**, the README and the guide now say that Save isn't needed (Spooler takes changed flow ratio, pressure advance and max volumetric speed from the unsaved preset and asks in its tab) and that a copy needs a new name (#241).
+- The bug report form said Spoolman's version shows on the Settings page without saying where: it shows in Settings > **Source** once connected (**Connected: Spoolman v…**).
+
 ## [0.50.0] - 2026-12-29
 
 ### Added

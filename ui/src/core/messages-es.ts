@@ -79,7 +79,7 @@ export const es: Record<MessageKey, string> = {
   'set.calibration.ask': 'Preguntar antes',
   'set.calibration.auto': 'Automáticamente',
   'set.calibration.never': 'Nunca',
-  'set.calibrationMore': 'Para valores de calibración cambiados: ratio de flujo, avance de presión y velocidad volumétrica máxima en los cambios sin guardar de un perfil de Spooler (los demás cambios se siguen enviando solos), y todo ajuste cambiado de una copia guardada de un perfil de Spooler. Spooler puede preguntar antes, guardarlos al momento o no tocar Spoolman.',
+  'set.calibrationMore': 'Para valores de calibración cambiados: ratio de flujo, avance de presión y velocidad volumétrica máxima en los cambios sin guardar de un perfil de Spooler (los demás cambios se siguen enviando solos), y todo ajuste cambiado de una copia guardada de un perfil de Spooler. Spooler puede preguntar antes, guardarlos al momento o no tocar Spoolman. Para esto no hace falta guardar el perfil en OrcaSlicer. Para conservar una copia de todos modos, póngale un nombre nuevo: OrcaSlicer rechaza el nombre del propio perfil de Spooler.',
   'list.actionsOff': 'Sincronizar y Enviar están desactivados: {reason}.',
   'list.loading': 'Cargando la lista de carretes…',
   'list.noUrl.title': 'Spoolman aún no está configurado', 'list.noUrl.body': 'Introduce la dirección de tu Spoolman en Ajustes y pulsa Probar. Después, Spooler mostrará aquí tus carretes.',

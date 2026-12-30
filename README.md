@@ -160,7 +160,7 @@ OrcaSlicer gives plugins no way to change a slot's colour, so the action sets th
 <details>
 <summary>I pressed Save on a Spooler preset. Why did it stop following Spoolman?</summary>
 
-OrcaSlicer can't save over a preset a plugin owns, so Save makes a separate copy. Spooler shows that copy's changed calibration settings, old and new, and asks before saving them to Spoolman (Settings can make it save automatically or never); once saved, the Spooler preset has them after its next rebuild. To change a preset and keep it following Spoolman, edit it and use <b>Send to Spoolman</b> in the spool's detail. To keep a tuned preset of your own instead, link it to the spool (see below).
+OrcaSlicer can't save over a preset a plugin owns, so Save makes a separate copy under a new name: OrcaSlicer suggests the Spooler preset's own name and refuses it ("The name cannot be the same as a preset alias name"), so type another one. You don't need to save to keep a calibration: flow ratio, pressure advance and max volumetric speed changed in a Spooler preset wait in the same prompt unsaved. Spooler shows that copy's changed calibration settings, old and new, and asks before saving them to Spoolman (Settings can make it save automatically or never); once saved, the Spooler preset has them after its next rebuild. To change a preset and keep it following Spoolman, edit it and use <b>Send to Spoolman</b> in the spool's detail. To keep a tuned preset of your own instead, link it to the spool (see below).
 </details>
 
 <details>

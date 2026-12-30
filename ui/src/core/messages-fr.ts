@@ -80,7 +80,7 @@ export const fr: Record<MessageKey, string> = {
   'set.calibration.ask': 'Demander d’abord',
   'set.calibration.auto': 'Automatiquement',
   'set.calibration.never': 'Jamais',
-  'set.calibrationMore': 'Pour les valeurs de calibration modifiées\u00a0: ratio de débit, avance de pression et vitesse volumétrique maximale dans les modifications non enregistrées d’un profil Spooler (les autres modifications sont toujours envoyées d’elles-mêmes), et chaque réglage modifié d’une copie enregistrée d’un profil Spooler. Spooler peut demander d’abord, les enregistrer tout de suite ou laisser Spoolman tel quel.',
+  'set.calibrationMore': 'Pour les valeurs de calibration modifiées\u00a0: ratio de débit, avance de pression et vitesse volumétrique maximale dans les modifications non enregistrées d’un profil Spooler (les autres modifications sont toujours envoyées d’elles-mêmes), et chaque réglage modifié d’une copie enregistrée d’un profil Spooler. Spooler peut demander d’abord, les enregistrer tout de suite ou laisser Spoolman tel quel. Inutile d’enregistrer le profil dans OrcaSlicer pour cela. Pour garder quand même une copie, donnez-lui un nouveau nom\u00a0: OrcaSlicer refuse le nom du profil Spooler lui-même.',
   'list.actionsOff': 'Synchroniser et Envoyer sont désactivés\u00a0: {reason}.',
   'list.loading': 'Chargement de la liste des bobines…',
   'list.noUrl.title': 'Spoolman n’est pas encore configuré', 'list.noUrl.body': 'Saisissez l’adresse de votre Spoolman dans les paramètres et appuyez sur Tester. Spooler liste alors vos bobines ici.',

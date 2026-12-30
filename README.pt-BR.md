@@ -160,7 +160,7 @@ O OrcaSlicer não dá aos plugins um jeito de mudar a cor de um slot, então a a
 <details>
 <summary>Cliquei em Save em um perfil do Spooler. Por que ele parou de acompanhar o Spoolman?</summary>
 
-O OrcaSlicer não consegue salvar por cima de um perfil que pertence a um plugin, então Save cria uma cópia separada. O Spooler envia ao Spoolman os ajustes de calibração alterados nessa cópia, e o perfil do Spooler os recebe na próxima recriação. Para alterar um perfil e mantê-lo acompanhando o Spoolman, edite-o e use <b>Enviar ao Spoolman</b> nos detalhes da bobina. Para manter um perfil seu já ajustado, vincule-o à bobina (veja abaixo).
+O OrcaSlicer não consegue salvar por cima de um perfil que pertence a um plugin, então Save cria uma cópia separada com um nome novo: o OrcaSlicer sugere o nome do próprio perfil do Spooler e o recusa ("The name cannot be the same as a preset alias name"), então digite outro. Não é preciso salvar para manter uma calibração: taxa de fluxo, avanço de pressão e velocidade volumétrica máxima alteradas num perfil do Spooler esperam no mesmo aviso sem salvar. O Spooler envia ao Spoolman os ajustes de calibração alterados nessa cópia, e o perfil do Spooler os recebe na próxima recriação. Para alterar um perfil e mantê-lo acompanhando o Spoolman, edite-o e use <b>Enviar ao Spoolman</b> nos detalhes da bobina. Para manter um perfil seu já ajustado, vincule-o à bobina (veja abaixo).
 </details>
 
 <details>

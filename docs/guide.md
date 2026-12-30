@@ -170,9 +170,11 @@ usual, and so is one of the project's values that you change. **Send to Spoolman
 still sends everything the preset holds unsaved, the project's values included: discard them in
 OrcaSlicer first if Spoolman should keep its own.
 
-OrcaSlicer's Save on a Spooler preset makes a separate copy that no longer follows Spoolman. Spooler
-shows that copy's changed calibration settings at the top of the Spooler tab, with Spoolman's value
-and the new one. Save to Spoolman writes them, so the Spooler preset has them after its next rebuild;
+OrcaSlicer's Save on a Spooler preset makes a separate copy that no longer follows Spoolman, and it needs
+a new name: OrcaSlicer suggests the Spooler preset's own name and refuses it ("The name cannot be the
+same as a preset alias name"), so type another one. You don't need Save to keep a calibration (see
+below). Spooler shows that copy's changed calibration settings at the top of the Spooler tab, with
+Spoolman's value and the new one. Save to Spoolman writes them, so the Spooler preset has them after its next rebuild;
 Skip leaves Spoolman alone and isn't asked again for the same values. Flow ratio, pressure advance
 and max volumetric speed in unsaved edits wait in the same prompt; other unsaved edits are sent by
 themselves. Settings > **Source** >

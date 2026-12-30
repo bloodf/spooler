@@ -4,16 +4,21 @@
 The wheel holds the package `spooler` as it is in plugin/spooler/: its modules (__init__.py and one module per domain)
 and the compiled page as a plain file (app.html, written by scripts/embed_ui.py). It runs on
 every OS, so the release is one universal file ("any" is Orca Cloud's suffix for every platform). OrcaSlicer takes the
-name and version from METADATA. Zip timestamps are fixed, so equal sources give equal bytes.
+name and version from METADATA. Every file is dated with the commit it is built from (SOURCE_DATE_EPOCH when set), so
+equal sources give equal bytes and each release dates its files anew: Python reuses a cached .pyc when a module's date
+and size match, so one fixed date for every release ran an older release's code after an update (#242).
 
     python scripts/build.py
 """
 
 import base64
 import hashlib
+import os
 import re
 import shutil
+import subprocess
 import sys
+import time
 import zipfile
 from pathlib import Path
 
@@ -71,6 +76,15 @@ def _header(text, key):
     return found.group(1) if found else ""
 
 
+def source_date():
+    """The wheel's file date as a zip date_time: SOURCE_DATE_EPOCH when set, else the time of the commit built."""
+    epoch = os.environ.get("SOURCE_DATE_EPOCH") or subprocess.run(
+        ["git", "log", "-1", "--format=%ct"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+    if not epoch.isdigit():
+        sys.exit("error: no commit date to give the wheel's files; build from a git checkout or set SOURCE_DATE_EPOCH")
+    return time.gmtime(int(epoch))[:6]
+
+
 def _record_line(name, data):
     digest = base64.urlsafe_b64encode(hashlib.sha256(data).digest()).rstrip(b"=").decode()
     return f"{name},sha256={digest},{len(data)}"
@@ -103,9 +117,10 @@ def build_wheel(text, package, licenses):
     record = [_record_line(name, data) for name, data in files.items()] + [f"{dist_info}/RECORD,,"]
     files[f"{dist_info}/RECORD"] = ("\n".join(record) + "\n").encode("utf-8")
     out = DIST / "spooler_any.whl"
+    date = source_date()
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as wheel:
         for name, data in files.items():
-            info = zipfile.ZipInfo(name, date_time=(2026, 1, 1, 0, 0, 0))  # same bytes on every build
+            info = zipfile.ZipInfo(name, date_time=date)
             info.compress_type = zipfile.ZIP_DEFLATED
             info.external_attr = 0o644 << 16  # rw-r--r--, or some tools unpack it unreadable
             wheel.writestr(info, data)
