@@ -1352,9 +1352,10 @@ def profile_snapshot() -> dict | None:
                 "presets": [str(p.name) for p in sorted((bundle.printers.preset(i) for i in range(bundle.printers.size())),
                                                         key=lambda p: bool(p.is_system)) if p.is_visible][:128],
                 "slots": len(current),
-                # Each slot's preset and whether it is a system one, as OrcaSlicer's own sync picks.
-                "current": [(name, bool(getattr(filaments.find_preset(name), "is_system", False)))
-                            for name in current],
+                # Each slot's preset, whether it is a system one, as OrcaSlicer's own sync picks, and whether
+                # it is stored in the project (Keep Slots Synced leaves a project's own copy, #243).
+                "current": [(name, bool(getattr(found, "is_system", False)), bool(getattr(found, "is_project_embedded", False)))
+                            for name, found in ((n, filaments.find_preset(n)) for n in current)],
                 "user_filaments": user_filament_presets(filaments),
                 "user_compat": user_filament_compat(filaments),
                 # The preset open in the filament settings: Send to Spoolman offers it first.

@@ -85,19 +85,22 @@ def keep_plan(trays: list[dict], slots: int, names: set[str], current: list, gen
     changes = []
     for slot, name in plan:
         spool = trays[slot - 1].get("spool_id")
-        held, system = current[slot - 1] if slot <= len(current) else ("", False)
+        held, system, *rest = current[slot - 1] if slot <= len(current) else ("", False)
         last = seen.get(slot)
         if held != name and (last is None or last[0] != spool or (system and gen > last[1])) and \
-                not same_filament(held, trays[slot - 1].get("filament_id")):
+                not same_filament(held, trays[slot - 1].get("filament_id"), bool(rest and rest[0])):
             changes.append((slot, name))
         seen[slot] = (spool, gen)
     return changes
 
 
-def same_filament(held: str, filament_id: object) -> bool:
+def same_filament(held: str, filament_id: object, embedded: bool = False) -> bool:
     """A slot holds a Spooler preset of this filament, for some printer: what u1control may have
-    picked for the same spool. Keep Slots leaves it, so the two plugins never take turns."""
-    short = held[len(_filament_profiles.PROFILE_PREFIX):] if held.startswith(_filament_profiles.PROFILE_PREFIX) else ""
+    picked for the same spool. Keep Slots leaves it, so the two plugins never take turns. embedded:
+    held is a preset stored in the project, which Refresh project may have renamed without
+    "_local/spooler/" (#243); it keeps the project's changes, so it is never swapped for the preset."""
+    prefix = _filament_profiles.PROFILE_PREFIX
+    short = held[len(prefix):] if held.startswith(prefix) else held if embedded else ""
     return bool(short) and filament_id is not None and any(
         name == short and key[0] == filament_id for key, name in _filament_profiles._profiles["names"].items())
 
