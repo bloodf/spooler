@@ -3,6 +3,19 @@
 Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); entries before
 0.9.0 are Spoolio's.
 
+## [0.51.0] - 2026-12-30
+
+### Added
+
+- **Display repairs** in **Refresh project from Spoolman** (#243, thanks @AliTavsan). Each is off until ticked in the preview and goes into the refreshed copy; no setting, painting, slot or Spoolman value changes.
+  - **Restore multi-colour swatches**: a slot whose colour list (`filament_multi_colour`) is empty or holds only its own colour gets its Spoolman filament's colours (`multi_color_hexes`), such as `#3065CA #27A869 #8546BA` for a three-colour silk that OrcaSlicer showed only in blue. Only when the slot's Spooler preset matches one filament and the slot's colour is that filament's first colour; mixed slots, gradient slots and slots with several colours already are left alone.
+  - **Readable preset names**: a Spooler preset stored in the project as `_local/spooler/<name>`, which OrcaSlicer listed by that raw name, is renamed `<name>` together with every slot that uses it. Its settings (a 60 °C bed where the Spooler preset has 65 °C, say), filament id and parent stay. A name another preset already has, in the project or in OrcaSlicer, is kept and the preview says why.
+- The refreshed copy is read back before it takes its name: a renamed preset or colour list that isn't in place stops the save, and an existing file is never replaced.
+
+### Changed
+
+- **Keep Slots Synced** leaves a slot holding the project's own copy of a Spooler preset of the same filament, renamed by the repair above, instead of swapping it for the Spooler preset and losing the project's changes.
+
 ## [0.50.2] - 2026-12-30
 
 ### Fixed

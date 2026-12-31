@@ -15,9 +15,19 @@ softening temperature of its filaments, and the ratio-weighted price and density
 (filament_mixed_gradient) changes its ratio with height, so its price and density stay as they are. A mix with a
 filament that can't be matched is skipped whole.
 
+Display repairs (GitHub #243), each chosen in the preview, change only how OrcaSlicer shows a slot, never a setting:
+- Multi-colour swatches: a slot whose filament_multi_colour is empty or only its own colour, with a unique Spooler
+  match whose Spoolman filament has several colours (multi_color_hexes) starting with the slot's colour, gets those
+  colours. Mixed slots, gradient-coloured slots and slots that already list several colours are left alone.
+- Readable preset names: a preset embedded in the project as "_local/spooler/<name>" (a Spooler preset saved with
+  project changes, which OrcaSlicer shows by that raw name) is renamed "<name>" together with every slot that uses it.
+  Its settings (a 60 C bed against the Spooler preset's 65 C, say) and its filament id stay; a name another preset
+  already has, in the project or in OrcaSlicer, is kept.
+
 OrcaSlicer's host API (2.5.3) can write a copy of the open project (plater.export_3mf_copy, UI thread) but can't open
 one: the refreshed copy is saved in Spooler's folder for the user to open. A host that offers plater.load_project or
-plater.open_project opens it directly."""
+plater.open_project opens it directly. Its filament_set_colour tool takes a single colour and nothing renames a preset
+embedded in the project, so the display repairs go into the same copy."""
 
 import json
 import math
@@ -39,8 +49,9 @@ EMBEDDED = re.compile(r"Metadata/filament_settings_\d{1,4}\.config")
 MIX_KEYS = ("filament_is_mixed", "filament_mixed_components", "filament_mixed_sublayer_ratios", "filament_mixed_gradient")
 # Text lists in a serialized config ("a";"b"); every other per-slot setting is numbers or flags ("1,0").
 TEXT_LISTS = frozenset({"filament_settings_id", "filament_ids", "filament_colour", "filament_mixed_components",
-                        "filament_mixed_sublayer_ratios"})
+                        "filament_mixed_sublayer_ratios", "filament_multi_colour", "filament_colour_type"})
 CHECK_KEYS = ("filament_settings_id", "filament_ids", "filament_colour", *MIX_KEYS, *FIELDS)
+REPAIRS = ("colours", "names")       # the display repairs (#243), each chosen in the preview
 CONFIG_MAX = 32 * 1024 * 1024        # bytes of one settings file in the project
 ENTRIES_MAX = 100_000                # files in a project copied to the refreshed one
 COPY_MAX = 16 * 1024 * 1024 * 1024   # bytes copied in all: a damaged or hostile archive can't fill the disk
@@ -273,6 +284,52 @@ def plan(project: dict, embedded: dict, spools: list[dict]) -> dict:
     return {"slots": rows}
 
 
+def _palette(filament: object) -> list[str]:
+    """A Spoolman filament's colours (multi_color_hexes) when it has two or more and all can be read, else []."""
+    if not isinstance(filament, dict):
+        return []
+    hexes = [_sources._hex6(c.strip()) for c in str(filament.get("multi_color_hexes") or "").split(",") if c.strip()]
+    return hexes if len(hexes) >= 2 and all(hexes) else []
+
+
+def display_repairs(project: dict, embedded: dict, spools: list[dict], installed: set | None) -> dict:
+    """The display repairs this project can take (#243): {"colours": [{"slot", "name", "palette"}], "names": [{"old",
+    "new", "slots", "skip"}]}. installed: the casefolded names of OrcaSlicer's filament presets, None when they could
+    not be read (then no name is changed: "unchecked")."""
+    keys = ("filament_settings_id", "filament_ids", "filament_colour", "filament_is_mixed", "filament_multi_colour",
+            "filament_colour_type")
+    lists = {key: _items(project.get(key), key) for key in keys}
+    names = lists["filament_settings_id"]
+
+    def at(key: str, i: int) -> str:
+        return lists[key][i] if i < len(lists[key]) else ""
+    by_id, by_name = preset_index()
+    filaments = {f["id"]: f for f in _filament_profiles.stocked_filaments(spools)}
+    prefix = _filament_profiles.PROFILE_PREFIX
+    physical = [i for i in range(len(names)) if not _flag(at("filament_is_mixed", i))]
+    colours = []
+    for i in physical:
+        primary, listed = _sources._hex6(at("filament_colour", i)), at("filament_multi_colour", i).split()
+        if not primary or len(listed) > 1 or (listed and _sources._hex6(listed[0]) != primary) or \
+                at("filament_colour_type", i).strip() not in ("", "1"):
+            continue   # several colours already, another colour, or a gradient: left as it is
+        key, _why = match_slot(at("filament_ids", i), names[i], by_id, by_name)
+        palette = _palette(filaments.get(key[0])) if key else []
+        if palette and palette[0] == primary:
+            name = names[i][len(prefix):] if names[i].startswith(prefix) else names[i]
+            colours.append({"slot": i + 1, "name": name, "palette": palette})
+    used = {n.casefold() for n in (*embedded, *names) if n}
+    renames = []
+    for old in sorted(embedded):
+        new = old[len(prefix):].strip() if old.startswith(prefix) else ""
+        slots = [i + 1 for i in physical if names[i] == old]
+        if not new or not slots or new.startswith("_local/") or new not in by_name:
+            continue   # not a Spooler preset any slot uses
+        skip = "unchecked" if installed is None else "taken" if new.casefold() in used | installed else ""
+        renames.append({"old": old, "new": new, "slots": slots, "skip": skip})
+    return {"colours": colours, "names": renames}
+
+
 def differences(result: dict, fields: list[str]) -> int:
     """How many settings of the chosen fields differ from Spoolman."""
     return sum(1 for row in result["slots"] if not row["skip"]
@@ -300,7 +357,25 @@ def _edits(result: dict, fields: list[str]) -> tuple[dict, dict]:
     return slot_edits, presets
 
 
-def _patched(data: dict, edits: dict) -> bytes:
+def _repair_edits(result: dict, repairs: list[str]) -> tuple[dict, dict]:
+    """({slot index: multi-colour text}, {old preset name: new}) for the chosen display repairs."""
+    colours = {r["slot"] - 1: " ".join("#" + h for h in r["palette"]) for r in result.get("colours") or []} \
+        if "colours" in repairs else {}
+    renames = {r["old"]: r["new"] for r in result.get("names") or [] if not r["skip"]} if "names" in repairs else {}
+    return colours, renames
+
+
+def _renamed(values: object, renames: dict) -> object:
+    if isinstance(values, list):
+        return [renames.get(v, v) if isinstance(v, str) else v for v in values]
+    return renames.get(values, values) if isinstance(values, str) else values
+
+
+def _dump(data: dict) -> bytes:
+    return (json.dumps(data, indent="\t", ensure_ascii=False) + "\n").encode("utf-8")
+
+
+def _patched(data: dict, edits: dict, colours: dict | None = None, renames: dict | None = None) -> bytes:
     for field, slots in edits.items():
         values = data.get(field)
         if not isinstance(values, list):
@@ -308,23 +383,53 @@ def _patched(data: dict, edits: dict) -> bytes:
         for index, text in slots.items():
             if index < len(values):
                 values[index] = text
-    return (json.dumps(data, indent="\t", ensure_ascii=False) + "\n").encode("utf-8")
+    base = data.get("filament_colour") if isinstance(data.get("filament_colour"), list) else []
+    multi = data.get("filament_multi_colour", list(base) if colours else None)
+    if colours and isinstance(multi, list):
+        for index, text in colours.items():
+            # A list shorter than the slots is filled as OrcaSlicer fills it on loading: each slot's own colour.
+            multi += [base[j] if j < len(base) else "" for j in range(len(multi), index + 1)]
+            multi[index] = text
+        data["filament_multi_colour"] = multi
+    if renames and "filament_settings_id" in data:
+        data["filament_settings_id"] = _renamed(data["filament_settings_id"], renames)
+    return _dump(data)
 
 
-def _preset_patched(data: dict, edits: dict) -> bytes:
-    for field, text in edits.items():
+def _preset_patched(data: dict, edits: dict, renames: dict | None = None) -> bytes:
+    for field, text in (edits or {}).items():
         values = data.get(field)
         if isinstance(values, list) and values:
             data[field] = [text] * len(values)   # one value per nozzle variant, as the preset had
-    return (json.dumps(data, indent="\t", ensure_ascii=False) + "\n").encode("utf-8")
+    if renames and data.get("name") in renames:
+        data["name"] = renames[data["name"]]
+        if "filament_settings_id" in data:
+            data["filament_settings_id"] = _renamed(data["filament_settings_id"], renames)
+    return _dump(data)
 
 
-def write_refreshed(src: Path, dst: Path, result: dict, fields: list[str], prefix: str = "") -> int:
-    """Copy the project src to dst with only the chosen settings changed, in project_settings.config and in the
-    embedded presets of the slots changed. Every other file is copied as it is, in its order. Returns how many
-    settings changed; raises NothingToChange when none does. dst appears whole or not at all."""
+def _check_copy(path: Path, colours: dict, renames: dict) -> None:
+    """The copy reads back whole with every display repair in place; raises ValueError when it doesn't."""
+    project, embedded = read_project(path)
+    ids = _items(project.get("filament_settings_id"), "filament_settings_id")
+    multi = _items(project.get("filament_multi_colour"), "filament_multi_colour")
+    for old, new in renames.items():
+        if new not in embedded or old in embedded or old in ids or new not in ids:
+            raise ValueError(f"the preset {new} was not renamed everywhere")
+    for index, text in colours.items():
+        if index >= len(multi) or multi[index] != text:
+            raise ValueError(f"the colours of slot {index + 1} were not written")
+
+
+def write_refreshed(src: Path, dst: Path, result: dict, fields: list[str], prefix: str = "",
+                    repairs: list[str] | tuple = ()) -> int:
+    """Copy the project src to dst with only the chosen settings and display repairs changed, in
+    project_settings.config and in the embedded presets of the slots changed. Every other file is copied as it is, in
+    its order. Returns how many changes it made; raises NothingToChange when none. dst appears whole, checked, or not
+    at all."""
     edits, presets = _edits(result, fields)
-    changed = sum(len(v) for v in edits.values())
+    colours, renames = _repair_edits(result, list(repairs))
+    changed = sum(len(v) for v in edits.values()) + len(colours) + len(renames)
     if not changed:
         raise NothingToChange()
     prefix = prefix or _filament_profiles.PROFILE_PREFIX
@@ -346,13 +451,13 @@ def write_refreshed(src: Path, dst: Path, result: dict, fields: list[str], prefi
                 target.comment, target.create_system = info.comment, info.create_system
                 data = None
                 if info.filename == PROJECT_FILE:
-                    data = _patched(_read_member(box, info), edits)
+                    data = _patched(_read_member(box, info), edits, colours, renames)
                 elif EMBEDDED.fullmatch(info.filename):
                     preset = _read_member(box, info)
                     name = str(preset.get("name") or "")
                     short = name[len(prefix):] if name.startswith(prefix) else name
                     found = presets.get(name) or presets.get(short)
-                    data = _preset_patched(preset, found) if found else None
+                    data = _preset_patched(preset, found, renames) if found or name in renames else None
                 if data is not None:
                     out.writestr(target, data)
                     continue
@@ -366,8 +471,9 @@ def write_refreshed(src: Path, dst: Path, result: dict, fields: list[str], prefi
                         if budget < 0:
                             raise ValueError("the project is larger than Spooler copies")
                         fout.write(chunk)
-        with zipfile.ZipFile(tmp) as check:   # written whole and readable before it takes the name
-            _read_member(check, check.getinfo(PROJECT_FILE))
+        _check_copy(tmp, colours, renames)   # written whole and readable before it takes the name
+        if dst.exists():
+            raise ValueError(f"{dst.name} already exists")   # never replaced
         os.replace(tmp, dst)
     finally:
         tmp.unlink(missing_ok=True)
@@ -439,6 +545,7 @@ def start_preview(post) -> None:
     _prune_work()
     token = secrets.token_hex(8)
     snapshot = WORK_DIR / f"snapshot-{token}.3mf"
+    installed = _installed_names()
     try:
         plater = orca.host.plater()
         project = str(_call(plater, "project_path") or "")
@@ -460,6 +567,7 @@ def start_preview(post) -> None:
         try:
             project_cfg, embedded = read_project(snapshot)
             result = plan(project_cfg, embedded, spools)
+            result.update(display_repairs(project_cfg, embedded, spools, installed))
         except (OSError, ValueError, KeyError, zipfile.BadZipFile, RecursionError) as exc:
             _core.log.warning("Refresh project: could not read the project copy: %s", exc)
             snapshot.unlink(missing_ok=True)
@@ -468,25 +576,38 @@ def start_preview(post) -> None:
         with _project_lock:
             _state.update(token=token, snapshot=snapshot, project=project, plan=result)
         post({"type": "project_refresh", "ok": True, "token": token, "project": Path(project).name if project else "",
-              "fields": chosen_fields(), "slots": result["slots"]})
+              "fields": chosen_fields(), "slots": result["slots"], "colours": result["colours"],
+              "names": result["names"]})
 
     _filament_profiles.spawn(worker, name="spooler-project-refresh")
 
 
+def _installed_names() -> set | None:
+    """The casefolded names of OrcaSlicer's filament presets (UI thread), or None when they can't be read."""
+    try:
+        filaments = orca.host.preset_bundle().filaments
+        return {str(filaments.preset(i).name).casefold() for i in range(filaments.size())}
+    except Exception as exc:  # noqa: BLE001 - presets still loading: no preset is renamed this time
+        _core.log.info("Refresh project: could not read OrcaSlicer's filament presets: %s", exc)
+        return None
+
+
 def start_apply(data: dict, post) -> None:
-    """Save refreshed copy: write the copy with the chosen settings ({"token", "fields"}). UI thread; the copy is
-    written on a worker."""
+    """Save refreshed copy: write the copy with the chosen settings and display repairs ({"token", "fields",
+    "repairs"}). UI thread; the copy is written on a worker."""
     fields = [f for f in FIELDS if f in (data.get("fields") if isinstance(data.get("fields"), list) else [])]
+    repairs = [r for r in REPAIRS if r in (data.get("repairs") if isinstance(data.get("repairs"), list) else [])]
     with _project_lock:
         current = data.get("token") == _state["token"] and _state["plan"] is not None
         snapshot, result, project = _state["snapshot"], _state["plan"], _state["project"]
     if not current:
         post({"type": "project_refresh_done", "ok": False, "error": "stale"})
         return
-    if not fields:
+    if not fields and not repairs:
         post({"type": "project_refresh_done", "ok": False, "error": "none"})
         return
-    _core.update_settings({"project_fields": fields})   # the opened-project check compares these from now on
+    if fields:
+        _core.update_settings({"project_fields": fields})   # the opened-project check compares these from now on
     try:
         can_open = _opener(orca.host.plater()) is not None
     except Exception:  # noqa: BLE001 - no plater: the copy is still saved
@@ -495,7 +616,7 @@ def start_apply(data: dict, post) -> None:
     def worker() -> None:
         dst = out_path(project)
         try:
-            count = write_refreshed(Path(snapshot), dst, result, fields)
+            count = write_refreshed(Path(snapshot), dst, result, fields, repairs=repairs)
         except NothingToChange:
             post({"type": "project_refresh_done", "ok": False, "error": "none"})
             return

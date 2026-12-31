@@ -447,6 +447,170 @@ class OpenedProjectCheckTest(Base):
         self.assertEqual(self.page.posts, [])
 
 
+# Display repairs (#243): a Spoolman filament of three colours, a single-colour one, one only on an archived spool.
+P = sp.PROFILE_PREFIX
+REPAIR_KEYS = {**KEYS, (6, ""): "Silk Tri", (7, ""): "Acme PLA Black", (8, ""): "Archived Duo", (9, ""): "Taken PLA"}
+TRI = {"id": 6, "name": "Silk Tri", "multi_color_hexes": "3065ca, 27A869,#8546BA", "multi_color_direction": "coaxial"}
+REPAIR_SPOOLS = [{"id": 60, "filament": TRI}, {"id": 70, "filament": {"id": 7, "name": "PLA Black", "color_hex": "111111"}},
+                 {"id": 80, "archived": True, "filament": {"id": 8, "multi_color_hexes": "FF0000,00FF00"}},
+                 {"id": 90, "filament": {"id": 9, "multi_color_hexes": "FF0000,00FF00"}}]
+FID6, FID7, FID8, FID9 = (sp.spooler_filament_id((n, "")) for n in (6, 7, 8, 9))
+# 1 primary-only tri-colour, 2 a Spooler preset embedded with a 60 C bed (its preset has 65 C), 3 a list already, 4 a
+# virtual mix, 5 another primary, 6 a gradient, 7 an ambiguous name, 8 a filament only on an archived spool, 9 an
+# embedded preset whose name is taken, 10 an embedded preset that isn't Spooler's, 11 the tri-colour with no list.
+REPAIR_PROJECT = {
+    "filament_settings_id": ["Silk Tri", P + "Acme PLA Black", "Silk Tri", "Mix", "Silk Tri", "Silk Tri", "Dup",
+                             "Archived Duo", P + "Taken PLA", P + "Foreign", P + "Silk Tri"],
+    "filament_ids": [FID6, FID7, FID6, "", FID6, FID6, "", FID8, FID9, "", FID6],
+    "filament_colour": ["#3065CA", "#111111", "#3065CA", "#3065CA", "#27A869", "#3065CA", "#3065CA", "#FF0000",
+                        "#FF0000", "#FF0000", "#3065ca"],
+    "filament_multi_colour": ["#3065CA", "#111111", "#3065CA #27A869", "", "", "", "", "", "#FF0000 #00FF00", "", ""],
+    "filament_colour_type": ["1", "1", "1", "1", "1", "0", "1", "1", "1", "1", "1"],
+    "filament_is_mixed": ["0", "0", "0", "1", "0", "0", "0", "0", "0", "0", "0"],
+    "filament_mixed_components": ["", "", "", "1,2", "", "", "", "", "", "", ""],
+    "hot_plate_temp": ["65", "60", "65", "65", "65", "65", "65", "65", "65", "65", "65"],
+    "filament_cost": ["20"] * 11,
+}
+BLACK_EMBEDDED = {"name": P + "Acme PLA Black", "inherits": "Generic PLA", "filament_id": FID7, "hot_plate_temp": ["60"],
+                  "filament_settings_id": [P + "Acme PLA Black"], "filament_cost": ["20"]}
+REPAIR_EMBEDDED = (BLACK_EMBEDDED, {"name": P + "Taken PLA", "filament_settings_id": [P + "Taken PLA"]},
+                   {"name": P + "Foreign", "filament_settings_id": [P + "Foreign"]},
+                   {"name": P + "Unused", "filament_settings_id": [P + "Unused"]})
+INSTALLED = {n.casefold() for n in ("Generic PLA", P + "Acme PLA Black", P + "Silk Tri", "Taken PLA")}
+
+
+class RepairTest(Base):
+    """Display repairs (#243): multi-colour swatches and readable names of embedded Spooler presets, in the copy only."""
+
+    def setUp(self):
+        super().setUp()
+        patch = mock.patch.dict(sp._filament_profiles._profiles, {"names": dict(REPAIR_KEYS)})
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.src = make_project(self.tmp / "Proj.3mf", project=REPAIR_PROJECT, presets=REPAIR_EMBEDDED)
+
+    def repairs(self, installed=INSTALLED, project=None):
+        project_cfg, embedded = sp.read_project(make_project(self.tmp / "in.3mf", project=project, presets=REPAIR_EMBEDDED) if project else self.src)
+        return sp.display_repairs(project_cfg, embedded, REPAIR_SPOOLS, installed)
+
+    def test_which_slots_and_presets_are_repaired(self):
+        got = self.repairs()
+        palette = ["3065CA", "27A869", "8546BA"]
+        self.assertEqual(got["colours"], [{"slot": 1, "name": "Silk Tri", "palette": palette},
+                                          {"slot": 11, "name": "Silk Tri", "palette": palette}])
+        self.assertEqual(got["names"], [{"old": P + "Acme PLA Black", "new": "Acme PLA Black", "slots": [2], "skip": ""},
+                                        {"old": P + "Taken PLA", "new": "Taken PLA", "slots": [9], "skip": "taken"}])
+        unread = self.repairs(installed=None)["names"]
+        self.assertEqual([n["skip"] for n in unread], ["unchecked", "unchecked"])
+
+    def test_a_name_used_in_the_project_is_taken(self):
+        project = dict(REPAIR_PROJECT, filament_settings_id=[*REPAIR_PROJECT["filament_settings_id"][:-1], "acme pla black"])
+        got = self.repairs(project=project)
+        self.assertEqual(got["names"][0]["skip"], "taken")
+
+    def test_copy_has_the_repairs_and_keeps_everything_else(self):
+        before = hashlib.sha256(self.src.read_bytes()).hexdigest()
+        result = {"slots": [], **self.repairs()}
+        dst = self.tmp / "refreshed" / "out.3mf"
+        self.assertEqual(sp.write_refreshed(self.src, dst, result, [], repairs=list(sp.REPAIRS)), 3)
+        self.assertEqual(hashlib.sha256(self.src.read_bytes()).hexdigest(), before)
+        with zipfile.ZipFile(self.src) as old, zipfile.ZipFile(dst) as new:
+            self.assertEqual(old.namelist(), new.namelist())
+            for name in ("[Content_Types].xml", "3D/3dmodel.model", "Metadata/plate_1.png",
+                         "Metadata/filament_settings_2.config", "Metadata/filament_settings_3.config",
+                         "Metadata/filament_settings_4.config"):
+                self.assertEqual(old.read(name), new.read(name), name)
+            cfg = json.loads(new.read("Metadata/project_settings.config"))
+            black = json.loads(new.read("Metadata/filament_settings_1.config"))
+        multi = list(REPAIR_PROJECT["filament_multi_colour"])
+        multi[0] = multi[10] = "#3065CA #27A869 #8546BA"
+        self.assertEqual(cfg["filament_multi_colour"], multi)
+        ids = list(REPAIR_PROJECT["filament_settings_id"])
+        ids[1] = "Acme PLA Black"
+        self.assertEqual(cfg["filament_settings_id"], ids)
+        for key in set(REPAIR_PROJECT) - {"filament_multi_colour", "filament_settings_id"}:
+            self.assertEqual(cfg[key], REPAIR_PROJECT[key], key)   # the 60 C bed, colours, ids, colour types, mixes
+        self.assertEqual(black, dict(BLACK_EMBEDDED, name="Acme PLA Black", filament_settings_id=["Acme PLA Black"]))
+
+    def test_only_chosen_repairs(self):
+        result = {"slots": [], **self.repairs()}
+        dst = self.tmp / "refreshed" / "colours.3mf"
+        self.assertEqual(sp.write_refreshed(self.src, dst, result, [], repairs=["colours"]), 2)
+        with zipfile.ZipFile(dst) as box:
+            self.assertEqual(json.loads(box.read("Metadata/project_settings.config"))["filament_settings_id"],
+                             REPAIR_PROJECT["filament_settings_id"])
+            self.assertEqual(json.loads(box.read("Metadata/filament_settings_1.config")), BLACK_EMBEDDED)
+        with self.assertRaises(sp.NothingToChange):
+            sp.write_refreshed(self.src, self.tmp / "refreshed" / "none.3mf", result, [], repairs=[])
+        with self.assertRaises(sp.NothingToChange):
+            sp.write_refreshed(self.src, self.tmp / "refreshed" / "none.3mf", {"slots": []}, [], repairs=list(sp.REPAIRS))
+
+    def test_a_missing_or_short_colour_list_is_filled_as_orcaslicer_fills_it(self):
+        project = {k: v for k, v in REPAIR_PROJECT.items() if k != "filament_multi_colour"}
+        got = self.repairs(project=project)
+        self.assertEqual([c["slot"] for c in got["colours"]], [1, 3, 9, 11])   # nothing listed: slots 3 and 9 too
+        dst = self.tmp / "refreshed" / "out.3mf"
+        sp.write_refreshed(self.tmp / "in.3mf", dst, {"slots": [], **got}, [], repairs=["colours"])
+        with zipfile.ZipFile(dst) as box:
+            multi = json.loads(box.read("Metadata/project_settings.config"))["filament_multi_colour"]
+        tri = "#3065CA #27A869 #8546BA"
+        self.assertEqual(multi, [tri, "#111111", tri, *REPAIR_PROJECT["filament_colour"][3:8], "#FF0000 #00FF00", "#FF0000", tri])
+        short = dict(REPAIR_PROJECT, filament_multi_colour=[""])
+        sp.write_refreshed(make_project(self.tmp / "short.3mf", project=short), self.tmp / "refreshed" / "short.3mf",
+                           {"slots": [], **self.repairs(project=short)}, [], repairs=["colours"])
+        with zipfile.ZipFile(self.tmp / "refreshed" / "short.3mf") as box:
+            multi = json.loads(box.read("Metadata/project_settings.config"))["filament_multi_colour"]
+        self.assertEqual(multi[:3], [tri, "#111111", tri])
+
+    def test_a_copy_that_does_not_check_out_is_never_saved(self):
+        result = {"slots": [], **self.repairs()}
+        # filament_settings_id that isn't a list: the slots can't be renamed with their preset
+        broken = make_project(self.tmp / "broken.3mf", project=dict(REPAIR_PROJECT, filament_settings_id="x"),
+                              presets=REPAIR_EMBEDDED)
+        dst = self.tmp / "refreshed" / "out.3mf"
+        with self.assertRaisesRegex(ValueError, "not renamed everywhere"):
+            sp.write_refreshed(broken, dst, result, [], repairs=["names"])
+        self.assertFalse(dst.exists())
+        dst.write_bytes(b"mine")
+        with self.assertRaisesRegex(ValueError, "already exists"):
+            sp.write_refreshed(self.src, dst, result, [], repairs=list(sp.REPAIRS))
+        self.assertEqual(dst.read_bytes(), b"mine")
+        self.assertEqual(sorted(p.name for p in dst.parent.iterdir()), ["out.3mf"])
+
+    def test_installed_names(self):
+        presets = [types.SimpleNamespace(name="Generic PLA"), types.SimpleNamespace(name=P + "Black")]
+        filaments = types.SimpleNamespace(size=lambda: 2, preset=presets.__getitem__)
+        with mock.patch.object(orca.host, "preset_bundle", lambda: types.SimpleNamespace(filaments=filaments), create=True):
+            self.assertEqual(sp._installed_names(), {"generic pla", (P + "black").casefold()})
+
+        def loading():
+            raise RuntimeError("presets loading")
+        with mock.patch.object(orca.host, "preset_bundle", loading, create=True):
+            self.assertIsNone(sp._installed_names())
+
+    def test_preview_then_repairs_only(self):
+        posts = []
+        source = self.src
+        plater = types.SimpleNamespace(project_path="/p/Proj.3mf", export_3mf_copy=lambda p: Path(p).write_bytes(source.read_bytes()))
+        with mock.patch.object(orca.host, "plater", lambda: plater, create=True), \
+             mock.patch.object(sp, "_spoolman_url", return_value="http://sm"), \
+             mock.patch.object(sp, "plate_spools", return_value=REPAIR_SPOOLS), \
+             mock.patch.object(sp, "_installed_names", return_value=INSTALLED), \
+             mock.patch.object(sp, "spawn", lambda fn, *a, name="": fn(*a)), \
+             mock.patch.object(sp, "update_settings") as saved:
+            self.addCleanup(sp._drop_snapshot)
+            sp.start_preview(posts.append)
+            preview = posts[-1]
+            self.assertEqual(([c["slot"] for c in preview["colours"]], [n["new"] for n in preview["names"]]),
+                             ([1, 11], ["Acme PLA Black", "Taken PLA"]))
+            sp.start_apply({"token": preview["token"], "fields": [], "repairs": ["names", "bogus"]}, posts.append)
+            saved.assert_not_called()   # the opened-project check keeps the settings it compares
+        done = posts[-1]
+        self.assertEqual((done["ok"], done["count"]), (True, 1))
+        with zipfile.ZipFile(done["path"]) as box:
+            self.assertEqual(json.loads(box.read("Metadata/project_settings.config"))["filament_settings_id"][1], "Acme PLA Black")
+
+
 class WiringTest(unittest.TestCase):
     def test_project_opened_event_runs_the_check(self):
         cap = next(c for c in vars(sp._capabilities).values() if isinstance(c, type) and "on_lifecycle_event" in vars(c))
