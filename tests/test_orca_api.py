@@ -5,9 +5,11 @@ import base64
 import hashlib
 import importlib
 import json
+import os
 import subprocess
 import sys
 import tempfile
+import time
 import types
 import unittest
 import zipfile
@@ -452,6 +454,41 @@ class WheelLicenceGateTest(unittest.TestCase):
         with self.copy(change="python/mesh.py"), self.assertRaises(SystemExit) as stop:
             self.build.foundation_licenses()
         self.assertIn("plugin/spooler/mesh.py differs", str(stop.exception.code))
+
+
+class WheelDateTest(unittest.TestCase):
+    """#242: Python reuses a cached .pyc while a module's date and size match, so every release dates its files anew."""
+
+    @classmethod
+    def setUpClass(cls):
+        sys.path.insert(0, str(ROOT / "scripts"))
+        spec = importlib.util.spec_from_file_location("spooler_build", ROOT / "scripts" / "build.py")
+        cls.build = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.build)
+
+    def wheel(self, core, epoch):
+        """The dates and bytes of a wheel holding one module, built at SOURCE_DATE_EPOCH epoch."""
+        dist = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        with mock.patch.object(self.build, "DIST", dist), mock.patch.dict("os.environ", {"SOURCE_DATE_EPOCH": str(epoch)}):
+            out = self.build.build_wheel('# name = "Spooler"\n# version = "0.0.0"\n', {"spooler/core.py": core}, {})
+        with zipfile.ZipFile(out) as wheel:
+            return {info.filename: info.date_time for info in wheel.infolist()}, out.read_bytes()
+
+    def test_two_releases_of_a_same_size_module_get_different_dates(self):
+        old_dates, _ = self.wheel(b'PLUGIN_VERSION = "0.46.0"\n', 1_766_000_000)
+        new_dates, _ = self.wheel(b'PLUGIN_VERSION = "0.50.0"\n', 1_767_000_000)
+        self.assertNotEqual(old_dates["spooler/core.py"], new_dates["spooler/core.py"])
+        self.assertEqual(new_dates["spooler/core.py"], tuple(time.gmtime(1_767_000_000)[:6]))
+
+    def test_the_same_sources_and_date_give_the_same_bytes(self):
+        self.assertEqual(self.wheel(b"x = 1\n", 1_767_000_000)[1], self.wheel(b"x = 1\n", 1_767_000_000)[1])
+
+    def test_without_source_date_epoch_the_commit_date(self):
+        commit = int(subprocess.run(["git", "log", "-1", "--format=%ct"], cwd=ROOT, capture_output=True, text=True,
+                                    check=True).stdout)
+        env = {k: v for k, v in os.environ.items() if k != "SOURCE_DATE_EPOCH"}
+        with mock.patch.dict("os.environ", env, clear=True):
+            self.assertEqual(self.build.source_date(), time.gmtime(commit)[:6])
 
 
 if __name__ == "__main__":

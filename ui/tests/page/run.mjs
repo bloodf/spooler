@@ -125,6 +125,36 @@ test('the app bar displays the embedded Spooler icon under the host CSP', `
   assert(image.naturalWidth && image.width === image.parentElement.clientWidth, 'the icon fills the mark');
 `);
 
+// ------------------------------------------------------------------ Refresh project from Spoolman: display repairs (#243)
+test('refresh project: display repairs are listed, optional, and sent only when chosen', `
+  await spools(SPOOLS);
+  await click(byTest('refresh-project'));
+  eq(lastOf('refresh_preview'), {type: 'refresh_preview'}, 'asks the plugin for the preview');
+  const same = v => ({old: v, new: v, why: '', override: false, changed: false});
+  await post({type: 'project_refresh', ok: true, token: 'tk', project: 'Tri.3mf', fields: ['filament_cost'],
+    slots: [{slot: 2, name: 'Silk Tri', colour: '3065CA', mix: null, gradient: false, skip: '', skip_slots: [],
+      fields: {filament_cost: same('20'), filament_density: same('1.24'), temperature_vitrification: same('60')}}],
+    colours: [{slot: 2, name: 'Silk Tri', palette: ['3065CA', '27A869', '8546BA']}],
+    names: [{old: '_local/spooler/Acme PLA Black', new: 'Acme PLA Black', slots: [4], skip: ''},
+            {old: '_local/spooler/Taken PLA', new: 'Taken PLA', slots: [5], skip: 'taken'}]});
+  const box = byTest('refresh-repairs');
+  assert(box, 'the display repairs show');
+  assert(text(box).includes('Restore multi-colour swatches (1)') && text(box).includes('Readable preset names (1)'), 'what each repair changes: ' + text(box));
+  assert(text(box).includes('nothing is written to Spoolman'), 'says Spoolman is not written');
+  eq(qa('[data-colour-slot]', box).map(e => e.dataset.colourSlot), ['2'], 'the slot whose colours come back');
+  assert(text(q('[data-rename="Acme PLA Black"]', box)).includes('_local/spooler/Acme PLA Black → Acme PLA Black'), 'old and new name');
+  assert(text(q('[data-rename="Taken PLA"]', box)).includes('Kept: another preset already has this name'), 'a taken name is kept, with the reason');
+  assert(byTest('refresh-apply').disabled && byTest('refresh-none'), 'nothing chosen yet: nothing to save');
+  await click(q('label[for="pr-names"]'));
+  assert(!byTest('refresh-apply').disabled && text(byTest('refresh-apply')).includes('(1)'), 'one preset renamed: ' + text(byTest('refresh-apply')));
+  await click(q('label[for="pr-colours"]'));
+  assert(text(byTest('refresh-apply')).includes('(2)'), 'and one slot of colours');
+  await click(byTest('refresh-apply'));
+  eq(lastOf('refresh_apply'), {type: 'refresh_apply', token: 'tk', fields: ['filament_cost'], repairs: ['colours', 'names']}, 'the chosen repairs go with the settings');
+  await post({type: 'project_refresh_done', ok: true, path: '/data/refreshed/Tri-spoolman-20261230-120000.3mf', name: 'Tri-spoolman-20261230-120000.3mf', count: 2, can_open: false});
+  assert(text(byTest('refresh-saved')).includes('Tri-spoolman-20261230-120000.3mf') && byTest('refresh-no-open'), 'saved as a copy, the project unchanged');
+`);
+
 // ------------------------------------------------------------------ list (test_display.py PageScriptTest)
 test('grouped spools show full totals and the loaded one first', `
   await spools(SPOOLS);

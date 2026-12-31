@@ -4,14 +4,15 @@ import Dialog from '@orca-plugins/ui-foundation/src/ui/Dialog.vue';
 import Button from '@orca-plugins/ui-foundation/src/ui/Button.vue';
 import Checkbox from '@orca-plugins/ui-foundation/src/ui/Checkbox.vue';
 import { OuiBanner, OuiSwatch } from '@orca-plugins/ui-foundation/src/components';
-import { FIELDS, apply, changes, closePreview, dismissBanner, openCopy, review, rf, showFolder, type RefreshSlot, type RefreshValue } from '../state/refresh';
+import { FIELDS, REPAIRS, apply, changes, closePreview, dismissBanner, openCopy, repairCount, review, rf, showFolder, type RefreshSlot, type RefreshValue } from '../state/refresh';
 import { t } from '../core/i18n';
 
 // Refresh project from Spoolman (#235): the banner raised when an opened project differs from Spoolman, and the
 // preview: each slot's value now and Spoolman's, the settings to refresh, then where the refreshed copy was saved.
 const hex = (c?: string) => (c ? '#' + String(c).replace(/^#/, '') : null);
 const label = (f: typeof FIELDS[number]) => t(`cal.key.${f}`);
-const count = computed(() => changes(rf.slots, rf.fields));
+const count = computed(() => changes(rf.slots, rf.fields) + repairCount(rf.colours, rf.names, rf.repairs));
+const renamable = computed(() => rf.names.filter(n => !n.skip).length);
 const shown = computed(() => FIELDS.filter(f => rf.fields.includes(f)));
 const skipped = computed(() => rf.slots.filter(s => s.skip));
 const rows = computed(() => rf.slots.filter(s => !s.skip));
@@ -21,6 +22,9 @@ const valueWhy = (v: RefreshValue) => (v.why ? t(`refresh.why.${v.why}`) : '');
 const errorText = computed(() => (rf.error ? t(`refresh.err.${rf.error}`) : ''));
 function toggle(f: typeof FIELDS[number], on: boolean) {
   rf.fields = FIELDS.filter(x => (x === f ? on : rf.fields.includes(x)));
+}
+function toggleRepair(r: typeof REPAIRS[number], on: boolean) {
+  rf.repairs = REPAIRS.filter(x => (x === r ? on : rf.repairs.includes(x)));
 }
 function onVisible(v: boolean) { if (!v) closePreview(); }
 </script>
@@ -72,6 +76,27 @@ function onVisible(v: boolean) { if (!v) closePreview(); }
           <ul><li v-for="s in skipped" :key="s.slot" :data-skip="s.skip"><span class="oui-row pr-slot"><OuiSwatch :color="hex(s.colour)" :size="14" /><span>{{ s.slot }}. {{ s.name }}</span></span>
             <span class="oui-meta">{{ skipText(s) }}</span></li></ul>
         </div>
+        <fieldset v-if="rf.colours.length || rf.names.length" class="oui-stack pr-repairs" data-test="refresh-repairs">
+          <legend class="oui-label">{{ t('refresh.repairs') }}</legend>
+          <p class="oui-meta">{{ t('refresh.repairsHelp') }}</p>
+          <template v-if="rf.colours.length">
+            <span class="oui-row"><Checkbox :model-value="rf.repairs.includes('colours')" binary input-id="pr-colours" data-test="refresh-repair-colours" @update:model-value="(v: boolean) => toggleRepair('colours', v)" />
+              <label for="pr-colours">{{ t('refresh.repairColours', { n: rf.colours.length }) }}</label></span>
+            <ul class="pr-list">
+              <li v-for="c in rf.colours" :key="c.slot" :data-colour-slot="c.slot"><span class="oui-row pr-slot"><span>{{ c.slot }}. {{ c.name }}</span>
+                <OuiSwatch :color="hex(c.palette[0])" :size="14" /><span aria-hidden="true">→</span><OuiSwatch v-for="(h, i) in c.palette" :key="i" :color="hex(h)" :size="14" /></span></li>
+            </ul>
+          </template>
+          <template v-if="rf.names.length">
+            <span class="oui-row"><Checkbox :model-value="rf.repairs.includes('names')" binary input-id="pr-names" :disabled="!renamable" data-test="refresh-repair-names" @update:model-value="(v: boolean) => toggleRepair('names', v)" />
+              <label for="pr-names">{{ t('refresh.repairNames', { n: renamable }) }}</label></span>
+            <ul class="pr-list">
+              <li v-for="n in rf.names" :key="n.old" :data-rename="n.new" :data-skip="n.skip || undefined">
+                <span>{{ n.slots.join(', ') }}. <code class="pr-name">{{ n.old }}</code> → <strong>{{ n.new }}</strong></span>
+                <span v-if="n.skip" class="oui-meta"> · {{ t(`refresh.why.${n.skip}`) }}</span></li>
+            </ul>
+          </template>
+        </fieldset>
         <p v-if="!count" class="oui-meta" role="status" data-test="refresh-none">{{ t('refresh.none') }}</p>
       </template>
       <p v-if="errorText" class="oui-formrow-error" role="alert" data-test="refresh-error">{{ errorText }}<template v-if="rf.detail"> ({{ rf.detail }})</template></p>
@@ -103,6 +128,10 @@ function onVisible(v: boolean) { if (!v) closePreview(); }
 .pr-slot { gap: var(--oui-s1); align-items: center; }
 .pr-kind { display: block; }
 .pr-override { margin-inline-start: var(--oui-s1); }
-.pr-skipped ul { margin: 0; padding-inline-start: var(--oui-s4); }
+.pr-skipped ul, .pr-list { margin: 0; padding-inline-start: var(--oui-s4); }
+.pr-repairs { border: 0; padding: 0; margin: 0; }
+.pr-repairs > legend { margin-bottom: var(--oui-s2); }
+.pr-list li { margin-bottom: var(--oui-s1); }
+.pr-name { overflow-wrap: anywhere; font-size: var(--oui-text-sm); }
 .pr-skipped li { margin-bottom: var(--oui-s1); }
 </style>

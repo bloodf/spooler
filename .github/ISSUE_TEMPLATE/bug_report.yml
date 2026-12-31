@@ -53,7 +53,7 @@ body:
     id: spoolman
     attributes:
       label: Spoolman version
-      placeholder: "shown on Spooler's Settings page"
+      placeholder: "Settings > Source shows it once connected: Connected: Spoolman v…"
   - type: input
     id: printer
     attributes:

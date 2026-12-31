@@ -71,6 +71,13 @@ class Plans(unittest.TestCase):
         # A system preset in a newer snapshot is replaced again.
         self.assertEqual(sp.keep_plan(t, 3, {"A"}, [("A", False), ("Sys", True), ("Mine", False)], 3, seen), [(2, "A")])
 
+    def test_keep_plan_leaves_a_renamed_project_copy(self):
+        # Refresh project renamed slot 1's project copy of the Spooler preset "A" (filament f1) to "A" (#243): a first
+        # pass keeps it with its project changes; a user preset of that name is still replaced.
+        with mock.patch.dict(sp._profiles, {"names": {("f1", "x"): "A"}}):
+            self.assertEqual(sp.keep_plan(trays(P + "A"), 1, {P + "A"}, [("A", False, True)], 1, {}), [])
+            self.assertEqual(sp.keep_plan(trays(P + "A"), 1, {P + "A"}, [("A", False, False)], 1, {}), [(1, P + "A")])
+
     def test_same_filament(self):
         with mock.patch.dict(sp._profiles, {"names": {("f1", "x"): "Mine"}}):
             self.assertTrue(sp.same_filament(P + "Mine", "f1"))
@@ -79,6 +86,10 @@ class Plans(unittest.TestCase):
             self.assertFalse(sp.same_filament("Mine", "f1"))
             self.assertFalse(sp.same_filament("", "f1"))
             self.assertFalse(sp.same_filament(P, "f1"))
+            # A project's own copy renamed without the folder by Refresh project (#243) is the same filament.
+            self.assertTrue(sp.same_filament("Mine", "f1", True))
+            self.assertFalse(sp.same_filament("Mine", "f2", True))
+            self.assertFalse(sp.same_filament("Other", "f1", True))
 
     def test_keep_context(self):
         self.assertEqual(sp.keep_context({}), (None, None, None, None))

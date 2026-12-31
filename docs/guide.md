@@ -170,9 +170,11 @@ usual, and so is one of the project's values that you change. **Send to Spoolman
 still sends everything the preset holds unsaved, the project's values included: discard them in
 OrcaSlicer first if Spoolman should keep its own.
 
-OrcaSlicer's Save on a Spooler preset makes a separate copy that no longer follows Spoolman. Spooler
-shows that copy's changed calibration settings at the top of the Spooler tab, with Spoolman's value
-and the new one. Save to Spoolman writes them, so the Spooler preset has them after its next rebuild;
+OrcaSlicer's Save on a Spooler preset makes a separate copy that no longer follows Spoolman, and it needs
+a new name: OrcaSlicer suggests the Spooler preset's own name and refuses it ("The name cannot be the
+same as a preset alias name"), so type another one. You don't need Save to keep a calibration (see
+below). Spooler shows that copy's changed calibration settings at the top of the Spooler tab, with
+Spoolman's value and the new one. Save to Spoolman writes them, so the Spooler preset has them after its next rebuild;
 Skip leaves Spoolman alone and isn't asked again for the same values. Flow ratio, pressure advance
 and max volumetric speed in unsaved edits wait in the same prompt; other unsaved edits are sent by
 themselves. Settings > **Source** >
@@ -336,7 +338,7 @@ preset's name.
 | Printer | What is shown | How spools are matched |
 |---|---|---|
 | Snapmaker U1 | All four toolheads | By the spool id the printer reports, else by RFID tag, else by vendor, material and colour |
-| Klipper with a filament changer run by AFC, Happy Hare or another tool that writes Moonraker's `lane_data` (for example Elegoo Centauri Carbon with CANVAS on OpenCentauri) | Every lane | By the spool id the lane reports, else by vendor, material and colour |
+| Klipper with a filament changer run by AFC, Happy Hare or another tool that writes Moonraker's `lane_data` (for example Elegoo Centauri Carbon with CANVAS on OpenCentauri) | Every lane | By the spool id the lane reports, else by vendor, material and colour. When Klipper also has an `AFC_lane` object of the lane's name (Z-Mod's AFC panel on a Flashforge AD5X, with HelixScreen writing `lane_data`), the spool set on that AFC lane wins |
 | Single-extruder Klipper (for example Sovol SV06 with Klipper) | The spool Moonraker's Spoolman integration has marked as active | It is that spool |
 | Anycubic Kobra X, and other Anycubic printers in LAN mode | Reported ACE slots and the spool holder | By assigned spool first, then by material and colour |
 | Elegoo Centauri Carbon 2, and Centauri Carbon on Elegoo's firmware | Each slot of the CANVAS and the running print | By the spool you assigned to the slot, else by brand, material and colour (see [Elegoo Centauri Carbon](#elegoo-centauri-carbon)) |
@@ -545,6 +547,30 @@ embedded presets of the slots that changed, and saves the copy as
 `<project>-spoolman-<date>-<time>.3mf` in `<OrcaSlicer data folder>/spooler/refreshed/`. The project
 open in OrcaSlicer is never written. OrcaSlicer 2.5.3 doesn't let a plugin open a project, so open
 the copy with **File > Open Project** (**Show in folder** finds it).
+
+**Display repairs**, under the slots, change only how OrcaSlicer shows a filament in the copy; each is
+off until you tick it:
+
+- **Restore multi-colour swatches** gives a slot the colours of its Spoolman filament
+  (`multi_color_hexes`, in `filament_multi_colour`), for example `#3065CA #27A869 #8546BA` for a
+  three-colour silk that OrcaSlicer showed only in blue. Only a slot with no colour list, or one that
+  lists just its own colour, whose Spooler preset matches one filament and whose colour is that
+  filament's first colour. Mixed slots, gradient slots and slots that already list several colours
+  are left alone.
+- **Readable preset names** renames a Spooler preset stored in the project as
+  `_local/spooler/<name>` (a Spooler preset saved with changes made in this project, which OrcaSlicer
+  lists by that raw name) to `<name>`, together with every slot that uses it. Its settings, such as a
+  60 °C bed where the Spooler preset has 65 °C, its filament id and what it inherits stay as they are.
+  A name that another preset already has, in the project or in OrcaSlicer, is kept and the preview says
+  so. **Keep Slots Synced** leaves a slot holding such a renamed preset of the same filament, so the
+  project's changes are not swapped for the Spooler preset. A renamed preset is the project's own:
+  **Send to Spoolman** works on Spooler's presets, not on it.
+
+The repairs never change a setting, the painting, the slots or Spoolman. OrcaSlicer gives plugins no
+call to set a slot's colour list (its colour tool takes one colour) or to rename a preset stored in a
+project, so they go into the same refreshed copy. Before the copy takes its name, Spooler reads it
+back and checks that every renamed preset and colour list is in place; a copy that doesn't check out
+is not saved, and an existing file is never replaced.
 
 **Settings > Check opened projects against Spoolman** (off by default) compares each project you open
 in the background and shows a banner, plus an OrcaSlicer notification, only when some of the chosen

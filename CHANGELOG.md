@@ -3,6 +3,33 @@
 Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); entries before
 0.9.0 are Spoolio's.
 
+## [0.51.0] - 2026-12-30
+
+### Added
+
+- **Display repairs** in **Refresh project from Spoolman** (#243, thanks @AliTavsan). Each is off until ticked in the preview and goes into the refreshed copy; no setting, painting, slot or Spoolman value changes.
+  - **Restore multi-colour swatches**: a slot whose colour list (`filament_multi_colour`) is empty or holds only its own colour gets its Spoolman filament's colours (`multi_color_hexes`), such as `#3065CA #27A869 #8546BA` for a three-colour silk that OrcaSlicer showed only in blue. Only when the slot's Spooler preset matches one filament and the slot's colour is that filament's first colour; mixed slots, gradient slots and slots with several colours already are left alone.
+  - **Readable preset names**: a Spooler preset stored in the project as `_local/spooler/<name>`, which OrcaSlicer listed by that raw name, is renamed `<name>` together with every slot that uses it. Its settings (a 60 °C bed where the Spooler preset has 65 °C, say), filament id and parent stay. A name another preset already has, in the project or in OrcaSlicer, is kept and the preview says why.
+- The refreshed copy is read back before it takes its name: a renamed preset or colour list that isn't in place stops the save, and an existing file is never replaced.
+
+### Changed
+
+- **Keep Slots Synced** leaves a slot holding the project's own copy of a Spooler preset of the same filament, renamed by the repair above, instead of swapping it for the Spooler preset and losing the project's changes.
+
+## [0.50.2] - 2026-12-30
+
+### Fixed
+
+- A spool assigned to a Flashforge AD5X IFS slot in Z-Mod's AFC panel (Fluidd or GuppyScreen, with `AFC=1`) did not show in Spooler until the same spool was also picked in HelixScreen (#236, thanks @TMTYD). On that printer Moonraker's `lane_data` is written by HelixScreen, which keeps its own pick, while Z-Mod stores the AFC panel's choice only on Klipper's `AFC_lane` objects. Spooler now reads the spool id of each `AFC_lane` object named like a `lane_data` record (`lane1`, `lane2` and so on) and shows that spool on the slot. A lane the AFC panel leaves without a spool keeps what `lane_data` says, and the AFC add-on, which writes its own spool ids to `lane_data`, is read as before.
+
+## [0.50.1] - 2026-12-30
+
+### Fixed
+
+- After an update OrcaSlicer could keep running an older Spooler, and the log named the older version, until its cached `.pyc` files were deleted. Every file in the wheel had the same fixed date in every release, and Python reuses a cached module while the source's date and size match, so a module whose size didn't change (`core.py` and `ui_build.py` from 0.46.0 to 0.50.0) kept the old code. The wheel's files now carry the date of the commit they were built from (`SOURCE_DATE_EPOCH` when set), so each release replaces the cached modules and the same sources still build the same bytes. Updating to this release clears the stale cache (#242).
+- Saving a calibrated Spooler preset in OrcaSlicer looked impossible: OrcaSlicer's Save suggests the Spooler preset's own name and then refuses it with "The name cannot be the same as a preset alias name", for every preset from a profile bundle. A plugin can't change that dialog. The info next to Settings > **Save calibrated values to Spoolman**, the README and the guide now say that Save isn't needed (Spooler takes changed flow ratio, pressure advance and max volumetric speed from the unsaved preset and asks in its tab) and that a copy needs a new name (#241).
+- The bug report form said Spoolman's version shows on the Settings page without saying where: it shows in Settings > **Source** once connected (**Connected: Spoolman v…**).
+
 ## [0.50.0] - 2026-12-29
 
 ### Added
