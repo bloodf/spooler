@@ -7,7 +7,7 @@ import Select from '@orca-plugins/ui-foundation/src/ui/Select.vue';
 import { longList, OuiBanner, OuiFormRow, OuiFormSection, OuiHint, OuiStatus } from '@orca-plugins/ui-foundation/src/components';
 import { files } from '@orca-plugins/ui-foundation/src/icons';
 import EditorNumber from '../components/EditorNumber.vue';
-import { form, saved, setGcode } from './state';
+import { form, saved, setCalFields, setGcode } from './state';
 import { t } from '../core/i18n';
 import * as bridge from '../core/bridge';
 import { TUNE_FIELDS, basesFor, matName, setTune, tuneMaterials, type TuneKey } from '../logic/presets';
@@ -21,6 +21,9 @@ const switching = computed(() => form.presets.per_spool !== !!saved.value.preset
 const tuning = computed({ get: () => form.presets.tuning, set: v => { form.presets = { ...form.presets, tuning: !!v }; } });
 // G-code from Spoolman (GitHub #202): off by default; Spoolman may be shared, and this text runs on the printer.
 const gcode = computed({ get: () => !!form.presets.gcode, set: setGcode });
+// More calibration fields (0.52.0): off by default; the fields it adds stay on the Spoolman server for everyone using it,
+// so, like G-code, it is turned on for one address and off again when the address changes.
+const calFields = computed({ get: () => !!form.presets.calibration_fields, set: setCalFields });
 
 // Open Filament Database: contacted only from Add Spool, once the user agreed there (Find a community preset; the old
 // toggle, when it was on, counts as that). Here the consent is shown and can be revoked, and nothing on this page contacts
@@ -61,6 +64,9 @@ function set(key: TuneKey | 'parent', v: number | string | null): void {
     <OuiFormRow :label="t('presets.gcode')" for="gcode-on" :hint="t('presets.gcodeHelp')">
       <Checkbox v-model="gcode" input-id="gcode-on" binary :disabled="form.source !== 'spoolman' || !form.url.trim()"
                 aria-describedby="gcode-help" data-test="gcode-on" /><span id="gcode-help" class="oui-sr">{{ t('presets.gcodeHelp') }}</span></OuiFormRow>
+    <OuiFormRow :label="t('presets.fields')" for="cal-fields-on" :hint="t('presets.fieldsHelp')">
+      <Checkbox v-model="calFields" input-id="cal-fields-on" binary :disabled="form.source !== 'spoolman' || !form.url.trim()"
+                aria-describedby="cal-fields-help" data-test="cal-fields-on" /><span id="cal-fields-help" class="oui-sr">{{ t('presets.fieldsHelp') }}</span></OuiFormRow>
     <OuiFormRow :label="t('presets.tuning')" for="tune-on" :hint="t('presets.tuningHelp')">
       <Checkbox v-model="tuning" input-id="tune-on" binary aria-describedby="tune-help" data-test="tune-on" /><span id="tune-help" class="oui-sr">{{ t('presets.tuningHelp') }}</span></OuiFormRow>
     <template v-if="tuning">

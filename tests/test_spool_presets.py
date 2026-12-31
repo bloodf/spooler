@@ -83,7 +83,8 @@ def check_bundle(test: unittest.TestCase, files: dict) -> None:
 
 class ParseTest(unittest.TestCase):
     def test_off_by_default(self):
-        self.assertEqual(OFF, {"per_spool": False, "tuning": False, "materials": {}, "ofd": False, "gcode": False, "gcode_origin": ""})
+        self.assertEqual(OFF, {"per_spool": False, "tuning": False, "materials": {}, "ofd": False, "calibration_fields": False,
+                               "calibration_fields_origin": "", "gcode": False, "gcode_origin": ""})
 
     def test_rows_are_cleaned(self):
         opts = sp.parse_presets({"per_spool": "on", "tuning": True, "materials": {
@@ -108,7 +109,9 @@ class ParseTest(unittest.TestCase):
             sp.save_presets({"per_spool": True, "materials": {"pla": {"pressure_advance": 0.03}}})
             sp.save_presets("not a dict")
             self.assertEqual(sp.presets_settings(), {"per_spool": True, "tuning": False,
-                                                     "materials": {"PLA": {"pressure_advance": 0.03}}, "ofd": False, "gcode": False, "gcode_origin": ""})
+                                                     "materials": {"PLA": {"pressure_advance": 0.03}}, "ofd": False,
+                                                     "calibration_fields": False, "calibration_fields_origin": "",
+                                                     "gcode": False, "gcode_origin": ""})
             self.assertEqual(sp.get_settings()["spoolman_url"], "http://spoolman:7912")
 
 
@@ -164,8 +167,7 @@ class FieldsTest(unittest.TestCase):
     def ensure(self, per_spool):
         calls = []
         sp._fields_ready.clear()
-        answer = lambda m, p, b=None: calls.append((m, p)) or [{"key": k} for k in (  # noqa: E731
-            "dried", "orca_flow_ratio", "orca_pressure_advance", "orca_max_volumetric_speed")]
+        answer = lambda m, p, b=None: calls.append((m, p)) or [{"key": k} for k in ("dried", *sp.CALIBRATION_FIELDS)]  # noqa: E731
         with mock.patch.object(sp, "spoolman_call", answer), \
                 mock.patch.object(sp, "presets_settings", return_value={**OFF, "per_spool": per_spool}), \
                 mock.patch.object(sp, "get_settings", return_value={"spoolman_url": "http://spoolman:7912"}):

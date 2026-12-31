@@ -137,7 +137,25 @@ CALIBRATION_FIELDS = {
     "orca_flow_ratio": ("filament_flow_ratio", "Flow ratio", ""),
     "orca_pressure_advance": ("pressure_advance", "Pressure advance", ""),
     "orca_max_volumetric_speed": ("filament_max_volumetric_speed", "Max volumetric speed", "mm³/s"),
+    # The rest of a pressure advance and retraction calibration (asked for on Orca Cloud), labelled as OrcaSlicer does.
+    "orca_adaptive_pressure_advance": ("adaptive_pressure_advance", "Adaptive pressure advance", ""),
+    "orca_adaptive_pressure_advance_model": ("adaptive_pressure_advance_model", "Adaptive pressure advance measurements", ""),
+    "orca_pressure_advance_bridges": ("adaptive_pressure_advance_bridges", "Static pressure advance for bridges", ""),
+    "orca_retraction_length": ("filament_retraction_length", "Retraction length", "mm"),
+    "orca_retraction_speed": ("filament_retraction_speed", "Retraction speed", "mm/s"),
+    "orca_deretraction_speed": ("filament_deretraction_speed", "Deretraction speed", "mm/s"),
 }
+# Added to Spoolman always (as before 0.52.0); the others only with Settings > Presets "More calibration fields" on,
+# since a field added to a shared Spoolman stays on every filament's form for everyone. Filled-in ones are read either way.
+CALIBRATION_ALWAYS = ("orca_flow_ratio", "orca_pressure_advance", "orca_max_volumetric_speed")
+# Spoolman's field type for the calibration fields that aren't "float"; all three are one-line text. The measurements go
+# in as sets separated by ";" ("0.025,16,5000; 0.02,3.99,2000"); the switch as true or false, empty for the preset's own
+# (Spoolman's boolean box can't be emptied again once ticked); bridges as typed, since Spoolman's legacy page rounds
+# numbers to 3 decimals (0.0075).
+CALIBRATION_TYPES = {"orca_adaptive_pressure_advance": "text", "orca_adaptive_pressure_advance_model": "text",
+                     "orca_pressure_advance_bridges": "text"}
+# OrcaSlicer's own limit (PrintConfig.cpp, max 2); the other number fields take any finite number, as OrcaSlicer does.
+CALIBRATION_MAX = {"adaptive_pressure_advance_bridges": 2.0}
 # OrcaSlicer settings that come from Spoolman's own filament fields. Sending one of them changes
 # that field, so a later edit in Spoolman still reaches the preset.
 NATIVE_KEYS = {"filament_density": "density", "filament_diameter": "diameter", "filament_cost": "price"}
@@ -296,13 +314,21 @@ def profile_preset(filament: dict, name: str, parent: str, target: str,
             preset[key] = [_fmt(tune[key])]
             if key == "pressure_advance":
                 preset["enable_pressure_advance"] = ["1"]
+    adaptive = None
     for field, (key, _label, _unit) in CALIBRATION_FIELDS.items():
-        value = extra_number(filament, field)
+        value = calibration_value(filament, field)
         if value is not None:
-            preset[key] = [_fmt(value)]
+            preset[key] = [value]
             if key == "pressure_advance":
                 preset["enable_pressure_advance"] = ["1"]
-    preset.update(orca_settings(filament, target, parent_config, gcode))
+            elif key == "adaptive_pressure_advance":
+                adaptive = value
+    orca = orca_settings(filament, target, parent_config, gcode)
+    # Adaptive pressure advance only applies with pressure advance on (GCode.cpp): the field turns it on unless
+    # orca_settings, which wins, has its own value for the switch.
+    if adaptive == "1" and "adaptive_pressure_advance" not in orca:
+        preset["enable_pressure_advance"] = ["1"]
+    preset.update(orca)
     return preset
 
 
@@ -318,35 +344,103 @@ def extra_number(filament: dict, field: str) -> float | None:
     return _finite(value)
 
 
-_fields_ready: set = set()
+def calibration_value(filament: dict, field: str) -> str | None:
+    """A calibration field of a Spoolman filament as OrcaSlicer's text for its setting; None when it is empty, and when
+    it isn't a value OrcaSlicer takes (said once, so the preset keeps its parent's value rather than a wrong one)."""
+    raw = (filament.get("extra") or {}).get(field)
+    try:
+        value = json.loads(raw) if isinstance(raw, str) else raw
+    except ValueError:
+        value = raw
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return None
+    key = CALIBRATION_FIELDS[field][0]
+    if key == "adaptive_pressure_advance":
+        text = _bool_text(value)   # "false" too: off on purpose, over a parent that has it on
+    elif key == "adaptive_pressure_advance_model":
+        text = pa_model_text(value)
+    elif field in CALIBRATION_ALWAYS:
+        number = extra_number(filament, field)
+        text = None if number is None else _fmt(number)
+    else:
+        text = _number_text(value, CALIBRATION_MAX.get(key, math.inf))
+    if text is None:
+        _skip(filament, field, SKIP_VALUE, _i18n.tr(SKIP_VALUE), field=True)
+    return text
+
+
+def _number_text(value: object, high: float) -> str | None:
+    """A number field's value as OrcaSlicer's text, unrounded: typed text (a plain decimal with a point) as typed, a JSON
+    number in its shortest form; None when it is neither or over high."""
+    if isinstance(value, str):
+        text = value.strip()
+        number = float(text) if _PLAIN_NUMBER.fullmatch(text) and not text.endswith("%") else None
+    else:
+        number = _finite(value)
+        text = None if number is None else str(int(number)) if number.is_integer() else repr(number)
+    return text if number is not None and number <= high else None
+
+
+def pa_model_text(value: object) -> str | None:
+    """Adaptive pressure advance measurements typed in one line, sets separated by ";" (or by line breaks), as the
+    text OrcaSlicer keeps: one "PA,flow,acceleration" set per line. None unless every set passes OrcaSlicer's own check
+    (AdaptivePAProcessor::validate_adaptive_pa_model: digits and dots only, PA under 2, flow over PA, acceleration
+    over flow) and there is at least one."""
+    if not isinstance(value, str) or len(value) > NOTES_MAX:
+        return None
+    sets = []
+    for line in re.split(r"[;\r\n]", value):
+        fields = [part.strip(" \t") for part in line.split(",")]
+        if fields == [""]:
+            continue
+        if len(fields) != 3 or not all(re.fullmatch(r"[0-9.]+", part) for part in fields):
+            return None
+        try:
+            pa, flow, accel = (float(part) for part in fields)
+        except ValueError:
+            return None
+        if not (pa < 2 and flow > pa and accel > flow):
+            return None
+        sets.append(",".join(fields))
+    return "\n".join(sets) or None
+
+
+_fields_ready: set = set()  # (Spoolman address, more calibration fields, per spool) already checked
 _fields_failed: dict = {}  # Spoolman address: when adding the fields last failed, to retry later
 
 
 def ensure_fields() -> None:
-    """Add Spooler's calibration fields to Spoolman's filament form, once per Spoolman address.
-    Never raises: a Spoolman that refuses them only means the fields can't be filled in there."""
+    """Add Spooler's fields to Spoolman's forms, once per Spoolman address and Settings > Presets choice (so turning
+    "More calibration fields" or per-spool presets on adds theirs without a restart). Never raises: a Spoolman that
+    refuses them only means the fields can't be filled in there."""
     pinned = getattr(_spoolman_sync._op, "origin", None)
     url = pinned[0] if pinned else _sources.clean_url(_core.get_settings().get("spoolman_url"))
-    if not url or url == _sources.BAMBU_KEY or url in _fields_ready or time.monotonic() - _fields_failed.get(url, -PROFILE_RETRY) < PROFILE_RETRY:
+    if not url or url == _sources.BAMBU_KEY or time.monotonic() - _fields_failed.get(url, -PROFILE_RETRY) < PROFILE_RETRY:
         return
     try:
+        opts = presets_settings()
+        # Only on the server it was turned on for: a check pinned to the old address while Settings moved on adds none.
+        more = bool(opts.get("calibration_fields")) and opts.get("calibration_fields_origin") == _spoolman_sync.origin_tag(url)
+        ready = (url, more, bool(opts.get("per_spool")))
+        if ready in _fields_ready:
+            return
         have = {field.get("key") for field in _spoolman_sync.spoolman_call("GET", "field/filament") or []}
         for order, (field, (_key, label, unit)) in enumerate(CALIBRATION_FIELDS.items(), start=100):
-            if field not in have:
-                body = {"name": label, "field_type": "float", "order": order}
+            if field not in have and (ready[1] or field in CALIBRATION_ALWAYS):
+                body = {"name": label, "field_type": CALIBRATION_TYPES.get(field, "float"), "order": order}
                 if unit:
                     body["unit"] = unit
                 _spoolman_sync.spoolman_call("POST", f"field/filament/{field}", body)
                 _core.log.info("Added the %s field to Spoolman", field)
         have = {field.get("key") for field in _spoolman_sync.spoolman_call("GET", "field/spool") or []}
         own = [(_core.DRIED_FIELD, {"name": "Dried", "field_type": "datetime", "order": 100})]
-        if presets_settings()["per_spool"]:  # only once someone uses it; Edit Spool adds it too
+        if ready[2]:  # only once someone uses it; Edit Spool adds it too
             own.append((USE_WITH_FIELD, USE_WITH_DEF))
         for field, body in own:
             if field not in have:
                 _spoolman_sync.spoolman_call("POST", f"field/spool/{field}", body)
                 _core.log.info("Added the %s field to Spoolman", field)
-        _fields_ready.add(url)
+        _fields_ready.add(ready)
     except Exception as exc:
         _core.log.warning("Could not add Spooler's fields to Spoolman: %s", exc)
         _fields_failed[url] = time.monotonic()
@@ -434,16 +528,20 @@ def _notes_text(value: str) -> str:
     return "".join(c for c in value.replace("\r\n", "\n") if c in "\n\t" or not unicodedata.category(c).startswith("C"))
 
 
-def _skip(filament: dict, key: str, why: str, said: str) -> None:
+def _skip(filament: dict, key: str, why: str, said: str, field: bool = False) -> None:
     """Say once per filament and key, in the log (why, English) and on screen (said, translated), that an
-    orca_settings key isn't applied."""
+    orca_settings key (field: one of Spooler's calibration fields) isn't applied."""
     if (filament.get("id"), key) in _ignored_keys:
         return
     _ignored_keys.add((filament.get("id"), key))
     name = str(filament.get("name") or filament.get("id"))
-    _core.log.warning("orca_settings of filament %s (%s): %s: %s; ignored", filament.get("id"), name, key, why)
-    _plate_check.push_notice("warning", _i18n.tr("Spooler: {key} in the orca_settings of {name} is not applied: {why}",
-                                                 key=key, name=name, why=said))
+    _core.log.warning("%s of filament %s (%s): %s: %s; ignored", "Field" if field else "orca_settings",
+                      filament.get("id"), name, key, why)
+    if field:
+        said = _i18n.tr("Spooler: the {key} field of {name} in Spoolman is not applied: {why}", key=key, name=name, why=said)
+    else:
+        said = _i18n.tr("Spooler: {key} in the orca_settings of {name} is not applied: {why}", key=key, name=name, why=said)
+    _plate_check.push_notice("warning", said)
 
 
 def _gcode_text(value: object) -> str | None:
@@ -624,31 +722,45 @@ def parse_presets(value: object) -> dict:
             table[name] = clean
     return {"per_spool": _core.parse_flag(value.get("per_spool"), False), "tuning": _core.parse_flag(value.get("tuning"), False),
             "materials": table, "ofd": _core.parse_flag(value.get("ofd"), False),
+            # Adds CALIBRATION_FIELDS past the first three to Spoolman (0.52.0): off unless turned on, Spoolman may be shared;
+            # like G-code, turned on for one server (origin_tag), never carried to another address.
+            "calibration_fields": _core.parse_flag(value.get("calibration_fields"), False),
+            "calibration_fields_origin": value.get("calibration_fields_origin") if isinstance(value.get("calibration_fields_origin"), str) else "",
             "gcode": _core.parse_flag(value.get("gcode"), False),  # G-code from Spoolman (GitHub #202): off unless turned on
             # The Spoolman it was turned on for (origin_tag): consent is for one server's editors (owner, SPL-010).
             "gcode_origin": value.get("gcode_origin") if isinstance(value.get("gcode_origin"), str) else ""}
 
 
+# Settings > Presets options that are a consent for one Spoolman server, kept with it under "<option>_origin".
+SERVER_CONSENTS = ("gcode", "calibration_fields")
+
+
 def presets_settings() -> dict:
-    """Settings > Presets. "gcode" is on only for the Spoolman it was turned on for: another server's presets get no
-    G-code from it, and Settings shows it off there until it is turned on again."""
+    """Settings > Presets. "gcode" and "calibration_fields" are on only for the Spoolman they were turned on for:
+    another server's presets get no G-code from it nor new fields, and Settings shows them off there until they are
+    turned on again."""
     settings = _core.get_settings()
     opts = parse_presets(settings.get("presets"))
     here = _spoolman_sync.origin_tag(_spoolman_sync._origin_key(settings))   # read only: current_origin drops caches
-    if not here or here == _sources.BAMBU_KEY or opts["gcode_origin"] != here:
-        opts["gcode"] = False
+    for key in SERVER_CONSENTS:
+        if not here or here == _sources.BAMBU_KEY or opts[f"{key}_origin"] != here:
+            opts[key] = False
     return opts
 
 
-def form_presets(now: dict, value: dict, origin: str, confirmed: bool) -> dict:
-    """Keep the independently managed OFD consent. Only a new user choice grants G-code on a new source."""
+def form_presets(now: dict, value: dict, origin: str, confirmed: bool, confirmed_fields: bool = False) -> dict:
+    """Keep the independently managed OFD consent. Only a new user choice (confirmed for G-code, confirmed_fields for
+    more calibration fields) grants one of SERVER_CONSENTS on a new source."""
     before = parse_presets(now.get("presets"))
     opts = parse_presets(value)
     here = _spoolman_sync.origin_tag(origin)
-    keep = (before["gcode"] and before["gcode_origin"] == here == opts["gcode_origin"]
-            and _spoolman_sync._origin_key(now) == origin)
-    allow = opts["gcode"] and bool(here) and here != _sources.BAMBU_KEY and (confirmed or keep)
-    return {**opts, "ofd": before["ofd"], "gcode": allow, "gcode_origin": here if allow else ""}
+    out = {**opts, "ofd": before["ofd"]}
+    for key, given in zip(SERVER_CONSENTS, (confirmed, confirmed_fields)):
+        keep = (before[key] and before[f"{key}_origin"] == here == opts[f"{key}_origin"]
+                and _spoolman_sync._origin_key(now) == origin)
+        allow = opts[key] and bool(here) and here != _sources.BAMBU_KEY and (given or keep)
+        out.update({key: allow, f"{key}_origin": here if allow else ""})
+    return out
 
 
 def save_presets(value: object, origin: str | None = None) -> None:
@@ -656,7 +768,7 @@ def save_presets(value: object, origin: str | None = None) -> None:
     given in Add Spool and revoked in Settings by their own messages (set_ofd_consent), never by a form saved later."""
     if isinstance(value, dict):
         _core.update_settings(lambda now: {"presets": form_presets(
-            now, value, _spoolman_sync._origin_key(now) if origin is None else origin, confirmed=True)})
+            now, value, _spoolman_sync._origin_key(now) if origin is None else origin, confirmed=True, confirmed_fields=True)})
 
 
 def set_ofd_consent(on: bool) -> None:

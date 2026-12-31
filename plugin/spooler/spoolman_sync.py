@@ -704,8 +704,11 @@ CALIBRATION_MODES = ("ask", "auto", "never")
 # One read-modify-write of the waiting prompts and skips at a time: the UI thread adds prompts
 # while a send's worker thread puts a failed one back.
 _calib_lock = threading.Lock()
-CALIBRATION_KEYS = frozenset({*(key for key, _label, _unit in _filament_profiles.CALIBRATION_FIELDS.values()),
-                              "adaptive_pressure_advance_model", "adaptive_pressure_advance_bridges"})
+# Adaptive pressure advance's switch travels with its measurements: sent alone while they wait for Save or Skip, the
+# rebuilt preset would turn it on with the measurements Spoolman had. Retraction stays an edit sent by itself.
+CALIBRATION_KEYS = frozenset({"filament_flow_ratio", "pressure_advance", "filament_max_volumetric_speed",
+                              "adaptive_pressure_advance", "adaptive_pressure_advance_model",
+                              "adaptive_pressure_advance_bridges"})
 # Units shown beside the values in a prompt (OrcaSlicer's own units for these settings).
 CALIBRATION_UNITS = {
     **{key: unit for key, _label, unit in _filament_profiles.CALIBRATION_FIELDS.values() if unit},

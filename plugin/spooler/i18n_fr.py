@@ -584,6 +584,8 @@ TEXT_FR: dict[str, str] = {
         "En pause\u00a0: buse bouchée",
     "Spooler: {key} in the orca_settings of {name} is not applied: {why}":
         "Spooler\u00a0: {key} dans les orca_settings de {name} n’est pas appliqué\u00a0: {why}",
+    "Spooler: the {key} field of {name} in Spoolman is not applied: {why}":
+        "Spooler\u00a0: le champ {key} de {name} dans Spoolman n’est pas appliqué\u00a0: {why}",
     "it is not a setting Spooler applies":
         "ce n’est pas un réglage que Spooler applique",
     "the value is not one OrcaSlicer takes for it":

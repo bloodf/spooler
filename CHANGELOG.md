@@ -3,6 +3,22 @@
 Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); entries before
 0.9.0 are Spoolio's.
 
+## [0.52.0] - 2026-12-31
+
+### Added
+
+- **More calibration fields in Spoolman** (Settings > **Presets**, asked for on Orca Cloud), off by default. On, Spooler adds six fields to Spoolman's filament form next to **Flow ratio**, **Pressure advance** and **Max volumetric speed** (still always added): **Adaptive pressure advance**, **Adaptive pressure advance measurements**, **Static pressure advance for bridges**, **Retraction length**, **Retraction speed** and **Deretraction speed**, so a pressure advance or retraction calibration can be filled in Spoolman's own form. A field added to Spoolman stays on that server for everyone who uses it, so the option is turned on for one Spoolman address, as **G-code from Spoolman** is: after a change of address it is off (and shown off in Settings > Presets) and adds no fields there until you turn it on for the new server. Turning the option off adds no more and removes none, and values already filled in still apply. Each goes to every printer's preset, `orca_settings` still wins, and an empty field leaves the preset's own value.
+  - **Adaptive pressure advance** is a text field: `true` turns it on (and pressure advance with it), `false` turns it off even when the inherited preset has it on, and emptying it goes back to the inherited value. Where `orca_settings` sets the switch for a printer, that value wins and the field doesn't turn pressure advance on there. Spoolman's own tick box can't be emptied again once ticked, so it isn't used.
+  - **Static pressure advance for bridges** is a text field too, so `0.0075` keeps every decimal (Spoolman's legacy number box rounds to 3). It takes a plain number with a point, up to OrcaSlicer's own maximum of 2.
+  - The measurements go in as `PA,flow,acceleration` sets separated by `;` (`0.025,16,5000; 0.02,3.99,2000`), since Spoolman's text field is a single line, and reach OrcaSlicer one set per line.
+  - The retraction fields take any number OrcaSlicer takes.
+  - A value OrcaSlicer wouldn't take (measurements that fail OrcaSlicer's own check, two lines pasted into the one-line field, `yes` for the switch, `0,0075` with a comma) is left out, and Spooler says so once in OrcaSlicer's notifications.
+
+### Changed
+
+- The adaptive pressure advance switch now follows **Save calibrated values to Spoolman** with its measurements and bridge value, so turning it on in OrcaSlicer no longer reaches Spoolman ahead of the measurements still waiting for Save or Skip.
+- Turning on per-spool presets adds Spoolman's **Use with** field at the next spool list refresh, without restarting OrcaSlicer.
+
 ## [0.51.0] - 2026-12-30
 
 ### Added

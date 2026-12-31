@@ -143,9 +143,54 @@ does not grant permission. Enable the switch again only if you trust the new ser
   OrcaSlicer's notifications, naming the filament.
 - G-code is only read from Spoolman. Editing it in OrcaSlicer never sends it back.
 
-Spooler adds three number fields to Spoolman's filament form, **Flow ratio**, **Pressure advance**
-and **Max volumetric speed**, for the values people calibrate most. They apply to every printer; a
-value in `orca_settings` wins over them.
+Spooler adds its calibration fields to Spoolman's filament form, for the values people calibrate
+most. They apply to every printer; a value in `orca_settings` (for every printer or for one) wins
+over them, and an empty field leaves the preset's own value. **Flow ratio**, **Pressure advance** and
+**Max volumetric speed** are always added. The other six are added only after you turn on
+**Settings > Presets > More calibration fields in Spoolman**, which is off by default: a field
+added to Spoolman stays on that server's filament form for everyone who uses it, until someone
+deletes it in Spoolman's settings. Turning the option off adds no more fields and removes none, and
+values already typed into a field still go into the presets. Like **G-code from Spoolman**, the
+option is turned on for one Spoolman address: after you change the address it is off, and shown off
+in Settings, until you turn it on again for the new server, so no fields are added there before you
+choose to. Fields that server already has are read either way.
+
+| Field | OrcaSlicer setting | Takes |
+|---|---|---|
+| **Flow ratio** | `filament_flow_ratio` | a number |
+| **Pressure advance** | `pressure_advance` (also turns pressure advance on) | a number |
+| **Max volumetric speed** | `filament_max_volumetric_speed` | a number, mm³/s |
+| **Adaptive pressure advance** | `adaptive_pressure_advance` | `true` (also turns pressure advance on), `false`, or empty |
+| **Adaptive pressure advance measurements** | `adaptive_pressure_advance_model` | `PA,flow,acceleration` sets separated by `;` |
+| **Static pressure advance for bridges** | `adaptive_pressure_advance_bridges` | a number with a point, up to 2 |
+| **Retraction length** | `filament_retraction_length` | a number, mm |
+| **Retraction speed** | `filament_retraction_speed` | a number, mm/s |
+| **Deretraction speed** | `filament_deretraction_speed` | a number, mm/s (0: the retraction speed) |
+
+**Adaptive pressure advance** is a text field rather than Spoolman's tick box, which can't be
+emptied again once ticked. Type `true` to turn it on, `false` to turn it off even when the inherited
+preset has it on, and empty the field to keep the inherited preset's value. When `orca_settings`
+sets `adaptive_pressure_advance` for a printer, that value wins and the field doesn't turn pressure
+advance on there.
+
+**Static pressure advance for bridges** is a text field as well, so a value such as `0.0075` keeps
+all its decimals. Spoolman's legacy number box rounds to 3 decimals; that also applies to
+**Pressure advance**, so put a value with more decimals in `orca_settings` instead.
+
+Spoolman's text field is a single line and drops line breaks, so type the measurements as sets
+separated by `;`, for example `0.025,16,5000; 0.025,16,2000; 0.015,7.98,5000`. Each set needs three
+plain numbers that pass OrcaSlicer's own check: PA under 2, flow over PA and acceleration over flow.
+A value OrcaSlicer wouldn't take is left out, and Spooler says so once in OrcaSlicer's
+notifications, naming the field and the filament.
+
+The fields are read from Spoolman only. A change made in OrcaSlicer goes into `orca_settings` for
+that printer (see below), which then wins over the field; the field itself keeps what you typed.
+
+Cooling has no field of its own. Set the fan speeds per material under **Settings > Presets >
+Advanced tuning** (**Fan speed, minimum** and **Fan speed, maximum**), or per filament in
+`orca_settings`, for example `{"*": {"fan_min_speed": "60", "fan_max_speed": "100",
+"fan_cooling_layer_time": "30"}}`. Editing the cooling settings of a Spooler preset in OrcaSlicer
+sends them to `orca_settings` too.
 
 ### Sending a change back to Spoolman
 
@@ -176,7 +221,8 @@ same as a preset alias name"), so type another one. You don't need Save to keep 
 below). Spooler shows that copy's changed calibration settings at the top of the Spooler tab, with
 Spoolman's value and the new one. Save to Spoolman writes them, so the Spooler preset has them after its next rebuild;
 Skip leaves Spoolman alone and isn't asked again for the same values. Flow ratio, pressure advance
-and max volumetric speed in unsaved edits wait in the same prompt; other unsaved edits are sent by
+(the single value, and adaptive pressure advance with its switch, measurements and bridge value) and
+max volumetric speed in unsaved edits wait in the same prompt; other unsaved edits are sent by
 themselves. Settings > **Source** >
 "Save calibrated values to Spoolman" can make this Automatically or Never instead.
 

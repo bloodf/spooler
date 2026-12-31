@@ -14,6 +14,14 @@ TEXT_ROWS = {
         "Spooler: {key} w orca_settings filamentu {name} nie jest stosowane: {why}",
         "Spooler: {key} в orca_settings филамента {name} не применяется: {why}",
     ),
+    "Spooler: the {key} field of {name} in Spoolman is not applied: {why}": (
+        "Spooler: o campo {key} de {name} no Spoolman não é aplicado: {why}",
+        "Spooler: el campo {key} de {name} en Spoolman no se aplica: {why}",
+        "Spooler: das Feld {key} von {name} in Spoolman wird nicht angewendet: {why}",
+        "Spooler：Spoolman 中 {name} 的 {key} 字段未应用：{why}",
+        "Spooler: pole {key} filamentu {name} w Spoolmanie nie jest stosowane: {why}",
+        "Spooler: поле {key} филамента {name} в Spoolman не применяется: {why}",
+    ),
     "it is not a setting Spooler applies": (
         "não é um ajuste que o Spooler aplica",
         "no es un ajuste que Spooler aplique",

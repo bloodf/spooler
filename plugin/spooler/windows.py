@@ -111,7 +111,8 @@ def _form_update(now: dict, settings: dict, data: dict) -> dict:
             changes[key] = parse(data[key])
     if isinstance(data.get("presets"), dict):
         changes["presets"] = _filament_profiles.form_presets(
-            now, data["presets"], _spoolman_sync._origin_key(settings), data.get("confirm_gcode") is True)
+            now, data["presets"], _spoolman_sync._origin_key(settings), data.get("confirm_gcode") is True,
+            data.get("confirm_calibration_fields") is True)
     for key in ("auto_keep_slots", "auto_send", "confirm_send", "project_check"):
         if isinstance(data.get(key), bool):
             changes[key] = data[key]

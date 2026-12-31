@@ -356,6 +356,7 @@ class NativeAndFieldsTest(SendTest):
         finally:
             sp.get_settings = settings
         posts = [path for method, path, _ in self.calls if method == "POST"]
+        # The first three only: the newer ones wait for Settings > Presets "More calibration fields".
         self.assertEqual(posts, ["field/filament/orca_pressure_advance", "field/filament/orca_max_volumetric_speed",
                                  "field/spool/dried"])  # use_with only while presets are per spool
 

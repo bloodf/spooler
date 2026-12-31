@@ -2932,6 +2932,73 @@ test('settings: G-code from Spoolman is off by default, says it runs on the prin
   eq(lastOf('save').presets.gcode, true, 'turned on, saved on');
   eq(lastOf('save').confirm_gcode, true, 'the user turned it on for this address');
 `);
+test('settings: More calibration fields is off by default, says what stays on the Spoolman server and what turning it off does, and is saved', `
+  const show = presets => post({type: 'show_view', view: 'settings', url: 'http://spoolman:7912', source: 'spoolman', low_stock: 100, display: DEFAULTS, drying: {}, progress: {}, stats: {},
+    presets: {per_spool: false, tuning: false, materials: {}, ...presets}, parents: []});
+  await show({});
+  await until(() => q('#cal-fields-on'), 'the calibration fields toggle');
+  assert(!q('#cal-fields-on').checked && !q('#cal-fields-on').disabled, 'off by default, can be turned on');
+  const help = text(q('#cal-fields-help'));
+  for (const said of ['Off by default', 'Static pressure advance for bridges', 'Adaptive pressure advance (true or false)',
+                      'stay on that server for everyone', 'no fields are added', 'Fields already there and their values stay',
+                      'still go into the presets', 'always added', 'for this Spoolman address only', 'turn it on for the new server'])
+    assert(help.includes(said), 'the help says ' + said + ': ' + help);
+  await post({type: 'test_result', source: 'spoolman', ok: true, url: 'http://spoolman:7912', version: '0.27.1', view: 'settings'});
+  await click(q('#cal-fields-on'));
+  await click(byTest('save'));
+  eq(lastOf('save').presets.calibration_fields, true, 'turned on, saved on');
+  eq(lastOf('save').confirm_calibration_fields, true, 'the user turned it on for this address');
+  await show({calibration_fields: true, calibration_fields_origin: 'http://spoolman:7912'});   // the plugin shows Settings again with what it saved
+  await until(() => q('#cal-fields-on')?.checked, 'saved on, shown on');
+  await post({type: 'test_result', source: 'spoolman', ok: true, url: 'http://spoolman:7912', version: '0.27.1', view: 'settings'});
+  await click(q('#cal-fields-on'));
+  await click(byTest('save'));
+  eq(lastOf('save').presets.calibration_fields, false, 'turned off, saved off');
+  eq(lastOf('save').confirm_calibration_fields, false, 'nothing to confirm when off');
+  await show({calibration_fields: false});
+  await until(() => q('#cal-fields-on') && !q('#cal-fields-on').checked, 'saved off, shown off');
+  await click(q('label[for="src-bambu"]'));
+  assert(q('#cal-fields-on').disabled, 'no Spoolman to add fields to with Bambu Cloud');
+`);
+test('settings: More calibration fields is for one Spoolman server: a new address needs it turned on again, before and after saving', `
+  const a = 'https://a.example', b = 'https://b.example';
+  // What the plugin shows: on only for the server it was turned on for (presets_settings).
+  const show = (url, on, origin) => post({type: 'show_view', view: 'settings', url, source: 'spoolman', low_stock: 100, display: DEFAULTS, drying: {}, progress: {}, stats: {},
+    presets: {per_spool: false, tuning: false, materials: {}, ofd: false, gcode: false, gcode_origin: '', calibration_fields: on, calibration_fields_origin: origin}, parents: []});
+  await show(a, true, a);
+  await until(() => q('#cal-fields-on')?.checked, 'A already has it on');
+  await post({type: 'test_result', source: 'spoolman', ok: true, url: a, version: '0.27.1', view: 'settings'});
+  await click(q('#tune-on'));   // another change on the same address
+  await click(byTest('save'));
+  assert(lastOf('save').presets.calibration_fields && !lastOf('save').confirm_calibration_fields, 'saved again for A: kept, no new consent');
+  await show(a, true, a);
+  await until(() => q('#cal-fields-on')?.checked && !q('#tune-on').checked, 'A reloaded: still on');
+  q('#url').value += '/';
+  q('#url').dispatchEvent(new Event('input', {bubbles: true})); await settle();
+  assert(q('#cal-fields-on').checked, 'a trailing slash keeps the saved address');
+  await type(q('#url'), b);
+  assert(!q('#cal-fields-on').checked && !q('#cal-fields-on').disabled, 'B: off, can be turned on');
+  await click(byTest('test'));
+  await post({type: 'test_result', source: 'spoolman', ok: true, url: b, view: 'settings'});
+  await click(byTest('save'));
+  assert(!lastOf('save').presets.calibration_fields && !lastOf('save').confirm_calibration_fields, 'a connection test is no consent');
+  await show(b, false, a);   // saved for B: the plugin shows it off there
+  await until(() => !q('#cal-fields-on')?.checked && q('#url').value === b, 'B after saving and reloading: off');
+  await post({type: 'test_result', source: 'spoolman', ok: true, url: b, view: 'settings'});
+  await click(q('#cal-fields-on'));
+  await click(byTest('save'));
+  assert(lastOf('save').presets.calibration_fields && lastOf('save').confirm_calibration_fields, 'turned on for B');
+  await show(b, true, b);
+  await until(() => q('#cal-fields-on')?.checked, 'B after saving and reloading: on');
+  await type(q('#url'), a);
+  assert(!q('#cal-fields-on').checked, 'back to A: the consent for B is not one for A');
+  await type(q('#url'), '');
+  assert(q('#cal-fields-on').disabled, 'no address, nothing to turn it on for');
+  await show(b, true, b);
+  await until(() => q('#cal-fields-on')?.checked, 'shown on again');
+  await click(q('label[for="src-bambu"]'));
+  assert(!q('#cal-fields-on').checked && q('#cal-fields-on').disabled, 'Bambu Cloud: no Spoolman to add fields to');
+`);
 test('settings: changing the source drops G-code consent until explicitly granted for that address', `
   const a = 'https://a.example', b = 'https://b.example';
   const show = () => post({type: 'show_view', view: 'settings', url: a, source: 'spoolman', low_stock: 100,

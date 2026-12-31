@@ -25,14 +25,21 @@ export const rfidSkipped = ref(boot.settings.rfid_skipped ?? 0);
 export function unskipRfid(): void { rfidSkipped.value = 0; bridge.postSettings({ type: 'rfid_unskip' }); }
 
 export function norm(u: string): string { return String(u || '').trim().replace(/\/+$/, ''); }
-// A connection test is not permission to import a different server's filament G-code.
+// A connection test is not permission to import a different server's filament G-code, nor to add fields to it.
 const gcodeSource = computed(() => form.source === 'spoolman' ? norm(form.url) : '');
-let confirmedFor = '';
+let confirmedFor = '', fieldsFor = '';
 export function setGcode(on: boolean): void {
   confirmedFor = on ? gcodeSource.value : '';
   form.presets.gcode = !!confirmedFor;
 }
-watch(gcodeSource, () => { if (form.presets.gcode) setGcode(false); }, { flush: 'sync' });
+export function setCalFields(on: boolean): void {
+  fieldsFor = on ? gcodeSource.value : '';
+  form.presets = { ...form.presets, calibration_fields: !!fieldsFor };
+}
+watch(gcodeSource, () => {
+  if (form.presets.gcode) setGcode(false);
+  if (form.presets.calibration_fields) setCalFields(false);
+}, { flush: 'sync' });
 export const dirty = computed(() => JSON.stringify(form) !== JSON.stringify(saved.value));
 // An emptied Low stock field is never saved as the default without a word: Save waits and says why (SPL-077).
 export const lowEmpty = computed(() => form.low_stock === null);   // the field emptied (InputNumber's null)
@@ -50,7 +57,7 @@ function reset(values: Partial<SettingsBoot>): void {
   const { presets, ...rest } = clone(next);
   Object.assign(form, rest);
   form.presets = presets;
-  confirmedFor = '';
+  confirmedFor = fieldsFor = '';
   update.newer = '';
   // Confirmed only once a test said so this session (verifiedText): until then the saved address is being checked.
   // With Bambu Cloud saved, the plugin's check is of Bambu: the Spoolman address waits for a Test, never "Checking…".
@@ -91,6 +98,7 @@ export function save(): void {
     weight_display: form.weight_display, show_cart: form.show_cart, spool_columns: form.spool_columns, spool_view: form.spool_view, progress: { ...form.progress },
     stats: { ...form.stats }, display: { ...form.display }, drying: { ...form.drying }, auto_keep_slots: form.auto_keep_slots, refresh_s: form.refresh_s,
     presets: JSON.parse(JSON.stringify(form.presets)), confirm_gcode: !!confirmedFor && confirmedFor === gcodeSource.value,
+    confirm_calibration_fields: !!fieldsFor && fieldsFor === gcodeSource.value,
     save_calibration: form.save_calibration, auto_send: form.auto_send, confirm_send: form.confirm_send, project_check: form.project_check,
   });
   // The plugin answers by closing Settings (show_view main / window close) or with a test_result refusal.
