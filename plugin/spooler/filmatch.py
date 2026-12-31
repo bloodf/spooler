@@ -212,11 +212,12 @@ def _name_words(text):
     return {w for w in re.split(r"[^a-z0-9+]+", str(text or "").lower()) if w}
 
 
-_FILLER_RE = re.compile(r"(?<![A-Z])(CF|GF)(?![A-Z])")
+_FILLER_RE = re.compile(r"(?<![A-Z])(CF|GF|ESD)(?![A-Z])")
 
 
 def fillers(text):
-    """The fibre fillers a material names ("PA6-CF" -> {"CF"}, "PETG GF" -> {"GF"}, "PLA" -> set())."""
+    """The fillers a material names, fibre or conductive ("PA6-CF" -> {"CF"}, "PETG GF" -> {"GF"}, "PA612-ESD" -> {"ESD"},
+    "PLA" -> set())."""
     return set(_FILLER_RE.findall(str(text or "").upper()))
 
 
@@ -247,11 +248,14 @@ def type_score(candidate, material):
 # A reason is [code, value], for the page to word in its own language. Codes: "material" (the same material),
 # "variant" (a variant of it), "vendor" (the same vendor), "generic" (a Generic preset), "other_vendor", "word" (a
 # word of the preset's name the filament has too), "extra_word" (one it lacks), "printer" (made for this printer),
-# "other_printer" (made for another one), "nozzle" (a 0.4 nozzle preset), "no_filler" (the filler, CF or GF, the filament
-# has and the preset lacks).
+# "other_printer" (made for another one), "nozzle" (a 0.4 nozzle preset), "no_filler" (the filler, CF, GF or ESD, the
+# filament has and the preset lacks).
 PARENT_MARGIN = 3     # points the best parent needs over the next one to count as a confident pick
 PRESET_MARGIN = 10    # the same for a toolhead's filament preset
-FILLER_MISSING = 50   # points off a preset without the toolhead's filler (CF, GF): more than vendor and printer give
+FILLER_MISSING = 50   # points off a preset without the toolhead's filler (CF, GF, ESD): more than vendor and printer give
+# A support material's preset ("Bambu Support For PA/PET", "Snapmaker Breakaway Support For PLA") loses FILLER_MISSING too
+# unless the filament is a support one: it shares the polymer, so without this a vendor match picked it for plain PA.
+SUPPORT_WORDS = {"support", "breakaway"}
 
 
 def parent_reasons(candidate, filament, target):
@@ -291,6 +295,10 @@ def parent_reasons(candidate, filament, target):
     for filler in sorted(fillers(material) - fillers(candidate["type"]) - fillers(base)):
         score -= FILLER_MISSING
         reasons.append(["no_filler", filler])
+    # A support preset only when nothing else fits, unless the filament is a support one; its "extra_word" reason
+    # already names it.
+    if SUPPORT_WORDS & _name_words(base) and not SUPPORT_WORDS & named:
+        score -= FILLER_MISSING
     return score, reasons
 
 
@@ -324,8 +332,13 @@ def confident(ranked, margin):
 
 # --- Filament preset for a toolhead (U1 Control) -------------------------------------------------
 
+# Words of a preset's name that make it a special line: a filament without them takes the plain preset
+# ("Snapmaker PLA @U1" over "Snapmaker PLA Translucent @U1 0.4 nozzle").
 SUB_TYPE_WORDS = {"matte", "silk", "snapspeed", "hf", "cf", "gf", "basic", "pro", "lite", "tough", "galaxy",
-                  "marble", "glow", "sparkle", "wood", "metal", "high", "speed", "rapid"}
+                  "marble", "glow", "sparkle", "wood", "metal", "high", "speed", "rapid", "translucent", "transparent",
+                  "clear", "full", "spectrum", "eco", "aero", "esd", "metallic", "neon", "satin", "starlight",
+                  "celestial", "luminous", "uv", "temp", "shift", "pure", "dynamic", "impact", "benchy", "support",
+                  "breakaway"}
 
 
 def _words(text):
@@ -367,7 +380,7 @@ def _preset_scorer(head, tag, printer_hint):
     """score(name) -> (points, reasons), or (None, []) for a preset of another material, for one toolhead."""
     ftype = (tag.get("type") or head.get("type") or "").upper()
     family = MATERIAL_ALIASES.get(material_key(ftype)) or material_base(ftype)
-    filled = fillers(ftype)
+    filled = fillers(ftype) | fillers(tag.get("sub_type") or head.get("sub_type"))   # "PLA" with the subtype "CF" is filled
     vendor = (tag.get("vendor") or tag.get("manufacturer") or head.get("vendor") or "").lower()
     # The subtype words of the type itself ("PLA Matte") count as the filament's subtype.
     sub = (_words(tag.get("sub_type") or head.get("sub_type")) | (_words(ftype) & SUB_TYPE_WORDS)) - {"basic"}
@@ -386,7 +399,11 @@ def _preset_scorer(head, tag, printer_hint):
             return None, []
         exact = re.search(r"(?<![A-Z0-9])%s(?![A-Z0-9+])" % re.escape(ftype.replace(" ", "-")), up.replace(" ", "-"))
         s, reasons = (20, [["material", ftype]]) if exact else (5, [["variant", family]])
-        if filled - fillers(up) - fillers(base.upper()):   # a filled filament (PA-CF) takes a plain preset (PA) only when nothing filled fits
+        # A filled filament (PA-CF) takes a plain preset (PA), and a plain one a filled preset ("PA6-CF20"), only when
+        # nothing else fits; a support preset goes last unless the filament is a support one.
+        if filled != fillers(up) | fillers(base.upper()):
+            s -= FILLER_MISSING
+        if SUPPORT_WORDS & _words(base) and not SUPPORT_WORDS & sub:
             s -= FILLER_MISSING
         if vendor and vendor in n:
             s += 30
