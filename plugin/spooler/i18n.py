@@ -14,6 +14,7 @@ from .i18n_fr import TEXT_FR as _FR
 from .i18n_presets import TEXT_ROWS as _MORE
 from .i18n_rows_a import TEXT_ROWS as _ROWS_A
 from .i18n_rows_b import TEXT_ROWS as _ROWS_B
+from .i18n_tr import TEXT_TR as _TR
 
 
 def tr(text: str, /, **values: object) -> str:
@@ -30,7 +31,7 @@ def _sentences(parts: list[str]) -> str:
 
 def fmt_num(value: float, digits: int = 0, group: bool = False) -> str:
     """A number as the current language writes it: 1,234.5 in English and Chinese, 1.234,5 in German,
-    Portuguese and Spanish, 12 345,5 in Polish, Russian and French (Spanish and Polish group only from 10,000 up, as the page's
+    Portuguese, Spanish and Turkish, 12 345,5 in Polish, Russian and French (Spanish and Polish group only from 10,000 up, as the page's
     Intl.NumberFormat does; Polish, Russian and French group with a no-break space, U+00A0: French's own U+202F
     is not in the page font)."""
     language = _tab.text_language()
@@ -38,7 +39,7 @@ def fmt_num(value: float, digits: int = 0, group: bool = False) -> str:
         text = f"{value:,.{digits}f}"
     else:
         text = f"{value:.{digits}f}"
-    if language in ("pt-BR", "es", "de"):
+    if language in ("pt-BR", "es", "de", "tr"):
         text = text.replace(",", "\0").replace(".", ",").replace("\0", ".")
     elif language in ("pl", "ru", "fr"):
         text = text.replace(",", "\u00a0").replace(".", ",")
@@ -46,7 +47,8 @@ def fmt_num(value: float, digits: int = 0, group: bool = False) -> str:
 
 
 def fmt_money(amount: float, code: str) -> str:
-    """An amount with its currency sign where the language puts it: "€1.23", in German, Spanish, Polish, Russian and French "1,23 €"."""
+    """An amount with its currency sign where the language puts it: "€1.23" (also Turkish), in German, Spanish,
+    Polish, Russian and French "1,23 €"."""
     sign, text = _stats.CUR_SIGNS.get(code, code + " "), fmt_num(amount, 2)
     return f"{text}\u00a0{sign.strip()}" if _tab.text_language() in ("de", "es", "pl", "ru", "fr") else sign + text
 
@@ -56,12 +58,14 @@ def fmt_money(amount: float, code: str) -> str:
 # OrcaSlicer's own translations (Spanish "carrete", "ranura", "perfil"; German "Spule", "Slot", "Profil", formal "Sie";
 # Chinese "料盘", "槽位", "预设", "耗材丝", full-width punctuation; Polish "szpula", "slot", "profil", informal "ty";
 # Russian "катушка", "слот", "профиль", "филамент", formal "вы"). French has its own table, TEXT_FR in i18n_fr.py
-# (French "bobine", "emplacement", "profil", "filament", formal "vous").
+# (French "bobine", "emplacement", "profil", "filament", formal "vous"). Turkish has its own table, TEXT_TR in
+# i18n_tr.py (Turkish "makara", "yuva", "profil", "filament", formal "siz").
 # Spoolman data (names, vendors, notes) is never translated.
 _TEXT_LANGS = ("pt-BR", "es", "de", "zh-CN", "pl", "ru")
 _TEXT_ROWS: dict[str, tuple[str, str, str, str, str, str]] = {**_ROWS_A, **_ROWS_B, **_MORE}   # each module under 150 kB
 _TEXTS = {lang: {en: row[i] for en, row in _TEXT_ROWS.items()} for i, lang in enumerate(_TEXT_LANGS)}
 _TEXTS["fr"] = _FR
+_TEXTS["tr"] = _TR
 
 
 def settings_boot(current_url: str, low_stock_grams: float, plate_check: bool = True,

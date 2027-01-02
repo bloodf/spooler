@@ -1,5 +1,5 @@
 import { createApp, watch } from 'vue';
-import { installOrcaUI } from '@orca-plugins/ui-foundation/src';
+import { installOrcaUI, type OrcaLocale } from '@orca-plugins/ui-foundation/src';
 import { boot } from './core/boot';
 import { locale, setHostLanguage } from './core/i18n';
 import { followHostTheme } from './core/theme';
@@ -10,7 +10,10 @@ setHostLanguage(boot.lang);
 watch(locale, l => { document.documentElement.lang = l; }, { immediate: true });
 followHostTheme();
 const app = createApp(App);
-installOrcaUI(app, locale.value, 'magenta');
+// Orca UI Foundation 6.2 knows no Turkish yet: its shared components (printer list, dialogs, date pickers) keep their
+// English default texts under "tr" until the foundation adds it. Spooler's own texts and Python-worded texts are Turkish.
+const foundationLocale = (l: string): OrcaLocale => (l === 'tr' ? 'en' : l as OrcaLocale);
+installOrcaUI(app, foundationLocale(locale.value), 'magenta');
 // An error before or during mount reaches scripts/page_loader.js, which shows it instead of a blank page.
 app.config.errorHandler = err => {
   console.error(err);

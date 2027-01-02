@@ -6,11 +6,12 @@ import { zhCN } from './messages-zh';
 import { pl, plPlurals } from './messages-pl';
 import { ru, ruPlurals } from './messages-ru';
 import { fr } from './messages-fr';
+import { tr } from './messages-tr';
 import { formatMoney, formatNumber, interpolate, isLocale, pluralKey, resolveLocale, type LangPref, type Locale } from './i18n-core';
 import { boot } from './boot';
 
 const PREF_KEY = 'spooler.lang';
-const dicts: Record<Locale, Record<MessageKey, string>> = { en, 'pt-BR': ptBR, es, de, 'zh-CN': zhCN, pl, ru, fr };
+const dicts: Record<Locale, Record<MessageKey, string>> = { en, 'pt-BR': ptBR, es, de, 'zh-CN': zhCN, pl, ru, fr, tr };
 // Plural forms beyond _one/_other, for languages that count in more than two forms.
 const morePlurals: Partial<Record<Locale, Record<string, string>>> = { pl: plPlurals, ru: ruPlurals };
 
