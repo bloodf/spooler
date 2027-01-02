@@ -1,5 +1,5 @@
 // The page's strings and locale rules, run directly in Node (node --test, type stripping). The page tests
-// drive the built page in each language for a few scenarios; these cover every key in all eight.
+// drive the built page in each language for a few scenarios; these cover every key in all nine.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { en, ptBR } from '../../src/core/messages.ts';
@@ -9,10 +9,11 @@ import { zhCN } from '../../src/core/messages-zh.ts';
 import { pl, plPlurals } from '../../src/core/messages-pl.ts';
 import { ru, ruPlurals } from '../../src/core/messages-ru.ts';
 import { fr } from '../../src/core/messages-fr.ts';
+import { tr } from '../../src/core/messages-tr.ts';
 import { LOCALES, formatMoney, formatNumber, interpolate, isLocale, normalizeLocale, pluralKey, resolveLocale } from '../../src/core/i18n-core.ts';
 import { formatWeight } from '../../src/logic/spools.ts';
 
-const dicts: Record<string, Record<string, string>> = { 'pt-BR': ptBR, es, de, 'zh-CN': zhCN, pl, ru, fr };
+const dicts: Record<string, Record<string, string>> = { 'pt-BR': ptBR, es, de, 'zh-CN': zhCN, pl, ru, fr, tr };
 const params = (text: string) => [...text.matchAll(/\{(\w+)\}/g)].map(m => m[1]).sort();
 const english = en as Record<string, string>;
 
@@ -28,10 +29,11 @@ for (const [lang, dict] of Object.entries(dicts)) {
     assert.equal(dict['presets.key.pressure_advance'], dict['cal.key.pressure_advance']);
   });
   test(`${lang}: the same placeholders as English`, () => {
-    // Russian _one also covers 21, 31…, and Portuguese and French _one cover 0, so they take the count like _other does.
+    // Russian _one also covers 21, 31…, and Portuguese, French and Turkish _one cover 0, so they take the count like _other does
+    // (Turkish _one and _other are written the same: the noun stays singular after any number).
     const want = (k: string) => params(english[lang === 'ru' && k.endsWith('_one') ? `${k.slice(0, -4)}_other` : k]).join();
     const other = (k: string) => params(english[k.endsWith('_one') ? `${k.slice(0, -4)}_other` : k]).join();
-    const ok = (k: string) => want(k) === params(dict[k]).join() || ((lang === 'pt-BR' || lang === 'fr') && other(k) === params(dict[k]).join());
+    const ok = (k: string) => want(k) === params(dict[k]).join() || ((lang === 'pt-BR' || lang === 'fr' || lang === 'tr') && other(k) === params(dict[k]).join());
     assert.deepEqual(Object.keys(en).filter(k => !ok(k)), []);
   });
   test(`${lang}: no text is empty`, () => {
@@ -45,7 +47,7 @@ test('no English text is empty', () => {
 
 // Product, protocol and unit names, and words the language shares with English. Anything else that equals the
 // English text was left untranslated by accident.
-const NAMES = ['lang.en', 'lang.pt-BR', 'lang.es', 'lang.de', 'lang.zh-CN', 'lang.pl', 'lang.ru', 'lang.fr', 'printer.ace', 'printer.ams', 'printer.ht', 'printer.addAms', 'printer.addHt', 'link.button', 'ofd.title'];
+const NAMES = ['lang.en', 'lang.pt-BR', 'lang.es', 'lang.de', 'lang.zh-CN', 'lang.pl', 'lang.ru', 'lang.fr', 'lang.tr', 'printer.ace', 'printer.ams', 'printer.ht', 'printer.addAms', 'printer.addHt', 'link.button', 'ofd.title'];
 // "Gate" is the MMU's own word (Happy Hare, ERCF): Spanish and German keep it.
 const GATE = ['printer.gateN'];
 // "{n} s": seconds are written the same way.
@@ -65,6 +67,8 @@ const SAME: Record<string, string[]> = {
   fr: [...NAMES, ...UNIT, 'common.ok', 'progress.hm', 'progress.m', 'status.region', 'colour.orange', 'menu.noteLabel', 'stats.col.date',
     'set.page.source', 'set.displayBadges', 'stats.waste.calibration', 'editor.tabFilament', 'presets.mode.filament', 'spool.lot', 'stats.waste.support',
     'nav.stats', 'set.stats'],
+  // Turkish shares RFID, Model and Filament with English.
+  tr: [...NAMES, 'spool.rfid', 'stats.waste.model', 'presets.mode.filament', 'editor.tabFilament'],
 };
 for (const [lang, allowed] of Object.entries(SAME)) {
   test(`${lang}: nothing is left in English`, () => {
@@ -85,8 +89,8 @@ test('zh-CN: Chinese text with Chinese punctuation', () => {
 
 test('the language names are written in their own language everywhere', () => {
   for (const dict of [english, ...Object.values(dicts)]) {
-    assert.deepEqual([dict['lang.en'], dict['lang.pt-BR'], dict['lang.es'], dict['lang.de'], dict['lang.zh-CN'], dict['lang.pl'], dict['lang.ru'], dict['lang.fr']],
-      ['English', 'Português (Brasil)', 'Español', 'Deutsch', '简体中文', 'Polski', 'Русский', 'Français']);
+    assert.deepEqual([dict['lang.en'], dict['lang.pt-BR'], dict['lang.es'], dict['lang.de'], dict['lang.zh-CN'], dict['lang.pl'], dict['lang.ru'], dict['lang.fr'], dict['lang.tr']],
+      ['English', 'Português (Brasil)', 'Español', 'Deutsch', '简体中文', 'Polski', 'Русский', 'Français', 'Türkçe']);
   }
 });
 
@@ -119,6 +123,7 @@ test('locale tags', () => {
   for (const code of ['pl', 'pl_PL', 'pl-PL', 'PL']) assert.equal(normalizeLocale(code), 'pl', code);
   for (const code of ['ru', 'ru_RU', 'ru-RU', 'RU']) assert.equal(normalizeLocale(code), 'ru', code);
   for (const code of ['fr', 'fr_FR', 'fr-FR', 'fr-CA', 'fr_BE', 'FR']) assert.equal(normalizeLocale(code), 'fr', code);
+  for (const code of ['tr', 'tr_TR', 'tr-TR', 'TR']) assert.equal(normalizeLocale(code), 'tr', code);
   assert.equal(normalizeLocale('nl_NL'), null);
   assert.equal(normalizeLocale('ja'), null);
   assert.equal(normalizeLocale('desktop'), null, 'only the language subtag counts, not a prefix');
@@ -127,17 +132,17 @@ test('locale tags', () => {
 });
 
 // The same cases as tests/test_i18n.py (test_auto_language_matches_the_page): page and Python texts agree.
-const AUTO_CASES: [unknown, string][] = [['pt_BR', 'pt-BR'], ['es_ES', 'es'], ['de', 'de'], ['zh_CN', 'zh-CN'], ['zh_TW', 'zh-CN'], ['pl_PL', 'pl'], ['ru_RU', 'ru'], ['fr_FR', 'fr'], ['fr-CA', 'fr'], ['en_GB', 'en'],
+const AUTO_CASES: [unknown, string][] = [['pt_BR', 'pt-BR'], ['es_ES', 'es'], ['de', 'de'], ['zh_CN', 'zh-CN'], ['zh_TW', 'zh-CN'], ['pl_PL', 'pl'], ['ru_RU', 'ru'], ['fr_FR', 'fr'], ['fr-CA', 'fr'], ['tr_TR', 'tr'], ['tr-TR', 'tr'], ['tr', 'tr'], ['en_GB', 'en'],
   ['ja_JP', 'en'], ['ko', 'en'], ['', 'en'], [null, 'en']];
 
 test('explicit choice, then the host language, then English (never the browser)', () => {
   for (const [host, want] of AUTO_CASES) assert.equal(resolveLocale('auto', host), want, String(host));
-  for (const pref of ['en', 'es', 'de', 'zh-CN', 'pl', 'ru', 'fr'] as const) assert.equal(resolveLocale(pref, 'pt_BR'), pref, 'the manual choice wins');
+  for (const pref of ['en', 'es', 'de', 'zh-CN', 'pl', 'ru', 'fr', 'tr'] as const) assert.equal(resolveLocale(pref, 'pt_BR'), pref, 'the manual choice wins');
 });
 
 test('a saved choice is only taken when the page has that language', () => {
   for (const l of LOCALES) assert.ok(isLocale(l));
-  for (const bad of ['auto', 'fr_FR', 'ja', 'zh_CN', 'ES', '', null, 7]) assert.ok(!isLocale(bad), String(bad));
+  for (const bad of ['auto', 'fr_FR', 'tr_TR', 'ja', 'zh_CN', 'ES', '', null, 7]) assert.ok(!isLocale(bad), String(bad));
 });
 
 test('interpolate fills known names and leaves unknown ones visible', () => {
@@ -165,12 +170,16 @@ test('weights follow the language', () => {
   assert.equal(formatWeight(1380, true, 'fr'), '1\u00a0380 g');
   assert.equal(formatWeight(1380, false, 'fr'), '1,38 kg');
   assert.equal(formatNumber('fr', 12345.5, { maximumFractionDigits: 1 }), '12\u00a0345,5');
+  // Turkish uses a comma for decimals and a dot for thousands, with no space.
+  assert.equal(formatWeight(1380, true, 'tr'), '1.380 g');
+  assert.equal(formatWeight(1380, false, 'tr'), '1,38 kg');
+  assert.equal(formatNumber('tr', 12345.5, { maximumFractionDigits: 1 }), '12.345,5');
   assert.equal(formatNumber('en', 12345.5, { maximumFractionDigits: 1 }), '12,345.5');
 });
 
 test('numbers and dates follow the language', () => {
   const n = (l: string) => new Intl.NumberFormat(l, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(41.2);
-  assert.deepEqual(LOCALES.map(n), ['41.20', '41,20', '41,20', '41,20', '41.20', '41,20', '41,20', '41,20']);
+  assert.deepEqual(LOCALES.map(n), ['41.20', '41,20', '41,20', '41,20', '41.20', '41,20', '41,20', '41,20', '41,20']);
   const day = (l: string) => new Intl.DateTimeFormat(l, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(Date.UTC(2026, 10, 16)));
   assert.equal(day('en'), 'Nov 16, 2026');
   assert.equal(day('de'), '16.11.2026');
@@ -179,6 +188,7 @@ test('numbers and dates follow the language', () => {
   assert.equal(day('pl'), '16 lis 2026');
   assert.equal(day('ru'), '16 нояб. 2026 г.');
   assert.equal(day('fr'), '16 nov. 2026');
+  assert.equal(day('tr'), '16 Kas 2026');
   assert.match(day('pt-BR'), /^16 de nov\. de 2026$/);
 });
 
@@ -194,6 +204,8 @@ test('money: the sign where the language puts it', () => {
   assert.equal(formatMoney('CHF ', '41,20', 'de'), '41,20 CHF');
   assert.equal(formatMoney('$', '41,20', 'es'), '41,20 $');
   assert.equal(formatMoney('', '41,20', 'de'), '41,20', 'no sign, no dangling space');
+  assert.equal(formatMoney('€', '41,20', 'tr'), '€41,20');
+  assert.equal(formatMoney('₺', '1.234,50', 'tr'), '₺1.234,50');
 });
 
 test('plurals: one and other are all the page needs in these languages', () => {
@@ -253,6 +265,14 @@ for (const [lang, dict] of [['pt-BR', ptBR], ['fr', fr]] as const) {
     }
   });
 }
+
+test('tr: the noun stays singular after any number, so _one and _other are written the same', () => {
+  // Intl puts 0 in _other for Turkish; both forms are written the same, so it makes no difference.
+  assert.deepEqual([0, 1, 2, 21].map(n => pluralKey('tr', 'group.count', n)), ['group.count_other', 'group.count_one', 'group.count_other', 'group.count_other']);
+  assert.deepEqual([0, 1, 2, 21].map(n => interpolate(tr[pluralKey('tr', 'group.count', n) as keyof typeof tr], { n })), ['0 makara', '1 makara', '2 makara', '21 makara']);
+  const bases = Object.keys(en).filter(k => k.endsWith('_one')).map(k => k.slice(0, -4));
+  for (const b of bases) assert.equal(tr[`${b}_one` as keyof typeof tr], tr[`${b}_other` as keyof typeof tr], b);
+});
 
 test('fr: one and other, with 0 and 1 in the one form', () => {
   assert.deepEqual([0, 1, 2, 21].map(n => pluralKey('fr', 'group.count', n)), ['group.count_one', 'group.count_one', 'group.count_other', 'group.count_other']);

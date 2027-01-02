@@ -13,7 +13,7 @@ from plugin_loader import load, sources
 
 sp, orca = load()
 
-LANGS = ("pt-BR", "es", "de", "zh-CN", "pl", "ru", "fr")
+LANGS = ("pt-BR", "es", "de", "zh-CN", "pl", "ru", "fr", "tr")
 HAN = re.compile(r"[一-鿿]")
 
 
@@ -81,6 +81,7 @@ class TableTest(unittest.TestCase):
         for english, row in sp._TEXT_ROWS.items():
             self.assertEqual(len(row), len(sp._TEXT_LANGS), english)
         self.assertEqual(sorted(set(sp._TEXTS["fr"]) ^ set(sp._TEXT_ROWS)), [], "French has exactly the other languages' texts")
+        self.assertEqual(sorted(set(sp._TEXTS["tr"]) ^ set(sp._TEXT_ROWS)), [], "Turkish has exactly the other languages' texts")
         for lang in LANGS:
             for english in sp._TEXT_ROWS:
                 text = sp._TEXTS[lang][english]
@@ -97,6 +98,15 @@ class TableTest(unittest.TestCase):
             self.assertNotRegex(text, "«(?!\u00a0)|(?<!\u00a0)»", english)
             # A text joined to another keeps its leading or trailing space.
             self.assertEqual((text[:1] == " ", text[-1:] == " "), (english[:1] == " ", english[-1:] == " "), english)
+
+    def test_turkish_typography_and_terms(self):
+        """Turkish uses U+2019 (’) as the apostrophe and no no-break spaces: the page font has ’ and numbers group with a dot."""
+        for english, text in sp._TEXTS["tr"].items():
+            self.assertNotIn("'", text, english)
+            self.assertNotRegex(text, "[\u00a0\u202f]", english)
+            self.assertEqual((text[:1] == " ", text[-1:] == " "), (english[:1] == " ", english[-1:] == " "), english)
+        joined = [text for text in sp._TEXTS["tr"].values()]
+        self.assertGreater(sum("’" in text for text in joined), 30, "Turkish writes its apostrophes with U+2019")
 
     def test_chinese_is_chinese_with_chinese_punctuation(self):
         for english, text in sp._TEXTS["zh-CN"].items():
@@ -127,6 +137,7 @@ class ChoiceTest(unittest.TestCase):
     def test_orca_codes_map_to_the_page_languages(self):
         cases = {"pt_BR": "pt-BR", "es": "es", "es_ES": "es", "de": "de", "de_DE": "de", "zh_CN": "zh-CN",
                  "zh_TW": "zh-CN", "pl": "pl", "pl_PL": "pl", "pl-PL": "pl", "PL": "pl", "ru": "ru", "ru_RU": "ru", "ru-RU": "ru", "fr": "fr", "fr_FR": "fr", "fr-CA": "fr", "fr_BE": "fr", "FR": "fr",
+                 "tr": "tr", "tr_TR": "tr", "tr-TR": "tr", "TR": "tr",
                  "en": "en", "en_US": "en", "nl_NL": None, "ja": None, "": None, None: None, 5: None}
         for code, lang in cases.items():
             self.assertEqual(sp.normalize_language(code), lang, code)
@@ -145,6 +156,9 @@ class ChoiceTest(unittest.TestCase):
         sp.save_ui_language("fr")
         self.assertEqual(sp.text_language(), "fr")
         self.assertEqual(sp.tr("No spool chosen."), "Aucune bobine choisie.")
+        sp.save_ui_language("tr")
+        self.assertEqual(sp.text_language(), "tr")
+        self.assertEqual(sp.tr("No spool chosen."), "Makara seçilmedi.")
         sp.save_ui_language("auto")
         sp.save_ui_language("ja")   # not offered: ignored
         self.assertEqual(sp.ui_language(), "auto")
@@ -169,6 +183,13 @@ class ChoiceTest(unittest.TestCase):
             self.assertEqual(sp.text_language(fresh=True), "fr", code)
         self.assertEqual(sp.tr("Unknown spool action."), "Action sur la bobine inconnue.")
 
+    def test_turkish_orcaslicer_gives_turkish_texts(self):
+        self.addCleanup(lambda: vars(orca.host).pop("app_info", None))
+        for code in ("tr", "tr_TR", "tr-TR"):
+            orca.host.app_info = lambda code=code: {"version": "2.6.0", "language": code}
+            self.assertEqual(sp.text_language(fresh=True), "tr", code)
+            self.assertEqual(sp.tr("Unknown spool action."), "Bilinmeyen makara eylemi.")
+
     def test_app_info_without_a_language_falls_back_to_app_language(self):
         self.addCleanup(lambda: vars(orca.host).pop("app_info", None))
         orca.host.app_info = lambda: {"version": "2.5.0"}
@@ -183,7 +204,7 @@ class ChoiceTest(unittest.TestCase):
 class FormatTest(unittest.TestCase):
     def test_numbers(self):
         expect = {"en": "12,345.5", "pt-BR": "12.345,5", "es": "12.345,5", "de": "12.345,5", "zh-CN": "12,345.5",
-                  "pl": "12\u00a0345,5", "ru": "12\u00a0345,5", "fr": "12\u00a0345,5"}
+                  "pl": "12\u00a0345,5", "ru": "12\u00a0345,5", "fr": "12\u00a0345,5", "tr": "12.345,5"}
         for lang, text in expect.items():
             with Language(lang):
                 self.assertEqual(sp.fmt_num(12345.5, 1, group=True), text, lang)
@@ -201,15 +222,22 @@ class FormatTest(unittest.TestCase):
             self.assertEqual(sp.fmt_num(5000, group=True), "5\u00a0000")
             self.assertEqual(sp.fmt_num(1234567.891, 2, group=True), "1\u00a0234\u00a0567,89")
             self.assertEqual(sp.fmt_num(-0.5, 1), "-0,5")
+        with Language("tr"):   # Turkish: comma before the decimals, dot every three digits, no space
+            self.assertEqual(sp.fmt_num(5000, group=True), "5.000")
+            self.assertEqual(sp.fmt_num(1234567.891, 2, group=True), "1.234.567,89")
+            self.assertEqual(sp.fmt_num(-0.5, 1), "-0,5")
 
     def test_money(self):
-        expect = {"en": "€1.25", "pt-BR": "€1,25", "es": "1,25 €", "de": "1,25 €", "zh-CN": "€1.25",
-                  "pl": "1,25 €", "ru": "1,25 €", "fr": "1,25\u00a0€"}
+        expect = {"en": "€1.25", "pt-BR": "€1,25", "es": "1,25\u00a0€", "de": "1,25\u00a0€", "zh-CN": "€1.25",
+                  "pl": "1,25\u00a0€", "ru": "1,25\u00a0€", "fr": "1,25\u00a0€", "tr": "€1,25"}
         for lang, text in expect.items():
             with Language(lang):
                 self.assertEqual(sp.fmt_money(1.25, "EUR"), text, lang)
         with Language("fr"):
             self.assertEqual(sp.fmt_money(12.5, "CHF"), "12,50\u00a0CHF")
+        with Language("tr"):   # the sign comes before the amount, as in English: "€1,25"
+            self.assertEqual(sp.fmt_money(1234.5, "USD"), "$1234,50")
+            self.assertEqual(sp.fmt_money(12.5, "CHF"), "CHF 12,50")
 
     def test_lists_and_sentences(self):
         with Language("de"):
@@ -219,6 +247,10 @@ class FormatTest(unittest.TestCase):
             self.assertEqual(sp._join(["#1", "#2", "#3"]), "#1、#2 和 #3")
             self.assertEqual(sp._sentences(["甲。", "乙。"]), "甲。乙。")
             self.assertEqual(sp.fit_text("甲" * 30 + "。" + "乙" * 30 + "。", 50), "甲" * 30 + "。（另有 1 条，见日志）")
+        with Language("tr"):
+            self.assertEqual(sp._join(["#1", "#2", "#3"]), "#1, #2 ve #3")
+            self.assertEqual(sp._join(["#1", "#2"]), "#1 ve #2")
+            self.assertEqual(sp._sentences(["A.", "B."]), "A. B.")
 
 
 class MessageTest(unittest.TestCase):
@@ -241,6 +273,7 @@ class MessageTest(unittest.TestCase):
             "pl": "Spooler: za mało filamentu załadowanego w AMS. Slot 2 (Black) potrzebuje 100,0 g filamentu, ale szpula ma 20,0 g.",
             "ru": "Spooler: в AMS загружено недостаточно филамента. Слот 2 (Black) требует 100,0 g филамента, но на катушке 20,0 g.",
             "fr": "Spooler\u00a0: pas assez de filament chargé dans l’AMS. Emplacement 2 (Black) nécessite 100,0 g de filament, mais la bobine en a 20,0 g.",
+            "tr": "Spooler: AMS’de yeterli filament yüklü değil. Yuva 2 (Black) 100,0 g filament gerekiyor, ancak makarada 20,0 g var.",
         }
         for lang, text in expect.items():
             with Language(lang):
@@ -297,6 +330,21 @@ class MessageTest(unittest.TestCase):
         self.assertEqual((row["slots"], row["headline"]), ("Emplacement 2", "Insuffisant"))
         self.assertEqual(row["detail"], "100,0 g nécessaires · 20,0 g restants")
 
+    def test_turkish_rows(self):
+        unknown = sp.check_group({"slot": self.SLOT, "pool": 0, "used": [self.SLOT]}, [], 10)
+        with Language("tr"):
+            row = sp.plate_rows([self.short()])[0]
+            self.assertEqual(sp.stage_text(26), "Duraklatıldı: AMS bağlantısı koptu")
+            self.assertEqual(sp.plate_notice([unknown]),
+                             ("info", "Spooler: yuva 2 (Acme PLA 111111) için makara bulunamadı, bu yüzden denetlenmedi."))
+            self.assertEqual(sp.account_text({"user": "a@b.c", "region": "china"}), "a@b.c olarak oturum açıldı (Çin)")
+            self.assertEqual(sp.dry_part({"slot": self.SLOT, "slots": [2], "name": "Black", "dry": {"days": 3}}),
+                             "Black (yuva 2) en son 3 gün önce kurutuldu.")
+            self.assertEqual(sp.dry_part({"slot": self.SLOT, "slots": [2], "name": "Black", "dry": {"days": None}}),
+                             "Black (yuva 2) için kurutma tarihi yok.")
+        self.assertEqual((row["slots"], row["headline"]), ("Yuva 2", "Yeterli değil"))
+        self.assertEqual(row["detail"], "100,0 g gerekiyor · 20,0 g kaldı")
+
     def test_plate_rows_and_spool_data_stay_as_spoolman_has_them(self):
         with Language("de"):
             row = sp.plate_rows([self.short()])[0]
@@ -306,7 +354,7 @@ class MessageTest(unittest.TestCase):
     def test_auto_language_matches_the_page(self):
         # The same cases as ui/tests/unit/i18n.test.ts (AUTO_CASES): an unsupported OrcaSlicer language is English in both.
         cases = [("pt_BR", "pt-BR"), ("es_ES", "es"), ("de", "de"), ("zh_CN", "zh-CN"), ("zh_TW", "zh-CN"), ("pl_PL", "pl"),
-                 ("ru_RU", "ru"), ("fr_FR", "fr"), ("fr-CA", "fr"),
+                 ("ru_RU", "ru"), ("fr_FR", "fr"), ("fr-CA", "fr"), ("tr_TR", "tr"), ("tr-TR", "tr"), ("tr", "tr"),
                  ("en_GB", "en"),
                  ("ja_JP", "en"), ("ko", "en"), ("", "en"), (None, "en")]
         with Language("en"), mock.patch.object(sp, "ui_language", return_value="auto"):

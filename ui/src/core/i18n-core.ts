@@ -1,14 +1,14 @@
 // Locale resolution, kept free of Vue so the unit tests can import it directly.
-export const LOCALES = ['en', 'pt-BR', 'es', 'de', 'zh-CN', 'pl', 'ru', 'fr'] as const;
+export const LOCALES = ['en', 'pt-BR', 'es', 'de', 'zh-CN', 'pl', 'ru', 'fr', 'tr'] as const;
 export type Locale = typeof LOCALES[number];
 export type LangPref = 'auto' | Locale;
 export const isLocale = (value: unknown): value is Locale => (LOCALES as readonly unknown[]).includes(value);
 
-// By primary subtag: OrcaSlicer reports "pt_BR", "es", "de", "zh_CN", "zh_TW", "pl_PL", "ru_RU" or "fr_FR"; browsers "es-MX", "de-AT", "zh-Hans-CN", "fr-CA".
+// By primary subtag: OrcaSlicer reports "pt_BR", "es", "de", "zh_CN", "zh_TW", "pl_PL", "ru_RU", "fr_FR" or "tr_TR"; browsers "es-MX", "de-AT", "zh-Hans-CN", "fr-CA", "tr-TR".
 // Traditional Chinese takes the Simplified page: closer to its reader than English.
-const BY_LANGUAGE: Record<string, Locale> = { en: 'en', pt: 'pt-BR', es: 'es', de: 'de', zh: 'zh-CN', pl: 'pl', ru: 'ru', fr: 'fr' };
+const BY_LANGUAGE: Record<string, Locale> = { en: 'en', pt: 'pt-BR', es: 'es', de: 'de', zh: 'zh-CN', pl: 'pl', ru: 'ru', fr: 'fr', tr: 'tr' };
 
-/** "pt_BR", "pt" → "pt-BR"; "es_ES" → "es"; "de-AT" → "de"; "zh_CN", "zh_TW" → "zh-CN"; "pl_PL" → "pl"; "ru_RU" → "ru"; "fr_FR", "fr-CA" → "fr"; any English → "en"; anything else → null. */
+/** "pt_BR", "pt" → "pt-BR"; "es_ES" → "es"; "de-AT" → "de"; "zh_CN", "zh_TW" → "zh-CN"; "pl_PL" → "pl"; "ru_RU" → "ru"; "fr_FR", "fr-CA" → "fr"; "tr_TR", "tr-TR", "tr" → "tr"; any English → "en"; anything else → null. */
 export function normalizeLocale(value: unknown): Locale | null {
   if (typeof value !== 'string' || !value.trim()) return null;
   return BY_LANGUAGE[value.trim().toLowerCase().split(/[-_]/)[0]] ?? null;

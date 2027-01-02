@@ -345,7 +345,7 @@ export const fr: Record<MessageKey, string> = {
   'req.connected': 'Connecté', 'req.unreachable': 'Injoignable', 'req.checking': 'Vérification…', 'req.untested': 'Non testé', 'req.signedOut': 'Non connecté', 'req.check': 'Vérifier à nouveau', 'req.spoolmanInstall': 'Spoolman tourne comme un serveur à part sur votre réseau. Démarrez-le, ou installez-le\u00a0:',
   'set.about': 'À propos', 'set.hasError': 'contient une valeur à corriger',
   'lang.title': 'Langue', 'lang.label': 'Langue de la page', 'lang.auto': 'Automatique ({current})', 'lang.en': 'English', 'lang.pt-BR': 'Português (Brasil)',
-  'lang.es': 'Español', 'lang.de': 'Deutsch', 'lang.zh-CN': '简体中文', 'lang.pl': 'Polski', 'lang.ru': 'Русский', 'lang.fr': 'Français',
+  'lang.es': 'Español', 'lang.de': 'Deutsch', 'lang.zh-CN': '简体中文', 'lang.pl': 'Polski', 'lang.ru': 'Русский', 'lang.fr': 'Français', 'lang.tr': 'Türkçe',
   'lang.help': 'Automatique suit la langue d’OrcaSlicer, ou l’anglais quand Spooler ne la propose pas. Votre choix est enregistré avec les paramètres de Spooler.',
 
   'presets.title': 'Profils',

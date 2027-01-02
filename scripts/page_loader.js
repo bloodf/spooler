@@ -98,6 +98,7 @@ const FAIL_TEXT = {
   pl: ['Spooler nie mógł otworzyć swojej strony.', 'Kopiuj diagnostykę', 'Dziennik jest w'],
   ru: ['Spooler не смог открыть свою страницу.', 'Копировать диагностику', 'Журнал находится в'],
   fr: ['Spooler n’a pas pu ouvrir sa page.', 'Copier le diagnostic', 'Le journal se trouve dans'],
+  tr: ['Spooler sayfasını açamadı.', 'Tanılamayı kopyala', 'Günlük dosyası şurada:'],
 };
 
 function showFailure() {

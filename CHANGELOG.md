@@ -3,6 +3,12 @@
 Spooler is a fork of [Spoolio](https://github.com/danm1989/spoolio-orcaslicer); entries before
 0.9.0 are Spoolio's.
 
+## [Unreleased]
+
+### Added
+
+- Turkish (`tr`) for the page and the texts worded in Python: language detection (`tr`, `tr_TR`, `tr-TR` and other Turkish variants), the language picker (**Türkçe**), number and money formatting (dot thousands, comma decimals, the sign before the amount: `€1,25`, `₺1.234,50`) and Turkish plural forms, where the noun stays singular after any number (`0 makara`, `1 makara`, `2 makara`, `21 makara`). Turkish writes its apostrophe as ’ (U+2019) and uses no no-break spaces (`Spoolman’a`, `AMS’de`). Choose it under Settings > **Language** > **Page language**, or leave **Automatic** to follow OrcaSlicer. The shared components of Orca UI Foundation 6.2.1 (dialogs, the printer list) don't have Turkish yet and keep their English default texts until the foundation adds `tr`.
+
 ## [0.52.0] - 2026-12-31
 
 ### Added

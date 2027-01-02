@@ -35,7 +35,7 @@ Printer support varies across Klipper/Moonraker, Snapmaker U1, Anycubic, Elegoo 
 
 No telemetry or separate Spooler account. Spooler contacts your configured servers and printers, GitHub for release checks and Bambu Cloud if you choose it. Use a trusted network. Keep access codes and local data private.
 
-English, Brazilian Portuguese, Spanish, German, Simplified Chinese, Polish, Russian and French.
+English, Brazilian Portuguese, Spanish, German, Simplified Chinese, Polish, Russian, French and Turkish.
 
 Spoolman writes include setup fields, stock changes, preset edits you send and booked usage. The **Find a community preset** action in Add Spool contacts the Open Filament Database (openfilamentdatabase.org) only with your permission. Reorder searches open in your browser when you click them.
 

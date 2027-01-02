@@ -346,7 +346,7 @@ export const ru: Record<MessageKey, string> = {
   'req.connected': 'Подключено', 'req.unreachable': 'Недоступно', 'req.checking': 'Проверка…', 'req.untested': 'Не проверено', 'req.signedOut': 'Вход не выполнен', 'req.check': 'Проверить снова', 'req.spoolmanInstall': 'Spoolman работает как отдельный сервер в вашей сети. Запустите его или установите:',
   'set.about': 'О плагине', 'set.hasError': 'есть ошибка в значении',
   'lang.title': 'Язык', 'lang.label': 'Язык страницы', 'lang.auto': 'Автоматически ({current})', 'lang.en': 'English', 'lang.pt-BR': 'Português (Brasil)',
-  'lang.es': 'Español', 'lang.de': 'Deutsch', 'lang.zh-CN': '简体中文', 'lang.pl': 'Polski', 'lang.ru': 'Русский', 'lang.fr': 'Français',
+  'lang.es': 'Español', 'lang.de': 'Deutsch', 'lang.zh-CN': '简体中文', 'lang.pl': 'Polski', 'lang.ru': 'Русский', 'lang.fr': 'Français', 'lang.tr': 'Türkçe',
   'lang.help': 'Автоматический режим следует языку OrcaSlicer или английскому, если Spooler его не поддерживает. Ваш выбор сохраняется вместе с настройками Spooler.',
 
   'presets.title': 'Профили',

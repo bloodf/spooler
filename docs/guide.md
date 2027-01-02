@@ -668,8 +668,10 @@ Settings > **Show filament costs in** takes the currency from Spoolman's own set
 (**From Spoolman**). Picking another one only changes the symbol; Spooler does not convert prices.
 
 Settings > **Language** sets the language of Spooler's pages: English, Portuguese (Brazil), Spanish,
-German, Simplified Chinese, Polish, Russian or French. **Automatic** follows OrcaSlicer's language, or English
-when Spooler doesn't have it. The choice is saved with Spooler's settings.
+German, Simplified Chinese, Polish, Russian, French or Turkish. **Automatic** follows OrcaSlicer's language, or English
+when Spooler doesn't have it. The choice is saved with Spooler's settings. Shared controls that come from Orca UI
+Foundation (dialogs and the printer list, for example) don't have Turkish yet and keep their English texts under
+Turkish.
 
 ## Settings in the plugin manager
 

@@ -98,13 +98,13 @@ class Language(unittest.TestCase):
 
     def test_normalize(self):
         for value, want in (("pt_BR", "pt-BR"), ("pt-PT", "pt-BR"), (" ES_es ", "es"), ("zh_TW", "zh-CN"),
-                            ("pl_PL", "pl"), ("ru_RU", "ru"), ("fr_FR", "fr"), ("fr-CA", "fr"), ("en_GB", "en"), ("nl_NL", None), ("", None), ("_", None),
+                            ("pl_PL", "pl"), ("ru_RU", "ru"), ("fr_FR", "fr"), ("fr-CA", "fr"), ("tr_TR", "tr"), ("tr-TR", "tr"), ("TR", "tr"), ("en_GB", "en"), ("nl_NL", None), ("", None), ("_", None),
                             (None, None), (5, None), (["en"], None)):
             self.assertEqual(tab.normalize_language(value), want, value)
 
     def test_ui_language_and_save(self):
         self.assertEqual(tab.ui_language(), "auto")
-        for bad in ("ja", "fr_FR", "", None, 5, ["de"], "DE", "pt_BR"):
+        for bad in ("ja", "fr_FR", "tr_TR", "", None, 5, ["de"], "DE", "pt_BR"):
             tab.save_ui_language(bad)
         self.assertEqual(self.settings, {})
         self.settings["ui_language"] = ["de"]
